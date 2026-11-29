@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+sysctl -n hw.logicalcpu 2>/dev/null || echo 4

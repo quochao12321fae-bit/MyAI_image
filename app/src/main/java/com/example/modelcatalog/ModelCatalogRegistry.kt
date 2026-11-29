@@ -1,0 +1,1308 @@
+package com.example.modelcatalog
+
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+
+object ModelCatalogRegistry {
+
+    // Official Local Dream (`xororz/local-dream` Model.kt) Model IDs
+    const val ID_ABSOLUTE_REALITY_CPU = "absoluterealitycpu"
+    const val ID_CHILLOUTMIX_CPU = "chilloutmixcpu"
+    const val ID_ANYTHING_V5_CPU = "anythingv5cpu"
+    const val ID_QTEAMIX_CPU = "qteamixcpu"
+    const val ID_CUTEYUKIMIX_CPU = "cuteyukimixcpu"
+
+    const val ID_ABSOLUTE_REALITY_NPU = "absolutereality"
+    const val ID_CHILLOUTMIX_NPU = "chilloutmix"
+    const val ID_ANYTHING_V5_NPU = "anythingv5"
+    const val ID_QTEAMIX_NPU = "qteamix"
+    const val ID_CUTEYUKIMIX_NPU = "cuteyukimix"
+
+    const val ID_CYBER_REALISTIC_V10 = "cyber_realistic_v10"
+    const val ID_CYBER_REALISTIC_V10_DMD2 = "cyber_realistic_v10_dmd2"
+    const val ID_ILLUSTRIOUS_V16 = "illustrious_v16"
+    const val ID_ILLUSTRIOUS_V16_DMD2 = "illustrious_v16_dmd2"
+
+    const val ID_FLUX2_KLEIN_4B = "flux2_klein_4b"
+    const val ID_Z_IMAGE_TURBO = "z_image_turbo"
+    const val ID_QWEN_IMAGE_2_1 = "qwen_image_2_1"
+    const val ID_QWEN_IMAGE_2_1_TURBO = "qwen_image_2_1_turbo"
+    const val ID_KREA_2_TURBO = "krea_2_turbo"
+
+    // Default selected model ID on startup (CPU/GPU MNN model from xororz/sd-mnn)
+    const val DEFAULT_MODEL_ID = ID_ABSOLUTE_REALITY_CPU
+
+    const val DEFAULT_HUGGINGFACE_BASE_URL = "https://huggingface.co"
+
+    /**
+     * Exact chipset-to-suffix mapping from `io.github.xororz.localdream.data.Model.kt`.
+     */
+    val chipsetModelSuffixes: Map<String, String> = mapOf(
+        "SM8475" to "8gen1",
+        "SM8450" to "8gen1",
+        "SM8550" to "8gen2",
+        "SM8550P" to "8gen2",
+        "QCS8550" to "8gen2",
+        "QCM8550" to "8gen2",
+        "SM8650" to "8gen2",
+        "SM8650P" to "8gen2",
+        "SM8750" to "8gen2",
+        "SM8750P" to "8gen2",
+        "SM8850" to "8gen2",
+        "SM8850P" to "8gen2",
+        "SM8735" to "8gen2",
+        "SM8845" to "8gen2",
+        "SM8950" to "8gen2",
+        "SM8975" to "8gen2"
+    )
+
+    val SDXL_CAPABLE_SOCS: Set<String> = setOf(
+        "SM8750", "SM8750P", "SM8850", "SM8850P", "SM8845", "SM8950", "SM8975", "SM8650"
+    )
+
+    fun getChipsetSuffix(socModel: String): String? {
+        val soc = socModel.trim().uppercase()
+        if (soc in chipsetModelSuffixes) return chipsetModelSuffixes[soc]
+        if (soc.startsWith("SM")) return "min"
+        return null
+    }
+
+    fun isSdxlCapableSoc(socModel: String): Boolean {
+        return socModel.trim().uppercase() in SDXL_CAPABLE_SOCS
+    }
+
+    fun isDitSupportedSoc(socModel: String): Boolean {
+        val soc = socModel.trim().uppercase()
+        if (!soc.startsWith("SM")) return false
+        val partNumber = soc.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull()
+        return partNumber != null && partNumber >= 8750
+    }
+
+    private fun detectCurrentDeviceSuffix(): String {
+        val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else "CPU"
+        return getChipsetSuffix(soc) ?: "min"
+    }
+
+    // Exact multi-file package definitions from xororz/local-dream Model.kt
+    val KLEIN_PACKAGE_FILES = listOf(
+        "black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors|dit.safetensors",
+        "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf|llm.gguf",
+        "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
+        "Qwen/Qwen3-4B/resolve/main/tokenizer.json|tokenizer.json"
+    )
+
+    val ZIMAGE_PACKAGE_FILES = listOf(
+        "Kijai/Z-Image_comfy_fp8_scaled/resolve/main/z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors|dit.safetensors",
+        "zhiyuanasad/z_image_turbo_adreno/resolve/main/llm.gguf|llm.gguf",
+        "zhiyuanasad/z_image_turbo_adreno/resolve/main/vae.safetensors|vae.safetensors",
+        "Tongyi-MAI/Z-Image-Turbo/resolve/main/tokenizer/tokenizer.json|tokenizer.json"
+    )
+
+    // Exact upstream Model.QWEN_IMAGE_2_1_PACKAGE_FILES (db162df).
+    val QWEN_IMAGE_2_1_PACKAGE_FILES = listOf(
+        "unsloth/Qwen-Image-2.1-FP8/resolve/main/Qwen-Image-2.1-FP8.safetensors|dit.safetensors",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
+        "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
+        "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors|vae.safetensors"
+    )
+
+    val QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES = listOf(
+        "unsloth/Qwen-Image-2.1-Turbo-FP8/resolve/main/Qwen-Image-2.1-Turbo-FP8.safetensors|dit.safetensors",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
+        "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
+        "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors|vae.safetensors"
+    )
+
+    val KREA_2_TURBO_PACKAGE_FILES = listOf(
+        "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf|dit.gguf",
+        "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf|llm.gguf",
+        "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf|llm_vision.gguf",
+        "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
+        "Osrivers/wan_2.1_vae.safetensors/resolve/main/wan_2.1_vae.safetensors|vae.safetensors"
+    )
+
+    // Required file layouts matching xororz/local-dream main.cpp lines 31-44
+    fun sd15CpuWeightFiles(): List<RequiredWeightFileSpec> = listOf(
+        RequiredWeightFileSpec("tokenizer.json", "CLIP BPE Tokenizer JSON", 1024L),
+        RequiredWeightFileSpec("clip_v2.mnn", "CLIP Text Encoder MNN graph", 4096L),
+        RequiredWeightFileSpec("pos_emb.bin", "CLIP Position Embeddings", 512L),
+        RequiredWeightFileSpec("token_emb.bin", "CLIP Token Embeddings", 4096L),
+        RequiredWeightFileSpec("unet.mnn", "SD 1.5 UNet Denoiser MNN graph", 16384L),
+        RequiredWeightFileSpec("vae_decoder.mnn", "VAE Decoder MNN graph", 4096L),
+        RequiredWeightFileSpec("vae_encoder.mnn", "VAE Encoder MNN graph (Img2Img/Inpaint)", 4096L)
+    )
+
+    fun sd15NpuWeightFiles(): List<RequiredWeightFileSpec> = listOf(
+        RequiredWeightFileSpec("tokenizer.json", "CLIP BPE Tokenizer JSON", 1024L),
+        RequiredWeightFileSpec("clip_v2.mnn", "CLIP Text Encoder MNN graph", 4096L),
+        RequiredWeightFileSpec("pos_emb.bin", "CLIP Position Embeddings", 512L),
+        RequiredWeightFileSpec("token_emb.bin", "CLIP Token Embeddings", 4096L),
+        RequiredWeightFileSpec("unet.bin", "SD 1.5 UNet QNN HTP Context Binary", 16384L),
+        RequiredWeightFileSpec("vae_decoder.bin", "VAE Decoder QNN HTP Context Binary", 4096L),
+        RequiredWeightFileSpec("vae_encoder.bin", "VAE Encoder QNN HTP Context Binary", 4096L)
+    )
+
+    fun sdxlNpuWeightFiles(): List<RequiredWeightFileSpec> = listOf(
+        RequiredWeightFileSpec("tokenizer.json", "SDXL Tokenizer JSON", 1024L),
+        RequiredWeightFileSpec("clip.mnn", "CLIP-L Text Encoder MNN", 4096L),
+        RequiredWeightFileSpec("pos_emb.bin", "CLIP-L Position Embeddings", 512L),
+        RequiredWeightFileSpec("token_emb.bin", "CLIP-L Token Embeddings", 4096L),
+        RequiredWeightFileSpec("clip_2.mnn", "OpenCLIP-G Text Encoder MNN", 4096L),
+        RequiredWeightFileSpec("pos_emb_2.bin", "OpenCLIP-G Position Embeddings", 512L),
+        RequiredWeightFileSpec("token_emb_2.bin", "OpenCLIP-G Token Embeddings", 4096L),
+        RequiredWeightFileSpec("unet.bin", "SDXL UNet QNN HTP Context Binary", 16384L),
+        RequiredWeightFileSpec("vae_decoder.bin", "SDXL VAE Decoder QNN HTP Context Binary", 4096L),
+        RequiredWeightFileSpec("vae_encoder.bin", "SDXL VAE Encoder QNN HTP Context Binary", 4096L)
+    )
+
+    fun ditPackageWeightFiles(entries: List<String>): List<RequiredWeightFileSpec> {
+        return entries.map { entry ->
+            val remote = entry.substringBefore('|')
+            val local = entry.substringAfter('|', remote.substringAfterLast('/'))
+            val minBytes = if (local.endsWith(".json")) 512L else 16384L
+            RequiredWeightFileSpec(
+                fileName = local,
+                description = "DiT Component ($local ← $remote)",
+                minValidSizeBytes = minBytes,
+                remoteDownloadUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/$remote"
+            )
+        }
+    }
+
+    private val sd15ParameterSpec = ModelParameterSpec(
+        supportedResolutions = listOf(512 to 512, 384 to 384, 512 to 768, 768 to 512),
+        defaultWidth = 512,
+        defaultHeight = 512,
+        minSteps = 1,
+        maxSteps = 50,
+        defaultSteps = 20,
+        minGuidanceScale = 1.0f,
+        maxGuidanceScale = 20.0f,
+        defaultGuidanceScale = 7.0f,
+        supportedSamplers = listOf("dpm", "dpm_karras", "euler_a", "euler_a_karras", "euler", "lcm"),
+        defaultSampler = "dpm",
+        supportsNegativePrompt = true,
+        maxReferenceImages = 1
+    )
+
+    private val sdxlStandardParameterSpec = ModelParameterSpec(
+        supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+        defaultWidth = 1024,
+        defaultHeight = 1024,
+        minSteps = 1,
+        maxSteps = 50,
+        defaultSteps = 20,
+        minGuidanceScale = 1.0f,
+        maxGuidanceScale = 20.0f,
+        defaultGuidanceScale = 7.0f,
+        supportedSamplers = listOf("dpm", "dpm_karras", "euler_a", "euler", "lcm"),
+        defaultSampler = "dpm",
+        supportsNegativePrompt = true,
+        maxReferenceImages = 1
+    )
+
+    private val sdxlDmd2ParameterSpec = ModelParameterSpec(
+        supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+        defaultWidth = 1024,
+        defaultHeight = 1024,
+        minSteps = 1,
+        maxSteps = 20,
+        defaultSteps = 8,
+        minGuidanceScale = 1.0f,
+        maxGuidanceScale = 5.0f,
+        defaultGuidanceScale = 1.0f,
+        supportedSamplers = listOf("lcm", "euler", "euler_a", "dpm"),
+        defaultSampler = "lcm",
+        supportsNegativePrompt = false,
+        maxReferenceImages = 1
+    )
+
+    private fun buildBuiltInCatalog(): List<AiModelSpec> {
+        val suffix = detectCurrentDeviceSuffix()
+        return listOf(
+            // =========================================================================
+            // 1. SD 1.5 CPU / GPU (MNN) — xororz/sd-mnn
+            // =========================================================================
+            AiModelSpec(
+                id = ID_ABSOLUTE_REALITY_CPU,
+                displayName = "Absolute Reality (CPU/GPU)",
+                version = "v1.8.1 MNN",
+                developer = "xororz / Lykon",
+                baseModelAuthor = "Lykon",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 MNN (sd15cpu)",
+                localDreamBackendType = "sd15cpu",
+                runtimeFamily = ModelRuntimeFamily.MNN_CPU_GPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.mnn + .bin)",
+                downloadSizeBytes = 1_260_000_000L,
+                approximateSizeLabel = "1.2 GB",
+                minRamMb = 4096,
+                recommendedRamMb = 6144,
+                minSnapdragonTier = 0,
+                supportedBackends = listOf(ComputeBackend.MNN_ARM_CPU, ComputeBackend.MNN_OPENCL_GPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "15–45s / 20 steps (CPU/OpenCL)",
+                qualityRating = 4,
+                speedRating = 4,
+                description = "Model tạo ảnh chân thực SD 1.5 biên dịch cho MNN (CPU & OpenCL GPU) từ xororz/sd-mnn.",
+                technicalNotes = "Gói ZIP chuẩn của Local Dream (--type sd15cpu): gồm tokenizer.json, clip_v2.mnn, pos_emb.bin, token_emb.bin, unet.mnn, vae_encoder.mnn, vae_decoder.mnn.",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-mnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-mnn/resolve/main/AbsoluteReality.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = false,
+                requiredNativeJniLibs = listOf("stable_diffusion_core"),
+                requiredWeightFiles = sd15CpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Mọi thiết bị Android arm64-v8a có thực thi Local Dream MNN"),
+                searchKeywords = listOf("absolutereality", "absoluterealitycpu", "sd15", "sd 1.5", "mnn", "cpu", "gpu", "realistic", "local dream"),
+                parameterSpec = sd15ParameterSpec.copy(
+                    defaultPromptSuggestion = "masterpiece, best quality, ultra-detailed, realistic, 8k, a cat on grass,",
+                    defaultNegativePromptSuggestion = "worst quality, low quality, normal quality, poorly drawn, lowres, blurry, watermark"
+                ),
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_CHILLOUTMIX_CPU,
+                displayName = "ChilloutMix (CPU/GPU)",
+                version = "v1.0 MNN",
+                developer = "xororz / TASUKU2023",
+                baseModelAuthor = "TASUKU2023",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 MNN (sd15cpu)",
+                localDreamBackendType = "sd15cpu",
+                runtimeFamily = ModelRuntimeFamily.MNN_CPU_GPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.mnn + .bin)",
+                downloadSizeBytes = 1_260_000_000L,
+                approximateSizeLabel = "1.2 GB",
+                minRamMb = 4096,
+                recommendedRamMb = 6144,
+                minSnapdragonTier = 0,
+                supportedBackends = listOf(ComputeBackend.MNN_ARM_CPU, ComputeBackend.MNN_OPENCL_GPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "15–45s / 20 steps (CPU/OpenCL)",
+                qualityRating = 4,
+                speedRating = 4,
+                description = "Model chân dung & bán chân thực ChilloutMix biên dịch cho MNN CPU/GPU từ xororz/sd-mnn.",
+                technicalNotes = "Chạy qua Local Dream --type sd15cpu (MNN Interpreter mmap).",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-mnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-mnn/resolve/main/ChilloutMix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = false,
+                requiredNativeJniLibs = listOf("stable_diffusion_core"),
+                requiredWeightFiles = sd15CpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Mọi thiết bị Android arm64-v8a có thực thi Local Dream MNN"),
+                searchKeywords = listOf("chilloutmix", "chilloutmixcpu", "sd15", "sd 1.5", "mnn", "cpu", "gpu", "portrait", "local dream"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_ANYTHING_V5_CPU,
+                displayName = "Anything V5.0 (CPU/GPU)",
+                version = "v5.0 MNN",
+                developer = "xororz / Yuno779",
+                baseModelAuthor = "Yuno779",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 MNN (sd15cpu)",
+                localDreamBackendType = "sd15cpu",
+                runtimeFamily = ModelRuntimeFamily.MNN_CPU_GPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.mnn + .bin)",
+                downloadSizeBytes = 1_250_000_000L,
+                approximateSizeLabel = "1.2 GB",
+                minRamMb = 4096,
+                recommendedRamMb = 6144,
+                minSnapdragonTier = 0,
+                supportedBackends = listOf(ComputeBackend.MNN_ARM_CPU, ComputeBackend.MNN_OPENCL_GPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "15–45s / 20 steps (CPU/OpenCL)",
+                qualityRating = 4,
+                speedRating = 4,
+                description = "Model Anime phổ biến Anything V5.0 biên dịch cho MNN CPU/GPU từ xororz/sd-mnn.",
+                technicalNotes = "Chạy qua Local Dream --type sd15cpu.",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-mnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-mnn/resolve/main/AnythingV5.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = false,
+                requiredNativeJniLibs = listOf("stable_diffusion_core"),
+                requiredWeightFiles = sd15CpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Mọi thiết bị Android arm64-v8a có thực thi Local Dream MNN"),
+                searchKeywords = listOf("anythingv5", "anythingv5cpu", "anything", "anime", "sd15", "mnn", "cpu", "local dream"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_QTEAMIX_CPU,
+                displayName = "QteaMix (CPU/GPU)",
+                version = "v1.0 MNN",
+                developer = "xororz",
+                baseModelAuthor = "QteaMix",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 MNN (sd15cpu)",
+                localDreamBackendType = "sd15cpu",
+                runtimeFamily = ModelRuntimeFamily.MNN_CPU_GPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.mnn + .bin)",
+                downloadSizeBytes = 1_240_000_000L,
+                approximateSizeLabel = "1.2 GB",
+                minRamMb = 4096,
+                recommendedRamMb = 6144,
+                minSnapdragonTier = 0,
+                supportedBackends = listOf(ComputeBackend.MNN_ARM_CPU, ComputeBackend.MNN_OPENCL_GPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "15–45s / 20 steps (CPU/OpenCL)",
+                qualityRating = 4,
+                speedRating = 4,
+                description = "Model Chibi & Anime QteaMix biên dịch cho MNN CPU/GPU từ xororz/sd-mnn.",
+                technicalNotes = "Chạy qua Local Dream --type sd15cpu.",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-mnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-mnn/resolve/main/QteaMix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = false,
+                requiredNativeJniLibs = listOf("stable_diffusion_core"),
+                requiredWeightFiles = sd15CpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Mọi thiết bị Android arm64-v8a có thực thi Local Dream MNN"),
+                searchKeywords = listOf("qteamix", "qteamixcpu", "chibi", "anime", "sd15", "mnn", "cpu"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_CUTEYUKIMIX_CPU,
+                displayName = "CuteYukiMix (CPU/GPU)",
+                version = "v1.0 MNN",
+                developer = "xororz",
+                baseModelAuthor = "CuteYukiMix",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 MNN (sd15cpu)",
+                localDreamBackendType = "sd15cpu",
+                runtimeFamily = ModelRuntimeFamily.MNN_CPU_GPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.mnn + .bin)",
+                downloadSizeBytes = 1_240_000_000L,
+                approximateSizeLabel = "1.2 GB",
+                minRamMb = 4096,
+                recommendedRamMb = 6144,
+                minSnapdragonTier = 0,
+                supportedBackends = listOf(ComputeBackend.MNN_ARM_CPU, ComputeBackend.MNN_OPENCL_GPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "15–45s / 20 steps (CPU/OpenCL)",
+                qualityRating = 4,
+                speedRating = 4,
+                description = "Model Cute Anime CuteYukiMix biên dịch cho MNN CPU/GPU từ xororz/sd-mnn.",
+                technicalNotes = "Chạy qua Local Dream --type sd15cpu.",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-mnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-mnn/resolve/main/CuteYukiMix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = false,
+                requiredNativeJniLibs = listOf("stable_diffusion_core"),
+                requiredWeightFiles = sd15CpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Mọi thiết bị Android arm64-v8a có thực thi Local Dream MNN"),
+                searchKeywords = listOf("cuteyukimix", "cuteyukimixcpu", "anime", "sd15", "mnn", "cpu"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+
+            // =========================================================================
+            // 2. SDXL Models (Qualcomm QNN 2.28 — Snapdragon 8 Gen 3 / 8 Elite)
+            // =========================================================================
+            AiModelSpec(
+                id = ID_CYBER_REALISTIC_V10,
+                displayName = "CyberRealistic v10",
+                version = "v10.0 QNN 2.28 (8gen3)",
+                developer = "xororz / Cyberdelia",
+                baseModelAuthor = "Cyberdelia",
+                modelFamily = "SDXL",
+                architecture = "SDXL QNN HTP (sdxl)",
+                localDreamBackendType = "sdxl",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SDXL,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 4_200_000_000L,
+                approximateSizeLabel = "4.2 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "8–14s / 24 steps (NPU 8 Gen 3+)",
+                qualityRating = 5,
+                speedRating = 4,
+                description = "Model tạo ảnh chân thực SDXL CyberRealistic v10 biên dịch QNN 2.28 cho Snapdragon 8 Gen 3 / 8 Elite.",
+                technicalNotes = "Nguồn: xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip. Yêu cầu SoC thuộc nhóm SDXL capable (SM8650, SM8750, SM8850+).",
+                officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL++-M",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sdxlNpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Gen 3 (SM8650)", "Snapdragon 8 Elite (SM8750)"),
+                searchKeywords = listOf("cyberrealistic", "cyber_realistic_v10", "cyber", "v10", "sdxl", "qnn", "npu", "8gen3", "realistic"),
+                parameterSpec = sdxlStandardParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_CYBER_REALISTIC_V10_DMD2,
+                displayName = "CyberRealistic v10 DMD2",
+                version = "v10.0 DMD2 QNN 2.28 (8gen3)",
+                developer = "xororz / Cyberdelia",
+                baseModelAuthor = "Cyberdelia",
+                modelFamily = "SDXL",
+                architecture = "SDXL DMD2 Distilled QNN (sdxl)",
+                localDreamBackendType = "sdxl",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SDXL,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 4_200_000_000L,
+                approximateSizeLabel = "4.2 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–4.5s / 6 steps (NPU 8 Gen 3+)",
+                qualityRating = 5,
+                speedRating = 5,
+                description = "Biến thể CyberRealistic v10 tích hợp DMD2 LoRA tăng tốc tạo ảnh 1024×1024 chỉ với 4–8 steps trên NPU.",
+                technicalNotes = "Nguồn: xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip. Kèm config.json tối ưu steps/CFG/scheduler.",
+                officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL++-M",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sdxlNpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Gen 3 (SM8650)", "Snapdragon 8 Elite (SM8750)"),
+                searchKeywords = listOf("cyberrealistic", "cyber_realistic_v10_dmd2", "dmd2", "sdxl", "qnn", "npu", "8gen3", "fast"),
+                parameterSpec = sdxlDmd2ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_ILLUSTRIOUS_V16,
+                displayName = "Illustrious v16",
+                version = "v16 QNN 2.28 (8gen3)",
+                developer = "xororz / WAI",
+                baseModelAuthor = "WAI-Illustrious",
+                modelFamily = "SDXL",
+                architecture = "SDXL QNN HTP (sdxl)",
+                localDreamBackendType = "sdxl",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SDXL,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 4_200_000_000L,
+                approximateSizeLabel = "4.2 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "8–14s / 24 steps (NPU 8 Gen 3+)",
+                qualityRating = 5,
+                speedRating = 4,
+                description = "WAI Illustrious SDXL v16 biên dịch QNN 2.28 cho Snapdragon 8 Gen 3 / 8 Elite.",
+                technicalNotes = "Nguồn: xororz/sdxl-qnn/resolve/main/illustrious_v16_qnn2.28_8gen3.zip.",
+                officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/main/illustrious_v16_qnn2.28_8gen3.zip",
+                isZipArchive = true,
+                licenseName = "Fair AI Public License 1.0-SD",
+                isLightweight = false,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sdxlNpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Gen 3 (SM8650)", "Snapdragon 8 Elite (SM8750)"),
+                searchKeywords = listOf("illustrious", "illustrious_v16", "wai", "sdxl", "anime", "qnn", "npu", "8gen3"),
+                parameterSpec = sdxlStandardParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_ILLUSTRIOUS_V16_DMD2,
+                displayName = "Illustrious v16 DMD2",
+                version = "v16 DMD2 QNN 2.28 (8gen3)",
+                developer = "xororz / WAI",
+                baseModelAuthor = "WAI-Illustrious",
+                modelFamily = "SDXL",
+                architecture = "SDXL DMD2 Distilled QNN (sdxl)",
+                localDreamBackendType = "sdxl",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SDXL,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 4_200_000_000L,
+                approximateSizeLabel = "4.2 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–4.5s / 6 steps (NPU 8 Gen 3+)",
+                qualityRating = 5,
+                speedRating = 5,
+                description = "WAI Illustrious SDXL v16 tích hợp DMD2 LoRA tạo ảnh tốc độ cao (4–8 steps) trên NPU.",
+                technicalNotes = "Nguồn: xororz/sdxl-qnn/resolve/main/illustrious_v16_dmd2_qnn2.28_8gen3.zip.",
+                officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/main/illustrious_v16_dmd2_qnn2.28_8gen3.zip",
+                isZipArchive = true,
+                licenseName = "Fair AI Public License 1.0-SD",
+                isLightweight = false,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sdxlNpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Gen 3 (SM8650)", "Snapdragon 8 Elite (SM8750)"),
+                searchKeywords = listOf("illustrious", "illustrious_v16_dmd2", "dmd2", "wai", "sdxl", "anime", "qnn", "npu"),
+                parameterSpec = sdxlDmd2ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+
+            // =========================================================================
+            // 3. DiT Models (FLUX.2 Klein 4B, Z-Image Turbo, Qwen Image 2.1, Krea 2)
+            //    Executed by libdit_engine.so on SM8750+ (Snapdragon 8 Elite+)
+            // =========================================================================
+            AiModelSpec(
+                id = ID_FLUX2_KLEIN_4B,
+                displayName = "FLUX.2 Klein 4B",
+                version = "4B FP8 DiT (4 steps)",
+                developer = "Black Forest Labs / xororz",
+                baseModelAuthor = "black-forest-labs",
+                modelFamily = "FLUX",
+                architecture = "4B DiT + Qwen3-4B (klein)",
+                localDreamBackendType = "klein",
+                ditMarkerFileName = "KLEIN",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.safetensors + llm.gguf + vae.safetensors)",
+                downloadSizeBytes = 6_700_000_000L,
+                approximateSizeLabel = "6.7 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.MULTI_REFERENCE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "4–7s / 4 steps (Hexagon HTP SM8750+)",
+                qualityRating = 5,
+                speedRating = 5,
+                description = "FLUX.2 Klein 4B (4B DiT, 4 steps, Euler, CFG 1.0) tích hợp trong Local Dream cho Snapdragon 8 Elite (SM8750+).",
+                technicalNotes = "Gói 4 file chuẩn của Local Dream (Model.KLEIN_PACKAGE_FILES): dit.safetensors (black-forest-labs/FLUX.2-klein-4b-fp8), llm.gguf & vae.safetensors (zhiyuanasad/flux2_klein_adreno), tokenizer.json (Qwen/Qwen3-4B) + marker KLEIN. Chạy qua libdit_engine.so (--type klein).",
+                officialSourceUrl = "https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors",
+                isZipArchive = false,
+                multiFilePackageEntries = KLEIN_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(KLEIN_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750 / SM8750P) và mới hơn"),
+                searchKeywords = listOf(
+                    "flux", "flux2", "flux.2", "klein", "4b", "flux2_klein_4b",
+                    "black-forest-labs", "dit", "safetensors", "gguf", "qwen3", "local dream"
+                ),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768, 512 to 512),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 16,
+                    defaultSteps = 4,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 3
+                ),
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_Z_IMAGE_TURBO,
+                displayName = "Z-Image Turbo",
+                version = "6B FP8 DiT (8 steps)",
+                developer = "Tongyi-MAI / Kijai / xororz",
+                baseModelAuthor = "Tongyi-MAI",
+                modelFamily = "DiT",
+                architecture = "6B DiT + Qwen3-4B (zimage)",
+                localDreamBackendType = "zimage",
+                ditMarkerFileName = "ZIMAGE",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.safetensors + llm.gguf + vae.safetensors)",
+                downloadSizeBytes = 8_800_000_000L,
+                approximateSizeLabel = "8.8 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(ModelTaskCapability.TEXT_TO_IMAGE),
+                expectedLatencyLabel = "6–10s / 8 steps (Hexagon HTP SM8750+)",
+                qualityRating = 5,
+                speedRating = 5,
+                description = "Z-Image Turbo (6B DiT, 8 steps, Euler) chạy trên libdit_engine.so của Local Dream (SM8750+).",
+                technicalNotes = "Gói 4 file chuẩn của Local Dream (Model.ZIMAGE_PACKAGE_FILES) + marker ZIMAGE.",
+                officialSourceUrl = "https://huggingface.co/Kijai/Z-Image_comfy_fp8_scaled",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/Kijai/Z-Image_comfy_fp8_scaled/resolve/main/z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors",
+                isZipArchive = false,
+                multiFilePackageEntries = ZIMAGE_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(ZIMAGE_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750 / SM8750P) và mới hơn"),
+                searchKeywords = listOf("z-image", "z_image_turbo", "zimage", "6b", "dit", "turbo", "local dream"),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 20,
+                    defaultSteps = 8,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 1
+                ),
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_QWEN_IMAGE_2_1,
+                displayName = "Qwen Image 2.1",
+                version = "FP8 DiT + Qwen3-VL-8B (20 steps)",
+                developer = "Qwen / unsloth / xororz",
+                baseModelAuthor = "Qwen",
+                modelFamily = "DiT",
+                architecture = "FP8 DiT + Qwen3-VL-8B (qwen21)",
+                localDreamBackendType = "qwen21",
+                ditMarkerFileName = "QWEN_IMAGE_2_1",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.safetensors + llm.gguf + llm_vision.gguf + vae)",
+                downloadSizeBytes = 13_700_000_000L,
+                approximateSizeLabel = "13.7 GB",
+                minRamMb = 16384,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.MULTI_REFERENCE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "10–18s / 20 steps (Hexagon HTP SM8750+)",
+                qualityRating = 5,
+                speedRating = 4,
+                description = "Qwen Image 2.1 (FP8 DiT với Qwen3-VL-8B, 20 steps) chạy trên libdit_engine.so.",
+                technicalNotes = "Gói 5 file chuẩn của Local Dream (Model.QWEN_IMAGE_2_1_PACKAGE_FILES) + marker QWEN_IMAGE_2_1.",
+                officialSourceUrl = "https://huggingface.co/unsloth/Qwen-Image-2.1-FP8",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/unsloth/Qwen-Image-2.1-FP8/resolve/main/Qwen-Image-2.1-FP8.safetensors",
+                isZipArchive = false,
+                multiFilePackageEntries = QWEN_IMAGE_2_1_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750) 16GB RAM"),
+                searchKeywords = listOf("qwen", "qwen_image_2_1", "qwen21", "dit", "turbo", "local dream"),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 25,
+                    defaultSteps = 20,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 3
+                ),
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_QWEN_IMAGE_2_1_TURBO,
+                displayName = "Qwen Image 2.1 Turbo",
+                version = "FP8 DiT + Qwen3-VL-8B (8 steps)",
+                developer = "Qwen / unsloth / xororz",
+                baseModelAuthor = "Qwen",
+                modelFamily = "DiT",
+                architecture = "FP8 DiT + Qwen3-VL-8B (qwen21)",
+                localDreamBackendType = "qwen21",
+                ditMarkerFileName = "QWEN_IMAGE_2_1",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.safetensors + llm.gguf + llm_vision.gguf + vae)",
+                downloadSizeBytes = 13_700_000_000L,
+                approximateSizeLabel = "13.7 GB",
+                minRamMb = 16384,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.MULTI_REFERENCE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "10–18s / 8 steps (Hexagon HTP SM8750+)",
+                qualityRating = 5,
+                speedRating = 4,
+                description = "Qwen Image 2.1 Turbo (FP8 DiT với Qwen3-VL-8B, 8 steps) chạy trên libdit_engine.so.",
+                technicalNotes = "Gói 5 file chuẩn của Local Dream (Model.QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES) + marker QWEN_IMAGE_2_1.",
+                officialSourceUrl = "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-FP8",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/unsloth/Qwen-Image-2.1-Turbo-FP8/resolve/main/Qwen-Image-2.1-Turbo-FP8.safetensors",
+                isZipArchive = false,
+                multiFilePackageEntries = QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750) 16GB RAM"),
+                searchKeywords = listOf("qwen", "qwen_image_2_1_turbo", "qwen21", "dit", "turbo", "local dream"),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 25,
+                    defaultSteps = 8,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 3
+                ),
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_KREA_2_TURBO,
+                displayName = "Krea 2 Turbo",
+                version = "12B MXFP4 MoE DiT (8 steps)",
+                developer = "Krea / gguf-org / xororz",
+                baseModelAuthor = "Krea",
+                modelFamily = "DiT",
+                architecture = "12B DiT + Qwen3-VL-4B (krea2turbo)",
+                localDreamBackendType = "krea2turbo",
+                ditMarkerFileName = "KREA_2_TURBO",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.gguf + llm.gguf + llm_vision.gguf + vae)",
+                downloadSizeBytes = 9_600_000_000L,
+                approximateSizeLabel = "9.6 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE
+                ),
+                expectedLatencyLabel = "8–15s / 8 steps (Hexagon HTP SM8750+)",
+                qualityRating = 5,
+                speedRating = 4,
+                description = "Krea 2 Turbo (12B DiT, 8 steps) chạy trên libdit_engine.so của Local Dream.",
+                technicalNotes = "Gói 5 file chuẩn của Local Dream (Model.KREA_2_TURBO_PACKAGE_FILES) + marker KREA_2_TURBO.",
+                officialSourceUrl = "https://huggingface.co/gguf-org/krea-2-gguf",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf",
+                isZipArchive = false,
+                multiFilePackageEntries = KREA_2_TURBO_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(KREA_2_TURBO_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750 / SM8750P)"),
+                searchKeywords = listOf("krea", "krea_2_turbo", "krea2", "12b", "dit", "gguf", "local dream"),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 20,
+                    defaultSteps = 8,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 1
+                ),
+                engineId = "engine_local_dream"
+            ),
+
+            // =========================================================================
+            // 4. SD 1.5 Qualcomm NPU (QNN 2.28) — xororz/sd-qnn
+            // =========================================================================
+            AiModelSpec(
+                id = ID_ABSOLUTE_REALITY_NPU,
+                displayName = "Absolute Reality (NPU)",
+                version = "v1.8.1 QNN 2.28 ($suffix)",
+                developer = "xororz / Lykon",
+                baseModelAuthor = "Lykon",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 QNN HTP (sd15npu)",
+                localDreamBackendType = "sd15npu",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 1_100_000_000L,
+                approximateSizeLabel = "1.1 GB",
+                minRamMb = 6144,
+                recommendedRamMb = 8192,
+                minSnapdragonTier = 1,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–6s / 20 steps (Hexagon NPU)",
+                qualityRating = 4,
+                speedRating = 5,
+                description = "Absolute Reality biên dịch QNN 2.28 tăng tốc bằng Qualcomm Hexagon NPU (V68+).",
+                technicalNotes = "Nguồn: xororz/sd-qnn/resolve/main/AbsoluteReality_qnn2.28_$suffix.zip (--type sd15npu).",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-qnn/resolve/main/AbsoluteReality_qnn2.28_$suffix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sd15NpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
+                searchKeywords = listOf("absolutereality", "sd15", "qnn", "npu", "snapdragon", "realistic"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_CHILLOUTMIX_NPU,
+                displayName = "ChilloutMix (NPU)",
+                version = "v1.0 QNN 2.28 ($suffix)",
+                developer = "xororz / TASUKU2023",
+                baseModelAuthor = "TASUKU2023",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 QNN HTP (sd15npu)",
+                localDreamBackendType = "sd15npu",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 1_100_000_000L,
+                approximateSizeLabel = "1.1 GB",
+                minRamMb = 6144,
+                recommendedRamMb = 8192,
+                minSnapdragonTier = 1,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–6s / 20 steps (Hexagon NPU)",
+                qualityRating = 4,
+                speedRating = 5,
+                description = "ChilloutMix biên dịch QNN 2.28 tăng tốc trên Qualcomm Hexagon NPU (V68+).",
+                technicalNotes = "Nguồn: xororz/sd-qnn/resolve/main/ChilloutMix_qnn2.28_$suffix.zip (--type sd15npu).",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-qnn/resolve/main/ChilloutMix_qnn2.28_$suffix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sd15NpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
+                searchKeywords = listOf("chilloutmix", "sd15", "qnn", "npu", "snapdragon", "portrait"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_ANYTHING_V5_NPU,
+                displayName = "Anything V5.0 (NPU)",
+                version = "v5.0 QNN 2.28 ($suffix)",
+                developer = "xororz / Yuno779",
+                baseModelAuthor = "Yuno779",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 QNN HTP (sd15npu)",
+                localDreamBackendType = "sd15npu",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 1_100_000_000L,
+                approximateSizeLabel = "1.1 GB",
+                minRamMb = 6144,
+                recommendedRamMb = 8192,
+                minSnapdragonTier = 1,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–6s / 20 steps (Hexagon NPU)",
+                qualityRating = 4,
+                speedRating = 5,
+                description = "Anything V5.0 biên dịch QNN 2.28 tăng tốc trên Qualcomm Hexagon NPU (V68+).",
+                technicalNotes = "Nguồn: xororz/sd-qnn/resolve/main/AnythingV5_qnn2.28_$suffix.zip (--type sd15npu).",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-qnn/resolve/main/AnythingV5_qnn2.28_$suffix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sd15NpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
+                searchKeywords = listOf("anythingv5", "anything", "anime", "sd15", "qnn", "npu", "snapdragon"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_QTEAMIX_NPU,
+                displayName = "QteaMix (NPU)",
+                version = "v1.0 QNN 2.28 ($suffix)",
+                developer = "xororz",
+                baseModelAuthor = "QteaMix",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 QNN HTP (sd15npu)",
+                localDreamBackendType = "sd15npu",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 1_100_000_000L,
+                approximateSizeLabel = "1.1 GB",
+                minRamMb = 6144,
+                recommendedRamMb = 8192,
+                minSnapdragonTier = 1,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–6s / 20 steps (Hexagon NPU)",
+                qualityRating = 4,
+                speedRating = 5,
+                description = "QteaMix Chibi Anime biên dịch QNN 2.28 cho Qualcomm Hexagon NPU.",
+                technicalNotes = "Nguồn: xororz/sd-qnn/resolve/main/QteaMix_qnn2.28_$suffix.zip (--type sd15npu).",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-qnn/resolve/main/QteaMix_qnn2.28_$suffix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sd15NpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
+                searchKeywords = listOf("qteamix", "chibi", "anime", "sd15", "qnn", "npu"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_CUTEYUKIMIX_NPU,
+                displayName = "CuteYukiMix (NPU)",
+                version = "v1.0 QNN 2.28 ($suffix)",
+                developer = "xororz",
+                baseModelAuthor = "CuteYukiMix",
+                modelFamily = "SD 1.5",
+                architecture = "SD 1.5 QNN HTP (sd15npu)",
+                localDreamBackendType = "sd15npu",
+                runtimeFamily = ModelRuntimeFamily.QNN_NPU,
+                architectureFamily = ModelArchitectureFamily.SD15,
+                sizeTier = ModelSizeTier.UNDER_1_5GB,
+                fileFormat = "ZIP (.bin QNN + .mnn CLIP)",
+                downloadSizeBytes = 1_100_000_000L,
+                approximateSizeLabel = "1.1 GB",
+                minRamMb = 6144,
+                recommendedRamMb = 8192,
+                minSnapdragonTier = 1,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "2.5–6s / 20 steps (Hexagon NPU)",
+                qualityRating = 4,
+                speedRating = 5,
+                description = "CuteYukiMix Anime biên dịch QNN 2.28 cho Qualcomm Hexagon NPU.",
+                technicalNotes = "Nguồn: xororz/sd-qnn/resolve/main/CuteYukiMix_qnn2.28_$suffix.zip (--type sd15npu).",
+                officialSourceUrl = "https://huggingface.co/xororz/sd-qnn",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sd-qnn/resolve/main/CuteYukiMix_qnn2.28_$suffix.zip",
+                isZipArchive = true,
+                licenseName = "CreativeML Open RAIL-M",
+                isLightweight = true,
+                isPhotorealisticSpecialized = false,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "QnnHtp"),
+                requiredWeightFiles = sd15NpuWeightFiles(),
+                verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
+                searchKeywords = listOf("cuteyukimix", "anime", "sd15", "qnn", "npu"),
+                parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            )
+        )
+    }
+
+    private val dynamicCustomModels = mutableListOf<AiModelSpec>()
+
+    val allModels: List<AiModelSpec>
+        get() = buildBuiltInCatalog() + synchronized(dynamicCustomModels) { dynamicCustomModels.toList() }
+
+    fun findById(modelId: String): AiModelSpec? = allModels.find { it.id == modelId }
+
+    /**
+     * Multi-field case-insensitive search across model name, ID, author, family,
+     * architecture, backend, format, description, and keywords.
+     */
+    fun matchesSearchQuery(spec: AiModelSpec, rawQuery: String): Boolean {
+        val q = rawQuery.trim().lowercase()
+        if (q.isEmpty()) return true
+        val tokens = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val searchableBlob = buildString {
+            append(spec.id.lowercase()).append(' ')
+            append(spec.displayName.lowercase()).append(' ')
+            append(spec.version.lowercase()).append(' ')
+            append(spec.developer.lowercase()).append(' ')
+            append(spec.baseModelAuthor.lowercase()).append(' ')
+            append(spec.modelFamily.lowercase()).append(' ')
+            append(spec.architecture.lowercase()).append(' ')
+            append(spec.localDreamBackendType.lowercase()).append(' ')
+            append(spec.runtimeFamily.label.lowercase()).append(' ')
+            append(spec.architectureFamily.label.lowercase()).append(' ')
+            append(spec.fileFormat.lowercase()).append(' ')
+            append(spec.description.lowercase()).append(' ')
+            append(spec.technicalNotes.lowercase()).append(' ')
+            spec.supportedBackends.forEach { b ->
+                append(b.displayName.lowercase()).append(' ')
+                append(b.shortTag.lowercase()).append(' ')
+                append(b.shortLabel.lowercase()).append(' ')
+            }
+            spec.searchKeywords.forEach { kw ->
+                append(kw.lowercase()).append(' ')
+            }
+        }
+        return tokens.all { token -> searchableBlob.contains(token) }
+    }
+
+    fun searchModels(query: String): List<AiModelSpec> {
+        return allModels.filter { matchesSearchQuery(it, query) }
+    }
+
+    /**
+     * Allows updating/extending the catalog from a remote or local JSON manifest
+     * without recompiling the app.
+     */
+    fun updateDynamicModelsFromManifest(jsonText: String): Result<Int> {
+        return try {
+            val root = JSONObject(jsonText)
+            val arr = root.optJSONArray("models") ?: JSONArray()
+            val parsed = mutableListOf<AiModelSpec>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val id = obj.getString("id").trim()
+                if (id.isEmpty() || buildBuiltInCatalog().any { it.id == id }) continue
+                val name = obj.optString("displayName", id)
+                val version = obj.optString("version", "1.0")
+                val dev = obj.optString("developer", "Custom Local Dream")
+                val family = obj.optString("modelFamily", "SD 1.5")
+                val backendType = obj.optString("localDreamBackendType", "sd15cpu")
+                val sizeBytes = obj.optLong("downloadSizeBytes", 1_200_000_000L)
+                val minRam = obj.optInt("minRamMb", 4096)
+                val downloadUrl = obj.optString("downloadPackageUrl", "https://huggingface.co/xororz/sd-mnn")
+                val weightFileName = obj.optString("primaryWeightFileName", "unet.mnn")
+                val minValidBytes = obj.optLong("minValidSizeBytes", 16384L)
+                val keywordsArr = obj.optJSONArray("keywords")
+                val extraKeywords = mutableListOf<String>()
+                if (keywordsArr != null) {
+                    for (k in 0 until keywordsArr.length()) {
+                        extraKeywords.add(keywordsArr.optString(k))
+                    }
+                }
+                parsed.add(
+                    AiModelSpec(
+                        id = id,
+                        displayName = name,
+                        version = version,
+                        developer = dev,
+                        baseModelAuthor = obj.optString("baseModelAuthor", dev),
+                        modelFamily = family,
+                        architecture = obj.optString("architecture", "Custom Local Dream ($backendType)"),
+                        localDreamBackendType = backendType,
+                        runtimeFamily = if (backendType == "sd15cpu") ModelRuntimeFamily.MNN_CPU_GPU else ModelRuntimeFamily.QNN_NPU,
+                        architectureFamily = if (family.contains("FLUX", true)) ModelArchitectureFamily.FLUX_DIT else if (family.contains("SDXL", true)) ModelArchitectureFamily.SDXL else ModelArchitectureFamily.SD15,
+                        sizeTier = if (sizeBytes <= 1_500_000_000L) ModelSizeTier.UNDER_1_5GB else ModelSizeTier.OVER_3GB,
+                        fileFormat = obj.optString("fileFormat", "ZIP (.mnn / .bin)"),
+                        downloadSizeBytes = sizeBytes,
+                        approximateSizeLabel = "${sizeBytes / (1024 * 1024)} MB",
+                        minRamMb = minRam,
+                        recommendedRamMb = minRam + 2048,
+                        minSnapdragonTier = if (backendType == "sd15cpu") 0 else 1,
+                        supportedBackends = listOf(ComputeBackend.MNN_ARM_CPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                        capabilities = setOf(ModelTaskCapability.TEXT_TO_IMAGE, ModelTaskCapability.IMAGE_TO_IMAGE),
+                        expectedLatencyLabel = "Tùy thiết bị",
+                        qualityRating = 4,
+                        speedRating = 4,
+                        description = obj.optString("description", "Model mở rộng từ Manifest JSON."),
+                        technicalNotes = "Nạp động qua Manifest JSON.",
+                        officialSourceUrl = downloadUrl,
+                        downloadPackageUrl = downloadUrl,
+                        isZipArchive = downloadUrl.endsWith(".zip", ignoreCase = true),
+                        licenseName = obj.optString("licenseName", "Custom License"),
+                        isLightweight = sizeBytes < 1_500_000_000L,
+                        isPhotorealisticSpecialized = true,
+                        requiresVerifiedQnnContextBinary = backendType != "sd15cpu",
+                        requiredNativeJniLibs = listOf("stable_diffusion_core"),
+                        requiredWeightFiles = listOf(
+                            RequiredWeightFileSpec(
+                                fileName = weightFileName,
+                                description = "Primary Weight File",
+                                minValidSizeBytes = minValidBytes
+                            )
+                        ),
+                        searchKeywords = extraKeywords + listOf(id, name.lowercase(), family.lowercase()),
+                        parameterSpec = sd15ParameterSpec,
+                        engineId = "engine_local_dream"
+                    )
+                )
+            }
+            synchronized(dynamicCustomModels) {
+                dynamicCustomModels.clear()
+                dynamicCustomModels.addAll(parsed)
+            }
+            Result.success(parsed.size)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun exportCatalogManifestJson(): String {
+        val arr = JSONArray()
+        allModels.forEach { m ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", m.id)
+                    put("displayName", m.displayName)
+                    put("version", m.version)
+                    put("developer", m.developer)
+                    put("modelFamily", m.modelFamily)
+                    put("localDreamBackendType", m.localDreamBackendType)
+                    put("downloadSizeBytes", m.downloadSizeBytes)
+                    put("minRamMb", m.minRamMb)
+                    put("downloadPackageUrl", m.downloadPackageUrl)
+                }
+            )
+        }
+        return JSONObject().put("models", arr).toString(2)
+    }
+
+    fun resolveDownloadUrlForSoc(spec: AiModelSpec, socModel: String): String {
+        if (spec.localDreamBackendType != "sd15npu") return spec.downloadPackageUrl
+        val suffix = getChipsetSuffix(socModel) ?: "min"
+        return spec.downloadPackageUrl.replace(Regex("_(8gen1|8gen2|min)\\.zip$"), "_${suffix}.zip")
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "My AI",
+  "description": "Ứng dụng tạo và chỉnh sửa ảnh AI local trên Android tối ưu hóa cho Qualcomm Snapdragon NPU, tích hợp kiến trúc Local Dream, quản lý đa model (FLUX.2 Klein 4B, CyberRealistic XL v10.0), Shared Workspace Memory và Research trực tuyến.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

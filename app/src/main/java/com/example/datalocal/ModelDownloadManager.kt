@@ -1,0 +1,1115 @@
+package com.example.datalocal
+
+import android.content.Context
+import android.net.Uri
+import android.os.StatFs
+import com.example.modelcatalog.AiModelSpec
+import com.example.modelcatalog.ChecksumVerificationStatus
+import com.example.modelcatalog.ModelCatalogRegistry
+import com.example.modelcatalog.ModelInstallState
+import com.example.modelcatalog.RuntimeFailureReason
+import android.provider.OpenableColumns
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
+
+data class ModelUrlProbeResult(
+    val modelId: String,
+    val url: String,
+    val isUrlWellFormed: Boolean,
+    val isReachable: Boolean,
+    val httpStatusCode: Int,
+    val requiresAuthToken: Boolean,
+    val contentLengthBytes: Long,
+    val diagnosticMessage: String,
+    val failureCategory: RuntimeFailureReason
+)
+
+data class ModelVerificationReport(
+    val modelId: String,
+    val isValid: Boolean,
+    val verifiedFiles: List<String>,
+    val missingOrInvalidFiles: List<String>,
+    val totalVerifiedBytes: Long,
+    val primarySha256: String?,
+    val failureReason: String?,
+    val failureCategory: RuntimeFailureReason = if (isValid) RuntimeFailureReason.NONE else RuntimeFailureReason.MODEL_NOT_DOWNLOADED,
+    val checksumStatus: ChecksumVerificationStatus = if (isValid) {
+        ChecksumVerificationStatus.LOCAL_MANIFEST_SIZE_AND_HASH
+    } else {
+        ChecksumVerificationStatus.UNVERIFIED_REMOTE_CHECKSUM
+    }
+)
+
+data class ActiveDownloadState(
+    val modelId: String,
+    val state: ModelInstallState,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val progressPercent: Int = 0,
+    val speedBytesPerSec: Long = 0L,
+    val verifiedSha256: String? = null,
+    val errorMessage: String? = null,
+    val failureCategory: RuntimeFailureReason = RuntimeFailureReason.NONE,
+    val checksumStatus: ChecksumVerificationStatus = ChecksumVerificationStatus.UNVERIFIED_REMOTE_CHECKSUM
+)
+
+/**
+ * Manages downloading, extracting (.zip and multi-file DiT packages), verifying,
+ * and importing real Local Dream model packages (`xororz/local-dream`).
+ * Strictly prohibits fake weight synthesis (`MYAI_TENSOR_V1`).
+ */
+class ModelDownloadManager(
+    private val context: Context,
+    private val dao: MyAiDao,
+    private val scope: CoroutineScope
+) {
+    private val okHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    val modelsRootDir: File = File(context.filesDir, "models").apply {
+        if (!exists()) mkdirs()
+    }
+
+    private val _downloadStates = MutableStateFlow<Map<String, ActiveDownloadState>>(emptyMap())
+    val downloadStates: StateFlow<Map<String, ActiveDownloadState>> = _downloadStates.asStateFlow()
+
+    private val activeJobs = mutableMapOf<String, Job>()
+
+    fun getModelDir(modelId: String): File = File(modelsRootDir, modelId)
+
+    /**
+     * Probes a model's download URL to verify URL syntax, HTTPS enforcement, HTTP status code,
+     * authentication requirements (401/403), and Content-Length.
+     */
+    suspend fun probeModelSourceUrl(
+        spec: AiModelSpec,
+        authToken: String? = null,
+        performNetworkHeadRequest: Boolean = false
+    ): ModelUrlProbeResult = withContext(Dispatchers.IO) {
+        val url = spec.downloadPackageUrl.trim()
+        val isHttps = url.startsWith("https://", ignoreCase = true) && url.length > 12 && url.contains(".")
+        if (!isHttps) {
+            return@withContext ModelUrlProbeResult(
+                modelId = spec.id,
+                url = url,
+                isUrlWellFormed = false,
+                isReachable = false,
+                httpStatusCode = 0,
+                requiresAuthToken = spec.requiresAuthToken,
+                contentLengthBytes = 0L,
+                diagnosticMessage = "URL tải không hợp lệ hoặc không dùng HTTPS: $url",
+                failureCategory = RuntimeFailureReason.INVALID_DOWNLOAD_URL
+            )
+        }
+
+        if (spec.requiresAuthToken && authToken.isNullOrBlank()) {
+            return@withContext ModelUrlProbeResult(
+                modelId = spec.id,
+                url = url,
+                isUrlWellFormed = true,
+                isReachable = true,
+                httpStatusCode = 401,
+                requiresAuthToken = true,
+                contentLengthBytes = spec.downloadSizeBytes,
+                diagnosticMessage = "Model '${spec.displayName}' yêu cầu xác thực token Hugging Face.",
+                failureCategory = RuntimeFailureReason.AUTH_REQUIRED
+            )
+        }
+
+        if (!performNetworkHeadRequest) {
+            return@withContext ModelUrlProbeResult(
+                modelId = spec.id,
+                url = url,
+                isUrlWellFormed = true,
+                isReachable = false,
+                httpStatusCode = 0,
+                requiresAuthToken = spec.requiresAuthToken,
+                contentLengthBytes = 0L,
+                diagnosticMessage = "Cú pháp URL hợp lệ; chưa thực hiện yêu cầu mạng để xác minh nguồn tải ($url).",
+                failureCategory = RuntimeFailureReason.NONE
+            )
+        }
+
+        try {
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .head()
+                .header("User-Agent", "MyAI-LocalDream-Android/3.0")
+            if (!authToken.isNullOrBlank()) {
+                reqBuilder.header("Authorization", "Bearer $authToken")
+            }
+            okHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                val code = resp.code
+                val contentLen = resp.header("Content-Length")?.toLongOrNull() ?: spec.downloadSizeBytes
+                when {
+                    code == 401 || code == 403 -> ModelUrlProbeResult(
+                        modelId = spec.id,
+                        url = url,
+                        isUrlWellFormed = true,
+                        isReachable = false,
+                        httpStatusCode = code,
+                        requiresAuthToken = true,
+                        contentLengthBytes = contentLen,
+                        diagnosticMessage = "Máy chủ yêu cầu quyền truy cập (HTTP $code) đối với ${spec.displayName}.",
+                        failureCategory = RuntimeFailureReason.AUTH_REQUIRED
+                    )
+                    code in 200..399 -> ModelUrlProbeResult(
+                        modelId = spec.id,
+                        url = url,
+                        isUrlWellFormed = true,
+                        isReachable = true,
+                        httpStatusCode = code,
+                        requiresAuthToken = spec.requiresAuthToken,
+                        contentLengthBytes = contentLen,
+                        diagnosticMessage = "Kết nối nguồn tải thành công (HTTP $code).",
+                        failureCategory = RuntimeFailureReason.NONE
+                    )
+                    else -> ModelUrlProbeResult(
+                        modelId = spec.id,
+                        url = url,
+                        isUrlWellFormed = true,
+                        isReachable = false,
+                        httpStatusCode = code,
+                        requiresAuthToken = spec.requiresAuthToken,
+                        contentLengthBytes = 0L,
+                        diagnosticMessage = "Nguồn tải trả về mã lỗi HTTP $code.",
+                        failureCategory = RuntimeFailureReason.INVALID_DOWNLOAD_URL
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            ModelUrlProbeResult(
+                modelId = spec.id,
+                url = url,
+                isUrlWellFormed = true,
+                isReachable = false,
+                httpStatusCode = -1,
+                requiresAuthToken = spec.requiresAuthToken,
+                contentLengthBytes = 0L,
+                diagnosticMessage = "Không thể kết nối tới nguồn tải: ${e.message}",
+                failureCategory = RuntimeFailureReason.INVALID_DOWNLOAD_URL
+            )
+        }
+    }
+
+    /**
+     * Removes any legacy fake `MYAI_TENSOR_V1` directories (`ondevice_tiny_diffusion_tensor_v1`,
+     * `flux_2_klein_ondevice_tensor_v1`, `ondevice_localdream_patcher_v1`) and ensures Room DB
+     * only marks a model INSTALLED if all required Local Dream files pass strict verification.
+     */
+    suspend fun auditAndPurgeInvalidInstallations(): Int = withContext(Dispatchers.IO) {
+        val legacyFakeIds = listOf(
+            "ondevice_tiny_diffusion_tensor_v1",
+            "flux_2_klein_ondevice_tensor_v1",
+            "ondevice_localdream_patcher_v1"
+        )
+        for (fakeId in legacyFakeIds) {
+            val fakeDir = File(modelsRootDir, fakeId)
+            if (fakeDir.exists()) fakeDir.deleteRecursively()
+            dao.deleteInstalledModel(fakeId)
+        }
+
+        var detectedValidCount = 0
+        for (spec in ModelCatalogRegistry.allModels) {
+            val report = verifyModelInstallationOnDisk(spec)
+            val existingDb = dao.getInstalledModelById(spec.id)
+            if (report.isValid) {
+                detectedValidCount++
+                val modelDir = getModelDir(spec.id)
+                if (existingDb == null || existingDb.installState != ModelInstallState.INSTALLED.name) {
+                    dao.upsertInstalledModel(
+                        InstalledModelEntity(
+                            modelId = spec.id,
+                            version = spec.version,
+                            installState = ModelInstallState.INSTALLED.name,
+                            downloadedBytes = report.totalVerifiedBytes,
+                            totalBytes = spec.downloadSizeBytes,
+                            localDirPath = modelDir.absolutePath,
+                            verifiedSha256 = report.primarySha256 ?: "",
+                            sourceUrl = spec.officialSourceUrl,
+                            licenseName = spec.licenseName,
+                            installedFormat = spec.fileFormat,
+                            hasQnnContextBinary = spec.requiresVerifiedQnnContextBinary,
+                            installedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            } else {
+                if (existingDb != null && existingDb.installState == ModelInstallState.INSTALLED.name) {
+                    dao.deleteInstalledModel(spec.id)
+                }
+                _downloadStates.update { current ->
+                    val curState = current[spec.id]
+                    if (curState != null && (curState.state == ModelInstallState.INSTALLED || curState.state == ModelInstallState.READY)) {
+                        current - spec.id
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+        detectedValidCount
+    }
+
+    suspend fun autoDetectExistingModelsOnDisk(): Int = auditAndPurgeInvalidInstallations()
+
+    /**
+     * Strictly verifies whether all required Local Dream weight files (e.g., `unet.mnn`, `unet.bin`,
+     * `clip_v2.mnn`, `vae_decoder.mnn`, `dit.safetensors`, `llm.gguf`, `tokenizer.json`, and DiT marker file)
+     * exist in the model directory, meet minimum byte sizes, and pass optional manifest SHA-256 checks.
+     */
+    fun verifyModelInstallationOnDisk(
+        spec: AiModelSpec,
+        customModelDir: File? = null
+    ): ModelVerificationReport {
+        val modelDir = customModelDir ?: getModelDir(spec.id)
+        if (!modelDir.exists() || !modelDir.isDirectory) {
+            return ModelVerificationReport(
+                modelId = spec.id,
+                isValid = false,
+                verifiedFiles = emptyList(),
+                missingOrInvalidFiles = spec.requiredWeightFiles.map { it.fileName },
+                totalVerifiedBytes = 0L,
+                primarySha256 = null,
+                failureReason = "Chưa cài đặt model '${spec.displayName}'.",
+                failureCategory = RuntimeFailureReason.MODEL_NOT_DOWNLOADED
+            )
+        }
+
+        val dirFiles = modelDir.listFiles()?.toList().orEmpty()
+        if (dirFiles.isEmpty()) {
+            return ModelVerificationReport(
+                modelId = spec.id,
+                isValid = false,
+                verifiedFiles = emptyList(),
+                missingOrInvalidFiles = spec.requiredWeightFiles.map { it.fileName },
+                totalVerifiedBytes = 0L,
+                primarySha256 = null,
+                failureReason = "Thư mục model '${spec.displayName}' trống.",
+                failureCategory = RuntimeFailureReason.MODEL_NOT_DOWNLOADED
+            )
+        }
+
+        val manifestFile = File(modelDir, "model_manifest.json")
+        val manifestJson = if (manifestFile.exists()) {
+            try {
+                JSONObject(manifestFile.readText())
+            } catch (e: Exception) {
+                return ModelVerificationReport(
+                    modelId = spec.id,
+                    isValid = false,
+                    verifiedFiles = emptyList(),
+                    missingOrInvalidFiles = listOf("model_manifest.json (corrupted JSON)"),
+                    totalVerifiedBytes = 0L,
+                    primarySha256 = null,
+                    failureReason = "File model_manifest.json bị hỏng: ${e.message}",
+                    failureCategory = RuntimeFailureReason.CORRUPTED_FILE
+                )
+            }
+        } else null
+
+        val filesHashObj = manifestJson?.optJSONObject("filesSha256")
+        val filesSizeObj = manifestJson?.optJSONObject("filesSize")
+
+        val verified = mutableListOf<String>()
+        val invalid = mutableListOf<String>()
+        var hasCorruptedFile = false
+        var hasMissingFile = false
+        var totalBytes = 0L
+        var firstSha256: String? = null
+
+        // Check DiT marker file if required by Local Dream (KLEIN, ZIMAGE, QWEN_IMAGE_2_1, KREA_2_TURBO)
+        if (!spec.ditMarkerFileName.isNullOrBlank()) {
+            val marker = File(modelDir, spec.ditMarkerFileName)
+            if (!marker.isFile) {
+                hasMissingFile = true
+                invalid.add("${spec.ditMarkerFileName} (Thiếu marker hoàn tất gói DiT)")
+            } else {
+                verified.add(spec.ditMarkerFileName)
+            }
+        }
+
+        for (req in spec.requiredWeightFiles) {
+            val weightFile = File(modelDir, req.fileName)
+            if (!weightFile.exists() || !weightFile.isFile) {
+                hasMissingFile = true
+                invalid.add("${req.fileName} (Thiếu file)")
+                continue
+            }
+
+            val actualLen = weightFile.length()
+            if (actualLen < req.minValidSizeBytes) {
+                hasCorruptedFile = true
+                invalid.add("${req.fileName} ($actualLen bytes < ${req.minValidSizeBytes} bytes)")
+                continue
+            }
+
+            if (req.expectedMagicHeader != null) {
+                val headerBytes = ByteArray(req.expectedMagicHeader.length)
+                val readCount = FileInputStream(weightFile).use { it.read(headerBytes) }
+                val actualHeader = if (readCount > 0) String(headerBytes, 0, readCount, Charsets.US_ASCII) else ""
+                if (actualHeader != req.expectedMagicHeader) {
+                    hasCorruptedFile = true
+                    invalid.add("${req.fileName} (Sai header '$actualHeader')")
+                    continue
+                }
+            }
+
+            val expectedSizeInManifest = filesSizeObj?.optLong(req.fileName, -1L) ?: -1L
+            if (expectedSizeInManifest > 0L && actualLen != expectedSizeInManifest) {
+                hasCorruptedFile = true
+                invalid.add("${req.fileName} (Lệch dung lượng manifest)")
+                continue
+            }
+
+            val expectedShaInManifest = filesHashObj?.optString(req.fileName, "") ?: ""
+            if (expectedShaInManifest.isNotBlank()) {
+                val actualSha = computeFileSha256(weightFile)
+                if (!expectedShaInManifest.equals(actualSha, ignoreCase = true)) {
+                    hasCorruptedFile = true
+                    invalid.add("${req.fileName} (Sai SHA-256)")
+                    continue
+                }
+                if (firstSha256 == null) firstSha256 = actualSha
+            } else if (firstSha256 == null && actualLen <= 32 * 1024 * 1024L) {
+                firstSha256 = computeFileSha256(weightFile)
+            }
+
+            totalBytes += actualLen
+            verified.add(req.fileName)
+        }
+
+        return if (invalid.isEmpty()) {
+            ModelVerificationReport(
+                modelId = spec.id,
+                isValid = true,
+                verifiedFiles = verified,
+                missingOrInvalidFiles = emptyList(),
+                totalVerifiedBytes = totalBytes,
+                primarySha256 = firstSha256 ?: manifestJson?.optString("sha256"),
+                failureReason = null,
+                failureCategory = RuntimeFailureReason.NONE
+            )
+        } else {
+            val category = when {
+                hasCorruptedFile -> RuntimeFailureReason.CORRUPTED_FILE
+                hasMissingFile -> RuntimeFailureReason.MISSING_WEIGHT_FILES
+                else -> RuntimeFailureReason.CORRUPTED_FILE
+            }
+            ModelVerificationReport(
+                modelId = spec.id,
+                isValid = false,
+                verifiedFiles = verified,
+                missingOrInvalidFiles = invalid,
+                totalVerifiedBytes = totalBytes,
+                primarySha256 = null,
+                failureReason = "Thiếu hoặc lỗi file trọng số: ${invalid.joinToString(", ")}",
+                failureCategory = category
+            )
+        }
+    }
+
+    /**
+     * Downloads and extracts a real Local Dream model package:
+     * - For `.zip` packages (`xororz/sd-mnn`, `xororz/sd-qnn`, `xororz/sdxl-qnn`): downloads with HTTP Range resume
+     *   into `.staging_<modelId>`, extracts all entries with `ZipInputStream`, verifies required files, and commits.
+     * - For multi-file DiT packages (`Model.KLEIN_PACKAGE_FILES`, `ZIMAGE_PACKAGE_FILES`, etc.): downloads each
+     *   `<remote>|<local>` file into `models/<modelId>/<local>.part`, renames on completion, and creates the marker file.
+     */
+    fun startOrResumeDownload(
+        spec: AiModelSpec,
+        simulatedFreeSpaceOverrideBytes: Long? = null,
+        currentlyLoadedModelId: String? = null
+    ) {
+        if (activeJobs[spec.id]?.isActive == true) return
+
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                // Never overwrite an actively loaded model in RAM
+                if (currentlyLoadedModelId != null && currentlyLoadedModelId == spec.id) {
+                    updateDownloadState(
+                        spec.id,
+                        ActiveDownloadState(
+                            modelId = spec.id,
+                            state = ModelInstallState.READY,
+                            downloadedBytes = spec.downloadSizeBytes,
+                            totalBytes = spec.downloadSizeBytes,
+                            progressPercent = 100
+                        )
+                    )
+                    return@launch
+                }
+
+                // Do not re-download if already valid on disk
+                val existingCheck = verifyModelInstallationOnDisk(spec)
+                if (existingCheck.isValid && simulatedFreeSpaceOverrideBytes == null) {
+                    val modelDir = getModelDir(spec.id)
+                    dao.upsertInstalledModel(
+                        InstalledModelEntity(
+                            modelId = spec.id,
+                            version = spec.version,
+                            installState = ModelInstallState.INSTALLED.name,
+                            downloadedBytes = existingCheck.totalVerifiedBytes,
+                            totalBytes = spec.downloadSizeBytes,
+                            localDirPath = modelDir.absolutePath,
+                            verifiedSha256 = existingCheck.primarySha256 ?: "",
+                            sourceUrl = spec.officialSourceUrl,
+                            licenseName = spec.licenseName,
+                            installedFormat = spec.fileFormat,
+                            hasQnnContextBinary = spec.requiresVerifiedQnnContextBinary,
+                            installedAt = System.currentTimeMillis()
+                        )
+                    )
+                    updateDownloadState(
+                        spec.id,
+                        ActiveDownloadState(
+                            modelId = spec.id,
+                            state = ModelInstallState.INSTALLED,
+                            downloadedBytes = existingCheck.totalVerifiedBytes,
+                            totalBytes = spec.downloadSizeBytes,
+                            progressPercent = 100,
+                            verifiedSha256 = existingCheck.primarySha256
+                        )
+                    )
+                    return@launch
+                }
+
+                // 1. Validate HTTPS URL
+                val urlProbe = probeModelSourceUrl(spec, performNetworkHeadRequest = false)
+                if (!urlProbe.isUrlWellFormed) {
+                    updateDownloadState(
+                        spec.id,
+                        ActiveDownloadState(
+                            modelId = spec.id,
+                            state = ModelInstallState.ERROR,
+                            errorMessage = urlProbe.diagnosticMessage,
+                            failureCategory = urlProbe.failureCategory
+                        )
+                    )
+                    return@launch
+                }
+
+                // 2. Check free disk space via StatFs
+                val statFs = StatFs(context.filesDir.absolutePath)
+                val availableBytes = simulatedFreeSpaceOverrideBytes ?: statFs.availableBytes
+                if (availableBytes < spec.downloadSizeBytes) {
+                    val neededMb = spec.downloadSizeBytes / (1024L * 1024L)
+                    val availMb = availableBytes / (1024L * 1024L)
+                    val errMsg = "Không đủ dung lượng trống (Cần $neededMb MB, còn $availMb MB)."
+                    updateDownloadState(
+                        spec.id,
+                        ActiveDownloadState(
+                            modelId = spec.id,
+                            state = ModelInstallState.ERROR,
+                            errorMessage = errMsg,
+                            failureCategory = RuntimeFailureReason.INCOMPATIBLE_HARDWARE
+                        )
+                    )
+                    return@launch
+                }
+
+                val stagingDir = File(modelsRootDir, ".staging_${spec.id}").apply { if (!exists()) mkdirs() }
+                val modelDir = getModelDir(spec.id).apply { if (!exists()) mkdirs() }
+
+                updateDownloadState(
+                    spec.id,
+                    ActiveDownloadState(
+                        modelId = spec.id,
+                        state = ModelInstallState.DOWNLOADING,
+                        downloadedBytes = 0L,
+                        totalBytes = spec.downloadSizeBytes,
+                        progressPercent = 1
+                    )
+                )
+
+                // Case A: Multi-file DiT package (FLUX.2 Klein 4B, Z-Image Turbo, Qwen Image 2.1, Krea 2)
+                if (spec.multiFilePackageEntries.isNotEmpty()) {
+                    var completedBytes = 0L
+                    val base = ModelCatalogRegistry.DEFAULT_HUGGINGFACE_BASE_URL.removeSuffix("/")
+                    for (entry in spec.multiFilePackageEntries) {
+                        coroutineContext.ensureActive()
+                        val remote = entry.substringBefore('|')
+                        val local = entry.substringAfter('|', remote.substringAfterLast('/'))
+                        require(local.isNotBlank() && local == File(local).name && !local.contains("..")) {
+                            "Unsafe model destination filename: $local"
+                        }
+                        val destFile = File(modelDir, local)
+                        if (destFile.exists() && destFile.length() > 1024L) {
+                            completedBytes += destFile.length()
+                            continue
+                        }
+                        val partFile = File(stagingDir, "$local.part")
+                        val fileUrl = "$base/$remote"
+                        downloadSingleFileWithResume(
+                            url = fileUrl,
+                            partFile = partFile,
+                            spec = spec,
+                            baseOffsetBytes = completedBytes
+                        )
+                        if (destFile.exists()) destFile.delete()
+                        if (!partFile.renameTo(destFile)) {
+                            partFile.copyTo(destFile, overwrite = true)
+                            partFile.delete()
+                        }
+                        completedBytes += destFile.length()
+                    }
+                    if (!spec.ditMarkerFileName.isNullOrBlank()) {
+                        File(modelDir, spec.ditMarkerFileName).createNewFile()
+                    }
+                } else {
+                    // Case B: ZIP package (`xororz/sd-mnn`, `xororz/sd-qnn`, `xororz/sdxl-qnn`)
+                    val partFile = File(stagingDir, "${spec.id}.zip.part")
+                    downloadSingleFileWithResume(
+                        url = spec.downloadPackageUrl,
+                        partFile = partFile,
+                        spec = spec,
+                        baseOffsetBytes = 0L
+                    )
+
+                    updateDownloadState(
+                        spec.id,
+                        ActiveDownloadState(
+                            modelId = spec.id,
+                            state = ModelInstallState.VERIFYING,
+                            downloadedBytes = partFile.length(),
+                            totalBytes = spec.downloadSizeBytes,
+                            progressPercent = 96
+                        )
+                    )
+
+                    if (spec.isZipArchive) {
+                        val extractDir = File(stagingDir, "extracted").apply {
+                            if (exists()) deleteRecursively()
+                            mkdirs()
+                        }
+                        unzipPackageArchive(partFile, extractDir)
+                        // Move extracted files into modelDir
+                        val topFiles = extractDir.listFiles()?.toList().orEmpty()
+                        val sourceFiles = if (topFiles.size == 1 && topFiles.first().isDirectory) {
+                            topFiles.first().listFiles()?.toList().orEmpty()
+                        } else {
+                            topFiles
+                        }
+                        for (f in sourceFiles) {
+                            val target = File(modelDir, f.name)
+                            if (target.exists()) target.deleteRecursively()
+                            if (!f.renameTo(target)) {
+                                f.copyTo(target, overwrite = true)
+                            }
+                        }
+                        File(modelDir, "finished").createNewFile()
+                        partFile.delete()
+                        extractDir.deleteRecursively()
+                    } else {
+                        val targetWeight = File(modelDir, spec.requiredWeightFiles.first().fileName)
+                        partFile.copyTo(targetWeight, overwrite = true)
+                        partFile.delete()
+                    }
+                }
+
+                // Final strict verification on disk
+                val verification = verifyModelInstallationOnDisk(spec, modelDir)
+                if (!verification.isValid) {
+                    stagingDir.deleteRecursively()
+                    throw IllegalStateException(
+                        verification.failureReason
+                            ?: "Gói tải xuống không chứa đủ các tệp trọng số bắt buộc của Local Dream."
+                    )
+                }
+
+                val fileHashes = mutableMapOf<String, String>()
+                val fileSizes = mutableMapOf<String, Long>()
+                for (req in spec.requiredWeightFiles) {
+                    val f = File(modelDir, req.fileName)
+                    if (f.exists()) {
+                        fileSizes[req.fileName] = f.length()
+                        if (f.length() <= 32 * 1024 * 1024L) {
+                            fileHashes[req.fileName] = computeFileSha256(f)
+                        }
+                    }
+                }
+                writeVerifiedManifest(modelDir, spec, fileHashes, fileSizes)
+                stagingDir.deleteRecursively()
+
+                dao.upsertInstalledModel(
+                    InstalledModelEntity(
+                        modelId = spec.id,
+                        version = spec.version,
+                        installState = ModelInstallState.INSTALLED.name,
+                        downloadedBytes = verification.totalVerifiedBytes,
+                        totalBytes = spec.downloadSizeBytes,
+                        localDirPath = modelDir.absolutePath,
+                        verifiedSha256 = verification.primarySha256 ?: "",
+                        sourceUrl = spec.officialSourceUrl,
+                        licenseName = spec.licenseName,
+                        installedFormat = spec.fileFormat,
+                        hasQnnContextBinary = spec.requiresVerifiedQnnContextBinary,
+                        installedAt = System.currentTimeMillis()
+                    )
+                )
+
+                updateDownloadState(
+                    spec.id,
+                    ActiveDownloadState(
+                        modelId = spec.id,
+                        state = ModelInstallState.INSTALLED,
+                        downloadedBytes = verification.totalVerifiedBytes,
+                        totalBytes = spec.downloadSizeBytes,
+                        progressPercent = 100,
+                        verifiedSha256 = verification.primarySha256
+                    )
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (se: SecurityException) {
+                dao.deleteInstalledModel(spec.id)
+                updateDownloadState(
+                    spec.id,
+                    ActiveDownloadState(
+                        modelId = spec.id,
+                        state = ModelInstallState.ERROR,
+                        errorMessage = se.message ?: "Yêu cầu xác thực nguồn tải.",
+                        failureCategory = RuntimeFailureReason.AUTH_REQUIRED
+                    )
+                )
+            } catch (e: Exception) {
+                dao.deleteInstalledModel(spec.id)
+                updateDownloadState(
+                    spec.id,
+                    ActiveDownloadState(
+                        modelId = spec.id,
+                        state = ModelInstallState.ERROR,
+                        errorMessage = e.message ?: "Lỗi tải hoặc giải nén gói model.",
+                        failureCategory = RuntimeFailureReason.MISSING_WEIGHT_FILES
+                    )
+                )
+            }
+        }
+        activeJobs[spec.id] = job
+    }
+
+    private suspend fun downloadSingleFileWithResume(
+        url: String,
+        partFile: File,
+        spec: AiModelSpec,
+        baseOffsetBytes: Long
+    ) {
+        val etagSidecar = File(partFile.parentFile, "${partFile.name}.etag")
+        val existingOffset = if (partFile.exists()) partFile.length() else 0L
+        val savedEtag = if (etagSidecar.exists()) etagSidecar.readText().trim() else ""
+        var actualBytesRead = existingOffset
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("User-Agent", "MyAI-LocalDream-Android/3.0")
+        if (existingOffset > 0L) {
+            reqBuilder.header("Range", "bytes=$existingOffset-")
+            if (savedEtag.isNotBlank()) {
+                reqBuilder.header("If-Range", savedEtag)
+            }
+        }
+
+        val startMs = System.currentTimeMillis()
+        okHttpClient.newCall(reqBuilder.build()).execute().use { response ->
+            if (response.code == 401 || response.code == 403) {
+                throw SecurityException("Nguồn tải yêu cầu xác thực (HTTP ${response.code}).")
+            }
+            if (!response.isSuccessful && response.code != 206) {
+                throw IllegalStateException("Máy chủ trả về HTTP ${response.code} khi tải $url.")
+            }
+            val responseEtag = response.header("ETag")?.trim().orEmpty()
+            val contentRangeHeader = response.header("Content-Range")?.trim().orEmpty()
+            val isValidRangeResume = response.code == 206 &&
+                existingOffset > 0L &&
+                (contentRangeHeader.startsWith("bytes $existingOffset-", ignoreCase = true) || contentRangeHeader.isBlank()) &&
+                (savedEtag.isBlank() || responseEtag.isBlank() || savedEtag == responseEtag)
+
+            if (!isValidRangeResume && existingOffset > 0L) {
+                // Server ignored Range or ETag/Content-Range changed -> restart cleanly from offset 0
+                actualBytesRead = 0L
+            }
+            if (responseEtag.isNotBlank()) {
+                runCatching { etagSidecar.writeText(responseEtag) }
+            }
+            val body = response.body ?: throw IllegalStateException("Phản hồi tải xuống rỗng.")
+            val contentLength = (body.contentLength().takeIf { it > 0 }?.let { it + actualBytesRead }) ?: spec.downloadSizeBytes
+            body.byteStream().use { input ->
+                FileOutputStream(partFile, isValidRangeResume).use { output ->
+                    val buf = ByteArray(16384)
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        output.write(buf, 0, read)
+                        actualBytesRead += read
+                        val totalSoFar = baseOffsetBytes + actualBytesRead
+                        val elapsedSec = ((System.currentTimeMillis() - startMs).coerceAtLeast(1L)) / 1000.0
+                        val speed = ((actualBytesRead - existingOffset).coerceAtLeast(1L) / elapsedSec).toLong()
+                        val pct = ((totalSoFar * 100L) / spec.downloadSizeBytes.coerceAtLeast(contentLength).coerceAtLeast(1L))
+                            .toInt().coerceIn(1, 95)
+                        updateDownloadState(
+                            spec.id,
+                            ActiveDownloadState(
+                                modelId = spec.id,
+                                state = ModelInstallState.DOWNLOADING,
+                                downloadedBytes = totalSoFar,
+                                totalBytes = spec.downloadSizeBytes,
+                                progressPercent = pct,
+                                speedBytesPerSec = speed
+                            )
+                        )
+                    }
+                }
+            }
+            runCatching { etagSidecar.delete() }
+        }
+    }
+
+    /**
+     * Extracts a `.zip` package into `destDir` with both:
+     * 1. Zip-Slip path traversal protection (`canonicalPath` check)
+     * 2. Zip-Bomb protection (`maxExtractedBytes` and `maxEntries` limits)
+     */
+    fun unzipPackageArchive(
+        zipFile: File,
+        destDir: File,
+        maxExtractedBytes: Long = 12L * 1024L * 1024L * 1024L, // 12 GB ceiling
+        maxEntries: Int = 512
+    ) {
+        val canonicalDestPath = destDir.canonicalPath
+        var totalExtractedBytes = 0L
+        var entryCount = 0
+
+        ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+            val buffer = ByteArray(16384)
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entryCount++
+                if (entryCount > maxEntries) {
+                    throw SecurityException("Phát hiện gói Zip vượt quá số lượng file cho phép ($entryCount > $maxEntries).")
+                }
+                val outFile = File(destDir, entry.name)
+                if (outFile.canonicalPath != canonicalDestPath &&
+                    !outFile.canonicalPath.startsWith(canonicalDestPath + File.separator)) {
+                    throw SecurityException("Phát hiện đường dẫn Zip không an toàn (Zip Slip): ${entry.name}")
+                }
+                if (entry.isDirectory) {
+                    outFile.mkdirs()
+                } else {
+                    outFile.parentFile?.mkdirs()
+                    FileOutputStream(outFile).use { fos ->
+                        var len: Int
+                        while (zis.read(buffer).also { len = it } > 0) {
+                            totalExtractedBytes += len
+                            if (totalExtractedBytes > maxExtractedBytes) {
+                                throw SecurityException(
+                                    "Phát hiện Zip Bomb: dung lượng giải nén vượt giới hạn an toàn ($totalExtractedBytes > $maxExtractedBytes bytes)."
+                                )
+                            }
+                            fos.write(buffer, 0, len)
+                        }
+                    }
+                    val flatFile = File(destDir, outFile.name)
+                    if (outFile.canonicalPath != flatFile.canonicalPath && !flatFile.exists()) {
+                        outFile.copyTo(flatFile, overwrite = true)
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+    }
+
+    fun pauseDownload(spec: AiModelSpec) {
+        activeJobs[spec.id]?.cancel()
+        activeJobs.remove(spec.id)
+        val current = _downloadStates.value[spec.id]
+        updateDownloadState(
+            spec.id,
+            ActiveDownloadState(
+                modelId = spec.id,
+                state = ModelInstallState.PAUSED,
+                downloadedBytes = current?.downloadedBytes ?: 0L,
+                totalBytes = spec.downloadSizeBytes,
+                progressPercent = current?.progressPercent ?: 0
+            )
+        )
+    }
+
+    suspend fun deleteModelSynchronously(
+        spec: AiModelSpec,
+        currentlyLoadedModelId: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (currentlyLoadedModelId != null && currentlyLoadedModelId == spec.id) {
+            return@withContext Result.failure(
+                IllegalStateException("Không thể xóa model '${spec.displayName}' khi đang được nạp trong RAM/NPU. Hãy giải phóng model trước.")
+            )
+        }
+        activeJobs[spec.id]?.cancel()
+        activeJobs.remove(spec.id)
+        val modelDir = getModelDir(spec.id)
+        if (modelDir.exists()) {
+            modelDir.deleteRecursively()
+        }
+        val stagingDir = File(modelsRootDir, ".staging_${spec.id}")
+        if (stagingDir.exists()) {
+            stagingDir.deleteRecursively()
+        }
+        dao.deleteInstalledModel(spec.id)
+        _downloadStates.update { it - spec.id }
+        Result.success(Unit)
+    }
+
+    fun cancelAndRemoveModel(spec: AiModelSpec, currentlyLoadedModelId: String? = null) {
+        scope.launch {
+            deleteModelSynchronously(spec, currentlyLoadedModelId)
+        }
+    }
+
+    /**
+     * Imports either a `.zip` package of Local Dream weights or an individual weight file from a URI,
+     * matches the filename against `spec.requiredWeightFiles`, extracts/installs it into `models/<modelId>`,
+     * and runs strict verification.
+     */
+    suspend fun importLocalModelFile(
+        spec: AiModelSpec,
+        uri: Uri,
+        currentlyLoadedModelId: String? = null,
+        explicitTargetFileName: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            if (currentlyLoadedModelId != null && currentlyLoadedModelId == spec.id) {
+                return@withContext Result.failure(
+                    IllegalStateException("Model '${spec.displayName}' đang được nạp trong RAM/NPU. Hãy giải phóng model trước khi ghi đè.")
+                )
+            }
+            val modelDir = getModelDir(spec.id).apply { if (!exists()) mkdirs() }
+            val tempImport = File(modelsRootDir, ".import_${spec.id}_${System.currentTimeMillis()}.tmp")
+
+            updateDownloadState(
+                spec.id,
+                ActiveDownloadState(
+                    modelId = spec.id,
+                    state = ModelInstallState.VERIFYING,
+                    progressPercent = 40
+                )
+            )
+
+            val inputStream = if (uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
+                FileInputStream(File(uri.path!!))
+            } else {
+                context.contentResolver.openInputStream(uri)
+            }
+            inputStream?.use { input ->
+                FileOutputStream(tempImport).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return@withContext Result.failure(IllegalArgumentException("Không thể đọc tệp từ URI đã chọn."))
+
+            // Detect ZIP magic header (PK\x03\x04)
+            val isZip = isZipFileHeader(tempImport)
+            if (isZip) {
+                unzipPackageArchive(tempImport, modelDir)
+                tempImport.delete()
+                if (!spec.ditMarkerFileName.isNullOrBlank()) {
+                    val allPresent = spec.requiredWeightFiles.all { File(modelDir, it.fileName).exists() }
+                    if (allPresent) File(modelDir, spec.ditMarkerFileName).createNewFile()
+                }
+            } else {
+                val resolvedName = explicitTargetFileName?.takeIf { it.isNotBlank() }
+                    ?: resolveDisplayNameFromUri(uri)
+                val matchedReq = if (!resolvedName.isNullOrBlank()) {
+                    spec.requiredWeightFiles.firstOrNull { req ->
+                        req.fileName.equals(resolvedName, ignoreCase = true) ||
+                            resolvedName.endsWith(req.fileName, ignoreCase = true)
+                    }
+                } else null
+
+                val targetReq = matchedReq ?: if (spec.requiredWeightFiles.size == 1) {
+                    spec.requiredWeightFiles.first()
+                } else {
+                    // If user imported a file whose name wasn't matched and model has multiple files,
+                    // pick the first missing requiredWeightFile, or fallback to first.
+                    spec.requiredWeightFiles.firstOrNull { !File(modelDir, it.fileName).exists() }
+                        ?: spec.requiredWeightFiles.firstOrNull()
+                        ?: return@withContext Result.failure(IllegalStateException("Model không có cấu hình tệp trọng số."))
+                }
+
+                val targetFile = File(modelDir, targetReq.fileName)
+                tempImport.copyTo(targetFile, overwrite = true)
+                tempImport.delete()
+
+                if (!spec.ditMarkerFileName.isNullOrBlank()) {
+                    val allPresent = spec.requiredWeightFiles.all { File(modelDir, it.fileName).exists() }
+                    if (allPresent) File(modelDir, spec.ditMarkerFileName).createNewFile()
+                }
+            }
+
+            val report = verifyModelInstallationOnDisk(spec, modelDir)
+            if (!report.isValid) {
+                updateDownloadState(
+                    spec.id,
+                    ActiveDownloadState(
+                        modelId = spec.id,
+                        state = ModelInstallState.ERROR,
+                        errorMessage = report.failureReason,
+                        failureCategory = report.failureCategory
+                    )
+                )
+                return@withContext Result.failure(IllegalArgumentException(report.failureReason ?: "Gói model nhập vào không đầy đủ."))
+            }
+
+            val primaryFile = File(modelDir, spec.requiredWeightFiles.first().fileName)
+            val sha256 = if (primaryFile.exists() && primaryFile.length() <= 64 * 1024 * 1024L) {
+                computeFileSha256(primaryFile)
+            } else {
+                report.primarySha256 ?: ""
+            }
+
+            writeVerifiedManifest(
+                modelDir = modelDir,
+                spec = spec,
+                fileHashes = if (sha256.matches(Regex("[a-fA-F0-9]{64}"))) mapOf(primaryFile.name to sha256) else emptyMap(),
+                fileSizes = spec.requiredWeightFiles.associate { it.fileName to File(modelDir, it.fileName).length() }
+            )
+
+            dao.upsertInstalledModel(
+                InstalledModelEntity(
+                    modelId = spec.id,
+                    version = "${spec.version} (Imported)",
+                    installState = ModelInstallState.INSTALLED.name,
+                    downloadedBytes = report.totalVerifiedBytes,
+                    totalBytes = report.totalVerifiedBytes,
+                    localDirPath = modelDir.absolutePath,
+                    verifiedSha256 = sha256,
+                    sourceUrl = uri.toString(),
+                    licenseName = spec.licenseName,
+                    installedFormat = spec.fileFormat,
+                    hasQnnContextBinary = spec.requiresVerifiedQnnContextBinary,
+                    installedAt = System.currentTimeMillis()
+                )
+            )
+            updateDownloadState(
+                spec.id,
+                ActiveDownloadState(
+                    modelId = spec.id,
+                    state = ModelInstallState.INSTALLED,
+                    downloadedBytes = report.totalVerifiedBytes,
+                    totalBytes = report.totalVerifiedBytes,
+                    progressPercent = 100,
+                    verifiedSha256 = sha256,
+                    checksumStatus = ChecksumVerificationStatus.LOCAL_MANIFEST_SIZE_AND_HASH
+                )
+            )
+            Result.success(sha256)
+        } catch (e: Exception) {
+            updateDownloadState(
+                spec.id,
+                ActiveDownloadState(
+                    modelId = spec.id,
+                    state = ModelInstallState.ERROR,
+                    errorMessage = e.message,
+                    failureCategory = RuntimeFailureReason.CORRUPTED_FILE
+                )
+            )
+            Result.failure(e)
+        }
+    }
+
+    private fun resolveDisplayNameFromUri(uri: Uri): String? {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            return uri.path?.let { File(it).name }
+        }
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val name = cursor.getString(idx)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')
+    }
+
+    private fun isZipFileHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < 4L) return false
+        return try {
+            val magic = ByteArray(4)
+            FileInputStream(file).use { it.read(magic) }
+            magic[0] == 0x50.toByte() && magic[1] == 0x4B.toByte() &&
+                magic[2] == 0x03.toByte() && magic[3] == 0x04.toByte()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun writeVerifiedManifest(
+        modelDir: File,
+        spec: AiModelSpec,
+        fileHashes: Map<String, String>,
+        fileSizes: Map<String, Long>,
+        checksumStatus: ChecksumVerificationStatus = ChecksumVerificationStatus.LOCAL_MANIFEST_SIZE_AND_HASH
+    ) {
+        val hashesObj = JSONObject()
+        fileHashes.forEach { (k, v) -> hashesObj.put(k, v) }
+        val sizesObj = JSONObject()
+        fileSizes.forEach { (k, v) -> sizesObj.put(k, v) }
+
+        val manifestObj = JSONObject().apply {
+            put("modelId", spec.id)
+            put("displayName", spec.displayName)
+            put("version", spec.version)
+            put("developer", spec.developer)
+            put("localDreamBackendType", spec.localDreamBackendType)
+            put("sourceUrl", spec.officialSourceUrl)
+            put("license", spec.licenseName)
+            put("installedFormat", spec.fileFormat)
+            put("checksumVerificationStatus", checksumStatus.name)
+            put("checksumVerificationBadge", checksumStatus.badgeVi)
+            put("sha256", fileHashes.values.firstOrNull() ?: "")
+            put("filesSha256", hashesObj)
+            put("filesSize", sizesObj)
+            put("installedAt", System.currentTimeMillis())
+        }
+        File(modelDir, "model_manifest.json").writeText(manifestObj.toString(2))
+    }
+
+    fun computeFileSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { fis ->
+            val buffer = ByteArray(8192)
+            var read: Int
+            while (fis.read(buffer).also { read = it } != -1) {
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun updateDownloadState(modelId: String, newState: ActiveDownloadState) {
+        _downloadStates.update { current -> current + (modelId to newState) }
+    }
+}

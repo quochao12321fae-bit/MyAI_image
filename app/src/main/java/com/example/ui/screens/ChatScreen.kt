@@ -1,0 +1,2136 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.datalocal.ChatMessageEntity
+import com.example.datalocal.GeneratedImageEntity
+import com.example.engine.GenerationProgress
+import com.example.engine.LoadedModelSession
+import com.example.modelcatalog.ModelCatalogRegistry
+import com.example.modelcatalog.ModelEvaluationResult
+import com.example.modelcatalog.ModelTaskCapability
+import com.example.research.ResearchSynthesisResult
+import com.example.ui.components.MyAiMonogramBadge
+import com.example.ui.components.MyAiBrandWordmark
+import com.example.ui.components.myAiFilterChipBorder
+import com.example.ui.components.myAiFilterChipColors
+import com.example.ui.components.myAiPrimaryButtonColors
+import com.example.ui.components.myAiSwitchColors
+import com.example.ui.myaiString
+import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.MyAiErrorRed
+import com.example.ui.theme.MyAiGoldDeep
+import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.MyAiSuccessGreen
+import com.example.ui.theme.MyAiSurfaceWhite
+import com.example.ui.theme.MyAiTextMuted
+import com.example.ui.theme.MyAiTextPrimary
+import com.example.ui.uiCopy
+import com.example.viewmodel.GenerationConfigUiState
+import com.example.viewmodel.MainDestination
+import com.example.viewmodel.MyAiViewModel
+import java.io.File
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    viewModel: MyAiViewModel,
+    evaluatedModels: List<ModelEvaluationResult>,
+    activeModelId: String,
+    loadedSession: LoadedModelSession?,
+    messages: List<ChatMessageEntity>,
+    generationConfig: GenerationConfigUiState,
+    isGenerating: Boolean,
+    generationProgress: GenerationProgress?,
+    isResearchEnabled: Boolean,
+    isResearchLoading: Boolean,
+    latestResearchResult: ResearchSynthesisResult?,
+    onOpenDrawer: () -> Unit
+) {
+    val preflight by viewModel.promptPreflight.collectAsState()
+    val userSettings by viewModel.appSettings.collectAsState()
+    val feedbackTick by viewModel.feedbackTick.collectAsState()
+    val context = LocalContext.current
+    // MYAI_DIRECT_ROUTE_20261028_V2
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val activeModelEval = evaluatedModels.find { it.spec.id == activeModelId } ?: evaluatedModels.firstOrNull()
+    val activeSpec = activeModelEval?.spec ?: ModelCatalogRegistry.allModels.first()
+    val language = userSettings.appLanguage
+    val loadingModelId by viewModel.loadingModelId.collectAsState()
+    val canUndoMask by viewModel.canUndoMask.collectAsState()
+    val canRedoMask by viewModel.canRedoMask.collectAsState()
+    val installedModels = remember(evaluatedModels) {
+        viewModel.installedModelsRepository.filterSelectableInstalledModels(evaluatedModels)
+    }
+    val switchingModel = loadingModelId != null
+    val label: (String, String, String) -> String = { vi, en, zh -> uiCopy(language, vi, en, zh) }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var showEditOptions by remember { mutableStateOf(false) }
+    var pendingPrompt by remember { mutableStateOf<String?>(null) }
+    var draftPrompt by rememberSaveable { mutableStateOf(generationConfig.prompt) }
+
+    LaunchedEffect(generationConfig.prompt) {
+        if (pendingPrompt == null) draftPrompt = generationConfig.prompt
+    }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        val pending = pendingPrompt
+        if (pending != null && messages.any { it.isUser && it.promptText == pending }) {
+            pendingPrompt = null
+        }
+    }
+
+    // AndroidManifest.xml already requests adjustResize. Do not subtract IME height again
+    // so the composer rests flush against the keyboard with 0-8dp gap.
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val listState = rememberLazyListState()
+    val scrollScope = rememberCoroutineScope()
+    var followLatest by remember { mutableStateOf(true) }
+    val showJumpToLatest by remember { derivedStateOf { listState.canScrollForward } }
+
+    fun submitPrompt() {
+        if (isGenerating || pendingPrompt != null || draftPrompt.isBlank()) return
+        followLatest = true
+        viewModel.updatePrompt(draftPrompt)
+        val accepted = viewModel.requestPromptPreflight()
+        if (!accepted) return
+        pendingPrompt = draftPrompt.trim()
+        draftPrompt = ""
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+
+    if (preflight?.requiresReview == true) {
+        PromptPreflightReviewDialog(
+            review = preflight!!,
+            selectedLanguage = userSettings.appLanguage,
+            onDismiss = {
+                val restore = pendingPrompt ?: preflight!!.originalPrompt
+                viewModel.dismissPromptPreflight()
+                pendingPrompt = null
+                draftPrompt = restore
+                viewModel.updatePrompt(restore)
+            },
+            onApprove = { prompt, negative, includeRefs, applyPrecision ->
+                viewModel.approvePromptPreflight(prompt, negative, includeRefs, applyPrecision)
+            }
+        )
+    }
+
+    var showAdvancedSheet by remember { mutableStateOf(false) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.attachReferenceImageUri(uri)
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success) {
+            pendingCameraFile?.let { file ->
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                viewModel.attachReferenceImageUri(uri)
+            }
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val camDir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
+            val photoFile = File(camDir, "capture_${System.currentTimeMillis()}.jpg")
+            pendingCameraFile = photoFile
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+            takePictureLauncher.launch(uri)
+        }
+    }
+
+    LaunchedEffect(listState) {
+        var wasScrolling = false
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (wasScrolling && !scrolling) {
+                followLatest = !listState.canScrollForward
+            }
+            wasScrolling = scrolling
+        }
+    }
+
+    val showPendingBubble = pendingPrompt != null &&
+        messages.none { it.isUser && it.promptText == pendingPrompt }
+    val finalItemIndex = messages.size + (if (showPendingBubble) 1 else 0) +
+        (if (isGenerating && generationProgress != null) 1 else 0) - 1
+    LaunchedEffect(messages.lastOrNull()?.id, pendingPrompt, isGenerating, generationProgress != null) {
+        if (followLatest && finalItemIndex >= 0) {
+            listState.scrollToItem(finalItemIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // 1. PREMIUM MINIMAL CHAT HEADER (58dp, 1dp warm border, Monogram + Title + InstalledModelPicker)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            onOpenDrawer()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("drawer_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = label("Menu", "Menu", "菜单"),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    MyAiBrandWordmark(
+                        modifier = Modifier.size(width = 72.dp, height = 28.dp)
+                            .testTag("myai_in_app_header_logo"),
+                        fontSize = 17.sp
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(6.dp))
+                    InstalledModelPicker(
+                        models = installedModels,
+                        loadedModelId = loadedSession?.modelId,
+                        loadingModelId = loadingModelId,
+                        language = language,
+                        enabled = !isGenerating && !switchingModel,
+                        compact = true,
+                        onSelect = viewModel::selectActiveModel,
+                        onManage = { viewModel.navigateTo(MainDestination.MODELS) }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+            }
+        }
+        if (isGenerating) {
+            LinearProgressIndicator(
+                color = MyAiChampagneGold,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            )
+        }
+
+        // 2. CONVERSATION STREAM / EMPTY WORKSPACE GREETING
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (messages.isEmpty() && !isGenerating && pendingPrompt == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("empty_chat_workspace"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 360.dp)
+                            .padding(horizontal = 28.dp)
+                            .testTag("empty_chat_greeting"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        // The former large image in box 2 and duplicate title in box 3
+                        // are replaced by ONE compact transparent, theme-aware wordmark.
+                        Box(
+                            modifier = Modifier.testTag("empty_greeting_title"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MyAiBrandWordmark(
+                                modifier = Modifier.size(width = 146.dp, height = 48.dp)
+                                    .testTag("myai_in_app_welcome_logo"),
+                                fontSize = 30.sp
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = label(
+                                "Xin Chào! Tôi có thể giúp được gì cho bạn?",
+                                "Hello! How can I help you?",
+                                "你好！我能为你做些什么？"
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("empty_greeting_message")
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("chat_messages_list")
+                ) {
+                    items(messages, key = { it.id }) { msg ->
+                        @Suppress("UNUSED_VARIABLE")
+                        val currentFeedbackTick = feedbackTick
+                        ChatMessageCard(
+                            message = msg,
+                            selectedLanguage = userSettings.appLanguage,
+                            userFeedback = viewModel.imageFeedback(msg.generatedImageId ?: 0L),
+                            onRateImage = { accurate -> viewModel.rateGeneratedImage(msg, accurate) },
+                            onPreviewFullScreen = { path ->
+                                viewModel.openFullScreenImage(
+                                    GeneratedImageEntity(
+                                        id = msg.generatedImageId ?: 0L,
+                                        conversationId = msg.conversationId,
+                                        prompt = msg.promptText,
+                                        negativePrompt = msg.negativePrompt,
+                                        imagePath = path,
+                                        thumbnailPath = msg.thumbnailPath ?: path,
+                                        originalReferencePath = msg.referencePathsList().firstOrNull(),
+                                        modelId = msg.modelId,
+                                        modelName = msg.modelDisplayName,
+                                        backendUsed = msg.backendUsed,
+                                        width = msg.width,
+                                        height = msg.height,
+                                        steps = msg.steps,
+                                        guidanceScale = msg.guidanceScale,
+                                        seed = msg.seed,
+                                        sampler = msg.sampler,
+                                        editMode = msg.editMode,
+                                        durationMs = msg.durationMs,
+                                        createdAt = msg.createdAt
+                                    )
+                                )
+                            },
+                            onContinueEditing = { path, mode ->
+                                viewModel.useGeneratedImageAsReference(path, mode)
+                            },
+                            onCreateVariation = {
+                                viewModel.generateVariationFromMessage(msg)
+                            },
+                            onSaveToDevice = { path ->
+                                viewModel.saveImageToDeviceGallery(path)
+                            },
+                            onShareImage = { path ->
+                                viewModel.shareImageFile(path, msg.promptText)
+                            },
+                            onCopyPrompt = { text ->
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
+                            }
+                        )
+                    }
+
+                    if (showPendingBubble) pendingPrompt?.let { pending ->
+                        item(key = "outgoing_pending_message") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(
+                                        topStart = 20.dp,
+                                        topEnd = 20.dp,
+                                        bottomStart = 20.dp,
+                                        bottomEnd = 6.dp
+                                    ),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .widthIn(max = 320.dp)
+                                        .clickable {
+                                            if (!isGenerating) {
+                                                draftPrompt = pending
+                                                viewModel.updatePrompt(pending)
+                                                pendingPrompt = null
+                                            }
+                                        }
+                                        .testTag("outgoing_pending_message")
+                                ) {
+                                    Text(
+                                        text = pending,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (isGenerating && generationProgress != null) {
+                        item {
+                            ActiveGenerationProgressCard(
+                                progress = generationProgress,
+                                modelName = activeSpec.displayName,
+                                onCancel = { viewModel.cancelGeneration() }
+                            )
+                        }
+                    }
+                }
+
+                if (showJumpToLatest) {
+                    Surface(
+                        onClick = {
+                            followLatest = true
+                            scrollScope.launch {
+                                val last = listState.layoutInfo.totalItemsCount - 1
+                                if (last >= 0) listState.animateScrollToItem(last)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 12.dp)
+                            .size(44.dp)
+                            .testTag("jump_to_latest_button"),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        tonalElevation = 1.dp,
+                        shadowElevation = 2.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.ExpandMore,
+                                contentDescription = label(
+                                    "Xem tin nhắn mới nhất",
+                                    "Jump to latest message",
+                                    "查看最新消息"
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. ONLINE RESEARCH RESULT PANEL (if active)
+        AnimatedVisibility(visible = latestResearchResult != null || isResearchLoading) {
+            ResearchResultCard(
+                isLoading = isResearchLoading,
+                result = latestResearchResult,
+                onApplyPrompt = { synthesis ->
+                    viewModel.applyResearchPromptToComposer(synthesis)
+                },
+                onDismiss = { viewModel.dismissResearchResult() }
+            )
+        }
+
+        // 4. COMPACT REFERENCE ATTACHMENTS STRIP
+        if (generationConfig.referenceAttachments.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    generationConfig.referenceAttachments.take(3).forEach { attachment ->
+                        AsyncImage(
+                            model = File(attachment.internalPath),
+                            contentDescription = label("Ảnh tham khảo", "Reference image", "参考图片"),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, MyAiChampagneGold, RoundedCornerShape(10.dp))
+                        )
+                    }
+                    Text(
+                        text = label(
+                            "${generationConfig.referenceAttachments.size} ảnh tham chiếu",
+                            "${generationConfig.referenceAttachments.size} reference images",
+                            "${generationConfig.referenceAttachments.size} 张参考图片"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { showEditOptions = !showEditOptions }) {
+                        Text(
+                            text = label("Chỉnh sửa", "Edit", "编辑"),
+                            color = MyAiGoldDeep,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.clearReferenceAttachments() },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = label("Bỏ ảnh", "Remove images", "移除图片"),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            if (showEditOptions && !keyboardVisible) {
+                ReferenceAttachmentsStrip(
+                    attachments = generationConfig.referenceAttachments,
+                    supportedCapabilities = activeSpec.capabilities,
+                    selectedEditMode = generationConfig.editMode,
+                    editStrength = generationConfig.editStrength,
+                    inpaintMaskRect = generationConfig.inpaintMaskRect,
+                    canUndoMask = canUndoMask,
+                    canRedoMask = canRedoMask,
+                    onSelectEditMode = { viewModel.updateEditMode(it) },
+                    onEditStrengthChange = { viewModel.updateEditStrength(it) },
+                    onMaskRectChange = { l, t, r, b -> viewModel.updateInpaintMaskRect(l, t, r, b) },
+                    onUndoMask = { viewModel.undoMaskRect() },
+                    onRedoMask = { viewModel.redoMaskRect() },
+                    onResetMask = { viewModel.resetMaskRect() },
+                    onRemoveAttachment = { viewModel.removeReferenceAttachment(it) },
+                    onClearAll = { viewModel.clearReferenceAttachments() }
+                )
+            }
+        }
+
+        // 5. SEGMENTED MODE SELECTOR + COMPOSER AREA (Flush with IME)
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Direct-only edition: no AI analysis toggle or VLM controls.
+                if (isResearchEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MyAiGoldTint,
+                            border = BorderStroke(1.dp, MyAiChampagneGold)
+                        ) {
+                            Text(
+                                text = label("Internet bật", "Web active", "联网已开启"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MyAiGoldDeep,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Composer Box (24dp radius, Pure White surface, 1dp warm/gold border)
+                val hasDraft = draftPrompt.isNotBlank()
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (hasDraft) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BasicTextField(
+                            value = draftPrompt,
+                            onValueChange = {
+                                draftPrompt = it
+                                viewModel.updatePrompt(it)
+                            },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                            maxLines = 5,
+                            minLines = 1,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submitPrompt() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("prompt_input_field"),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (draftPrompt.isEmpty()) {
+                                        Text(
+                                            text = label("Nhắn My AI…", "Message My AI…", "向 My AI 发送消息…"),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            // '+' Attachment & Tools Button
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .clickable { showAttachMenu = true }
+                                        .testTag("attach_image_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = label("Thêm ảnh và công cụ", "Attach or tools", "添加图片和工具"),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showAttachMenu,
+                                    onDismissRequest = { showAttachMenu = false },
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(label("Ảnh từ điện thoại", "Choose photo", "选择照片")) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.AddPhotoAlternate,
+                                                contentDescription = null,
+                                                tint = MyAiGoldDeep
+                                            )
+                                        },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(label("Chụp ảnh", "Camera", "拍摄照片")) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.CameraAlt,
+                                                contentDescription = null,
+                                                tint = MyAiGoldDeep
+                                            )
+                                        },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            val hasPerm = ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.CAMERA
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                            if (hasPerm) {
+                                                val dir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
+                                                val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+                                                pendingCameraFile = file
+                                                takePictureLauncher.launch(
+                                                    FileProvider.getUriForFile(
+                                                        context,
+                                                        "${context.packageName}.fileprovider",
+                                                        file
+                                                    )
+                                                )
+                                            } else {
+                                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(label("Thư viện ảnh", "Gallery", "图库")) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.PhotoLibrary,
+                                                contentDescription = null,
+                                                tint = MyAiGoldDeep
+                                            )
+                                        },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            viewModel.navigateTo(MainDestination.GALLERY)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(label("Tùy chỉnh nâng cao", "Advanced options", "高级设置")) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Outlined.Tune,
+                                                contentDescription = null,
+                                                tint = MyAiGoldDeep
+                                            )
+                                        },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            showAdvancedSheet = true
+                                        }
+                                    )
+                                }
+                            }
+
+                            // Internet / Web Research Toggle Button
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isResearchEnabled) MyAiGoldTint else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isResearchEnabled) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .clickable { viewModel.toggleResearchModeInChat(!isResearchEnabled) }
+                                    .testTag("research_mode_chip")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Language,
+                                        contentDescription = label("Tra cứu Internet", "Web research", "网络搜索"),
+                                        tint = if (isResearchEnabled) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.weight(1f))
+
+                            if (isGenerating) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MyAiErrorRed,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.cancelGeneration() }
+                                        .testTag("cancel_generation_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.StopCircle,
+                                            contentDescription = label("Dừng tạo", "Stop generation", "停止生成"),
+                                            tint = MyAiSurfaceWhite,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (hasDraft) MyAiTextPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (hasDraft) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                    ),
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .clickable(enabled = hasDraft) { submitPrompt() }
+                                        .testTag("submit_generate_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = label("Gửi yêu cầu", "Send message", "发送消息"),
+                                            tint = if (hasDraft) MyAiSurfaceWhite else MyAiTextMuted,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Advanced Generation Parameters Bottom Sheet
+    if (showAdvancedSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAdvancedSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            AdvancedParametersSheetContent(
+                activeSpec = activeSpec,
+                config = generationConfig,
+                onResolutionSelect = { w, h -> viewModel.updateResolution(w, h) },
+                onStepsChange = { viewModel.updateSteps(it) },
+                onCfgChange = { viewModel.updateGuidanceScale(it) },
+                onSamplerSelect = { viewModel.updateSampler(it) },
+                onQualitySelect = { viewModel.updateQualityMode(it) },
+                onSeedChange = { seedStr, random -> viewModel.updateSeedConfig(seedStr, random) },
+                onNegativePromptChange = { viewModel.updateNegativePrompt(it) },
+                onCropRatioSelect = { viewModel.setCropRatioForUpload(it) },
+                onClose = { showAdvancedSheet = false }
+            )
+        }
+    }
+}
+
+/**
+ * Header Model Picker Pill.
+ * Displays ONLY verified installed models; never fabricates a loaded model session.
+ */
+@Composable
+private fun InstalledModelPicker(
+    models: List<ModelEvaluationResult>,
+    loadedModelId: String?,
+    loadingModelId: String?,
+    language: String,
+    enabled: Boolean,
+    compact: Boolean,
+    onSelect: (String) -> Unit,
+    onManage: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val loaded = models.find { it.spec.id == loadedModelId }
+    val loading = models.find { it.spec.id == loadingModelId }
+    val label = when {
+        loadingModelId != null -> uiCopy(
+            language,
+            "Đang nạp ${loading?.spec?.displayName ?: "model"}",
+            "Loading ${loading?.spec?.displayName ?: "model"}",
+            "正在加载 ${loading?.spec?.displayName ?: "模型"}"
+        )
+        loaded != null -> loaded.spec.displayName
+        models.isNotEmpty() -> uiCopy(language, "Chọn mô hình", "Select model", "选择模型")
+        else -> uiCopy(language, "Chưa có mô hình", "No installed models", "没有已安装模型")
+    }
+    val hasActiveLoaded = loaded != null
+
+    // MYAI_PICKER_CONTRAST_V3: explicit foreground colors for champagne-gold surfaces.
+    // The application theme may switch independently of the device's system theme.
+    val isDarkUi = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val selectorBackground = if (hasActiveLoaded) {
+        if (isDarkUi) Color(0xFFF6F0E4) else Color(0xFFFFFDF8)
+    } else MaterialTheme.colorScheme.surfaceVariant
+    val selectorText = if (hasActiveLoaded) Color(0xFF1C1815)
+        else MaterialTheme.colorScheme.onSurface
+    val selectorChevron = if (hasActiveLoaded) Color(0xFF5E4A2C)
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    val selectorBorder = if (hasActiveLoaded) Color(0xFFC7A15B)
+        else MaterialTheme.colorScheme.outline
+    val dropdownBackground = if (isDarkUi) Color(0xFF171311) else Color(0xFFFFFFFF)
+    val dropdownBorder = if (isDarkUi) Color(0xFF30261C) else Color(0xFFE7D9BE)
+    val dropdownText = if (isDarkUi) Color(0xFFF4F0EA) else Color(0xFF191919)
+    val selectedBackground = if (isDarkUi) Color(0xFF2A2118) else Color(0xFFF7EDD8)
+    val selectedText = if (isDarkUi) Color(0xFFFFF8EF) else Color(0xFF1C1A17)
+    val selectedSecondary = if (isDarkUi) Color(0xFFD0A85F) else Color(0xFF715325)
+
+    Box {
+        Surface(
+            modifier = (if (compact) Modifier.widthIn(max = 178.dp) else Modifier)
+                .testTag("installed_model_selector")
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(enabled = enabled) {
+                    if (models.isEmpty()) onManage() else expanded = true
+                },
+            color = selectorBackground,
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(1.dp, selectorBorder)
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 11.dp else 15.dp,
+                    vertical = if (compact) 8.dp else 10.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                loadingModelId != null -> Color(0xFFC7A15B)
+                                hasActiveLoaded -> Color(0xFF32885B)
+                                else -> MaterialTheme.colorScheme.outline
+                            }
+                        )
+                )
+                Text(
+                    text = label,
+                    style = if (compact) MaterialTheme.typography.labelMedium
+                        else MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = selectorText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (compact) Modifier.weight(1f, fill = false)
+                        else Modifier.widthIn(max = 245.dp)
+                )
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = selectorChevron,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded && enabled,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.widthIn(min = 236.dp, max = 300.dp),
+            shape = RoundedCornerShape(16.dp),
+            containerColor = dropdownBackground,
+            tonalElevation = 0.dp,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, dropdownBorder)
+        ) {
+            models.forEach { result ->
+                val isLoaded = result.spec.id == loadedModelId
+                DropdownMenuItem(
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = result.spec.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isLoaded) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isLoaded) selectedText else dropdownText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isLoaded) {
+                                Text(
+                                    text = uiCopy(language, "Đang hoạt động", "Active", "运行中"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = selectedSecondary
+                                )
+                            }
+                        }
+                    },
+                    // Keep the active row enabled to avoid Material3 disabled alpha,
+                    // which previously made its text difficult to read.
+                    onClick = {
+                        expanded = false
+                        if (!isLoaded) onSelect(result.spec.id)
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (isLoaded) selectedBackground else Color.Transparent)
+                        .testTag("installed_model_${result.spec.id}")
+                )
+            }
+            HorizontalDivider(color = dropdownBorder, modifier = Modifier.padding(top = 4.dp))
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = uiCopy(language, "Quản lý mô hình", "Manage models", "管理模型"),
+                        color = selectedSecondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onManage()
+                },
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("installed_model_manage")
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatMessageCard(
+    message: ChatMessageEntity,
+    selectedLanguage: String,
+    userFeedback: Boolean?,
+    onRateImage: (Boolean) -> Unit,
+    onPreviewFullScreen: (String) -> Unit,
+    onContinueEditing: (String, ModelTaskCapability) -> Unit,
+    onCreateVariation: () -> Unit,
+    onSaveToDevice: (String) -> Unit,
+    onShareImage: (String) -> Unit,
+    onCopyPrompt: (String) -> Unit
+) {
+    val refPaths = message.referencePathsList()
+    val bubbleShape = if (message.isUser) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
+    } else {
+        RoundedCornerShape(18.dp)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start
+    ) {
+        Surface(
+            shape = bubbleShape,
+            color = if (message.isUser) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (message.isUser) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline
+            ),
+            modifier = Modifier.widthIn(max = 520.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                if (!message.isUser) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MyAiMonogramBadge(size = 22.dp)
+                            Text(
+                                text = message.modelDisplayName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                if (message.isUser || message.generatedImagePath.isNullOrBlank()) {
+                    Text(
+                        text = message.promptText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                if (!message.researchSourcesSummary.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = uiCopy(selectedLanguage, "Nguồn nghiên cứu", "Research sources", "研究来源") +
+                            ": ${message.researchSourcesSummary}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Reference images attached by user
+                if (message.isUser && refPaths.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        refPaths.forEach { path ->
+                            AsyncImage(
+                                model = File(path),
+                                contentDescription = uiCopy(selectedLanguage, "Ảnh tham khảo", "Reference image", "参考图片"),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, MyAiChampagneGold, RoundedCornerShape(10.dp))
+                            )
+                        }
+                    }
+                }
+
+                // Generated AI Image & Action Toolbar
+                if (!message.isUser && !message.generatedImagePath.isNullOrBlank()) {
+                    val imgPath = message.generatedImagePath
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 220.dp, max = 340.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                            .clickable { onPreviewFullScreen(imgPath) }
+                    ) {
+                        AsyncImage(
+                            model = File(imgPath),
+                            contentDescription = uiCopy(selectedLanguage, "Ảnh AI tạo ra", "Generated image", "生成的图片"),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Fullscreen,
+                                    contentDescription = "Mở toàn màn hình",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${message.width}×${message.height}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onRateImage(true) },
+                            border = BorderStroke(
+                                1.dp,
+                                if (userFeedback == true) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (userFeedback == true) MyAiGoldTint else MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ThumbUp,
+                                contentDescription = null,
+                                tint = if (userFeedback == true) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = myaiString(R.string.feedback_accurate, selectedLanguage) +
+                                    if (userFeedback == true) " ✓" else "",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onRateImage(false) },
+                            border = BorderStroke(
+                                1.dp,
+                                if (userFeedback == false) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (userFeedback == false) MyAiGoldTint else MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ThumbDown,
+                                contentDescription = null,
+                                tint = if (userFeedback == false) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = myaiString(R.string.feedback_inaccurate, selectedLanguage) +
+                                    if (userFeedback == false) " ✓" else "",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Seed: ${message.seed} • Steps: ${message.steps} • CFG: ${message.guidanceScale} • ${message.sampler}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onContinueEditing(imgPath, ModelTaskCapability.IMAGE_TO_IMAGE) },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(uiCopy(selectedLanguage, "Sửa tiếp", "Edit again", "继续编辑"), style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = onCreateVariation,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(uiCopy(selectedLanguage, "Biến thể", "Variation", "生成变体"), style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = { onSaveToDevice(imgPath) },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(uiCopy(selectedLanguage, "Lưu", "Save", "保存"), style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = { onShareImage(imgPath) },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(uiCopy(selectedLanguage, "Chia sẻ", "Share", "分享"), style = MaterialTheme.typography.labelLarge)
+                        }
+                        IconButton(
+                            onClick = { onCopyPrompt(message.promptText) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ContentCopy,
+                                contentDescription = "Sao chép Prompt",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveGenerationProgressCard(
+    progress: GenerationProgress,
+    modelName: String,
+    onCancel: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MyAiChampagneGold),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MyAiMonogramBadge(size = 22.dp)
+                    Text(
+                        text = "$modelName • ${progress.activeBackend.shortTag}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                TextButton(onClick = onCancel) {
+                    Text(
+                        text = "Hủy",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MyAiErrorRed,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Text(
+                text = progress.stageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { progress.progressFraction.coerceIn(0f, 1f) },
+                color = MyAiChampagneGold,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Bước ${progress.currentStep}/${progress.totalSteps} • Đã chạy ${progress.elapsedMs}ms",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResearchResultCard(
+    isLoading: Boolean,
+    result: ResearchSynthesisResult?,
+    onApplyPrompt: (ResearchSynthesisResult) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MyAiChampagneGold),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            if (isLoading) {
+                Text(
+                    text = "Đang tra cứu dữ kiện xác thực qua Internet (Không gửi ảnh cá nhân)…",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    color = MyAiChampagneGold,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (result != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Kết quả Research: ${result.originalQuery}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Đóng", modifier = Modifier.size(16.dp))
+                    }
+                }
+                Text(
+                    text = result.sentNetworkPayloadSummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                result.sources.take(2).forEach { src ->
+                    Text(
+                        text = "• ${src.title}: ${src.snippet.take(110)}… (${src.url})",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = { onApplyPrompt(result) },
+                        colors = myAiPrimaryButtonColors(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Áp dụng vào Prompt cho ${result.targetModelName}", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReferenceAttachmentsStrip(
+    attachments: List<com.example.datalocal.ReferenceImageAttachment>,
+    supportedCapabilities: Set<ModelTaskCapability>,
+    selectedEditMode: ModelTaskCapability,
+    editStrength: Float,
+    inpaintMaskRect: android.graphics.RectF,
+    canUndoMask: Boolean = false,
+    canRedoMask: Boolean = false,
+    onSelectEditMode: (ModelTaskCapability) -> Unit,
+    onEditStrengthChange: (Float) -> Unit,
+    onMaskRectChange: (Float, Float, Float, Float) -> Unit,
+    onUndoMask: () -> Unit = {},
+    onRedoMask: () -> Unit = {},
+    onResetMask: () -> Unit = {},
+    onRemoveAttachment: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val editModes = supportedCapabilities.filter { it != ModelTaskCapability.TEXT_TO_IMAGE }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Ảnh tham chiếu (${attachments.size}) • Ảnh gốc được bảo toàn riêng",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(onClick = onClearAll) {
+                    Text("Xóa hết", style = MaterialTheme.typography.labelSmall, color = MyAiErrorRed)
+                }
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                attachments.forEach { item ->
+                    Box(modifier = Modifier.width(96.dp)) {
+                        Column {
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp, 68.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                            ) {
+                                AsyncImage(
+                                    model = File(item.internalPath),
+                                    contentDescription = item.originalName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                IconButton(
+                                    onClick = { onRemoveAttachment(item.internalPath) },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(22.dp)
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Xóa ảnh", modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            Text(
+                                text = "${item.width}×${item.height} (${item.fileSizeKb}KB)",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (editModes.isEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Model hiện tại chỉ hỗ trợ tạo ảnh từ chữ. Ảnh tham khảo không được đưa vào engine; chỉ có thể dùng ghép vùng giữ nguyên nếu chế độ hỗ trợ.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("text_only_reference_notice")
+                )
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    editModes.forEach { mode ->
+                        val selected = selectedEditMode == mode
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectEditMode(mode) },
+                            colors = myAiFilterChipColors(),
+                            border = myAiFilterChipBorder(selected = selected),
+                            label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Độ mạnh biến đổi: ${String.format("%.2f", editStrength)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(140.dp)
+                    )
+                    Slider(
+                        value = editStrength,
+                        onValueChange = onEditStrengthChange,
+                        valueRange = 0.15f..0.95f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MyAiTextPrimary,
+                            activeTrackColor = MyAiChampagneGold,
+                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (selectedEditMode == ModelTaskCapability.INPAINT_MASK) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Vùng Mask X (${(inpaintMaskRect.left * 100).toInt()}%-${(inpaintMaskRect.right * 100).toInt()}%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.width(140.dp)
+                        )
+                        Slider(
+                            value = inpaintMaskRect.left,
+                            onValueChange = { newLeft ->
+                                onMaskRectChange(
+                                    newLeft,
+                                    inpaintMaskRect.top,
+                                    (newLeft + 0.45f).coerceAtMost(0.95f),
+                                    inpaintMaskRect.bottom
+                                )
+                            },
+                            valueRange = 0.05f..0.55f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MyAiTextPrimary,
+                                activeTrackColor = MyAiChampagneGold,
+                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onUndoMask,
+                            enabled = canUndoMask,
+                            modifier = Modifier.testTag("mask_undo_button")
+                        ) {
+                            Text("Hoàn tác (Undo)", style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(
+                            onClick = onRedoMask,
+                            enabled = canRedoMask,
+                            modifier = Modifier.testTag("mask_redo_button")
+                        ) {
+                            Text("Làm lại (Redo)", style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(
+                            onClick = onResetMask,
+                            modifier = Modifier.testTag("mask_reset_button")
+                        ) {
+                            Text("Đặt lại vùng", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedParametersSheetContent(
+    activeSpec: com.example.modelcatalog.AiModelSpec,
+    config: GenerationConfigUiState,
+    onResolutionSelect: (Int, Int) -> Unit,
+    onStepsChange: (Int) -> Unit,
+    onCfgChange: (Float) -> Unit,
+    onSamplerSelect: (String) -> Unit,
+    onQualitySelect: (String) -> Unit,
+    onSeedChange: (String, Boolean) -> Unit,
+    onNegativePromptChange: (String) -> Unit,
+    onCropRatioSelect: (Pair<Int, Int>?) -> Unit,
+    onClose: () -> Unit
+) {
+    val p = activeSpec.parameterSpec
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Tham số tạo ảnh • ${activeSpec.displayName}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            TextButton(onClick = onClose) {
+                Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Độ phân giải & Tỷ lệ khung hình", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            p.supportedResolutions.forEach { (w, h) ->
+                val selected = config.width == w && config.height == h
+                FilterChip(
+                    selected = selected,
+                    onClick = { onResolutionSelect(w, h) },
+                    colors = myAiFilterChipColors(),
+                    border = myAiFilterChipBorder(selected = selected),
+                    label = { Text("${w}×${h}") }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Số bước suy luận (Steps): ${config.steps} (Mặc định model: ${p.defaultSteps})",
+            style = MaterialTheme.typography.labelLarge
+        )
+        Slider(
+            value = config.steps.toFloat(),
+            onValueChange = { onStepsChange(it.toInt()) },
+            valueRange = p.minSteps.toFloat()..p.maxSteps.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = MyAiTextPrimary,
+                activeTrackColor = MyAiChampagneGold,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        )
+
+        Text(
+            text = "Guidance Scale (CFG): ${String.format("%.1f", config.guidanceScale)}",
+            style = MaterialTheme.typography.labelLarge
+        )
+        Slider(
+            value = config.guidanceScale,
+            onValueChange = onCfgChange,
+            valueRange = p.minGuidanceScale..p.maxGuidanceScale,
+            colors = SliderDefaults.colors(
+                thumbColor = MyAiTextPrimary,
+                activeTrackColor = MyAiChampagneGold,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        )
+
+        Text("Sampler / Scheduler", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            p.supportedSamplers.forEach { sampler ->
+                val selected = config.sampler == sampler
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSamplerSelect(sampler) },
+                    colors = myAiFilterChipColors(),
+                    border = myAiFilterChipBorder(selected = selected),
+                    label = { Text(sampler) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Chế độ Tốc độ / Chất lượng", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Nhanh", "Cân bằng", "Chi tiết").forEach { mode ->
+                val selected = config.qualityMode == mode
+                FilterChip(
+                    selected = selected,
+                    onClick = { onQualitySelect(mode) },
+                    colors = myAiFilterChipColors(),
+                    border = myAiFilterChipBorder(selected = selected),
+                    label = { Text(mode) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Tỷ lệ cắt tự động khi tải ảnh tham chiếu lên", style = MaterialTheme.typography.labelLarge)
+        val cropOptions: List<Pair<String, Pair<Int, Int>?>> = listOf(
+            "Giữ nguyên gốc" to null,
+            "Vuông 1:1" to (1 to 1),
+            "Chân dung 3:4" to (3 to 4),
+            "Ngang 4:3" to (4 to 3)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            cropOptions.forEach { (label, ratio) ->
+                val selected = config.cropRatioOption == ratio
+                FilterChip(
+                    selected = selected,
+                    onClick = { onCropRatioSelect(ratio) },
+                    colors = myAiFilterChipColors(),
+                    border = myAiFilterChipBorder(selected = selected),
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Seed ngẫu nhiên", style = MaterialTheme.typography.labelLarge)
+            Switch(
+                checked = config.useRandomSeed,
+                onCheckedChange = { onSeedChange(config.seedText, it) },
+                colors = myAiSwitchColors()
+            )
+        }
+        if (!config.useRandomSeed) {
+            OutlinedTextField(
+                value = config.seedText,
+                onValueChange = { onSeedChange(it, false) },
+                label = { Text("Nhập Seed cố định (số nguyên)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (p.supportsNegativePrompt) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = config.negativePrompt,
+                onValueChange = onNegativePromptChange,
+                label = { Text("Negative Prompt (Những chi tiết cần loại bỏ)") },
+                maxLines = 2,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Lưu ý: ${activeSpec.displayName} dùng kiến trúc Step-Distilled Rectified Flow nên không sử dụng Negative Prompt.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun PromptPreflightReviewDialog(
+    review: com.example.viewmodel.PromptPreflightUiState,
+    selectedLanguage: String,
+    onDismiss: () -> Unit,
+    onApprove: (String, String, Boolean, Boolean) -> Unit
+) {
+    var prompt by remember(review.originalPrompt, review.modelId) { mutableStateOf(review.originalPrompt) }
+    var promptManuallyEdited by remember(review.originalPrompt, review.modelId) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(review.analysisAvailable, review.suggestedPrompt) {
+        if (!review.directMode && review.analysisAvailable && !promptManuallyEdited &&
+            !review.suggestedPrompt.isNullOrBlank()) {
+            prompt = review.suggestedPrompt!!
+        }
+    }
+    var negative by remember(review.originalPrompt, review.modelId) { mutableStateOf(review.negativePrompt) }
+    var includeRefs by remember(review.originalPrompt, review.modelId) { mutableStateOf(review.attachmentCount > 0) }
+    var applyPrecision by remember(review.originalPrompt, review.modelId, review.applyPrecisionOverlay) {
+        mutableStateOf(review.applyPrecisionOverlay)
+    }
+    var showTechnical by remember(review.originalPrompt, review.modelId) { mutableStateOf(false) }
+    var showPromptEditor by remember(review.originalPrompt, review.modelId) { mutableStateOf(false) }
+
+    val title = myaiString(R.string.preflight_title, selectedLanguage)
+    val promptLabel = myaiString(R.string.preflight_prompt, selectedLanguage)
+    val negativeLabel = myaiString(R.string.preflight_negative, selectedLanguage)
+    val noAnalysis = myaiString(R.string.preflight_no_ai, selectedLanguage)
+    val useRefs = myaiString(R.string.preflight_use_references, selectedLanguage)
+    val referencesWarning = myaiString(R.string.preflight_reference_warning, selectedLanguage)
+    val statusLabel = myaiString(R.string.preflight_model_label, selectedLanguage)
+    val approve = myaiString(R.string.preflight_approve, selectedLanguage)
+    val dismiss = myaiString(R.string.preflight_dismiss, selectedLanguage)
+    val exact = myaiString(R.string.preflight_exact, selectedLanguage)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (review.immutableTokens.isNotEmpty()) {
+                    Text("Chữ và mã cần đối chiếu:", style = MaterialTheme.typography.labelMedium)
+                    Text(review.immutableTokens.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    "${review.modelName} · ${review.width}×${review.height} · ${review.steps} steps · CFG ${review.cfg}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                review.precisionNotices.forEach { notice ->
+                    Text(notice, style = MaterialTheme.typography.bodySmall)
+                }
+                review.visualPlan?.let { plan ->
+                    if (plan.preservedRegions.isNotEmpty() || plan.exactTexts.isNotEmpty()) {
+                        Text(
+                            text = uiCopy(
+                                selectedLanguage,
+                                "Kế hoạch bố cục VisualPlan v1: ${plan.preservedRegions.size} vùng bảo toàn · ${plan.exactTexts.size} lớp chữ/mã số chính xác",
+                                "VisualPlan v1 layout: ${plan.preservedRegions.size} preserved regions · ${plan.exactTexts.size} exact text overlays",
+                                "VisualPlan v1 布局：${plan.preservedRegions.size} 个保留区域 · ${plan.exactTexts.size} 个精确文本图层",
+                                "Plano VisualPlan v1: ${plan.preservedRegions.size} regiões preservadas · ${plan.exactTexts.size} textos exatos"
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(
+                                checked = applyPrecision,
+                                onCheckedChange = { applyPrecision = it },
+                                colors = myAiSwitchColors(),
+                                modifier = Modifier.testTag("preflight_precision_overlay_switch")
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = uiCopy(
+                                    selectedLanguage,
+                                    "Ghép chính xác Pixel Copy & Chữ/Mã số (PrecisionCompositor)",
+                                    "Apply pixel-exact region copy & text overlay (PrecisionCompositor)",
+                                    "启用像素级区域复制与精确文字叠加",
+                                    "Aplicar cópia exata de pixels e sobreposição de texto"
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+                if (review.similarExperiences.isNotEmpty()) {
+                    Text(
+                        text = uiCopy(
+                            selectedLanguage,
+                            "Gợi ý từ Bộ nhớ Kinh nghiệm cục bộ (${review.similarExperiences.size}):",
+                            "Local Experience Memory suggestions (${review.similarExperiences.size}):",
+                            "本地经验记忆建议 (${review.similarExperiences.size})：",
+                            "Sugestões da Memória de Experiência (${review.similarExperiences.size}):"
+                        ),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    review.similarExperiences.take(2).forEach { exp ->
+                        OutlinedButton(
+                            onClick = { prompt = exp.finalApprovedPrompt },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${exp.modelDisplayName} (${exp.steps} steps): ${exp.finalApprovedPrompt.take(72)}…",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+                if (review.webStatusText.isNotBlank()) {
+                    Text(review.webStatusText, style = MaterialTheme.typography.bodySmall)
+                }
+                review.webEvidence.forEach { source ->
+                    Text("${source.title} — ${source.url}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (review.analysisInProgress) {
+                    Text(
+                        myaiString(R.string.unified_understanding_running, selectedLanguage),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else if (review.analysisAvailable) {
+                    Text(
+                        myaiString(R.string.unified_understanding_ready, selectedLanguage),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (review.sceneSummary.isNotBlank()) {
+                        Text(review.sceneSummary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (review.imageObservations.isNotEmpty()) {
+                        Text(
+                            myaiString(R.string.unified_understanding_image_details, selectedLanguage),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        review.imageObservations.forEachIndexed { index, detail ->
+                            Text("${index + 1}. $detail", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (review.preservationRequirements.isNotEmpty()) {
+                        Text(
+                            myaiString(R.string.unified_understanding_preserve, selectedLanguage),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            review.preservationRequirements.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (review.uncertainties.isNotEmpty()) {
+                        Text(
+                            myaiString(R.string.unified_understanding_unknown, selectedLanguage),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            review.uncertainties.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (!review.suggestedPrompt.isNullOrBlank()) {
+                        OutlinedButton(onClick = { prompt = review.suggestedPrompt.orEmpty(); promptManuallyEdited = true }) {
+                            Text(myaiString(R.string.unified_understanding_apply, selectedLanguage))
+                        }
+                    }
+                } else if (!review.directMode) {
+                    Text(noAnalysis, style = MaterialTheme.typography.bodySmall)
+                    Text(review.llmStatusText, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(promptLabel, style = MaterialTheme.typography.labelLarge)
+                if (showPromptEditor) {
+                    OutlinedTextField(
+                        value = prompt,
+                        onValueChange = { prompt = it; promptManuallyEdited = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                } else {
+                    Text(prompt, style = MaterialTheme.typography.bodyLarge)
+                }
+                TextButton(onClick = { showPromptEditor = !showPromptEditor }) {
+                    Text(uiCopy(selectedLanguage, "Sửa mô tả", "Edit description", "编辑描述"))
+                }
+                TextButton(onClick = { showTechnical = !showTechnical }) {
+                    Text(myaiString(R.string.myai_preflight_advanced, selectedLanguage))
+                }
+                if (showTechnical) {
+                    OutlinedTextField(
+                        value = negative,
+                        onValueChange = { negative = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(negativeLabel) },
+                        minLines = 1,
+                        maxLines = 3
+                    )
+                }
+                if (review.attachmentCount > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(
+                            checked = includeRefs,
+                            onCheckedChange = { includeRefs = it },
+                            colors = myAiSwitchColors()
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text("$useRefs (${review.attachmentCount})")
+                    }
+                    Text(referencesWarning, style = MaterialTheme.typography.bodySmall)
+                }
+                if (showTechnical) {
+                    Text(
+                        "$statusLabel: ${review.modelName} · ${review.width}×${review.height} · " +
+                            "${review.steps} steps · CFG ${review.cfg} · ${review.sampler}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(exact, style = MaterialTheme.typography.labelMedium)
+                    Text(prompt.trim().ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApprove(prompt.trim(), negative.trim(), includeRefs, applyPrecision) },
+                enabled = prompt.isNotBlank() && !review.analysisInProgress &&
+                    (review.directMode || review.analysisAvailable),
+                colors = myAiPrimaryButtonColors()
+            ) {
+                Text(approve)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismiss)
+            }
+        }
+    )
+}

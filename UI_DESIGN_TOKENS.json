@@ -1,0 +1,76 @@
+{
+  "project": "MyAI Premium Minimal UI V2",
+  "version": "2026-10-30",
+  "style": "white-gold-black-quiet-luxury",
+  "colors": {
+    "background": "#FAF9F6",
+    "surface": "#FFFFFF",
+    "surfaceSubtle": "#F4F2ED",
+    "textPrimary": "#191919",
+    "textSecondary": "#66645F",
+    "textMuted": "#89867F",
+    "gold": "#C6A365",
+    "goldDeep": "#715325",
+    "goldTint": "#F5EEDF",
+    "border": "#E8E5DE",
+    "success": "#237653",
+    "warning": "#9B6819",
+    "error": "#B64040",
+    "scrim": "#591A1918"
+  },
+  "spacingDp": [4, 8, 12, 16, 20, 24, 32],
+  "radiusDp": {
+    "chip": 999,
+    "input": 24,
+    "card": 18,
+    "sheet": 24,
+    "small": 12
+  },
+  "typographySp": {
+    "greeting": 27,
+    "screenTitle": 22,
+    "headerTitle": 20,
+    "section": 17,
+    "body": 15,
+    "supporting": 14,
+    "caption": 12
+  },
+  "touchTargetMinDp": 48,
+  "iconDp": {
+    "nav": 22,
+    "action": 22,
+    "small": 18
+  },
+  "bordersDp": {
+    "default": 1
+  },
+  "shadows": "subtle-only",
+  "animationsMs": {
+    "press": 150,
+    "transition": 220
+  },
+  "dimensionsDp": {
+    "headerHeight": [56, 64],
+    "drawerMaxWidth": 320,
+    "drawerScreenMaxRatio": 0.84,
+    "drawerItemMinHeight": 48,
+    "modelPickerMaxWidth": 160,
+    "screenHorizontalPadding": [16, 20],
+    "keyboardVisualGapMax": 8
+  },
+  "uxConstraints": {
+    "installedOnlyPicker": true,
+    "catalogModelCount": 19,
+    "concurrentHeavyModelsMax": 1,
+    "directModeBypassesVlm": true,
+    "progressMustReflectRealState": true,
+    "neverUseFakeData": true,
+    "preserveCurrentPackageId": true,
+    "preserveCurrentRoomData": true,
+    "doNotShipBundledFontWithoutLicense": true
+  },
+  "contrast": {
+    "normalTextMinimum": 4.5,
+    "doNotUseGoldForBodyTextOnWhite": true
+  }
+}

@@ -1,0 +1,10 @@
+LOCAL DREAM THIRD-PARTY NOTICE
+
+Code based on: https://github.com/xororz/local-dream
+License copy: third_party/local-dream/LICENSE (CC BY-NC 4.0)
+
+Qualcomm AI Runtime (QNN SDK) binaries and their notice files are NOT
+included in this ZIP. Obtain SDK from Qualcomm under its applicable license.
+The Mac native build script copies QNN notice documents into APK assets/licenses.
+Other third-party submodule licenses must be retained when distributing builds.
+Personal, noncommercial use does not remove license/attribution obligations.

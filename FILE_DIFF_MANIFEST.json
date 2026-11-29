@@ -1,0 +1,38 @@
+{
+  "baseline_archive_sha256": "233d0e2fe23c7b78fc0f069961695959c10b70d7196ca3c385d2738688175464",
+  "changed": [
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ai/GenerationCommandInterpreter.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ai/RequestConstraintPolicy.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ai/UnifiedUnderstandingService.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/datalocal/AppPreferencesManager.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/datalocal/Entities.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/datalocal/MyAiDao.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/datalocal/MyAiDatabase.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/datalocal/WorkspaceRepository.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/engine/EnginesImplementation.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/engine/ReferenceSourceGuard.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ui/Localization.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ui/UiCopy.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ui/screens/ChatScreen.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ui/screens/HistoryAndMemoryScreen.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ui/screens/SettingsScreen.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/viewmodel/MyAiViewModel.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/vlm/GenieXVlmAnalyzer.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/vlm/GenieXVlmService.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/vlm/VlmExecutionGate.kt"
+  ],
+  "deleted_or_missing": [],
+  "added": [
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/ai/MultilingualPromptFormParser.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/engine/MaskEditHistory.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/engine/PrecisionCompositor.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/modelcatalog/InstalledModelsRepository.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/quality/ImageQualityEvaluator.kt",
+    "MyAI_Test_Separate_Build/app/src/main/java/com/example/vlm/VisualPlanSchema.kt",
+    "MyAI_Test_Separate_Build/app/src/test/java/com/example/engine/PrecisionCompositorAndMaskTest.kt",
+    "MyAI_Test_Separate_Build/app/src/test/java/com/example/modelcatalog/InstalledModelsAndOrchestratorTest.kt",
+    "MyAI_Test_Separate_Build/app/src/test/java/com/example/quality/QualityEvaluatorAndExperienceRoomTest.kt",
+    "MyAI_Test_Separate_Build/app/src/test/java/com/example/vlm/VisualPlanAndMultilingualFormTest.kt"
+  ],
+  "warning": "New native binaries and signing keys should NOT be accepted from external handoff. Original native assets remain only in Mac source."
+}

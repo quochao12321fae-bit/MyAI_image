@@ -1,0 +1,836 @@
+package com.example.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.SystemClock
+import android.util.Base64
+import android.util.Log
+import com.example.modelcatalog.AiModelSpec
+import com.example.modelcatalog.ComputeBackend
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.security.MessageDigest
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.coroutineContext
+import kotlin.math.min
+
+data class DiagnosticLogEntry(
+    val timestampMs: Long = System.currentTimeMillis(),
+    val level: String, // INFO, WARN, ERROR
+    val tag: String,
+    val message: String
+)
+
+object EngineDiagnosticLogger {
+    private val logs = CopyOnWriteArrayList<DiagnosticLogEntry>()
+
+    fun info(tag: String, message: String) {
+        logs.add(0, DiagnosticLogEntry(level = "INFO", tag = tag, message = message))
+        Log.i("MyAI-$tag", message.take(3000))
+        trim()
+    }
+
+    fun warn(tag: String, message: String) {
+        logs.add(0, DiagnosticLogEntry(level = "WARN", tag = tag, message = message))
+        Log.w("MyAI-$tag", message.take(3000))
+        trim()
+    }
+
+    fun error(tag: String, message: String) {
+        logs.add(0, DiagnosticLogEntry(level = "ERROR", tag = tag, message = message))
+        Log.e("MyAI-$tag", message.take(3000))
+        trim()
+    }
+
+    fun getRecentLogs(limit: Int = 60): List<DiagnosticLogEntry> = logs.take(limit)
+
+    fun clear() {
+        logs.clear()
+    }
+
+    private fun trim() {
+        while (logs.size > 150) {
+            logs.removeAt(logs.lastIndex)
+        }
+    }
+}
+
+enum class LocalDreamConnectionMode(val label: String) {
+    EMBEDDED_NATIVE_PROCESS("Option A: Embedded Native Process (libstable_diffusion_core.so)"),
+    EXTERNAL_LOCAL_DREAM_HTTP("Option B: Local Dream Backend HTTP (127.0.0.1:8081)")
+}
+
+data class ActiveLocalDreamBackendSession(
+    val modelId: String,
+    val modelDir: File,
+    val backendTypeFlag: String,
+    val connectionMode: LocalDreamConnectionMode,
+    val endpointPort: Int,
+    val activeBackend: ComputeBackend
+)
+
+/**
+ * Real Local Dream Backend Runner & HTTP SSE Client (`https://github.com/xororz/local-dream`).
+ *
+ * Supports two real execution modes (Zero simulated/fake fallbacks):
+ * - **Option A (Embedded Native Process)**: Spawns `libstable_diffusion_core.so` from `nativeLibraryDir`
+ *   with `--type <sd15cpu|sd15npu|sdxl|sdxlmnn|klein|zimage|qwen21|krea2turbo> --model_dir <dir> --lib_dir <runtime_libs> --port 8081`,
+ *   matching `io.github.xororz.localdream.service.BackendService`.
+ * - **Option B (Local Dream HTTP Backend on 127.0.0.1:8081)**: Connects to a running Local Dream
+ *   backend server on `http://127.0.0.1:8081` (`POST /tokenize` readiness probe & `POST /generate` Server-Sent Events),
+ *   matching `io.github.xororz.localdream.service.BackgroundGenerationService`.
+ */
+class LocalDreamImageSynthesizer(
+    private val outputImagesDir: File,
+    private val outputThumbsDir: File,
+    private val nativeLibDirPath: String? = null,
+    private val runtimeLibsDir: File? = null,
+    private val appContext: Context? = null
+) {
+    @Volatile
+    // Private port: never borrow the original Local Dream application's server on 8081.
+    var backendPort: Int = 18082
+
+    @Volatile
+    var hasPassedGenerationSmokeTest: Boolean = false
+        private set
+
+    private var embeddedProcess: Process? = null
+    private var activeBackendSession: ActiveLocalDreamBackendSession? = null
+
+    init {
+        if (!outputImagesDir.exists()) outputImagesDir.mkdirs()
+        if (!outputThumbsDir.exists()) outputThumbsDir.mkdirs()
+    }
+
+    suspend fun startOrVerifyBackendSession(
+        model: AiModelSpec,
+        localModelDir: File,
+        selectedBackend: ComputeBackend,
+        isEmulatorEnvironment: Boolean = false,
+        isArm64Device: Boolean = true
+    ): Result<ActiveLocalDreamBackendSession> = withContext(Dispatchers.IO) {
+        val port = backendPort
+        val current = activeBackendSession
+        if (current != null &&
+            current.modelId == model.id &&
+            current.endpointPort == port &&
+            current.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
+            embeddedProcess?.isAlive == true &&
+            pingHealthEndpoint(port)
+        ) {
+            return@withContext Result.success(current)
+        }
+
+        // 1. Check if Option A (`libstable_diffusion_core.so`) is bundled in nativeLibraryDir
+        // Guard: Do NOT auto-spawn native ARM64 QNN/MNN process inside an emulator or incompatible ABI.
+        val nativeExec = nativeLibDirPath?.let { File(it, "libstable_diffusion_core.so") }
+        if (nativeExec != null && nativeExec.exists() && nativeExec.canExecute()) {
+            if (isEmulatorEnvironment || !isArm64Device) {
+                val guardMsg = "Đã chặn tự động khởi chạy tiến trình native 'libstable_diffusion_core.so' trên máy ảo hoặc thiết bị khác ABI arm64-v8a."
+                EngineDiagnosticLogger.warn("LocalDreamBackend", guardMsg)
+                return@withContext Result.failure(IllegalStateException(guardMsg))
+            }
+            val stopResult = stopEmbeddedProcess()
+            if (stopResult.isFailure) return@withContext Result.failure(
+                stopResult.exceptionOrNull() ?: IllegalStateException("Không dừng được backend cũ."))
+            // The /tokenize endpoint does not report model identity or process ownership.
+            // Reject a pre-existing server instead of silently accepting somebody else's model.
+            if (isPortListening(port)) {
+                return@withContext Result.failure(IllegalStateException(
+                    "Cổng $port vẫn đang được sử dụng. My AI sẽ không dừng tiến trình không thuộc ứng dụng. " +
+                        "Hãy kiểm tra tiến trình đang sử dụng cổng trước khi thử lại."
+                ))
+            }
+            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
+            val requiresQnn = selectedBackend == ComputeBackend.QNN_HTP_NPU || requiresDit
+            val libDir = if (appContext != null) {
+                try {
+                    LocalDreamRuntimeInstaller.prepare(appContext, requiresQnn, requiresDit)
+                } catch (e: Exception) {
+                    val msg = "Không chuẩn bị được QNN/DiT runtime: ${e.message}"
+                    EngineDiagnosticLogger.error("LocalDreamBackend", msg)
+                    return@withContext Result.failure(IllegalStateException(msg, e))
+                }
+            } else runtimeLibsDir ?: File(nativeLibDirPath)
+            val cmd = mutableListOf(
+                nativeExec.absolutePath,
+                "--type", model.localDreamBackendType,
+                "--model_dir", localModelDir.absolutePath,
+                "--port", port.toString()
+            )
+            // Match upstream BackendService's separate DiT and QNN search paths.
+            if (requiresDit) {
+                cmd += listOf("--lib_dir", nativeLibDirPath, "--qnn_lib_dir", libDir.absolutePath)
+            } else if (model.localDreamBackendType !in setOf("sd15cpu", "sdxlmnn")) {
+                cmd += listOf("--lib_dir", libDir.absolutePath)
+            }
+            if (File(localModelDir, "V_PRED").isFile) cmd += "--use_v_pred"
+            if (model.localDreamBackendType in setOf("sdxl", "sdxlmnn")) cmd += "--lowram"
+            try {
+                EngineDiagnosticLogger.info(
+                    "LocalDreamBackend",
+                    "Khởi chạy Option A (Native Process): ${cmd.joinToString(" ")}"
+                )
+                val pb = ProcessBuilder(cmd)
+                // Match upstream BackendService: execute from the installed native library directory.
+                // The --model_dir flag already locates weights, so cwd should not be the model dir.
+                pb.directory(nativeExec.parentFile)
+                pb.redirectErrorStream(true)
+                val env = pb.environment()
+                // Mirror upstream Local Dream's system/vendor lookup order and EGL search path.
+                val ldPaths = listOfNotNull(
+                    libDir.absolutePath,
+                    nativeLibDirPath,
+                    "/system/lib64",
+                    "/vendor/lib64",
+                    "/vendor/lib64/egl"
+                ).distinct().joinToString(":")
+                env["LD_LIBRARY_PATH"] = ldPaths
+                val dspPaths = listOf(
+                    libDir.absolutePath,
+                    "/vendor/lib/rfsa/adsp",
+                    "/vendor/dsp/cdsp",
+                    "/dsp"
+                ).joinToString(";")
+                env["ADSP_LIBRARY_PATH"] = dspPaths
+                env["DSP_LIBRARY_PATH"] = dspPaths
+
+                val proc = pb.start()
+                embeddedProcess = proc
+
+                // Keep native stdout/stderr in Logcat AND retain a bounded tail for crash diagnostics.
+                // An exit before port 8081 opens is only a symptom; the last native lines
+                // (QNN init / tokenizer / missing weight) are needed to identify its cause.
+                val nativeTail = java.util.Collections.synchronizedList(mutableListOf<String>())
+                val readerThread = Thread {
+                    runCatching {
+                        BufferedReader(InputStreamReader(proc.inputStream)).useLines { lines ->
+                            lines.forEach { line ->
+                                if (line.isNotBlank()) {
+                                    synchronized(nativeTail) {
+                                        nativeTail.add(line.take(400))
+                                        if (nativeTail.size > 35) nativeTail.removeAt(0)
+                                    }
+                                    EngineDiagnosticLogger.info("sd_core", line.take(400))
+                                }
+                            }
+                        }
+                    }.onFailure { error ->
+                        EngineDiagnosticLogger.warn("sd_core", "Không đọc được native stdout: ${error.message}")
+                    }
+                }.apply { isDaemon = true }
+                readerThread.start()
+
+                // Poll POST /tokenize while native weights load (large models may need minutes)
+                var healthy = false
+                for (attempt in 1..240) {
+                    if (!proc.isAlive) break
+                    if (pingHealthEndpoint(port)) {
+                        healthy = true
+                        break
+                    }
+                    delay(500)
+                }
+
+                if (healthy) {
+                    val session = ActiveLocalDreamBackendSession(
+                        modelId = model.id,
+                        modelDir = localModelDir,
+                        backendTypeFlag = model.localDreamBackendType,
+                        connectionMode = LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS,
+                        endpointPort = port,
+                        activeBackend = selectedBackend
+                    )
+                    activeBackendSession = session
+                    EngineDiagnosticLogger.info(
+                        "LocalDreamBackend",
+                        "Native process libstable_diffusion_core.so đã sẵn sàng tại 127.0.0.1:$port (${model.localDreamBackendType})."
+                    )
+                    return@withContext Result.success(session)
+                } else {
+                    // Drain stdout before teardown: do not replace the actual native cause
+                    // with the generic "port 8081 not open" message.
+                    val exited = !proc.isAlive
+                    val code = if (exited) runCatching { proc.exitValue() }.getOrNull() else null
+                    if (exited) readerThread.join(750)
+                    val tail = synchronized(nativeTail) { nativeTail.takeLast(8).joinToString(" | ") }
+                    val reason = buildString {
+                        append("Local Dream --type ${model.localDreamBackendType}: ")
+                        if (exited) append("native exited with code ${code ?: "unknown"}")
+                        else append("startup timed out on 127.0.0.1:$port")
+                        if (tail.isNotBlank()) append("; native output: ${tail.take(1200)}")
+                    }
+                    EngineDiagnosticLogger.error("LocalDreamBackend", reason)
+                    stopEmbeddedProcess()
+                    return@withContext Result.failure(IllegalStateException(reason))
+                }
+            } catch (e: Exception) {
+                stopEmbeddedProcess()
+                EngineDiagnosticLogger.error("LocalDreamBackend", "Lỗi khởi chạy libstable_diffusion_core.so: ${e.message}")
+                return@withContext Result.failure(e)
+            }
+        }
+
+        // Fail closed: the external HTTP endpoint cannot prove its model ID.
+        // /tokenize only proves the presence of a tokenizer, not that the right model is loaded.
+        val reason = "Không có backend native do My AI sở hữu cho '${model.displayName}'. " +
+            "Đã tắt tự kết nối Local Dream ngoài để tránh tạo ảnh bằng model sai."
+        EngineDiagnosticLogger.error("LocalDreamBackend", reason)
+        Result.failure(IllegalStateException(reason))
+    }
+
+    fun ownsRunningModel(modelId: String): Boolean =
+        activeBackendSession?.modelId == modelId && embeddedProcess?.isAlive == true
+
+    /** Stops only the native process started by this application. Never kills an unknown PID. */
+    fun stopEmbeddedProcess(): Result<Unit> {
+        val ownedProcess = embeddedProcess
+        if (ownedProcess != null) {
+            try {
+                if (ownedProcess.isAlive) {
+                    ownedProcess.destroy()
+                    if (!ownedProcess.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                        ownedProcess.destroyForcibly()
+                        ownedProcess.waitFor(2500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+                if (ownedProcess.isAlive) {
+                    return Result.failure(IllegalStateException(
+                        "Backend cũ chưa dừng; không thể nạp model mới an toàn."))
+                }
+                // A native process may exit before its listener releases the bound port.
+                repeat(12) {
+                    if (!isPortListening(backendPort)) {
+                        embeddedProcess = null
+                        activeBackendSession = null
+                        return Result.success(Unit)
+                    }
+                    Thread.sleep(150)
+                }
+                return Result.failure(IllegalStateException(
+                    "Tiến trình cũ đã kết thúc nhưng cổng $backendPort vẫn bận; dừng chuyển model."))
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return Result.failure(e)
+            } catch (e: Exception) {
+                return Result.failure(IllegalStateException("Lỗi dừng backend cũ: ${e.message}", e))
+            }
+        }
+        activeBackendSession = null
+        return Result.success(Unit)
+    }
+
+    private fun isPortListening(port: Int): Boolean = try {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress("127.0.0.1", port), 300)
+            true
+        }
+    } catch (_: java.io.IOException) {
+        false
+    }
+
+    /**
+     * Uses the documented POST /tokenize endpoint. Local Dream's public HTTP API does not
+     * document GET /health, so a 404 there is NOT an indication that the backend is down.
+     * A successful response confirms an active model, not which model is loaded.
+     */
+    fun pingHealthEndpoint(port: Int = backendPort): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("http://127.0.0.1:$port/tokenize")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 1000
+                readTimeout = 1500
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            conn.outputStream.use { it.write("{\"prompt\":\"test\"}".toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            code in 200..299 && runCatching {
+                JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).has("count")
+            }.getOrDefault(false)
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /** Request real token counts from the active Local Dream model before diffusion. */
+    private fun verifyClipPromptTokenCount(port: Int, prompt: String): Pair<Int, Int> {
+        val conn = URL("http://127.0.0.1:$port/tokenize").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 3000
+            conn.readTimeout = 5000
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.outputStream.use { stream ->
+                stream.write(JSONObject().put("prompt", prompt).toString().toByteArray(Charsets.UTF_8))
+            }
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("Không xác minh được token của prompt (HTTP ${conn.responseCode}).")
+            }
+            val data = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            val count = data.getInt("count")
+            val limit = data.optInt("max_length", 77)
+            if (count < 0 || limit < 1) throw IllegalStateException("Local Dream trả token count không hợp lệ.")
+            return count to limit
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * Executes real inference via Local Dream's `POST http://127.0.0.1:<port>/generate` SSE stream
+     * (`BackgroundGenerationService.kt` protocol from `xororz/local-dream`).
+     */
+    suspend fun executeLocalDreamInference(
+        session: ActiveLocalDreamBackendSession,
+        request: GenerationRequest,
+        editRequest: ImageEditRequest?,
+        cancelFlag: AtomicBoolean,
+        onProgress: (GenerationProgress) -> Unit
+    ): GenerationOutput = withContext(Dispatchers.IO) {
+        val startWallClockMs = SystemClock.elapsedRealtime()
+        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
+        val maxDimension = if (isDit) 2048 else 1024
+        val width = request.width.coerceIn(128, maxDimension)
+        val height = request.height.coerceIn(128, maxDimension)
+        val totalSteps = request.steps.coerceIn(1, 50)
+        val cfgScale = request.guidanceScale.coerceIn(1.0f, 20.0f)
+        val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
+
+        // Map UI sampler labels to the exact Local Dream HTTP scheduler identifiers.
+        val schedulerId = when (request.sampler.trim().lowercase()) {
+            "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
+            "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
+            "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
+            "dpm++ 2m sde", "dpm_sde" -> "dpm_sde"
+            "euler a karras", "euler_a_karras" -> "euler_a_karras"
+            "euler a", "euler ancestral", "euler_ancestral", "euler_a", "eulera" -> "euler_a"
+            "euler karras", "euler_karras" -> "euler_karras"
+            "euler" -> "euler"
+            "lcm" -> "lcm"
+            else -> "dpm" // official Local Dream fallback
+        }
+
+        // Evidence gate: token count for the EXACT approved prompt, not a UI estimate.
+        // SDXL/SD1.5 CLIP encoders have a documented 77-token limit.
+        val clipTypes = setOf("sd15cpu", "sd15npu", "sdxl", "sdxlmnn")
+        if (request.model.localDreamBackendType in clipTypes) {
+            val (tokens, maximum) = verifyClipPromptTokenCount(session.endpointPort, request.prompt)
+            EngineDiagnosticLogger.info("PromptPreflight", "Native tokenizer: $tokens / $maximum for model=${request.model.id}")
+            if (tokens > maximum) {
+                throw IllegalArgumentException(
+                    "Prompt có $tokens token, vượt giới hạn $maximum của CLIP; hãy rút gọn trước khi tạo ảnh."
+                )
+            }
+        }
+
+        val payload = JSONObject().apply {
+            put("prompt", request.prompt)
+            put("negative_prompt", request.negativePrompt)
+            put("steps", totalSteps)
+            put("cfg", cfgScale.toDouble())
+            put("width", width)
+            put("height", height)
+            // SDXL's NPU graph is 1024x1024 internally; its output ratio comes from
+            // aspect_ratio rather than width/height (per official Local Dream API).
+            if (request.model.localDreamBackendType == "sdxl") {
+                val divisor = gcd(width, height)
+                put("aspect_ratio", "${width / divisor}:${height / divisor}")
+            }
+            put("seed", request.seed)
+            put("scheduler", schedulerId)
+            put("use_opencl", useOpenCl)
+            put("show_diffusion_process", false)
+            put("show_diffusion_stride", 1)
+            put("preview_format", "jpeg")
+
+            if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty()) {
+                val refs = editRequest.referenceImagePaths
+                if (isDit && editRequest.inpaintMaskNormalizedRect != null) {
+                    throw IllegalArgumentException(
+                        "Chế độ giữ nguyên vùng ảnh bằng mask chữ nhật hiện chỉ được kiểm chứng cho backend inpaint một ảnh. " +
+                            "Không tự bỏ qua mask khi dùng DiT; hãy chọn chế độ chỉnh sửa được hỗ trợ."
+                    )
+                }
+                if (isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")) {
+                    // Upstream RequestParser.hpp accepts an array of Base64-encoded reference images.
+                    // Keep original aspect ratios; each image is an independent clean reference latent.
+                    val encodedRefs = org.json.JSONArray()
+                    refs.forEach { path ->
+                        val bmp = BitmapFactory.decodeFile(path)
+                            ?: throw IllegalArgumentException("Không đọc được ảnh tham khảo ${File(path).name}")
+                        try { encodedRefs.put(bitmapToPngBase64(bmp)) } finally { bmp.recycle() }
+                    }
+                    put("reference_images", encodedRefs)
+                    // Never silently discard reference images or conflate them with a cropped img2img base.
+                } else {
+                    if (refs.size != 1) throw IllegalArgumentException(
+                        "Model này chỉ hỗ trợ một ảnh gốc; ${refs.size} ảnh đã chọn sẽ không bị tự ý bỏ qua."
+                    )
+                    val refBmp = BitmapFactory.decodeFile(refs.first())
+                        ?: throw IllegalArgumentException("Không đọc được ảnh tham chiếu đã chọn.")
+                    val scaledRef = Bitmap.createScaledBitmap(refBmp, width, height, true)
+                    if (scaledRef != refBmp) refBmp.recycle()
+                    try {
+                        put("image", bitmapToPngBase64(scaledRef))
+                        put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
+                    } finally { scaledRef.recycle() }
+                    val maskRect = editRequest.inpaintMaskNormalizedRect
+                    if (maskRect != null) {
+                        val maskBmp = createMaskBitmap(width, height, maskRect)
+                        try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                    }
+                }
+            }
+        }
+
+        EngineDiagnosticLogger.info(
+            "LocalDreamHTTP",
+            "POST http://127.0.0.1:${session.endpointPort}/generate | Mode=${session.connectionMode.name} | " +
+                "Model=${request.model.id} (--type ${session.backendTypeFlag}) | Res=${width}x${height} | Steps=$totalSteps | CFG=$cfgScale | Seed=${request.seed}"
+        )
+
+        onProgress(
+            GenerationProgress(
+                stageName = "Gửi yêu cầu tới Local Dream Backend (127.0.0.1:${session.endpointPort})",
+                currentStep = 0,
+                totalSteps = totalSteps,
+                progressFraction = 0.02f,
+                activeBackend = session.activeBackend,
+                elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
+            )
+        )
+
+        val url = URL("http://127.0.0.1:${session.endpointPort}/generate")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            doInput = true
+            connectTimeout = 5_000
+            readTimeout = 300_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "text/event-stream")
+        }
+
+        try {
+            val bodyBytes = payload.toString().toByteArray(Charsets.UTF_8)
+            conn.outputStream.use { out ->
+                out.write(bodyBytes)
+                out.flush()
+            }
+
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = runCatching {
+                    conn.errorStream?.bufferedReader()?.readText()
+                }.getOrNull().orEmpty()
+                throw IllegalStateException("Local Dream Backend trả về HTTP $code: ${errBody.take(200)}")
+            }
+
+            var finalBitmap: Bitmap? = null
+            var finalSeed: Long = request.seed
+            var finalStepsExecuted = totalSteps
+
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    coroutineContext.ensureActive()
+                    if (cancelFlag.get()) {
+                        conn.disconnect()
+                        throw kotlinx.coroutines.CancellationException("Đã hủy tác vụ tạo ảnh trên Local Dream Backend.")
+                    }
+
+                    val trimmed = line?.trim() ?: continue
+                    if (!trimmed.startsWith("data:")) continue
+                    val jsonStr = trimmed.removePrefix("data:").trim()
+                    if (jsonStr.isEmpty()) continue
+
+                    val event = JSONObject(jsonStr)
+                    when (event.optString("type")) {
+                        "progress" -> {
+                            val step = event.optInt("step", 1)
+                            val total = event.optInt("total_steps", totalSteps).coerceAtLeast(1)
+                            finalStepsExecuted = total
+                            onProgress(
+                                GenerationProgress(
+                                    stageName = "Local Dream Denoising Step $step/$total",
+                                    currentStep = step,
+                                    totalSteps = total,
+                                    progressFraction = (step.toFloat() / total.toFloat()).coerceIn(0.05f, 0.95f),
+                                    activeBackend = session.activeBackend,
+                                    elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
+                                )
+                            )
+                        }
+
+                        "complete" -> {
+                            val imgBase64 = event.getString("image")
+                            val outW = event.optInt("width", width)
+                            val outH = event.optInt("height", height)
+                            val channels = event.optInt("channels", 3)
+                            val format = event.optString("format", "raw").lowercase()
+                            finalSeed = event.optLong("seed", request.seed)
+                            val decodedBytes = Base64.decode(imgBase64, Base64.DEFAULT)
+
+                            finalBitmap = when (format) {
+                                "png", "jpeg", "jpg", "webp" -> {
+                                    BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+                                        ?: throw IllegalStateException("Không thể giải mã ảnh ($format) từ Local Dream Backend.")
+                                }
+                                else -> {
+                                    decodeRawRgbOrRgbaToBitmap(decodedBytes, outW, outH, channels)
+                                }
+                            }
+                        }
+
+                        "error" -> {
+                            val backendErr = event.optString("message", "Lỗi không xác định từ Local Dream Backend.")
+                            throw IllegalStateException(backendErr)
+                        }
+                    }
+                }
+            }
+
+            val returnedBitmap = finalBitmap
+                ?: throw IllegalStateException("Local Dream Backend kết thúc luồng SSE nhưng không trả về gói 'complete' chứa dữ liệu ảnh.")
+            // For explicit manual inpainting, hard-copy unmasked source pixels AFTER inference.
+            // This is real pixel preservation, not a vision model or identity guarantee.
+            val resultBitmap = if (editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK) {
+                val maskRect = editRequest.inpaintMaskNormalizedRect
+                    ?: throw IllegalArgumentException("Chưa chọn vùng được phép chỉnh sửa (mask).")
+                val original = BitmapFactory.decodeFile(editRequest.referenceImagePaths.singleOrNull()
+                    ?: throw IllegalArgumentException("Inpaint bảo toàn pixel cần đúng một ảnh gốc."))
+                    ?: throw IllegalArgumentException("Không đọc được ảnh gốc để giữ nguyên vùng không chỉnh sửa.")
+                try {
+                    if (original.width != returnedBitmap.width || original.height != returnedBitmap.height) {
+                        throw IllegalArgumentException(
+                            "Không thể đảm bảo pixel ngoài vùng mask: ảnh gốc ${original.width}x${original.height}, " +
+                                "ảnh tạo ${returnedBitmap.width}x${returnedBitmap.height}. " +
+                                "Hãy chọn cùng kích thước; My AI không âm thầm co ảnh và tuyên bố bảo toàn chính xác."
+                        )
+                    }
+                    val bounds = StrictMaskPolicy.bounds(returnedBitmap.width, returnedBitmap.height,
+                        maskRect.left, maskRect.top, maskRect.right, maskRect.bottom)
+                    val sourcePixels = IntArray(original.width * original.height)
+                    val generatedPixels = IntArray(sourcePixels.size)
+                    original.getPixels(sourcePixels, 0, original.width, 0, 0, original.width, original.height)
+                    returnedBitmap.getPixels(generatedPixels, 0, returnedBitmap.width,
+                        0, 0, returnedBitmap.width, returnedBitmap.height)
+                    val exact = StrictMaskPolicy.composeArgb(sourcePixels, generatedPixels,
+                        original.width, original.height, bounds)
+                    Bitmap.createBitmap(original.width, original.height, Bitmap.Config.ARGB_8888).also {
+                        it.setPixels(exact, 0, original.width, 0, 0, original.width, original.height)
+                        EngineDiagnosticLogger.info("StrictInpaint", "Retained source pixels OUTSIDE editable rectangle; model=${request.model.id}")
+                    }
+                } finally { original.recycle(); returnedBitmap.recycle() }
+            } else returnedBitmap
+
+            val outWidth = resultBitmap.width
+            val outHeight = resultBitmap.height
+            val timestamp = System.currentTimeMillis()
+            val fileBaseName = "myai_${request.model.id}_${finalSeed}_$timestamp"
+            val imageFile = File(outputImagesDir, "$fileBaseName.png")
+            val thumbFile = File(outputThumbsDir, "${fileBaseName}_thumb.jpg")
+
+            FileOutputStream(imageFile).use { out ->
+                resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+
+            val thumbScale = min(256f / outWidth.toFloat(), 256f / outHeight.toFloat()).coerceAtMost(1f)
+            val thumbW = (outWidth * thumbScale).toInt().coerceAtLeast(64)
+            val thumbH = (outHeight * thumbScale).toInt().coerceAtLeast(64)
+            val thumbBitmap = Bitmap.createScaledBitmap(resultBitmap, thumbW, thumbH, true)
+            FileOutputStream(thumbFile).use { out ->
+                thumbBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            }
+            if (thumbBitmap != resultBitmap) thumbBitmap.recycle()
+            resultBitmap.recycle()
+
+            // Private, local inference receipt. It proves what request was sent and which PNG
+            // was written; it DOES NOT certify semantic correctness or Hexagon utilization.
+            runCatching {
+                val digest = MessageDigest.getInstance("SHA-256")
+                imageFile.inputStream().use { stream ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = stream.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                    }
+                }
+                val imageHash = digest.digest().joinToString("") { "%02x".format(it) }
+                val receipt = JSONObject().apply {
+                    put("schema_version", 1)
+                    put("origin", "local_dream_sse_complete")
+                    put("semantic_accuracy_verified", false)
+                    put("npu_execution_independently_verified", false)
+                    put("model_id", request.model.id)
+                    put("backend_type", session.backendTypeFlag)
+                    put("prompt", request.prompt)
+                    put("negative_prompt", request.negativePrompt)
+                    put("scheduler", schedulerId)
+                    put("seed", finalSeed)
+                    put("requested_steps", totalSteps)
+                    put("reported_progress_steps", finalStepsExecuted)
+                    put("width", outWidth)
+                    put("height", outHeight)
+                    put("image_sha256", imageHash)
+                    put("references", org.json.JSONArray().apply {
+                        editRequest?.referenceImagePaths?.let { paths ->
+                            ReferenceSourceGuard.snapshot(paths).forEach {
+                                put(JSONObject().put("sha256", it.sha256).put("size_bytes", it.sizeBytes))
+                            }
+                        }
+                    })
+                }
+                File(outputImagesDir, "$fileBaseName.provenance.json").writeText(receipt.toString(2))
+            }.onFailure { EngineDiagnosticLogger.warn("InferenceReceipt", "Không lưu được phiếu suy luận: ${it.message}") }
+
+            val actualElapsedMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L)
+            onProgress(
+                GenerationProgress(
+                    stageName = "Hoàn tất Local Dream Inference (${actualElapsedMs}ms)",
+                    currentStep = finalStepsExecuted,
+                    totalSteps = finalStepsExecuted,
+                    progressFraction = 1.0f,
+                    activeBackend = session.activeBackend,
+                    elapsedMs = actualElapsedMs
+                )
+            )
+
+            val diagLog = "SOURCE=LOCAL_DREAM_BACKEND | Mode=${session.connectionMode.name} | " +
+                "Model=${request.model.id} (--type ${session.backendTypeFlag}) | " +
+                "Backend=${session.activeBackend.displayName} | Res=${outWidth}x${outHeight} | " +
+                "Steps=$finalStepsExecuted | CFG=$cfgScale | Seed=$finalSeed | MeasuredWallClockMs=$actualElapsedMs"
+
+            EngineDiagnosticLogger.info("LocalDreamHTTP", diagLog)
+            hasPassedGenerationSmokeTest = true
+
+            GenerationOutput(
+                imageFile = imageFile,
+                thumbnailFile = thumbFile,
+                width = outWidth,
+                height = outHeight,
+                seed = finalSeed,
+                stepsExecuted = finalStepsExecuted,
+                guidanceScale = cfgScale,
+                sampler = request.sampler,
+                backendUsed = session.activeBackend,
+                durationMs = actualElapsedMs,
+                memoryPeakMb = request.model.minRamMb,
+                engineDiagnosticLog = diagLog
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * Exact raw RGB / RGBA byte-to-pixel conversion matching `BackgroundGenerationService.rgbBytesToPixels`
+     * in `xororz/local-dream`.
+     */
+    private fun decodeRawRgbOrRgbaToBitmap(
+        bytes: ByteArray,
+        width: Int,
+        height: Int,
+        channels: Int
+    ): Bitmap {
+        require(width in 1..4096 && height in 1..4096) { "Invalid image dimensions: ${width}x${height}" }
+        require(channels == 3 || channels == 4) { "Unsupported pixel channels: $channels" }
+        val expectedLong = width.toLong() * height.toLong() * channels.toLong()
+        require(expectedLong <= Int.MAX_VALUE) { "Image frame too large" }
+        val totalPixels = width * height
+        val expectedBytes = expectedLong.toInt()
+        if (bytes.size < expectedBytes) {
+            throw IllegalStateException(
+                "Dữ liệu raw RGB/RGBA không đủ byte: nhận ${bytes.size} bytes, yêu cầu $expectedBytes bytes (${width}x${height}x$channels)."
+            )
+        }
+        val pixels = IntArray(totalPixels)
+        if (channels == 4) {
+            var byteIdx = 0
+            for (i in 0 until totalPixels) {
+                val r = bytes[byteIdx].toInt() and 0xFF
+                val g = bytes[byteIdx + 1].toInt() and 0xFF
+                val b = bytes[byteIdx + 2].toInt() and 0xFF
+                val a = bytes[byteIdx + 3].toInt() and 0xFF
+                pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                byteIdx += 4
+            }
+        } else {
+            var byteIdx = 0
+            for (i in 0 until totalPixels) {
+                val r = bytes[byteIdx].toInt() and 0xFF
+                val g = bytes[byteIdx + 1].toInt() and 0xFF
+                val b = bytes[byteIdx + 2].toInt() and 0xFF
+                pixels[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                byteIdx += 3
+            }
+        }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return bitmap
+    }
+
+    /** The Local Dream API requires base64-encoded PNG/JPEG, not raw RGB bytes. */
+    private fun bitmapToPngBase64(bitmap: Bitmap): String {
+        val bytes = ByteArrayOutputStream().use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "PNG encoding failed" }
+            output.toByteArray()
+        }
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun gcd(a: Int, b: Int): Int {
+        var x = a.coerceAtLeast(1)
+        var y = b.coerceAtLeast(1)
+        while (y != 0) {
+            val temp = y
+            y = x % y
+            x = temp
+        }
+        return x
+    }
+
+    private fun createMaskBitmap(width: Int, height: Int, normRect: RectF): Bitmap {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.BLACK)
+        val paint = Paint().apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(
+            normRect.left * width,
+            normRect.top * height,
+            normRect.right * width,
+            normRect.bottom * height,
+            paint
+        )
+        return bmp
+    }
+}

@@ -1,0 +1,39 @@
+{
+  "original_zip": "my-ai.zip",
+  "original_entries": 198,
+  "unchanged_count": 180,
+  "changed": [
+    "app/src/main/java/com/example/MainActivity.kt",
+    "app/src/main/java/com/example/MyAiSplashScreen.kt",
+    "app/src/main/java/com/example/ui/components/MyAiDesignSystem.kt",
+    "app/src/main/java/com/example/ui/components/MyAiMinimalDrawer.kt",
+    "app/src/main/java/com/example/ui/screens/ChatScreen.kt",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+    "app/src/main/res/mipmap-hdpi/ic_launcher.png",
+    "app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+    "app/src/main/res/mipmap-mdpi/ic_launcher.png",
+    "app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+    "app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+    "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+    "app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+    "app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+    "app/src/main/res/values/themes.xml"
+  ],
+  "added": [
+    "AI_STUDIO_BRANDING_HANDOFF_VI.md",
+    "MYAI_ASSET_INTEGRATION_README_VI.md",
+    "MYAI_IN_APP_LOGO_ORIGINAL.png",
+    "app/src/main/res/drawable-nodpi/myai_adaptive_launcher_foreground.png",
+    "app/src/main/res/drawable-nodpi/myai_app_icon_art.png",
+    "app/src/main/res/drawable-nodpi/myai_in_app_wordmark.png",
+    "app/src/main/res/drawable-nodpi/myai_splash_background.png",
+    "app/src/main/res/values-v31/themes.xml",
+    "scripts/check_myai_branding.py"
+  ],
+  "removed": [],
+  "build_status": "Not built here; Android SDK/NDK unavailable",
+  "static_validation": "PASS scripts/check_myai_branding.py"
+}

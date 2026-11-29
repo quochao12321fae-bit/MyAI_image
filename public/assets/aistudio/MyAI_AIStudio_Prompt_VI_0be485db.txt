@@ -1,0 +1,44 @@
+BẠN LÀ KỸ SƯ ANDROID/KOTLIN SENIOR, PHỤ TRÁCH NÂNG CẤP TRỰC TIẾP DỰ ÁN MYAI ĐÍNH KÈM.
+
+YÊU CẦU QUAN TRỌNG NHẤT: KHÔNG TẠO APP MỚI. KHÔNG CHUYỂN SANG WEB/REACT. KHÔNG PHÁ VỠ BẢN MYAI ĐANG TẠO ẢNH TỐT TRÊN ĐIỆN THOẠI.
+
+Tôi gửi dự án `MyAI_Test_Separate_Build/` cùng tài liệu trong `DOCS/` và manifest so sánh trong `BASELINE/`. Hãy đọc hết `README_START_HERE.md`, `DOCS/01_FORM_DA_DIEN_VI.md`, `DOCS/02_KIEN_TRUC_VA_KE_HOACH.md`, `DOCS/03_MA_TRAN_KIEM_THU.md`, `DOCS/04_KIEM_TRA_MA_NGUON_GOC.md`, `DOCS/05_HUONG_DAN_BAN_GIAO_VA_GHEP_NATIVE.md` trước khi sửa. Thư mục MyAI này là mã nguồn sản phẩm thực tế; các thư viện native/QNN đã được GIỮ RIÊNG trên MacBook, cố tình không kèm trong gói đưa lên AI Studio. Không tự thay chúng bằng stub hoặc engine khác.
+
+MỤC TIÊU SẢN PHẨM
+1. MyAI là app Android Kotlin + Jetpack Compose, chạy ảnh LOCAL trên Snapdragon 8 Elite Gen 5/RAM 16 GB qua backend Local Dream/QNN/DiT. Giữ nguyên applicationId chính `com.aistudio.myai.npuxqk` (debug suffix `.test`), dữ liệu, tính năng UI, theme, model hiện có. Z-Image Turbo được chủ dự án xác nhận tạo ảnh tốt trên thiết bị; đừng làm hỏng.
+2. Catalog hiện tại có 19 model BUILT-IN và khả năng mở rộng bằng manifest. Ở màn hình Chat/Model Selection chỉ hiện các model đã tải và đã xác minh cấu trúc trên DISK (INSTALLED/READY/GENERATING); không hiển thị model chưa tải, đang tải, lỗi, đang kiểm tra. Model Manager riêng được hiển thị toàn catalog. Người dùng CHỌN THỦ CÔNG model và ứng dụng TUYỆT ĐỐI không đổi model một cách tự động. Không giới hạn cứng 6 model. UI hiện có `InstalledModelPicker` rồi: kiểm tra và hoàn thiện, không tạo hai picker.
+3. CHỈ MỘT model AI nặng được nạp/chạy vào một thời điểm (bao gồm Qwen3-VL phân tích và model tạo ảnh). Khi chọn model mới hoặc vào bước phân tích, hủy/hoàn tất task an toàn -> unload model trước -> xác nhận process, session, model/port sở hữu và tài nguyên đã giải phóng -> mới load model sau. Nếu release không xác minh được, chặn load, báo lỗi có hướng khôi phục; không tuyên bố đã giải phóng RAM 100% chỉ vì null Kotlin.
+4. Smart Mode: ảnh tham chiếu (0..5 tùy model) + form tiếng Việt/Anh/Bồ Đào Nha + prompt -> một lượt Qwen3-VL-4B-Instruct suy luận THẬT với JSON có schema; trả object, layout, vị trí/tọa độ chuẩn hóa, văn bản nguyên văn, vùng bảo vệ, phần cho phép chỉnh. Lưu bản phân tích, unload Qwen3-VL hoàn toàn trước khi load model tạo ảnh đã chọn. Trước khi tạo cho xem đề xuất và xác nhận khi thay đổi prompt. VLM không có/không chạy: báo UNAVAILABLE, không giả lập. JSON không đạt: báo lỗi và cho retry/chỉnh bằng tay, không gán sai là thành công. Chỉ gửi ảnh cho backend LOCAL đã xác minh; không gửi cloud khi chưa được phép.
+5. Direct Mode: gửi prompt/ảnh theo những gì model ĐƯỢC CHỨNG MINH hỗ trợ, bỏ qua VLM và auto research/prompt rewrite. Vẫn kiểm tra tham số, file, model capabilities và lỗi; không bật chức năng ảo.
+6. Model nào chỉ text-to-image thì không thể tự nhận ảnh mẫu để edit. Với nhu cầu giữ bố cục, ưu tiên edit thật (FLUX.2 Klein 4B nếu runtime đã kiểm chứng) + mask/overlays. Z-Image Turbo không bị giả vờ thành image-edit; có thể dùng để tạo phần nền mới, sau đó ghép logo/chữ/mã/icon ở vị trí xác định bằng Canvas/Bitmap, không giao chữ bắt buộc cho diffusion. Cần công cụ chọn vùng bảo vệ, mask có thể xem được, render pixel-safe. Giữ nguyên ảnh tham chiếu.
+7. Đánh giá kết quả bằng deterministic checks (chữ, số, image identity/region, metadata, kích thước) và tùy chọn VLM khi an toàn về RAM. Thực hiện retry SỐ LẦN HỮU HẠN, có quyền người dùng, không tự động sinh ảnh vô hạn, không tạo điểm % chính xác giả hoặc gọi OCR/VLM đã hoạt động nếu không có inference thật.
+8. Bộ nhớ kinh nghiệm LOCAL: dữ liệu Room bao gồm prompt/form, references, analysis JSON, prompt approved, selected model, seed/steps/sampler, output, đánh giá người dùng và lý do sửa. Có chức năng bật/tắt, xóa, xuất, tra cứu lại ví dụ thành công; không mô tả việc lưu database như tự huấn luyện trọng số. Không destructive migration, có test nâng cấp schema.
+9. GIỮ TẤT CẢ chức năng hiện tại: lịch sử chat, thư viện ảnh, nhiều ảnh tham chiếu (nếu backend hỗ trợ), cài đặt, quản lý download, chế độ offline, nghiên cứu web có sự đồng ý, ngôn ngữ, greeting, progress bar khởi động thật, nút cuộn tin nhắn mới nhất, bố cục sát bàn phím, drawer cao cấp trắng/bạc/vàng. Không có nút demo. Giữ test tags hoặc tương đương.
+10. Không thêm API key hardcode; bảo vệ ảnh/nguồn riêng tư; nội dung web là dữ liệu không đáng tin. Không tự upload dữ liệu để phân tích. Không reset dữ liệu ứng dụng.
+
+TRẠNG THÁI MÃ NGUỒN HIỆN CÓ
+- `com/example/modelcatalog/ModelCatalogRegistry.kt`: 19 model ID, config SD1.5/SDXL/DiT; không tạo lại catalog.
+- `com/example/ui/screens/ChatScreen.kt`: đã có `InstalledModelPicker` lọc theo installState; rà soát edge cases.
+- `com/example/engine/EnginesImplementation.kt`: đã có EngineOrchestrator, Mutex switching, unload; nâng cấp chứ không xóa.
+- `com/example/vlm/GenieXVlmService.kt`, `GenieXVlmAnalyzer.kt`, `GenieXVlmClient.kt`: đã có GenieX private process, STATUS/DOWNLOAD/ANALYZE/STOP, cần kiểm thử inference thật và khắc phục JSON truncation/release race.
+- `com/example/viewmodel/MyAiViewModel.kt`: đã có prompt preflight, route Direct, ảnh, research, generation.
+- `com/example/datalocal/`: đã có Room/migration, download manager, feedback. Mở rộng thay vì nhân đôi.
+- `app/src/main/jniLibs/` và `assets/qnnlibs/` đã có trong ZIP gốc trên Mac, nhưng bị loại khỏi bản giao ngoài vì giới hạn NDK và giấy phép phân phối. Không dùng việc thiếu .so trong bản handoff này làm cớ xóa native integration code.
+
+PHƯƠNG PHÁP BẮT BUỘC
+- ĐẦU TIÊN: thực hiện audit tĩnh và baseline build/test với điều kiện môi trường. Báo danh sách file thực có, các lỗi compile, các phần đã hoạt động/chưa xác nhận; không tự tuyên bố chạy NPU trên emulator.
+- SỬA THEO TỪNG CHECKPOINT trong `02_KIEN_TRUC_VA_KE_HOACH.md`. CHỈ hoàn thành P0 (giữ baseline, compile/tests, chống regressions) rồi P1 (model selector + single model lifecycle) trước. Sau mỗi checkpoint, ghi rõ file đã sửa, test đã chạy và những hạn chế; tiếp tục P2/P3/P4/P5 khi checkpoint trước pass.
+- Sửa tối thiểu, không thay đổi không cần thiết; không xóa bất kỳ file, Room schema, resource, JNI bridge hoặc UI đã có. Khi tính năng native chưa chạy trong AI Studio thì chỉ unit/contract test và ghi rõ CHƯA KIỂM THỬ TRÊN MÁY THẬT.
+- Viết Kotlin code thật kèm test. Không pseudo-code cuối cùng, không thừa các tính năng mô phỏng, không nút không có hành vi.
+- Chỉ rõ những khác biệt giữa khả năng ghi trong catalog và thực tế backend đã xác minh; đừng tự tạo URL, con số benchmark hoặc khẳng định hỗ trợ.
+- Giữ app ID, signing config, debug suffix, key cũ. Không tạo release APK ghi đè bản cài thật từ AI Studio.
+
+ĐẦU RA BẮT BUỘC
+A. ZIP TOÀN BỘ project Android Kotlin đã sửa, giữ nguyên cấu trúc `MyAI_Test_Separate_Build/`, chứ không chỉ bản patch rời.
+B. `CHANGELOG_MYAI_VI.md`: file changed, sửa gì, lý do, có ảnh hưởng đến native không.
+C. `TEST_REPORT_MYAI_VI.md`: lệnh đã chạy + logs ngắn + PASS/FAIL/SKIP, tách compile/unit tests/emulator/thiết bị thật.
+D. `NATIVE_HANDOFF_MYAI_VI.md`: mọi điểm cần merge với original Mac, không đưa .so giả.
+E. `OPEN_ISSUES_MYAI_VI.md`: những gì chưa chứng minh, thí dụ VLM inference thật, QNN unload, 19 model load.
+F. `FILE_DIFF_MANIFEST.json`: file changed/added/deleted kèm SHA256 mới, đặc biệt không xoá native references/DB.
+
+Khi bắt đầu hãy trình bày ngắn: đã tìm thấy các class hiện có nào, P0 lỗi nào sẽ xử lý trước. Sau đó thực hiện thay đổi trong project đính kèm. Không hỏi lại các yêu cầu đã có trong tài liệu.

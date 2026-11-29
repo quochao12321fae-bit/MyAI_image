@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Ivory White rounded tile -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFC6A365"
+        android:strokeWidth="1.8"
+        android:pathData="M16,3 L48,3 C55.18,3 61,8.82 61,16 L61,48 C61,55.18 55.18,61 48,61 L16,61 C8.82,61 3,55.18 3,48 L3,16 C3,8.82 8.82,3 16,3 Z" />
+    <!-- Geometric Charcoal Black 'M' -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF191919"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M17,46 L17,20 L32,37 L47,20 L47,46" />
+    <!-- Champagne Gold apex diamond -->
+    <path
+        android:fillColor="#FFC6A365"
+        android:pathData="M32,14.5 L36.2,19.5 L32,24.5 L27.8,19.5 Z" />
+</vector>

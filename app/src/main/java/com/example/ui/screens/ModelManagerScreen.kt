@@ -1,0 +1,894 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.modelcatalog.AiModelSpec
+import com.example.modelcatalog.HardwareProfile
+import com.example.modelcatalog.ModelCatalogRegistry
+import com.example.modelcatalog.ModelCompatibilityStatus
+import com.example.modelcatalog.ModelEvaluationResult
+import com.example.modelcatalog.ModelInstallState
+import com.example.modelcatalog.RuntimeFailureReason
+import com.example.ui.components.MyAiBadgeTone
+import com.example.ui.components.MyAiEmptyStateCard
+import com.example.ui.components.MyAiStatusBadge
+import com.example.ui.components.MyAiTopBar
+import com.example.ui.components.myAiFilterChipBorder
+import com.example.ui.components.myAiFilterChipColors
+import com.example.ui.components.myAiPrimaryButtonColors
+import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.MyAiErrorRed
+import com.example.ui.theme.MyAiGoldDeep
+import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.MyAiTextPrimary
+import com.example.ui.uiCopy
+import com.example.viewmodel.MainDestination
+import com.example.viewmodel.ModelFilterCategory
+import com.example.viewmodel.ModelManagerTab
+import com.example.viewmodel.MyAiViewModel
+
+@Composable
+fun ModelManagerScreen(
+    viewModel: MyAiViewModel,
+    hardwareProfile: HardwareProfile,
+    models: List<ModelEvaluationResult>,
+    activeModelId: String,
+    selectedFilter: ModelFilterCategory,
+    searchQuery: String,
+    onOpenDrawer: () -> Unit
+) {
+    BackHandler {
+        viewModel.navigateTo(MainDestination.CHAT)
+    }
+
+    val selectedTab by viewModel.modelManagerTab.collectAsStateWithLifecycle()
+    val selectedDetailModelId by viewModel.selectedDetailModelId.collectAsStateWithLifecycle()
+    val allEvaluatedModels by viewModel.evaluatedModels.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
+    val catalogLoadError by viewModel.catalogLoadError.collectAsStateWithLifecycle()
+
+    var showManifestDialog by remember { mutableStateOf(false) }
+    var showHardwareSheet by remember { mutableStateOf(false) }
+    var manifestJsonDraft by remember { mutableStateOf("") }
+
+    var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val spec = pendingImportSpec
+        if (uri != null && spec != null) {
+            viewModel.importLocalModelUri(spec, uri)
+        }
+    }
+
+    val installedCount = remember(allEvaluatedModels) {
+        viewModel.installedModelsRepository.filterSelectableInstalledModels(allEvaluatedModels).size
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        MyAiTopBar(
+            title = uiCopy(appSettings.appLanguage, "Khám phá mô hình", "Explore models", "探索模型"),
+            subtitle = uiCopy(
+                appSettings.appLanguage,
+                "$installedCount/${allEvaluatedModels.size} mô hình đã xác minh trên thiết bị",
+                "$installedCount/${allEvaluatedModels.size} verified models on device",
+                "已验证 $installedCount/${allEvaluatedModels.size} 个本地模型"
+            ),
+            onOpenDrawer = onOpenDrawer,
+            actions = {
+                IconButton(
+                    onClick = { showHardwareSheet = true },
+                    modifier = Modifier.testTag("hardware_info_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Memory,
+                        contentDescription = "Chẩn đoán phần cứng",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(
+                    onClick = { viewModel.autoScanModelsOnDevice() },
+                    modifier = Modifier.testTag("auto_scan_models_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Sync,
+                        contentDescription = "Quét thiết bị",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(
+                    onClick = { viewModel.reloadModelCatalog() },
+                    modifier = Modifier.testTag("refresh_hardware_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Refresh,
+                        contentDescription = "Làm mới",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        )
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                TabRow(
+                    selectedTabIndex = selectedTab.ordinal,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    indicator = { tabPositions ->
+                        if (selectedTab.ordinal < tabPositions.size) {
+                            TabRowDefaults.SecondaryIndicator(
+                                Modifier.tabIndicatorOffset(tabPositions[selectedTab.ordinal]),
+                                height = 2.dp,
+                                color = MyAiChampagneGold
+                            )
+                        }
+                    },
+                    divider = {
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                    }
+                ) {
+                    ModelManagerTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        Tab(
+                            selected = selected,
+                            onClick = { viewModel.setModelManagerTab(tab) },
+                            text = {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            modifier = Modifier.testTag("model_tab_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { viewModel.setModelSearchQuery(it) },
+                    placeholder = {
+                        Text(uiCopy(appSettings.appLanguage, "Tìm mô hình", "Search models", "搜索模型"))
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = if (searchQuery.isNotBlank()) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(
+                                onClick = { viewModel.setModelSearchQuery("") },
+                                modifier = Modifier.testTag("clear_model_search_button")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Xóa tìm kiếm")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedBorderColor = MyAiChampagneGold,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("model_search_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        ModelFilterCategory.ALL,
+                        ModelFilterCategory.CPU_GPU_COMPATIBLE,
+                        ModelFilterCategory.NPU_COMPATIBLE,
+                        ModelFilterCategory.INSTALLED,
+                        ModelFilterCategory.PHOTOREALISTIC,
+                        ModelFilterCategory.IMAGE_EDITING
+                    ).forEach { cat ->
+                        val selected = selectedFilter == cat
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.setModelFilter(cat) },
+                            colors = myAiFilterChipColors(),
+                            border = myAiFilterChipBorder(selected = selected),
+                            label = {
+                                Text(
+                                    text = cat.label,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+            }
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("model_manager_list")
+        ) {
+            if (!catalogLoadError.isNullOrBlank()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Không thể tải danh mục model: $catalogLoadError",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            OutlinedButton(onClick = { viewModel.reloadModelCatalog() }) {
+                                Text("Tải lại danh mục")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (models.isEmpty()) {
+                item {
+                    val emptyTitle = when {
+                        searchQuery.isNotBlank() -> "Không có model phù hợp với từ khóa '$searchQuery'."
+                        selectedTab == ModelManagerTab.INSTALLED -> "Chưa có model nào được cài đặt trên thiết bị."
+                        else -> "Không có model phù hợp với bộ lọc hiện tại."
+                    }
+                    MyAiEmptyStateCard(
+                        title = emptyTitle,
+                        subtitle = uiCopy(
+                            appSettings.appLanguage,
+                            "Bạn có thể đặt lại bộ lọc, quét thư mục thiết bị hoặc nhập gói model (.zip/.bin) từ bộ nhớ.",
+                            "Reset filters, scan device storage, or import a model package (.zip/.bin).",
+                            "您可以重置筛选条件、扫描设备目录或导入本地模型包。"
+                        ),
+                        icon = Icons.Outlined.Memory,
+                        actions = {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (searchQuery.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.setModelSearchQuery("") },
+                                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                                        modifier = Modifier.testTag("empty_clear_search_button")
+                                    ) {
+                                        Text("Xóa tìm kiếm")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.resetAllModelFilters() },
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.testTag("empty_reset_filters_button")
+                                ) {
+                                    Text("Đặt lại bộ lọc")
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.reloadModelCatalog() },
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.testTag("empty_reload_catalog_button")
+                                ) {
+                                    Text("Tải lại danh mục")
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+
+            items(models, key = { it.spec.id }) { eval ->
+                MinimalModelCatalogCard(
+                    eval = eval,
+                    isSelectedActive = eval.spec.id == activeModelId,
+                    isDefaultModel = eval.spec.id == appSettings.defaultModelId,
+                    onSelectModel = {
+                        viewModel.selectActiveModel(eval.spec.id)
+                        viewModel.navigateTo(MainDestination.CHAT)
+                    },
+                    onDownloadOrResume = { viewModel.downloadOrResumeModel(eval.spec) },
+                    onPauseDownload = { viewModel.pauseModelDownload(eval.spec) },
+                    onCancelDownload = { viewModel.cancelModelDownload(eval.spec) },
+                    onRetryDownload = { viewModel.retryModelDownload(eval.spec) },
+                    onOpenDetail = { viewModel.openModelDetail(eval.spec.id) }
+                )
+            }
+        }
+    }
+
+    val activeDetail = allEvaluatedModels.find { it.spec.id == selectedDetailModelId }
+    if (activeDetail != null) {
+        ModelDetailDialog(
+            eval = activeDetail,
+            isDefaultModel = activeDetail.spec.id == appSettings.defaultModelId,
+            onSetDefault = { viewModel.setDefaultModel(activeDetail.spec.id) },
+            onImportLocalFile = {
+                pendingImportSpec = activeDetail.spec
+                importFileLauncher.launch(arrayOf("*/*"))
+            },
+            onDeleteModel = {
+                viewModel.deleteInstalledModel(activeDetail.spec)
+                viewModel.openModelDetail(null)
+            },
+            onSelectRecommendedAlternative = { altId ->
+                viewModel.openModelDetail(null)
+                viewModel.selectActiveModel(altId)
+            },
+            onDismiss = { viewModel.openModelDetail(null) }
+        )
+    }
+
+    if (showHardwareSheet) {
+        val checklist = remember(activeModelId, hardwareProfile) {
+            viewModel.getActiveModelNativeChecklist()
+        }
+        val llmDiag by viewModel.llmDiagnostics.collectAsStateWithLifecycle()
+        AlertDialog(
+            onDismissRequest = { showHardwareSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Chẩn đoán Phần cứng & Local Dream Backend", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Chipset: ${hardwareProfile.socManufacturer} ${hardwareProfile.socModel} (${hardwareProfile.cpuAbi})", style = MaterialTheme.typography.bodySmall)
+                    Text("NPU: ${hardwareProfile.hexagonNpuVersion} • System QNN: ${hardwareProfile.hasSystemQnnHtpSo}", style = MaterialTheme.typography.bodySmall)
+                    Text("Option A (Native Binary): libstable_diffusion_core.so=${hardwareProfile.hasNativeCoreExecutable} • libdit_engine.so=${hardwareProfile.hasDitEngineExecutable}", style = MaterialTheme.typography.bodySmall)
+                    Text("Option B (Local Dream HTTP 127.0.0.1:8081): ${if (hardwareProfile.isLocalDreamHttpServerReachable) "Đang chạy" else "Chưa bật"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Runtime JNI: QNN=${hardwareProfile.hasAppBundledQnnJni} • MNN=${hardwareProfile.hasAppBundledMnnJni}", style = MaterialTheme.typography.bodySmall)
+                    Text("RAM: ${hardwareProfile.availableRamMb}/${hardwareProfile.totalRamMb} MB • Trống: ${hardwareProfile.freeStorageMb} MB", style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                    Text("4 Giai đoạn Sẵn sàng Tạo ảnh:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    checklist.stages().forEach { (stage, passed) ->
+                        Text("• ${stage.labelVi}: ${if (passed) "ĐẠT" else "CHƯA"}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(checklist.honestStatusBannerVi, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                    Text("Local LLM (Độc lập với tạo ảnh): ${llmDiag.status.labelVi}", style = MaterialTheme.typography.labelSmall)
+                    OutlinedButton(
+                        onClick = {
+                            showHardwareSheet = false
+                            manifestJsonDraft = ModelCatalogRegistry.exportCatalogManifestJson()
+                            showManifestDialog = true
+                        },
+                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                    ) {
+                        Text("Cập nhật Manifest JSON")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHardwareSheet = false }) {
+                    Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    if (showManifestDialog) {
+        AlertDialog(
+            onDismissRequest = { showManifestDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Model Catalog Manifest (JSON)", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    OutlinedTextField(
+                        value = manifestJsonDraft,
+                        onValueChange = { manifestJsonDraft = it },
+                        minLines = 8,
+                        maxLines = 14,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("manifest_json_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateCatalogFromManifestJson(manifestJsonDraft)
+                        showManifestDialog = false
+                    },
+                    colors = myAiPrimaryButtonColors(),
+                    modifier = Modifier.testTag("apply_manifest_json_button")
+                ) {
+                    Text("Cập nhật")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showManifestDialog = false }) {
+                    Text("Đóng")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MinimalModelCatalogCard(
+    eval: ModelEvaluationResult,
+    isSelectedActive: Boolean,
+    isDefaultModel: Boolean,
+    onSelectModel: () -> Unit,
+    onDownloadOrResume: () -> Unit,
+    onPauseDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRetryDownload: () -> Unit,
+    onOpenDetail: () -> Unit
+) {
+    val spec = eval.spec
+    val sizeLabel = if (spec.downloadSizeBytes >= 1_000_000_000L) {
+        String.format("%.2f GB", spec.downloadSizeBytes / 1_000_000_000.0)
+    } else if (spec.downloadSizeBytes >= 1_000_000L) {
+        String.format("%.0f MB", spec.downloadSizeBytes / 1_000_000.0)
+    } else {
+        String.format("%.0f KB", spec.downloadSizeBytes / 1024.0)
+    }
+
+    val isInstalled = eval.installState == ModelInstallState.INSTALLED ||
+        eval.installState == ModelInstallState.READY ||
+        eval.installState == ModelInstallState.GENERATING
+
+    val badgeTone = when {
+        isSelectedActive && isInstalled -> MyAiBadgeTone.GOLD_ACTIVE
+        isInstalled -> MyAiBadgeTone.SUCCESS
+        eval.installState == ModelInstallState.ERROR ||
+            eval.compatibilityStatus == ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE -> MyAiBadgeTone.ERROR
+        eval.compatibilityStatus == ModelCompatibilityStatus.EXPERIMENTAL ||
+            eval.compatibilityStatus == ModelCompatibilityStatus.MISSING_RUNTIME -> MyAiBadgeTone.WARNING
+        else -> MyAiBadgeTone.NEUTRAL
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = if (isSelectedActive) 1.5.dp else 1.dp,
+            color = if (isSelectedActive) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+        ),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("model_card_${spec.id}")
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = spec.displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isDefaultModel) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = "Mặc định",
+                                tint = MyAiChampagneGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "$sizeLabel • ${spec.runtimeFamily.label} • RAM ≥ ${spec.minRamMb} MB",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!eval.experimentalWarningVi.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = eval.experimentalWarningVi,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MyAiGoldDeep
+                        )
+                    }
+                }
+
+                MyAiStatusBadge(
+                    text = if (isInstalled) eval.installState.label else eval.compatibilityStatus.badgeText,
+                    tone = badgeTone
+                )
+            }
+
+            if (eval.installState == ModelInstallState.DOWNLOADING ||
+                eval.installState == ModelInstallState.PAUSED ||
+                eval.installState == ModelInstallState.VERIFYING
+            ) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val speedMb = String.format("%.1f MB/s", eval.downloadSpeedBytesPerSec / (1024.0 * 1024.0))
+                Text(
+                    text = "${eval.installState.label}: ${eval.downloadProgressPercent}% ($speedMb)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                LinearProgressIndicator(
+                    progress = { (eval.downloadProgressPercent / 100f).coerceIn(0f, 1f) },
+                    color = MyAiChampagneGold,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                )
+            }
+
+            if (!eval.errorMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = eval.errorMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        isInstalled -> {
+                            Button(
+                                onClick = onSelectModel,
+                                enabled = eval.readinessMatrix.canLoadModel,
+                                colors = if (isSelectedActive) {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = MyAiGoldTint,
+                                        contentColor = MyAiTextPrimary
+                                    )
+                                } else {
+                                    myAiPrimaryButtonColors()
+                                },
+                                border = if (isSelectedActive) BorderStroke(1.dp, MyAiChampagneGold) else null,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("select_model_${spec.id}")
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (isSelectedActive) MyAiGoldDeep else MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSelectedActive) "Đang dùng" else "Dùng",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        eval.installState == ModelInstallState.DOWNLOADING -> {
+                            OutlinedButton(
+                                onClick = onPauseDownload,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MyAiChampagneGold),
+                                modifier = Modifier.testTag("pause_model_${spec.id}")
+                            ) {
+                                Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Tạm dừng")
+                            }
+                            OutlinedButton(
+                                onClick = onCancelDownload,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.testTag("cancel_model_${spec.id}")
+                            ) {
+                                Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Hủy")
+                            }
+                        }
+
+                        eval.installState == ModelInstallState.PAUSED -> {
+                            Button(
+                                onClick = onDownloadOrResume,
+                                colors = myAiPrimaryButtonColors(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("resume_model_${spec.id}")
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Tiếp tục")
+                            }
+                            OutlinedButton(
+                                onClick = onCancelDownload,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.testTag("cancel_paused_${spec.id}")
+                            ) {
+                                Text("Hủy")
+                            }
+                        }
+
+                        eval.installState == ModelInstallState.ERROR -> {
+                            Button(
+                                onClick = onRetryDownload,
+                                colors = myAiPrimaryButtonColors(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("retry_model_${spec.id}")
+                            ) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Thử lại")
+                            }
+                        }
+
+                        else -> {
+                            Button(
+                                onClick = onDownloadOrResume,
+                                enabled = eval.readinessMatrix.canDownload &&
+                                    eval.runtimeFailureReason != RuntimeFailureReason.INCOMPATIBLE_ABI,
+                                colors = myAiPrimaryButtonColors(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("download_model_${spec.id}")
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Tải xuống")
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onOpenDetail,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.testTag("detail_model_${spec.id}")
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = MyAiGoldDeep,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Chi tiết")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelDetailDialog(
+    eval: ModelEvaluationResult,
+    isDefaultModel: Boolean,
+    onSetDefault: () -> Unit,
+    onImportLocalFile: () -> Unit,
+    onDeleteModel: () -> Unit,
+    onSelectRecommendedAlternative: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val spec = eval.spec
+    val isInstalled = eval.installState == ModelInstallState.INSTALLED ||
+        eval.installState == ModelInstallState.READY ||
+        eval.installState == ModelInstallState.GENERATING
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = spec.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(spec.description, style = MaterialTheme.typography.bodySmall)
+                if (!eval.experimentalWarningVi.isNullOrBlank()) {
+                    Text(
+                        text = eval.experimentalWarningVi,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MyAiGoldDeep
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text("ID: ${spec.id} (--type ${spec.localDreamBackendType})", style = MaterialTheme.typography.labelSmall)
+                Text("Kiến trúc: ${spec.architecture}", style = MaterialTheme.typography.bodySmall)
+                Text("Runtime: ${spec.runtimeFamily.label} • RAM tối thiểu: ${spec.minRamMb} MB", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Trạng thái: ${eval.installState.label} • [${eval.runtimeFailureReason.code}]",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text("Chẩn đoán: ${eval.compatibilityReason}", style = MaterialTheme.typography.bodySmall)
+                Text("Xác minh toàn vẹn: ${eval.checksumVerificationStatus.badgeVi}", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    eval.checksumVerificationStatus.detailVi,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (!eval.recommendedAlternativeModelId.isNullOrBlank() &&
+                    !(eval.readinessMatrix.canRunOnCpuGpu || eval.readinessMatrix.canRunOnNpu)
+                ) {
+                    OutlinedButton(
+                        onClick = { onSelectRecommendedAlternative(eval.recommendedAlternativeModelId) },
+                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Chuyển sang model tương thích (${eval.recommendedAlternativeModelId})")
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    "Tệp trọng số bắt buộc (${spec.requiredWeightFiles.size} file):",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                spec.requiredWeightFiles.forEach { rf ->
+                    val isVerified = eval.verifiedFilesOnDisk.contains(rf.fileName)
+                    Text(
+                        text = "• ${rf.fileName} — ${if (isVerified) "Đã xác minh" else "Chưa có"}",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text("Nguồn tải: ${spec.downloadPackageUrl}", style = MaterialTheme.typography.labelSmall)
+                Text("Giấy phép: ${spec.licenseName}", style = MaterialTheme.typography.labelSmall)
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onImportLocalFile,
+                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        modifier = Modifier.testTag("import_model_${spec.id}")
+                    ) {
+                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Nhập file (.zip/.bin)")
+                    }
+                    if (isInstalled) {
+                        OutlinedButton(
+                            onClick = onSetDefault,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.testTag("default_model_${spec.id}")
+                        ) {
+                            Text(if (isDefaultModel) "Đang là mặc định" else "Đặt mặc định")
+                        }
+                        OutlinedButton(
+                            onClick = onDeleteModel,
+                            border = BorderStroke(1.dp, MyAiErrorRed.copy(alpha = 0.5f)),
+                            modifier = Modifier.testTag("delete_model_${spec.id}")
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, tint = MyAiErrorRed, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Xóa", color = MyAiErrorRed)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}

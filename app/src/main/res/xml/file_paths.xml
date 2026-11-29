@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="my_ai_images" path="workspace_images/" />
+    <files-path name="my_ai_exports" path="exports/" />
+    <cache-path name="my_ai_camera" path="camera_captures/" />
+</paths>

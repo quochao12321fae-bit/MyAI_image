@@ -1,0 +1,92 @@
+{
+  "app/src/main/java/com/example/ui/screens/ChatScreen.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "84bfb5b8e4d89a4c505e9f72c83e5ca5fa1e90431742f020aa7b6fd403e9ad90",
+      "f6a6ea867a9d7c22e4c5989a000e2c12e269b4a5fafde1ce097621d2e8735c3d"
+    ],
+    "after_sha256": "c17467390d1cab7d1e96db70253c322aa482dfdf3169f6506b698f962526d8d4"
+  },
+  "app/src/main/java/com/example/ui/screens/GalleryScreen.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "c94fffd752c6eeefd89a2caca0c05b69be6389cf60e26ae7f64fbcecb677a379",
+      "d64e95307c427202a1d0780dd4cd0da0fb5dcdad720036b0d43bd0a3927ff93c"
+    ],
+    "after_sha256": "d788dd76276e8fb1f5056c32932f3fda6b31d841a6ee9c589cd81561a5eed64e"
+  },
+  "app/src/main/java/com/example/ui/screens/SettingsScreen.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "ab24faca62430659d7692e521cdb7772308eb0caa27aa899e870abfc1bb6e280",
+      "7c2f9afab7ca579d08b3244811645c9d6a67c5ce718a9e5f5c09132fb2bf940a"
+    ],
+    "after_sha256": "9cf8864d61a8c872ac8f4646fb09371281cdfca61d03a3baed06c32762e72a54"
+  },
+  "app/src/main/java/com/example/ui/theme/Color.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "d1f0ce8f39e172c4920bbe13ace25fb8748ff33bb04f0c30679372f7189ace42",
+      "2826e6714296bb0707929bc0cd79680e6a9e2ead1b03aef0e29f3391a6b124b0"
+    ],
+    "after_sha256": "253bad6bf93f43485de4ea254b701abfad97faacefe2c7e39f7cb9b099de7990"
+  },
+  "app/src/main/java/com/example/ui/theme/Theme.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "0bd48b8395cf1a3606ab7c6e97a07703b26708e0279a44087cb65288f869a16c",
+      "b59a1f9f3b2b0e1a417f2295996dd5c7ea7a8d4b0708a062b0296cdb766988de"
+    ],
+    "after_sha256": "b7720dfb316e975d5f81f8d849361b957381be0cd35af500abb5b66cb4e431b3"
+  },
+  "app/src/main/java/com/example/viewmodel/MyAiViewModel.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "b4b7130b64a808f22f5a5fc1ece83c01453e83502c52d8409a52aec73becca0d",
+      "d01aacec5d72712c1078fec02b8af16bb32719c1c1055b4e3cb7e3cf8b41edcd"
+    ],
+    "after_sha256": "131739b2095cdeb70fb9d45ba6b551b4eb10ae94cfd7d474fb104fdd61d48a36"
+  },
+  "app/src/main/java/com/example/ui/theme/Type.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "dcec2235d9cde310471c3edd3d656c49ec73014266170937a665c41cb83bd255"
+    ],
+    "after_sha256": "ca74d5d924f9586a80a6aba042ff787bc2b3c254d834d02c8405531c10d33b3e"
+  },
+  "app/src/main/java/com/example/ui/components/MyAiMinimalDrawer.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      null
+    ],
+    "after_sha256": "5fdfef4a731b605784b7a4bcc4312d9f81e01d608bb1a5e03960d4bbaee5d956"
+  },
+  "app/src/main/java/com/example/ui/screens/MyAiFeatureStatusScreen.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      null
+    ],
+    "after_sha256": "44f8945f72ce98f7cebbacfe3c86f6d72c8a00f8f1501f43c498e540dd748fe4"
+  },
+  "app/src/main/java/com/example/MainActivity.kt": {
+    "mode": "surgical_main",
+    "before_sha256": [
+      "eb71b0614cada1154e2b415083e09363f186aebdbf8a775c299c7b7ca268c3a4"
+    ],
+    "after_sha256": null
+  },
+  "app/src/main/java/com/example/ui/screens/HistoryAndMemoryScreen.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "e1731a85b86bb7954167e0182aedd4a062abadbe48b43bfaaaa5f4ed2583b011"
+    ],
+    "after_sha256": "e96914ef4882b515c4d5e497b3772d40a30da93dbe92cd90a5640657f8d69f09"
+  },
+  "app/src/main/java/com/example/ui/screens/ModelManagerScreen.kt": {
+    "mode": "exact_file",
+    "before_sha256": [
+      "2a976a4ea4d2a8f952c44b4fec367018694f0e6424b8723ffc1f879875598363"
+    ],
+    "after_sha256": "14149a9aed87f394c0b34a895503973f62119a527799d01028f24ffab4ddec1b"
+  }
+}
