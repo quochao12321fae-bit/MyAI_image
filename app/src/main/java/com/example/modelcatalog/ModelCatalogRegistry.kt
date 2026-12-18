@@ -86,9 +86,24 @@ object ModelCatalogRegistry {
         return getChipsetSuffix(soc) ?: "min"
     }
 
+    // Mirrors upstream DitEngine.usesConvRotWeights(): ConvRot is used on SM8550–SM8749;
+    // SM8750+ devices (including SM8850) use the standard FP8/GGUF package.
+    private fun ditPackageFile(defaultEntry: String, convRotEntry: String): String {
+        val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.uppercase() else ""
+        val partNumber = if (soc.startsWith("SM")) {
+            soc.drop(2).takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+        } else {
+            0
+        }
+        return if (partNumber in 8550 until 8750) convRotEntry else defaultEntry
+    }
+
     // Exact multi-file package definitions from xororz/local-dream Model.kt
     val KLEIN_PACKAGE_FILES = listOf(
-        "black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors|dit.safetensors",
+        ditPackageFile(
+            "black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors|dit.safetensors",
+            "toxicdog/FLUX.2-klein-4B-INT4-ConvRot/resolve/main/flux-2-klein-4b-int4_convrot.safetensors|dit-convrot.safetensors"
+        ),
         "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf|llm.gguf",
         "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
         "Qwen/Qwen3-4B/resolve/main/tokenizer.json|tokenizer.json"
@@ -97,21 +112,30 @@ object ModelCatalogRegistry {
     // Synced with xororz/local-dream Model.kt at master 9a1116c.
     // SM8850 uses the default GGUF/FP8 package (ConvRot is selected only for SM8550–SM8749).
     val KLEIN_9B_PACKAGE_FILES = listOf(
-        "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf|dit.gguf",
+        ditPackageFile(
+            "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf|dit.gguf",
+            "ariaotp/INT4-ConvRot-W4A4-ComfyUI/resolve/main/Flux2-Klein-9B/flux-2-klein-9b-int4_convrot.safetensors|dit-convrot.safetensors"
+        ),
         "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf|llm.gguf",
         "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
         "Qwen/Qwen3-8B/resolve/main/tokenizer.json|tokenizer.json"
     )
 
     val FLUX3_IMAGE_KLEIN_PACKAGE_FILES = listOf(
-        "unsloth/flux-3-image-klein/resolve/main/variants/fp8r/model.safetensors|dit.safetensors",
+        ditPackageFile(
+            "unsloth/flux-3-image-klein/resolve/main/variants/fp8r/model.safetensors|dit.safetensors",
+            "toxicdog/FLUX.3-Image-Klein-INT4-ConvRot-ComfyUI/resolve/main/diffusion_models/flux3_image_klein_sd_int4_convrot.safetensors|dit-convrot.safetensors"
+        ),
         "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf|llm.gguf",
         "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
         "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json|tokenizer.json"
     )
 
     val ZIMAGE_PACKAGE_FILES = listOf(
-        "Kijai/Z-Image_comfy_fp8_scaled/resolve/main/z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors|dit.safetensors",
+        ditPackageFile(
+            "Kijai/Z-Image_comfy_fp8_scaled/resolve/main/z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors|dit.safetensors",
+            "JoaoZaokk/Z-Image-Turbo-W4A4-ConvRot/resolve/main/zimage_turbo_w4a4.safetensors|dit-convrot.safetensors"
+        ),
         "zhiyuanasad/z_image_turbo_adreno/resolve/main/llm.gguf|llm.gguf",
         "zhiyuanasad/z_image_turbo_adreno/resolve/main/vae.safetensors|vae.safetensors",
         "Tongyi-MAI/Z-Image-Turbo/resolve/main/tokenizer/tokenizer.json|tokenizer.json"
@@ -119,7 +143,10 @@ object ModelCatalogRegistry {
 
     // Exact upstream Model.QWEN_IMAGE_2_1_PACKAGE_FILES (db162df).
     val QWEN_IMAGE_2_1_PACKAGE_FILES = listOf(
-        "unsloth/Qwen-Image-2.1-FP8/resolve/main/Qwen-Image-2.1-FP8.safetensors|dit.safetensors",
+        ditPackageFile(
+            "unsloth/Qwen-Image-2.1-FP8/resolve/main/Qwen-Image-2.1-FP8.safetensors|dit.safetensors",
+            "poor7/Models/resolve/main/qwen_image_2.1-int4_convrot.safetensors|dit-convrot.safetensors"
+        ),
         "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
         "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
         "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
@@ -127,7 +154,10 @@ object ModelCatalogRegistry {
     )
 
     val QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES = listOf(
-        "unsloth/Qwen-Image-2.1-Turbo-FP8/resolve/main/Qwen-Image-2.1-Turbo-FP8.safetensors|dit.safetensors",
+        ditPackageFile(
+            "unsloth/Qwen-Image-2.1-Turbo-FP8/resolve/main/Qwen-Image-2.1-Turbo-FP8.safetensors|dit.safetensors",
+            "toxicdog/Qwen-Image-2.1-Turbo-INT4-ConvRot/resolve/main/diffusion_models/qwen_image_2.1_turbo_int4_convrot.safetensors|dit-convrot.safetensors"
+        ),
         "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
         "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
         "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
@@ -135,7 +165,10 @@ object ModelCatalogRegistry {
     )
 
     val KREA_2_TURBO_PACKAGE_FILES = listOf(
-        "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf|dit.gguf",
+        ditPackageFile(
+            "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf|dit.gguf",
+            "poor7/Models/resolve/main/krea2_turbo_int4.safetensors|dit-convrot.safetensors"
+        ),
         "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf|llm.gguf",
         "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf|llm_vision.gguf",
         "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
