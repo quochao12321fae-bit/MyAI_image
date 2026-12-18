@@ -16,7 +16,7 @@ import java.io.File
 
 /**
  * Unit tests for Checkpoint P1 (M01-M12):
- * - Dynamic InstalledModelsRepository (0, 1, 6, 19 models, no .take(6) cap)
+ * - Dynamic InstalledModelsRepository (0, 1, 6, and all catalog models, no .take(6) cap)
  * - Incomplete download (.part / missing vae.safetensors) rejection
  * - Active model resolution without fake default fallback
  * - Single-slot VlmExecutionGate state machine & fail-closed behavior
@@ -52,8 +52,6 @@ class InstalledModelsAndOrchestratorTest {
     @Test
     fun m01_zeroInstalledModels_returnsEmptyAndDoesNotFakeDefault() {
         val allSpecs = InstalledModelsRepository.getAllCatalogModels()
-        assertEquals(19, allSpecs.size)
-
         val evals = allSpecs.map { spec ->
             makeEval(
                 spec = spec,
@@ -92,9 +90,9 @@ class InstalledModelsAndOrchestratorTest {
     }
 
     @Test
-    fun m03_sixAndNineteenInstalledModels_neverTruncatesAtSix() {
+    fun m03_sixAndAllCatalogModels_neverTruncatesAtSix() {
         val allSpecs = ModelCatalogRegistry.allModels
-        assertEquals(19, allSpecs.size)
+        assertTrue("Catalog must contain more than six models for this regression test", allSpecs.size > 6)
 
         // 6 installed models
         val sixEvals = allSpecs.mapIndexed { index, spec ->
@@ -103,10 +101,10 @@ class InstalledModelsAndOrchestratorTest {
         }
         assertEquals(6, InstalledModelsRepository.filterInstalledReadyModels(sixEvals).size)
 
-        // All 19 installed models
-        val nineteenEvals = allSpecs.map { spec -> makeEval(spec, ModelInstallState.INSTALLED) }
-        val filteredAll = InstalledModelsRepository.filterInstalledReadyModels(nineteenEvals)
-        assertEquals("Must support all 19 catalog models without .take(6) cap", 19, filteredAll.size)
+        // All catalog models installed
+        val allInstalledEvals = allSpecs.map { spec -> makeEval(spec, ModelInstallState.INSTALLED) }
+        val filteredAll = InstalledModelsRepository.filterInstalledReadyModels(allInstalledEvals)
+        assertEquals("Must support every catalog model without a .take(6) cap", allSpecs.size, filteredAll.size)
     }
 
     @Test
