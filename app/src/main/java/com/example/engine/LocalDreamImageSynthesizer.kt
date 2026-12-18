@@ -473,7 +473,7 @@ class LocalDreamImageSynthesizer(
 
         val isMnnModel = modelFile.extension.equals("mnn", ignoreCase = true)
         val libDir = if (isMnnModel) {
-            runtimeLibsDir ?: File(nativeDir)
+            runtimeLibsDir ?: nativeDir
         } else {
             val app = appContext ?: throw IllegalStateException("Không có Android context để cài QNN runtime.")
             LocalDreamRuntimeInstaller.prepare(app, requiresQnn = true, requiresDit = false)
