@@ -44,6 +44,9 @@ import com.example.modelcatalog.HardwareCapabilityDetector
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelArchitectureFamily
 import com.example.modelcatalog.ModelCatalogRegistry
+import com.example.modelcatalog.HuggingFaceModelImporter
+import com.example.modelcatalog.HuggingFaceModelImportPlan
+import com.example.modelcatalog.HuggingFaceArchitecture
 import com.example.modelcatalog.LocalDreamModelConfig
 import com.example.modelcatalog.ModelEvaluationResult
 import com.example.modelcatalog.ModelInstallState
@@ -536,6 +539,26 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            // Restore previously imported Hugging Face model definitions before scanning installed files.
+            withContext(Dispatchers.IO) {
+                val importedDir = File(context.filesDir, "huggingface_imports")
+                importedDir.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
+                    .orEmpty()
+                    .forEach { definitionFile ->
+                        runCatching {
+                            HuggingFaceModelImporter.restoreSpec(definitionFile.readText()).getOrThrow()
+                        }.onSuccess { spec ->
+                            ModelCatalogRegistry.registerDynamicModel(spec)
+                        }.onFailure { error ->
+                            EngineDiagnosticLogger.error(
+                                "HuggingFaceImport",
+                                "Không khôi phục được ${definitionFile.name}: ${error.message}"
+                            )
+                        }
+                    }
+            }
+            _catalogVersionTick.update { it + 1 }
             downloadManager.auditAndPurgeInvalidInstallations()
             workspaceRepository.seedDefaultWorkspaceRulesIfEmpty()
 
@@ -1574,6 +1597,39 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             refreshDiagnosticLogs()
             _statusBannerMessage.value = "Đã quét thiết bị: $count model đã cài đặt."
         }
+    }
+
+    suspend fun analyzeHuggingFaceRepository(
+        repositoryUrl: String,
+        architecture: HuggingFaceArchitecture,
+        accessToken: String = ""
+    ): Result<HuggingFaceModelImportPlan> {
+        return HuggingFaceModelImporter.analyze(repositoryUrl, architecture, accessToken)
+    }
+
+    fun importHuggingFaceModel(plan: HuggingFaceModelImportPlan, accessToken: String = "") {
+        try {
+            val registered = ModelCatalogRegistry.registerDynamicModel(plan.spec)
+            registered.getOrThrow()
+            val importedDir = File(context.filesDir, "huggingface_imports").apply { mkdirs() }
+            File(importedDir, "${plan.spec.id}.json").writeText(plan.persistedDefinition)
+            downloadManager.setModelAccessToken(plan.spec.id, accessToken)
+            _catalogVersionTick.update { it + 1 }
+            downloadManager.startOrResumeDownload(
+                spec = plan.spec,
+                currentlyLoadedModelId = _loadedSession.value?.modelId
+            )
+            EngineDiagnosticLogger.info(
+                "HuggingFaceImport",
+                "Đã đăng ký ${plan.spec.displayName} từ ${plan.repositoryId}; ${plan.files.size} thành phần runtime."
+            )
+            _statusBannerMessage.value =
+                "Đã thêm ${plan.spec.displayName} vào danh mục và bắt đầu tải model. Model chỉ sẵn sàng sau khi tải đủ và xác minh tất cả file."
+        } catch (error: Exception) {
+            EngineDiagnosticLogger.error("HuggingFaceImport", "Không thể nhập model: ${error.message}")
+            _statusBannerMessage.value = "Không thể thêm model Hugging Face: ${error.message}"
+        }
+        refreshDiagnosticLogs()
     }
 
     fun updateCatalogFromManifestJson(jsonText: String) {
