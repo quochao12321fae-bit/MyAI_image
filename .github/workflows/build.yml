@@ -57,6 +57,7 @@ jobs:
           NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865"
           test -f "$NDK_ROOT/build/cmake/android.toolchain.cmake"
           echo "ANDROID_NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/myai-native-cache"
 
       - name: Fingerprint native build inputs
         shell: bash
@@ -68,8 +69,9 @@ jobs:
             echo "HEXAGON=6.4.0.2"
             echo "TOOLCHAIN_IMAGE=arm64-android:v0.3"
             git submodule status --recursive
-            find app/src/main/cpp -type f \\
-              \\( -name CMakeLists.txt -o -name '*.cmake' -o -name CMakePresets.json -o -name build.sh \\) \\
+            echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
+            find app/src/main/cpp -type f \
+              \( -name CMakeLists.txt -o -name '*.cmake' -o -name CMakePresets.json -o -name build.sh \) \
               -print0 | sort -z | xargs -0 -r sha256sum
           } | sha256sum | cut -c1-20 > "$RUNNER_TEMP/myai-native-source-key"
           echo "NATIVE_SOURCE_KEY=$(cat "$RUNNER_TEMP/myai-native-source-key")" >> "$GITHUB_ENV"
