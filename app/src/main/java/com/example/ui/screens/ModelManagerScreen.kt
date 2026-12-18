@@ -53,7 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,6 +86,8 @@ import com.example.ui.components.MyAiBadgeTone
 import com.example.ui.components.MyAiEmptyStateCard
 import com.example.ui.components.MyAiStatusBadge
 import com.example.ui.components.MyAiTopBar
+import com.example.ui.components.MyAiLineIcon
+import com.example.ui.components.MyAiLineIconType
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
@@ -174,36 +177,15 @@ fun ModelManagerScreen(
             ),
             onOpenDrawer = onOpenDrawer,
             actions = {
-                IconButton(
-                    onClick = { showHardwareSheet = true },
-                    modifier = Modifier.testTag("hardware_info_button")
-                ) {
-                    Icon(
-                        Icons.Outlined.Memory,
-                        contentDescription = "Chẩn đoán phần cứng",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                IconButton(onClick = { showHardwareSheet = true }, modifier = Modifier.size(36.dp).testTag("hardware_info_button")) {
+                    MyAiLineIcon(MyAiLineIconType.MODEL, modifier = Modifier.size(18.dp))
                 }
                 if (selectedTab != ModelManagerTab.UPSCALERS) {
-                    IconButton(
-                        onClick = { viewModel.autoScanModelsOnDevice() },
-                        modifier = Modifier.testTag("auto_scan_models_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.Sync,
-                            contentDescription = "Quét thiết bị",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                    IconButton(onClick = { viewModel.autoScanModelsOnDevice() }, modifier = Modifier.size(36.dp).testTag("auto_scan_models_button")) {
+                        MyAiLineIcon(MyAiLineIconType.REFRESH, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(
-                        onClick = { viewModel.reloadModelCatalog() },
-                        modifier = Modifier.testTag("refresh_hardware_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.Refresh,
-                            contentDescription = "Làm mới",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                    IconButton(onClick = { viewModel.reloadModelCatalog() }, modifier = Modifier.size(36.dp).testTag("refresh_hardware_button")) {
+                        MyAiLineIcon(MyAiLineIconType.REFRESH, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -215,8 +197,9 @@ fun ModelManagerScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                TabRow(
+                ScrollableTabRow(
                     selectedTabIndex = selectedTab.ordinal,
+                    edgePadding = 8.dp,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     indicator = { tabPositions ->
@@ -240,9 +223,12 @@ fun ModelManagerScreen(
                             text = {
                                 Text(
                                     text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             modifier = Modifier.testTag("model_tab_${tab.name.lowercase()}")
@@ -260,11 +246,7 @@ fun ModelManagerScreen(
                         Text(uiCopy(appSettings.appLanguage, "Tìm mô hình", "Search models", "搜索模型"))
                     },
                     leadingIcon = {
-                        Icon(
-                            Icons.Outlined.Search,
-                            contentDescription = null,
-                            tint = if (searchQuery.isNotBlank()) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        MyAiLineIcon(MyAiLineIconType.SEARCH, modifier = Modifier.size(18.dp), tint = if (searchQuery.isNotBlank()) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {

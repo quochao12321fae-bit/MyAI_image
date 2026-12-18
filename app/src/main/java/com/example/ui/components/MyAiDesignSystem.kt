@@ -173,6 +173,67 @@ fun MyAiMonogramBadge(
     }
 }
 
+
+/** Thin, consistent line icons for My AI's compact mobile controls. */
+enum class MyAiLineIconType {
+    MENU, CLOSE, EDIT, GALLERY, MODEL, SEARCH, HISTORY, SETTINGS, CHAT,
+    PLUS, TUNE, SEND, STOP, DOWNLOAD, SHARE, COPY, REFRESH, UPSCALE,
+    INFO, GLOBE, THUMBS_UP, THUMBS_DOWN, MAGIC
+}
+
+@Composable
+fun MyAiLineIcon(
+    type: MyAiLineIconType,
+    modifier: Modifier = Modifier.size(20.dp),
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    strokeWidth: Dp = 1.65.dp
+) {
+    Canvas(modifier = modifier) {
+        val unit = size.minDimension / 24f
+        val sw = strokeWidth.toPx()
+        fun point(x: Float, y: Float) = Offset(x * unit, y * unit)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+            drawLine(tint, point(x1, y1), point(x2, y2), sw, cap = StrokeCap.Round)
+        }
+        fun circle(x: Float, y: Float, r: Float, filled: Boolean = false) {
+            drawCircle(color = tint, radius = r * unit, center = point(x, y), style = if (filled) androidx.compose.ui.graphics.drawscope.Fill else Stroke(sw))
+        }
+        fun roundedRect(left: Float, top: Float, right: Float, bottom: Float, radius: Float = 2f) {
+            drawRoundRect(color = tint, topLeft = point(left, top), size = androidx.compose.ui.geometry.Size((right-left)*unit,(bottom-top)*unit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius*unit), style = Stroke(sw))
+        }
+        fun poly(points: List<Pair<Float, Float>>) {
+            if (points.isEmpty()) return
+            val path = Path().apply { moveTo(points.first().first*unit,points.first().second*unit); points.drop(1).forEach { (x,y)->lineTo(x*unit,y*unit) } }
+            drawPath(path,tint,style=Stroke(sw,cap=StrokeCap.Round,join=StrokeJoin.Round))
+        }
+        when(type) {
+            MyAiLineIconType.MENU -> { line(5f,7f,19f,7f); line(5f,12f,19f,12f); line(5f,17f,19f,17f) }
+            MyAiLineIconType.CLOSE -> { line(6f,6f,18f,18f); line(18f,6f,6f,18f) }
+            MyAiLineIconType.EDIT -> { poly(listOf(5f to 17f,4f to 20f,7f to 19f,18.5f to 7.5f,16.5f to 5.5f,5f to 17f)); line(15.5f,6.5f,17.5f,8.5f) }
+            MyAiLineIconType.GALLERY -> { roundedRect(3.5f,4.5f,20.5f,19.5f,2.5f); circle(9f,9f,1.4f); poly(listOf(5.5f to 17f,10f to 12.5f,13f to 15.2f,16f to 12f,19f to 16f)) }
+            MyAiLineIconType.MODEL -> { roundedRect(6.5f,6.5f,17.5f,17.5f,2.5f); circle(12f,12f,2.1f); listOf(8f,12f,16f).forEach { x->line(x,3.5f,x,6f);line(x,18f,x,20.5f) }; line(3.5f,8f,6f,8f);line(18f,8f,20.5f,8f);line(3.5f,16f,6f,16f);line(18f,16f,20.5f,16f) }
+            MyAiLineIconType.SEARCH -> { circle(10.5f,10.5f,6.3f);line(15.2f,15.2f,20.5f,20.5f) }
+            MyAiLineIconType.HISTORY -> { drawArc(tint,38f,292f,false,point(3f,3f),androidx.compose.ui.geometry.Size(18f*unit,18f*unit),style=Stroke(sw,cap=StrokeCap.Round));poly(listOf(4.2f to 6.2f,4.2f to 2.8f,7.6f to 3.5f));line(12f,7f,12f,12f);line(12f,12f,15.5f,14.5f) }
+            MyAiLineIconType.SETTINGS -> { circle(12f,12f,3.1f); val rays=listOf((12f to 3f) to (12f to 5f),(12f to 19f) to (12f to 21f),(3f to 12f) to (5f to 12f),(19f to 12f) to (21f to 12f),(5.6f to 5.6f) to (7f to 7f),(17f to 17f) to (18.4f to 18.4f),(5.6f to 18.4f) to (7f to 17f),(17f to 7f) to (18.4f to 5.6f));rays.forEach { line(it.first.first,it.first.second,it.second.first,it.second.second) } }
+            MyAiLineIconType.CHAT -> { roundedRect(3.5f,4.5f,20.5f,17f,3f);poly(listOf(8f to 17f,7f to 20f,12f to 17f));line(7.5f,9f,16.5f,9f);line(7.5f,12.5f,14.5f,12.5f) }
+            MyAiLineIconType.PLUS -> { line(12f,5f,12f,19f);line(5f,12f,19f,12f) }
+            MyAiLineIconType.TUNE -> { line(5f,4f,5f,20f);line(12f,4f,12f,20f);line(19f,4f,19f,20f);circle(5f,9f,2.2f,true);circle(12f,15f,2.2f,true);circle(19f,8f,2.2f,true) }
+            MyAiLineIconType.SEND -> { poly(listOf(3.5f to 4.8f,21f to 12f,3.5f to 19.2f,7f to 12f,3.5f to 4.8f));line(7f,12f,21f,12f) }
+            MyAiLineIconType.STOP -> { roundedRect(5f,5f,19f,19f,3.2f);drawRoundRect(tint,point(9f,9f),androidx.compose.ui.geometry.Size(6f*unit,6f*unit),androidx.compose.ui.geometry.CornerRadius(1f*unit)) }
+            MyAiLineIconType.DOWNLOAD -> { line(12f,3.5f,12f,15.5f);poly(listOf(7.5f to 11.5f,12f to 16f,16.5f to 11.5f));line(5f,20f,19f,20f) }
+            MyAiLineIconType.SHARE -> { line(8f,12f,16f,6.5f);line(8f,12f,16f,17.5f);circle(6.5f,12f,2.2f);circle(18f,5.5f,2.2f);circle(18f,18.5f,2.2f) }
+            MyAiLineIconType.COPY -> { roundedRect(8f,5f,19f,18f,2f);poly(listOf(6.5f to 9f,5f to 10.5f,5f to 20f,15f to 20f,16.5f to 18.5f)) }
+            MyAiLineIconType.REFRESH -> { drawArc(tint,45f,285f,false,point(3.5f,3.5f),androidx.compose.ui.geometry.Size(17f*unit,17f*unit),style=Stroke(sw,cap=StrokeCap.Round));poly(listOf(16.5f to 4.5f,20f to 4f,19.5f to 7.5f)) }
+            MyAiLineIconType.UPSCALE -> { poly(listOf(4f to 15f,4f to 20f,9f to 20f));line(4f,20f,13.5f,10.5f);poly(listOf(11f to 5f,20f to 5f,20f to 14f));line(20f,5f,10.5f,14.5f) }
+            MyAiLineIconType.INFO -> { circle(12f,12f,8.5f);line(12f,10.5f,12f,16.5f);circle(12f,7.2f,0.7f,true) }
+            MyAiLineIconType.GLOBE -> { circle(12f,12f,8.5f);drawArc(tint,0f,360f,false,point(7f,3.5f),androidx.compose.ui.geometry.Size(10f*unit,17f*unit),style=Stroke(sw));line(3.8f,9f,20.2f,9f);line(3.8f,15f,20.2f,15f) }
+            MyAiLineIconType.THUMBS_UP -> { poly(listOf(8f to 10f,11f to 5f,12f to 3.5f,14f to 5f,13f to 9f,19f to 9f,20f to 10f,18f to 19f,10f to 19f,8f to 17f,8f to 10f));line(4f,10f,6f,10f);line(4f,10f,4f,19f);line(4f,19f,6f,19f) }
+            MyAiLineIconType.THUMBS_DOWN -> { poly(listOf(8f to 14f,11f to 19f,12f to 20.5f,14f to 19f,13f to 15f,19f to 15f,20f to 14f,18f to 5f,10f to 5f,8f to 7f,8f to 14f));line(4f,5f,6f,5f);line(4f,5f,4f,14f);line(4f,14f,6f,14f) }
+            MyAiLineIconType.MAGIC -> { line(5f,19f,18f,6f);line(14.5f,5f,19f,9.5f);line(5f,5f,5f,8f);line(3.5f,6.5f,6.5f,6.5f);line(19f,15f,19f,19f);line(17f,17f,21f,17f) }
+        }
+    }
+}
+
 /**
  * Unified top bar across all My AI screens (58dp height, 1dp warm border, 48dp touch targets).
  */
@@ -195,7 +256,7 @@ fun MyAiTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(52.dp)
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -205,12 +266,7 @@ fun MyAiTopBar(
                         .size(48.dp)
                         .let { if (menuButtonTestTag != null) it.testTag(menuButtonTestTag) else it }
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Menu,
-                        contentDescription = "Menu",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    MyAiLineIcon(MyAiLineIconType.MENU, modifier = Modifier.size(20.dp))
                 }
                 if (showMonogram) {
                     MyAiBrandWordmark(modifier = Modifier.size(width = 72.dp, height = 28.dp), fontSize = 17.sp)
@@ -218,29 +274,30 @@ fun MyAiTopBar(
                 } else {
                     Spacer(Modifier.width(4.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     content = actions
+                )
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(start = if (showMonogram) 124.dp else 60.dp, end = 12.dp, bottom = 7.dp)
                 )
             }
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)

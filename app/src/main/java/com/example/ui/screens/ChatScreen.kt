@@ -73,6 +73,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -126,6 +127,8 @@ import com.example.modelcatalog.ModelTaskCapability
 import com.example.research.ResearchSynthesisResult
 import com.example.ui.components.MyAiMonogramBadge
 import com.example.ui.components.MyAiBrandWordmark
+import com.example.ui.components.MyAiLineIcon
+import com.example.ui.components.MyAiLineIconType
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
@@ -166,6 +169,8 @@ fun ChatScreen(
     val preflight by viewModel.promptPreflight.collectAsState()
     val userSettings by viewModel.appSettings.collectAsState()
     val feedbackTick by viewModel.feedbackTick.collectAsState()
+    val isUpscaling by viewModel.isUpscaling.collectAsState()
+    val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsState()
     val context = LocalContext.current
     // MYAI_DIRECT_ROUTE_20261028_V2
     val focusManager = LocalFocusManager.current
@@ -184,6 +189,7 @@ fun ChatScreen(
     var showAttachMenu by remember { mutableStateOf(false) }
     var showEditOptions by remember { mutableStateOf(false) }
     var pendingPrompt by remember { mutableStateOf<String?>(null) }
+    var upscaleTargetMessageId by remember { mutableStateOf<Long?>(null) }
     var draftPrompt by rememberSaveable { mutableStateOf(generationConfig.prompt) }
 
     LaunchedEffect(generationConfig.prompt) {
@@ -460,7 +466,36 @@ fun ChatScreen(
                             onCopyPrompt = { text ->
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
-                            }
+                            },
+                            onUpscale = {
+                                upscaleTargetMessageId = msg.id
+                                viewModel.upscaleGalleryImage(
+                                    GeneratedImageEntity(
+                                        id = msg.generatedImageId ?: 0L,
+                                        conversationId = msg.conversationId,
+                                        prompt = msg.promptText,
+                                        negativePrompt = msg.negativePrompt,
+                                        imagePath = msg.generatedImagePath ?: "",
+                                        thumbnailPath = msg.thumbnailPath ?: msg.generatedImagePath ?: "",
+                                        originalReferencePath = msg.referencePathsList().firstOrNull(),
+                                        modelId = msg.modelId,
+                                        modelName = msg.modelDisplayName,
+                                        backendUsed = msg.backendUsed,
+                                        width = msg.width,
+                                        height = msg.height,
+                                        steps = msg.steps,
+                                        guidanceScale = msg.guidanceScale,
+                                        seed = msg.seed,
+                                        sampler = msg.sampler,
+                                        editMode = msg.editMode,
+                                        durationMs = msg.durationMs,
+                                        createdAt = msg.createdAt
+                                    )
+                                )
+                            },
+                            isUpscaling = isUpscaling,
+                            isUpscaleTarget = upscaleTargetMessageId == msg.id,
+                            upscaleStatusMessage = if (upscaleTargetMessageId == msg.id) upscaleStatusMessage else null
                         )
                     }
 
@@ -738,12 +773,7 @@ fun ChatScreen(
                                         .testTag("attach_image_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = label("Thêm ảnh và công cụ", "Attach or tools", "添加图片和工具"),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        MyAiLineIcon(MyAiLineIconType.PLUS, modifier = Modifier.size(19.dp))
                                     }
                                 }
                                 DropdownMenu(
@@ -813,43 +843,34 @@ fun ChatScreen(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(label("Tùy chỉnh nâng cao", "Advanced options", "高级设置")) },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Outlined.Tune,
-                                                contentDescription = null,
-                                                tint = MyAiGoldDeep
+                                        text = {
+                                            Text(
+                                                if (isResearchEnabled) label("Tắt tra cứu Internet", "Turn web research off", "关闭网络搜索")
+                                                else label("Tra cứu Internet", "Web research", "网络搜索")
                                             )
                                         },
+                                        leadingIcon = { MyAiLineIcon(MyAiLineIconType.GLOBE, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             showAttachMenu = false
-                                            showAdvancedSheet = true
+                                            viewModel.toggleResearchModeInChat(!isResearchEnabled)
                                         }
                                     )
                                 }
                             }
 
-                            // Internet / Web Research Toggle Button
+                            // Model parameters: resolution, steps, CFG, sampler and seed.
                             Surface(
                                 shape = CircleShape,
-                                color = if (isResearchEnabled) MyAiGoldTint else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (isResearchEnabled) MyAiChampagneGold else MaterialTheme.colorScheme.outline
-                                ),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .clickable { viewModel.toggleResearchModeInChat(!isResearchEnabled) }
-                                    .testTag("research_mode_chip")
+                                    .clickable { showAdvancedSheet = true }
+                                    .testTag("model_parameters_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Language,
-                                        contentDescription = label("Tra cứu Internet", "Web research", "网络搜索"),
-                                        tint = if (isResearchEnabled) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                    MyAiLineIcon(MyAiLineIconType.TUNE, modifier = Modifier.size(19.dp))
                                 }
                             }
 
@@ -866,12 +887,7 @@ fun ChatScreen(
                                         .testTag("cancel_generation_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.StopCircle,
-                                            contentDescription = label("Dừng tạo", "Stop generation", "停止生成"),
-                                            tint = MyAiSurfaceWhite,
-                                            modifier = Modifier.size(21.dp)
-                                        )
+                                        MyAiLineIcon(MyAiLineIconType.STOP, tint = MyAiSurfaceWhite, modifier = Modifier.size(19.dp))
                                     }
                                 }
                             } else {
@@ -889,12 +905,7 @@ fun ChatScreen(
                                         .testTag("submit_generate_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Send,
-                                            contentDescription = label("Gửi yêu cầu", "Send message", "发送消息"),
-                                            tint = if (hasDraft) MyAiSurfaceWhite else MyAiTextMuted,
-                                            modifier = Modifier.size(19.dp)
-                                        )
+                                        MyAiLineIcon(MyAiLineIconType.SEND, tint = if (hasDraft) MyAiSurfaceWhite else MyAiTextMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -1106,7 +1117,11 @@ private fun ChatMessageCard(
     onCreateVariation: () -> Unit,
     onSaveToDevice: (String) -> Unit,
     onShareImage: (String) -> Unit,
-    onCopyPrompt: (String) -> Unit
+    onCopyPrompt: (String) -> Unit,
+    onUpscale: () -> Unit,
+    isUpscaling: Boolean,
+    isUpscaleTarget: Boolean,
+    upscaleStatusMessage: String?
 ) {
     val refPaths = message.referencePathsList()
     val bubbleShape = if (message.isUser) {
@@ -1246,12 +1261,7 @@ private fun ChatMessageCard(
                             ),
                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
                         ) {
-                            Icon(
-                                Icons.Default.ThumbUp,
-                                contentDescription = null,
-                                tint = if (userFeedback == true) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
+                            MyAiLineIcon(MyAiLineIconType.THUMBS_UP, tint = if (userFeedback == true) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = myaiString(R.string.feedback_accurate, selectedLanguage) +
@@ -1271,12 +1281,7 @@ private fun ChatMessageCard(
                             ),
                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
                         ) {
-                            Icon(
-                                Icons.Default.ThumbDown,
-                                contentDescription = null,
-                                tint = if (userFeedback == false) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
+                            MyAiLineIcon(MyAiLineIconType.THUMBS_DOWN, tint = if (userFeedback == false) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = myaiString(R.string.feedback_inaccurate, selectedLanguage) +
@@ -1301,12 +1306,31 @@ private fun ChatMessageCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
+                            onClick = onUpscale,
+                            enabled = !isUpscaling && message.editMode != "AI_UPSCALE_4X",
+                            border = BorderStroke(1.dp, MyAiChampagneGold),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            if (isUpscaling && isUpscaleTarget) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.7.dp, color = MyAiGoldDeep)
+                            } else {
+                                MyAiLineIcon(MyAiLineIconType.UPSCALE, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                if (message.editMode == "AI_UPSCALE_4X") uiCopy(selectedLanguage, "Đã phóng đại", "Upscaled", "已放大")
+                                else uiCopy(selectedLanguage, "Upscale 4×", "Upscale 4×", "超分 4×"),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        OutlinedButton(
                             onClick = { onContinueEditing(imgPath, ModelTaskCapability.IMAGE_TO_IMAGE) },
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.MAGIC, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Sửa tiếp", "Edit again", "继续编辑"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1316,7 +1340,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.REFRESH, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Biến thể", "Variation", "生成变体"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1326,7 +1350,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.DOWNLOAD, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Lưu", "Save", "保存"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1336,7 +1360,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.SHARE, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Chia sẻ", "Share", "分享"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1344,13 +1368,16 @@ private fun ChatMessageCard(
                             onClick = { onCopyPrompt(message.promptText) },
                             modifier = Modifier.size(34.dp)
                         ) {
-                            Icon(
-                                Icons.Default.ContentCopy,
-                                contentDescription = "Sao chép Prompt",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            MyAiLineIcon(MyAiLineIconType.COPY, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         }
+                    }
+                    if (isUpscaleTarget && !upscaleStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = upscaleStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -1707,6 +1734,7 @@ private fun AdvancedParametersSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         Row(
@@ -1715,15 +1743,25 @@ private fun AdvancedParametersSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Tham số tạo ảnh • ${activeSpec.displayName}",
+                text = "Tham số model",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onClose) {
                 Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
             }
         }
 
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(activeSpec.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = "${activeSpec.architecture} · ${activeSpec.runtimeFamily.label} · --type ${activeSpec.localDreamBackendType}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text("Độ phân giải & Tỷ lệ khung hình", style = MaterialTheme.typography.labelLarge)
         Row(

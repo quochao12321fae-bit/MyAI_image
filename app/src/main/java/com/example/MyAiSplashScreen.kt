@@ -3,7 +3,6 @@ package com.example
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,9 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.components.MyAiMonogramBadge
 
 private val splashTextWhite = Color(0xFFF7F5F0)
 private val splashTrackSilver = Color(0xFF5C5C5E)
@@ -54,14 +52,23 @@ private val splashTrackSilver = Color(0xFF5C5C5E)
  */
 @Composable
 fun MyAiSplashScreen(state: MyAiStartupState, onRetry: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Image(
-            painter = painterResource(id = R.drawable.myai_splash_background),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().testTag("myai_splash_wallpaper"),
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center
-        )
+    Box(
+        modifier = Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF101114), Color(0xFF17191D), Color(0xFF08090B))))
+            .testTag("myai_splash_wallpaper")
+    ) {
+        Column(
+            modifier = Modifier.align(Alignment.Center).padding(bottom = 116.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            MyAiMonogramBadge(size = 76.dp, inverted = true)
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Text("MY", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                Spacer(modifier = Modifier.width(7.dp))
+                Text("AI", color = MyAiChampagneGold, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            }
+        }
         // All controls respect status/navigation bars; wallpaper remains edge-to-edge.
         Column(
             modifier = Modifier

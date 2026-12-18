@@ -12,6 +12,33 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+
+internal data class LowMemoryRetryParameters(val width: Int, val height: Int, val steps: Int, val guidanceScale: Float)
+
+internal fun lowMemoryRetryParameters(
+    backendType: String, width: Int, height: Int, steps: Int, guidanceScale: Float
+): LowMemoryRetryParameters? {
+    if (backendType != "sd15cpu") return null
+    fun safeDimension(value: Int) = (value.coerceAtMost(384).coerceAtLeast(128) / 8) * 8
+    val retry = LowMemoryRetryParameters(
+        safeDimension(width), safeDimension(height), steps.coerceAtMost(8).coerceAtLeast(1), 1.0f
+    )
+    return retry.takeIf { it.width < width || it.height < height || it.steps < steps || guidanceScale > 1.0f }
+}
+
+internal fun isNativeAllocationFailure(error: Throwable): Boolean {
+    var current: Throwable? = error
+    repeat(5) {
+        val message = current?.message.orEmpty().lowercase()
+        if (message.contains("std::bad_alloc") || message.contains("bad_alloc") ||
+            message.contains("out of memory") || message.contains("failed to allocate") ||
+            message.contains("allocation failed")
+        ) return true
+        current = current?.cause
+    }
+    return false
+}
+
 abstract class BaseOnDeviceEngine(
     override val engineId: String,
     override val engineName: String,
@@ -170,8 +197,44 @@ abstract class BaseOnDeviceEngine(
             )
             Result.success(output)
         } catch (e: Exception) {
-            EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy Local Dream inference: ${e.message}")
-            Result.failure(e)
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val fallback = if (isNativeAllocationFailure(e)) {
+                lowMemoryRetryParameters(request.model.localDreamBackendType, request.width, request.height, request.steps, request.guidanceScale)
+            } else null
+            if (fallback == null) {
+                EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy Local Dream inference: ${e.message}")
+                return Result.failure(e)
+            }
+            val retryRequest = request.copy(width = fallback.width, height = fallback.height, steps = fallback.steps, guidanceScale = fallback.guidanceScale)
+            EngineDiagnosticLogger.warn(engineId, "MNN cấp phát bộ nhớ thất bại; thử lại một lần ở ${retryRequest.width}x${retryRequest.height}, ${retryRequest.steps} steps, CFG=1.0.")
+            onProgress(
+                GenerationProgress(
+                    stageName = "Bộ nhớ hạn chế — tự động thử lại ở cấu hình tiết kiệm RAM",
+                    currentStep = 0,
+                    totalSteps = retryRequest.steps,
+                    progressFraction = 0.02f,
+                    activeBackend = bSession.activeBackend,
+                    elapsedMs = 0L
+                )
+            )
+            try {
+                val output = synthesizer.executeLocalDreamInference(
+                    session = bSession, request = retryRequest, editRequest = null,
+                    cancelFlag = cancelRequested, onProgress = onProgress
+                )
+                Result.success(output)
+            } catch (retryError: Exception) {
+                if (retryError is kotlinx.coroutines.CancellationException) throw retryError
+                val memory = runCatching { hardwareDetector.inspectDevice() }.getOrNull()
+                val memoryText = memory?.let { " RAM còn trống ${it.availableRamMb} MB / ${it.totalRamMb} MB." }.orEmpty()
+                val friendly = IllegalStateException(
+                    "Local Dream vẫn thiếu bộ nhớ sau khi tự giảm cấu hình xuống ${retryRequest.width}×${retryRequest.height}, ${retryRequest.steps} steps, CFG 1.0." +
+                        memoryText + " Hãy đóng ứng dụng chạy nền hoặc thử lại sau khi giải phóng RAM.",
+                    retryError
+                )
+                EngineDiagnosticLogger.error(engineId, friendly.message ?: "Không đủ RAM khi tạo ảnh.")
+                Result.failure(friendly)
+            }
         }
     }
 
