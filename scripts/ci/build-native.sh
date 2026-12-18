@@ -169,7 +169,17 @@ echo "Tokenizers Rust preflight build passed."
 # core build. This catches source drift and safely supports partially applied patches.
 GGML_DIR="$CPP_ROOT/3rdparty/stable-diffusion.cpp/ggml"
 GGML_PATCH="$CPP_ROOT/dit/ggml.patch"
-echo "Pinned ggml revision: $(git -C "$GGML_DIR" rev-parse HEAD)"
+
+# The container runs as root while submodules are checked out by the hosted
+# runner. Mark only this exact nested repository as trusted before Git reads it.
+git config --global --add safe.directory "$GGML_DIR"
+EXPECTED_GGML_REVISION=d511d8b00e59fb42e11ead7f630605ed33fb8c40
+GGML_REVISION="$(git -C "$GGML_DIR" rev-parse --verify HEAD)"
+if [[ "$GGML_REVISION" != "$EXPECTED_GGML_REVISION" ]]; then
+    echo "::error::Unexpected ggml revision: $GGML_REVISION (expected $EXPECTED_GGML_REVISION)"
+    exit 1
+fi
+echo "Pinned ggml revision: $GGML_REVISION"
 for patch_target in \
     "src/ggml-hexagon/CMakeLists.txt" \
     "src/ggml-hexagon/ggml-hexagon.cpp" \
