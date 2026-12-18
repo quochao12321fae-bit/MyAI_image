@@ -119,6 +119,9 @@ fun ModelManagerScreen(
     val allEvaluatedModels by viewModel.evaluatedModels.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val catalogLoadError by viewModel.catalogLoadError.collectAsStateWithLifecycle()
+    val isUpscaling by viewModel.isUpscaling.collectAsStateWithLifecycle()
+    val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
+    val loadingModelId by viewModel.loadingModelId.collectAsStateWithLifecycle()
 
     var showManifestDialog by remember { mutableStateOf(false) }
     var showHardwareSheet by remember { mutableStateOf(false) }
@@ -153,8 +156,17 @@ fun ModelManagerScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         MyAiTopBar(
-            title = uiCopy(appSettings.appLanguage, "Khám phá mô hình", "Explore models", "探索模型"),
-            subtitle = uiCopy(
+            title = if (selectedTab == ModelManagerTab.UPSCALERS) {
+                uiCopy(appSettings.appLanguage, "Quản lý model Upscale", "Upscale model manager", "超分模型管理")
+            } else uiCopy(appSettings.appLanguage, "Khám phá mô hình", "Explore models", "探索模型"),
+            subtitle = if (selectedTab == ModelManagerTab.UPSCALERS) {
+                uiCopy(
+                    appSettings.appLanguage,
+                    "Tải, chọn và quản lý model phóng đại ảnh cục bộ",
+                    "Download, select and manage on-device upscalers",
+                    "下载、选择和管理本地超分模型"
+                )
+            } else uiCopy(
                 appSettings.appLanguage,
                 "$installedCount/${allEvaluatedModels.size} mô hình đã xác minh trên thiết bị",
                 "$installedCount/${allEvaluatedModels.size} verified models on device",
@@ -172,25 +184,27 @@ fun ModelManagerScreen(
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                IconButton(
-                    onClick = { viewModel.autoScanModelsOnDevice() },
-                    modifier = Modifier.testTag("auto_scan_models_button")
-                ) {
-                    Icon(
-                        Icons.Outlined.Sync,
-                        contentDescription = "Quét thiết bị",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.reloadModelCatalog() },
-                    modifier = Modifier.testTag("refresh_hardware_button")
-                ) {
-                    Icon(
-                        Icons.Outlined.Refresh,
-                        contentDescription = "Làm mới",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                if (selectedTab != ModelManagerTab.UPSCALERS) {
+                    IconButton(
+                        onClick = { viewModel.autoScanModelsOnDevice() },
+                        modifier = Modifier.testTag("auto_scan_models_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.Sync,
+                            contentDescription = "Quét thiết bị",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.reloadModelCatalog() },
+                        modifier = Modifier.testTag("refresh_hardware_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.Refresh,
+                            contentDescription = "Làm mới",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         )
@@ -236,6 +250,7 @@ fun ModelManagerScreen(
                     }
                 }
 
+                if (selectedTab != ModelManagerTab.UPSCALERS) {
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
@@ -324,9 +339,17 @@ fun ModelManagerScreen(
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
 
+        if (selectedTab == ModelManagerTab.UPSCALERS) {
+            UpscaleModelManagerScreen(
+                hardwareProfile = hardwareProfile,
+                isBusy = isUpscaling || isGenerating || loadingModelId != null,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -426,9 +449,11 @@ fun ModelManagerScreen(
                 )
             }
         }
+        }
     }
 
-    val activeDetail = allEvaluatedModels.find { it.spec.id == selectedDetailModelId }
+    val activeDetail = if (selectedTab == ModelManagerTab.UPSCALERS) null else
+        allEvaluatedModels.find { it.spec.id == selectedDetailModelId }
     if (activeDetail != null) {
         ModelDetailDialog(
             eval = activeDetail,

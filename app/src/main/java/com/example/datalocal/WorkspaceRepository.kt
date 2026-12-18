@@ -146,6 +146,42 @@ class WorkspaceRepository(
         id
     }
 
+    /** Persists an AI-upscaled derivative in Gallery without overwriting the source image. */
+    suspend fun recordUpscaledGalleryImage(
+        source: GeneratedImageEntity,
+        imageFile: File,
+        thumbnailFile: File,
+        width: Int,
+        height: Int,
+        durationMs: Long,
+        backendUsed: String,
+        upscalerId: String = "ultrasharp_v2_lite",
+        upscalerName: String = "4x UltraSharp V2 Lite"
+    ): GeneratedImageEntity = withContext(Dispatchers.IO) {
+        require(imageFile.isFile && imageFile.length() > 0L) { "Tệp ảnh upscale không hợp lệ." }
+        require(thumbnailFile.isFile && thumbnailFile.length() > 0L) { "Tệp thumbnail upscale không hợp lệ." }
+        val derivative = source.copy(
+            id = 0L,
+            prompt = source.prompt,
+            imagePath = imageFile.absolutePath,
+            thumbnailPath = thumbnailFile.absolutePath,
+            originalReferencePath = source.imagePath,
+            modelId = "localdream_upscaler_4x_$upscalerId",
+            modelName = "$upscalerName · 4× AI Upscale",
+            backendUsed = backendUsed,
+            width = width,
+            height = height,
+            steps = 0,
+            guidanceScale = 0f,
+            sampler = "4× Super Resolution",
+            editMode = "AI_UPSCALE_4X",
+            durationMs = durationMs,
+            createdAt = System.currentTimeMillis()
+        )
+        val id = dao.insertGeneratedImage(derivative)
+        derivative.copy(id = id)
+    }
+
     suspend fun recordChatTurnAndGalleryImage(
         conversationId: Long,
         userPrompt: String,

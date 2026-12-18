@@ -178,6 +178,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val galleryModelFilter by viewModel.galleryModelFilter.collectAsStateWithLifecycle()
     val galleryFavoritesOnly by viewModel.galleryFavoritesOnly.collectAsStateWithLifecycle()
     val fullScreenImage by viewModel.fullScreenImage.collectAsStateWithLifecycle()
+    val isUpscaling by viewModel.isUpscaling.collectAsStateWithLifecycle()
+    val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsStateWithLifecycle()
     val workspaceRules by viewModel.workspaceRules.collectAsStateWithLifecycle()
     val researchHistory by viewModel.researchHistory.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
@@ -388,7 +390,10 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                 viewModel.openFullScreenImage(null)
                 viewModel.useGeneratedImageAsReference(activeModalImage.imagePath, mode)
             },
-            onDelete = { viewModel.deleteGalleryImage(activeModalImage) }
+            onDelete = { viewModel.deleteGalleryImage(activeModalImage) },
+            onUpscale = { viewModel.upscaleGalleryImage(activeModalImage) },
+            isUpscaling = isUpscaling,
+            upscaleStatusMessage = upscaleStatusMessage
         )
     }
 }

@@ -12,6 +12,7 @@ import android.util.Base64
 import android.util.Log
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
+import com.example.modelcatalog.HardwareProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -31,6 +32,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
 import kotlin.math.min
+import kotlin.math.sqrt
+import kotlin.math.roundToInt
 
 data class DiagnosticLogEntry(
     val timestampMs: Long = System.currentTimeMillis(),
@@ -87,6 +90,14 @@ data class ActiveLocalDreamBackendSession(
     val activeBackend: ComputeBackend
 )
 
+data class LocalDreamUpscaleResult(
+    val imageFile: File,
+    val width: Int,
+    val height: Int,
+    val durationMs: Long,
+    val backendLabel: String
+)
+
 /**
  * Real Local Dream Backend Runner & HTTP SSE Client (`https://github.com/xororz/local-dream`).
  *
@@ -115,6 +126,11 @@ class LocalDreamImageSynthesizer(
 
     private var embeddedProcess: Process? = null
     private var activeBackendSession: ActiveLocalDreamBackendSession? = null
+
+    // Used only when no generation backend is resident. It is stopped after each
+    // upscale so it cannot compete with a later diffusion task for the NPU.
+    private var dedicatedUpscalerProcess: Process? = null
+    private val dedicatedUpscalerPort: Int = 18083
 
     init {
         if (!outputImagesDir.exists()) outputImagesDir.mkdirs()
@@ -297,6 +313,260 @@ class LocalDreamImageSynthesizer(
             "Đã tắt tự kết nối Local Dream ngoài để tránh tạo ảnh bằng model sai."
         EngineDiagnosticLogger.error("LocalDreamBackend", reason)
         Result.failure(IllegalStateException(reason))
+    }
+
+    /**
+     * Runs the real Local Dream /upscale endpoint. The native pipeline always
+     * registers this endpoint; when a generation backend is already owned by
+     * this app we reuse it. Otherwise we launch the same native executable in
+     * --upscaler_mode on a private port. The model itself is never faked.
+     */
+    suspend fun upscaleImage(
+        sourceFile: File,
+        modelFile: File,
+        maxInputDimension: Int = 1024
+    ): LocalDreamUpscaleResult = withContext(Dispatchers.IO) {
+        require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
+        require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
+        require(modelFile.extension.equals("bin", ignoreCase = true) ||
+            modelFile.extension.equals("mnn", ignoreCase = true)) {
+            "Model upscale phải là tệp QNN .bin hoặc MNN .mnn đã biên dịch."
+        }
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Không đọc được ảnh đầu vào." }
+
+        // Keep the native float accumulation buffer within a mobile-friendly budget.
+        // Large camera photos are proportionally downsampled before inference.
+        val originalWidth = bounds.outWidth
+        val originalHeight = bounds.outHeight
+        val maxPixels = 512L * 1024L
+        val dimensionScale = min(1.0, maxInputDimension.toDouble() / maxOf(originalWidth, originalHeight))
+        val areaScale = min(1.0, sqrt(maxPixels.toDouble() / (originalWidth.toLong() * originalHeight.toLong())))
+        val scale = min(dimensionScale, areaScale)
+        val targetWidth = maxOf(1, (originalWidth * scale).roundToInt())
+        val targetHeight = maxOf(1, (originalHeight * scale).roundToInt())
+
+        var sampleSize = 1
+        while (originalWidth / (sampleSize * 2) >= targetWidth &&
+            originalHeight / (sampleSize * 2) >= targetHeight) {
+            sampleSize *= 2
+        }
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decodedBitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOptions)
+            ?: throw IllegalArgumentException("Không đọc được ảnh đầu vào.")
+        val bitmap = if (decodedBitmap.width != targetWidth || decodedBitmap.height != targetHeight) {
+            Bitmap.createScaledBitmap(decodedBitmap, targetWidth, targetHeight, true).also {
+                if (it !== decodedBitmap) decodedBitmap.recycle()
+            }
+        } else decodedBitmap
+
+        try {
+            val width = bitmap.width
+            val height = bitmap.height
+            require(width.toLong() * height.toLong() <= maxPixels) {
+                "Ảnh đầu vào vượt ngân sách bộ nhớ cho upscale 4× trên thiết bị di động."
+            }
+
+            val argb = IntArray(width * height)
+            bitmap.getPixels(argb, 0, width, 0, 0, width, height)
+            val rgb = ByteArray(width * height * 3)
+            var out = 0
+            for (pixel in argb) {
+                rgb[out++] = ((pixel shr 16) and 0xff).toByte()
+                rgb[out++] = ((pixel shr 8) and 0xff).toByte()
+                rgb[out++] = (pixel and 0xff).toByte()
+            }
+
+            // Only a QNN generation session has initialized the QNN runtime used by
+            // the .bin upscaler. MNN/DiT sessions must be released by the ViewModel
+            // before a dedicated QNN-only process is started.
+            val useOwnedGenerationBackend = activeBackendSession?.activeBackend == ComputeBackend.QNN_HTP_NPU &&
+                embeddedProcess?.isAlive == true && isPortListening(backendPort)
+            val port = if (useOwnedGenerationBackend) backendPort else startDedicatedUpscalerBackend(modelFile)
+            val startTime = SystemClock.elapsedRealtime()
+            val outputFile = File(outputImagesDir, "upscaled_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL("http://127.0.0.1:$port/upscale").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 20_000
+                    readTimeout = 6 * 60_000
+                    setRequestProperty("Content-Type", "application/octet-stream")
+                    setRequestProperty("X-Image-Width", width.toString())
+                    setRequestProperty("X-Image-Height", height.toString())
+                    setRequestProperty("X-Upscaler-Path", modelFile.absolutePath)
+                    setRequestProperty("X-Use-OpenCL", "false")
+                    setFixedLengthStreamingMode(rgb.size)
+                }
+                conn.outputStream.use { output ->
+                    output.write(rgb)
+                    output.flush()
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val details = runCatching {
+                        (conn.errorStream ?: conn.inputStream).bufferedReader().use { it.readText() }
+                    }.getOrDefault("Không có chi tiết lỗi.")
+                    throw IllegalStateException("Native Upscaler trả HTTP $code: ${details.take(500)}")
+                }
+
+                val expectedWidth = conn.getHeaderField("X-Output-Width")?.toIntOrNull() ?: width * 4
+                val expectedHeight = conn.getHeaderField("X-Output-Height")?.toIntOrNull() ?: height * 4
+                require(expectedWidth == width * 4 && expectedHeight == height * 4) {
+                    "Kích thước trả về không hợp lệ: ${expectedWidth}×${expectedHeight}; mong đợi ${width * 4}×${height * 4}."
+                }
+                conn.inputStream.use { input ->
+                    outputFile.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+                require(outputFile.isFile && outputFile.length() > 1024L) {
+                    "Upscaler không tạo được ảnh kết quả hợp lệ."
+                }
+                val elapsed = conn.getHeaderField("X-Duration-Ms")?.toLongOrNull()
+                    ?: (SystemClock.elapsedRealtime() - startTime)
+                EngineDiagnosticLogger.info(
+                    "LocalDreamUpscaler",
+                    "4x upscale completed: ${width}x${height} -> ${expectedWidth}x${expectedHeight}; ${elapsed}ms; ${if (useOwnedGenerationBackend) "reuse generation backend" else "dedicated upscaler backend"}."
+                )
+                LocalDreamUpscaleResult(
+                    imageFile = outputFile,
+                    width = expectedWidth,
+                    height = expectedHeight,
+                    durationMs = elapsed,
+                    backendLabel = if (modelFile.extension.equals("mnn", true)) "Local Dream MNN" else "Local Dream QNN / Hexagon NPU"
+                )
+            } catch (error: Exception) {
+                outputFile.delete()
+                throw error
+            } finally {
+                conn?.disconnect()
+                if (!useOwnedGenerationBackend) stopDedicatedUpscalerBackend()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private suspend fun startDedicatedUpscalerBackend(modelFile: File): Int {
+        val existing = dedicatedUpscalerProcess
+        if (existing?.isAlive == true && pingBasicHealthEndpoint(dedicatedUpscalerPort)) {
+            return dedicatedUpscalerPort
+        }
+        stopDedicatedUpscalerBackend()
+
+        if (isPortListening(dedicatedUpscalerPort)) {
+            throw IllegalStateException(
+                "Cổng upscale $dedicatedUpscalerPort đang được tiến trình khác sử dụng. My AI không kết nối tiến trình không thuộc ứng dụng."
+            )
+        }
+        val nativeDir = nativeLibDirPath?.let(::File)
+            ?: throw IllegalStateException("Thiếu đường dẫn thư viện native của My AI.")
+        val nativeExec = File(nativeDir, "libstable_diffusion_core.so")
+        if (!nativeExec.isFile || !nativeExec.canExecute()) {
+            throw IllegalStateException("Thiếu native core có quyền thực thi: ${nativeExec.absolutePath}. Cần build APK có libstable_diffusion_core.so.")
+        }
+
+        val isMnnModel = modelFile.extension.equals("mnn", ignoreCase = true)
+        val libDir = if (isMnnModel) {
+            runtimeLibsDir ?: File(nativeDir)
+        } else {
+            val app = appContext ?: throw IllegalStateException("Không có Android context để cài QNN runtime.")
+            LocalDreamRuntimeInstaller.prepare(app, requiresQnn = true, requiresDit = false)
+        }
+        val command = mutableListOf(
+            nativeExec.absolutePath,
+            "--upscaler_mode",
+            "--port", dedicatedUpscalerPort.toString()
+        )
+        if (!isMnnModel) command += listOf("--lib_dir", libDir.absolutePath)
+
+        val processBuilder = ProcessBuilder(command)
+            .directory(nativeExec.parentFile)
+            .redirectErrorStream(true)
+        val environment = processBuilder.environment()
+        val ldPaths = listOfNotNull(
+            libDir.absolutePath,
+            nativeDir.absolutePath,
+            "/system/lib64",
+            "/vendor/lib64",
+            "/vendor/lib64/egl"
+        ).distinct().joinToString(":")
+        environment["LD_LIBRARY_PATH"] = ldPaths
+        val dspPaths = listOf(libDir.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp").joinToString(";")
+        environment["ADSP_LIBRARY_PATH"] = dspPaths
+        environment["DSP_LIBRARY_PATH"] = dspPaths
+
+        EngineDiagnosticLogger.info("LocalDreamUpscaler", "Starting private native upscaler server on 127.0.0.1:$dedicatedUpscalerPort")
+        val process = processBuilder.start()
+        dedicatedUpscalerProcess = process
+        Thread {
+            runCatching {
+                BufferedReader(InputStreamReader(process.inputStream)).useLines { lines ->
+                    lines.forEach { line ->
+                        if (line.isNotBlank()) EngineDiagnosticLogger.info("sd_upscaler", line.take(400))
+                    }
+                }
+            }
+        }.apply { isDaemon = true; name = "MyAI-Upscaler-Log"; start() }
+
+        var healthy = false
+        for (attempt in 0 until 60) {
+            if (!process.isAlive) break
+            if (pingBasicHealthEndpoint(dedicatedUpscalerPort)) {
+                healthy = true
+                break
+            }
+            delay(250)
+        }
+        if (!healthy) {
+            val exitCode = if (!process.isAlive) runCatching { process.exitValue() }.getOrNull() else null
+            stopDedicatedUpscalerBackend()
+            throw IllegalStateException(
+                "Native Upscaler không sẵn sàng trên cổng $dedicatedUpscalerPort${exitCode?.let { " (exit $it)" } ?: ""}. Kiểm tra QNN runtime và log native."
+            )
+        }
+        return dedicatedUpscalerPort
+    }
+
+    private fun pingBasicHealthEndpoint(port: Int): Boolean {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL("http://127.0.0.1:$port/health").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 700
+                readTimeout = 1000
+            }
+            connection.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun stopDedicatedUpscalerBackend() {
+        val process = dedicatedUpscalerProcess
+        if (process != null) {
+            runCatching {
+                if (process.isAlive) {
+                    process.destroy()
+                    if (!process.waitFor(1200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                        process.destroyForcibly()
+                        process.waitFor(1800, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+            }
+            dedicatedUpscalerProcess = null
+            for (attempt in 0 until 8) {
+                if (!isPortListening(dedicatedUpscalerPort)) break
+                Thread.sleep(120)
+            }
+        }
     }
 
     fun ownsRunningModel(modelId: String): Boolean =

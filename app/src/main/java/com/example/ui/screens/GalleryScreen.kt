@@ -46,6 +46,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -457,7 +458,10 @@ fun FullScreenImageDialog(
     onShare: () -> Unit,
     onOpenConversation: () -> Unit,
     onEditOrVariation: (ModelTaskCapability) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onUpscale: () -> Unit,
+    isUpscaling: Boolean,
+    upscaleStatusMessage: String?
 ) {
     val context = LocalContext.current
     var showOriginalReference by remember { mutableStateOf(false) }
@@ -566,6 +570,23 @@ fun FullScreenImageDialog(
                         Text("Lưu máy")
                     }
                     OutlinedButton(
+                        onClick = onUpscale,
+                        enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X",
+                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                    ) {
+                        if (isUpscaling) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MyAiGoldDeep
+                            )
+                        } else {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (image.editMode == "AI_UPSCALE_4X") "Đã Upscale 4×" else "AI Upscale 4×")
+                    }
+                    OutlinedButton(
                         onClick = onShare,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
@@ -607,6 +628,23 @@ fun FullScreenImageDialog(
                             Icon(Icons.Outlined.Delete, contentDescription = "Xóa ảnh", tint = MyAiErrorRed)
                         }
                     }
+                }
+
+                if (!upscaleStatusMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = upscaleStatusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (image.editMode != "AI_UPSCALE_4X") {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Xử lý ảnh hoàn toàn trên thiết bị bằng Local Dream (Snapdragon ARM64 / Hexagon NPU). Lần đầu cần tải model khoảng 22–24 MB; ảnh lớn sẽ được thu nhỏ đầu vào để bảo vệ RAM. Ảnh kết quả được lưu riêng, không ghi đè ảnh gốc.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.RectF
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -32,6 +34,7 @@ import com.example.engine.EngineDiagnosticLogger
 import com.example.engine.EngineOrchestrator
 import com.example.engine.GenerationProgress
 import com.example.engine.GenerationRequest
+import com.example.engine.LocalDreamUpscalerManager
 import com.example.engine.ReferenceSourceGuard
 import com.example.engine.ImageEditRequest
 import com.example.engine.LoadedModelSession
@@ -106,7 +109,8 @@ enum class ModelManagerTab(val label: String) {
     ALL_MODELS("Tất cả"),
     DOWNLOADABLE("Có thể tải"),
     INSTALLED("Đã cài đặt"),
-    DOWNLOADING("Đang tải")
+    DOWNLOADING("Đang tải"),
+    UPSCALERS("Upscale")
 }
 
 enum class ModelFilterCategory(val label: String) {
@@ -200,6 +204,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         runtimeLibsDir = File(context.filesDir, "runtime_libs"),
         appContext = context
     )
+
+    private val localDreamUpscalerManager = LocalDreamUpscalerManager(context)
+
+    private val _isUpscaling = MutableStateFlow(false)
+    val isUpscaling: StateFlow<Boolean> = _isUpscaling.asStateFlow()
+
+    private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
+    val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
 
     val installedModelsRepository = InstalledModelsRepository(downloadManager)
     private val maskEditHistory = MaskEditHistory()
@@ -490,6 +502,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 ModelManagerTab.DOWNLOADABLE -> isDownloadableInCatalog
                 ModelManagerTab.INSTALLED -> isInstalledOrReady
                 ModelManagerTab.DOWNLOADING -> isDownloadingOrPaused || isDownloadableInCatalog
+                ModelManagerTab.UPSCALERS -> false // Upscaler weights use their own catalog and installer.
             }
 
             val matchesRuntime = runtimeFilter == ModelRuntimeFamily.ALL || item.spec.runtimeFamily == runtimeFilter
@@ -638,7 +651,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     /** The quick picker only loads installed models. A failed switch never advertises success. */
     fun selectActiveModel(modelId: String) {
         val spec = ModelCatalogRegistry.findById(modelId) ?: return
-        if (_isGenerating.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
+        if (_isUpscaling.value || _isGenerating.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
             _statusBannerMessage.value = "Đang có tác vụ khác. Hãy thử chuyển model khi tác vụ kết thúc."
             return
         }
@@ -1219,6 +1232,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         applyPrecisionOverlay: Boolean = false,
         immutableTokens: List<String> = emptyList()
     ) {
+        if (_isUpscaling.value) {
+            _statusBannerMessage.value = "AI Upscale đang sử dụng bộ xử lý cục bộ. Hãy đợi hoàn tất trước khi tạo ảnh."
+            return
+        }
         if (_isGenerating.value) return
         val config = _generationConfig.value
         val rawPrompt = originalUserPrompt.trim()
@@ -1865,8 +1882,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun releaseMemoryResources() {
-        if (_loadingModelId.value != null || _isGenerating.value || activeGenerationJob?.isActive == true) {
-            _statusBannerMessage.value = "Hãy đợi tác vụ nạp/tạo ảnh kết thúc trước khi giải phóng bộ nhớ."
+        if (_isUpscaling.value || _loadingModelId.value != null || _isGenerating.value || activeGenerationJob?.isActive == true) {
+            _statusBannerMessage.value = "Hãy đợi tác vụ nạp/tạo ảnh/upscale kết thúc trước khi giải phóng bộ nhớ."
             return
         }
         viewModelScope.launch {
@@ -1897,7 +1914,126 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openFullScreenImage(image: GeneratedImageEntity?) {
+        if (image?.id != _fullScreenImage.value?.id) _upscaleStatusMessage.value = null
         _fullScreenImage.value = image
+    }
+
+    /**
+     * Runs the selected Local Dream 4x upscaler fully on-device.
+     * The original gallery entry is never overwritten; a new derivative is saved.
+     */
+    fun upscaleGalleryImage(image: GeneratedImageEntity) {
+        if (_isUpscaling.value) {
+            _statusBannerMessage.value = "AI Upscale đang chạy. Hãy đợi tác vụ hiện tại hoàn tất."
+            return
+        }
+        if (_isGenerating.value || activeGenerationJob?.isActive == true || _loadingModelId.value != null) {
+            _statusBannerMessage.value = "Hãy đợi tác vụ tạo ảnh hoặc nạp model kết thúc trước khi upscale."
+            return
+        }
+        if (image.editMode == "AI_UPSCALE_4X") {
+            _statusBannerMessage.value = "Ảnh này đã được AI Upscale 4×. Hãy chọn ảnh gốc để tránh phóng đại lặp lại."
+            return
+        }
+
+        _isUpscaling.value = true
+        _upscaleStatusMessage.value = "Đang kiểm tra thiết bị và model upscale cục bộ…"
+        viewModelScope.launch(Dispatchers.IO) {
+            var resultFile: File? = null
+            var thumbnailFile: File? = null
+            var persisted = false
+            try {
+                val hardware = hardwareDetector.inspectDevice()
+                _hardwareProfile.value = hardware
+                val modelSpec = localDreamUpscalerManager.modelSpecFor(hardware)
+                _upscaleStatusMessage.value = "Đang chuẩn bị model ${modelSpec.fileName} (${modelSpec.sizeLabel})…"
+                val modelFile = localDreamUpscalerManager.ensureInstalled(hardware) { downloaded, total ->
+                    val downloadedMb = downloaded / (1024f * 1024f)
+                    val totalMb = if (total > 0L) " / %.1f MB".format(total / (1024f * 1024f)) else ""
+                    _upscaleStatusMessage.value = "Đang tải model AI Upscale: %.1f MB%s".format(downloadedMb, totalMb)
+                }
+
+                val currentSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
+                if (currentSession != null && currentSession.activeBackend != ComputeBackend.QNN_HTP_NPU) {
+                    _upscaleStatusMessage.value = "Đang giải phóng backend ${currentSession.activeBackend} để dành NPU cho upscale…"
+                    val unload = engineOrchestrator.unloadAllModels()
+                    if (unload.isFailure) {
+                        throw IllegalStateException("Không thể giải phóng backend hiện tại: ${unload.exceptionOrNull()?.message}")
+                    }
+                    _loadedSession.value = null
+                }
+
+                _upscaleStatusMessage.value = "Đang upscale ảnh bằng ${modelSpec.displayName} 4× trên thiết bị…"
+                val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
+                    sourceFile = File(image.imagePath),
+                    modelFile = modelFile,
+                    maxInputDimension = 768
+                )
+                resultFile = upscaleResult.imageFile
+
+                _upscaleStatusMessage.value = "Đang tạo thumbnail và lưu ảnh mới vào Gallery…"
+                val createdThumbnail = createUpscaleThumbnail(upscaleResult.imageFile)
+                thumbnailFile = createdThumbnail
+                val saved = workspaceRepository.recordUpscaledGalleryImage(
+                    source = image,
+                    imageFile = upscaleResult.imageFile,
+                    thumbnailFile = createdThumbnail,
+                    width = upscaleResult.width,
+                    height = upscaleResult.height,
+                    durationMs = upscaleResult.durationMs,
+                    backendUsed = upscaleResult.backendLabel,
+                    upscalerId = modelSpec.id,
+                    upscalerName = modelSpec.displayName
+                )
+                persisted = true
+                _fullScreenImage.value = saved
+                val success = "Đã upscale 4×: ${saved.width}×${saved.height}px · ${upscaleResult.durationMs} ms. Ảnh gốc vẫn được giữ nguyên."
+                _upscaleStatusMessage.value = success
+                _statusBannerMessage.value = success
+                refreshDiagnosticLogs()
+            } catch (error: Exception) {
+                if (!persisted) {
+                    thumbnailFile?.delete()
+                    resultFile?.delete()
+                }
+                val message = "AI Upscale thất bại: ${error.message ?: error.javaClass.simpleName}"
+                _upscaleStatusMessage.value = message
+                _statusBannerMessage.value = message
+                EngineDiagnosticLogger.error("LocalDreamUpscaler", message)
+            } finally {
+                _isUpscaling.value = false
+            }
+        }
+    }
+
+    private fun createUpscaleThumbnail(source: File): File {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Không đọc được kích thước ảnh upscale." }
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 640) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val bitmap = BitmapFactory.decodeFile(source.absolutePath, options)
+            ?: throw IllegalStateException("Không tạo được thumbnail cho ảnh upscale.")
+        val target = File(workspaceRepository.workspaceThumbsDir, "upscale_thumb_${System.nanoTime()}.jpg")
+        try {
+            target.outputStream().buffered().use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
+                    throw IllegalStateException("Không ghi được thumbnail ảnh upscale.")
+                }
+            }
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        } finally {
+            bitmap.recycle()
+        }
+        return target
     }
 
     fun toggleFavorite(image: GeneratedImageEntity) {
@@ -1928,10 +2064,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     try {
                         val source = File(image.imagePath)
                         if (!source.isFile) throw java.io.FileNotFoundException(source.name)
-                        val name = "MyAI_${image.id}_${System.currentTimeMillis()}_${index}.png"
+                        val extension = imageFileExtension(source)
+                        val mimeType = imageMimeType(source)
+                        val name = "MyAI_${image.id}_${System.currentTimeMillis()}_${index}.$extension"
                         val values = ContentValues().apply {
                             put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
                             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MyAI")
                             put(MediaStore.Images.Media.IS_PENDING, 1)
                         }
@@ -1972,7 +2110,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             val shareIntent = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
-                type = "image/png"
+                type = "image/*"
                 if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.first())
                 else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -2022,7 +2160,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val resolver = context.contentResolver
                 val contentValues = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.MIME_TYPE, imageMimeType(file))
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MyAI")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -2059,7 +2197,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 file
             )
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
+                type = imageMimeType(file)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, "My AI: $prompt")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -2071,6 +2209,18 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             _statusBannerMessage.value = "Không thể chia sẻ: ${e.message}"
         }
+    }
+
+    private fun imageFileExtension(file: File): String = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "jpg"
+        "webp" -> "webp"
+        else -> "png"
+    }
+
+    private fun imageMimeType(file: File): String = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        else -> "image/png"
     }
 
     // Shared Workspace Rules & Backup Actions
@@ -2137,7 +2287,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setBackendSelectionMode(mode: BackendSelectionMode) {
-        if (_isGenerating.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
+        if (_isUpscaling.value || _isGenerating.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
             _statusBannerMessage.value = "Đợi tác vụ hiện tại kết thúc trước khi đổi bộ xử lý."
             return
         }
