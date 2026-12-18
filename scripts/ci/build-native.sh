@@ -14,6 +14,9 @@ WORKSPACE=/workspace
 CPP_ROOT="$WORKSPACE/app/src/main/cpp"
 TOKENIZERS_DIR="$CPP_ROOT/3rdparty/tokenizers-cpp"
 PATCH_FILE="$WORKSPACE/patches/tokenizers-cpp-rust-autoref.patch"
+APP_MAIN="$WORKSPACE/app/src/main"
+APP_JNI_DIR="$APP_MAIN/jniLibs/arm64-v8a"
+APP_ASSETS_DIR="$APP_MAIN/assets"
 RUST_VERSION=1.100.1
 ANDROID_RUST_TARGET=aarch64-linux-android
 
@@ -25,8 +28,8 @@ restore_runner_ownership() {
         /myai-cache \
         "$CPP_ROOT/build" \
         "$CPP_ROOT/dit/build" \
-        "$CPP_ROOT/jniLibs" \
-        "$CPP_ROOT/assets" \
+        "$APP_MAIN/jniLibs" \
+        "$APP_MAIN/assets" \
         "$CPP_ROOT/3rdparty/tokenizers-cpp/rust/src/lib.rs" \
         "$CPP_ROOT/3rdparty/stable-diffusion.cpp"; do
         if [[ -e "$generated_path" ]]; then
@@ -105,8 +108,12 @@ rustup target list --installed | grep -Fx "$ANDROID_RUST_TARGET"
 test -f "$TOKENIZERS_DIR/rust/src/lib.rs"
 test -f "$PATCH_FILE"
 
-if grep -Fq '(*handle).decode_str.len()' "$TOKENIZERS_DIR/rust/src/lib.rs" \
-    || grep -Fq '(*handle).id_to_token_result.len()' "$TOKENIZERS_DIR/rust/src/lib.rs"; then
+if grep -Fq '(&(*handle).decode_str).len()' "$TOKENIZERS_DIR/rust/src/lib.rs" \
+    && grep -Fq '(&(*handle).id_to_token_result).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"; then
+    echo "Tokenizers Rust compatibility patch is already present."
+else
+    grep -Fq '(*handle).decode_str.len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
+    grep -Fq '(*handle).id_to_token_result.len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
     (
         cd "$TOKENIZERS_DIR"
         patch --dry-run --batch --forward -p1 -i "$PATCH_FILE"
@@ -122,10 +129,10 @@ cd "$CPP_ROOT"
 bash build.sh
 bash dit/build.sh
 
-test -s jniLibs/arm64-v8a/libstable_diffusion_core.so
-test -s jniLibs/arm64-v8a/libdit_engine.so
+test -s "$APP_JNI_DIR/libstable_diffusion_core.so"
+test -s "$APP_JNI_DIR/libdit_engine.so"
 for htp_version in v73 v75 v79 v81 v85; do
-    test -s "assets/ditlibs/libggml-htp-${htp_version}.so"
+    test -s "$APP_ASSETS_DIR/ditlibs/libggml-htp-${htp_version}.so"
 done
 
 echo "Native output verification passed."
