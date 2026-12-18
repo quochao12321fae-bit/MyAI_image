@@ -105,6 +105,10 @@ class ModelDownloadManager(
         else modelAccessTokens[modelId] = token.trim()
     }
 
+    fun clearDownloadState(modelId: String) {
+        _downloadStates.update { it - modelId }
+    }
+
     fun getModelDir(modelId: String): File = File(modelsRootDir, modelId)
 
     /**
