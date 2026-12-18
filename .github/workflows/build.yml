@@ -87,10 +87,10 @@ jobs:
             ${{ runner.temp }}/qnn-sdk
             app/src/main/cpp/build
             app/src/main/cpp/dit/build
-            app/src/main/cpp/jniLibs/arm64-v8a
-            app/src/main/cpp/assets/ditlibs
-            app/src/main/cpp/assets/qnnlibs
-            app/src/main/cpp/assets/licenses
+            app/src/main/jniLibs/arm64-v8a
+            app/src/main/assets/ditlibs
+            app/src/main/assets/qnnlibs
+            app/src/main/assets/licenses
           key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}-${{ github.run_id }}
           restore-keys: |
             ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-
@@ -161,10 +161,10 @@ jobs:
             ${{ runner.temp }}/qnn-sdk
             app/src/main/cpp/build
             app/src/main/cpp/dit/build
-            app/src/main/cpp/jniLibs/arm64-v8a
-            app/src/main/cpp/assets/ditlibs
-            app/src/main/cpp/assets/qnnlibs
-            app/src/main/cpp/assets/licenses
+            app/src/main/jniLibs/arm64-v8a
+            app/src/main/assets/ditlibs
+            app/src/main/assets/qnnlibs
+            app/src/main/assets/licenses
           key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}-${{ github.run_id }}
 
       - name: Build and test APK with freshly built native libraries
