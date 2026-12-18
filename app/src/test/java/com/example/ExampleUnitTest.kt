@@ -17,7 +17,7 @@ class ExampleUnitTest {
     @Test
     fun `verify authentic Local Dream model catalog, zero fake models, and search indexing`() {
         val allModels = ModelCatalogRegistry.allModels
-        assertEquals("Catalog must contain all 19 authentic Local Dream models", 19, allModels.size)
+        assertEquals("Catalog must contain all 21 authentic Local Dream models", 21, allModels.size)
 
         // 1. Verify zero fake MYAI_TENSOR_V1 or tiny KB models exist
         assertNull(ModelCatalogRegistry.findById("ondevice_tiny_diffusion_tensor_v1"))
