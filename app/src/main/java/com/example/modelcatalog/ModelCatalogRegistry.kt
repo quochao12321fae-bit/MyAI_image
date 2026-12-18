@@ -1341,6 +1341,13 @@ object ModelCatalogRegistry {
         synchronized(dynamicCustomModels) {
             dynamicCustomModels.removeAll { it.id == spec.id }
             dynamicCustomModels.add(spec)
+            Unit
+        }
+    }
+
+    fun unregisterDynamicModel(modelId: String) {
+        synchronized(dynamicCustomModels) {
+            dynamicCustomModels.removeAll { it.id == modelId }
         }
     }
 
