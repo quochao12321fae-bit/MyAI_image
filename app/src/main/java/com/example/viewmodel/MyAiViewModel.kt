@@ -1623,7 +1623,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 val terminalStates = setOf(ModelInstallState.INSTALLED, ModelInstallState.READY, ModelInstallState.ERROR)
                 val downloadState = downloadManager.downloadStates.first { states ->
-                    states[plan.spec.id]?.state in terminalStates
+                    states[plan.spec.id]?.state?.let { it in terminalStates } == true
                 }[plan.spec.id]
                 if (downloadState?.state == ModelInstallState.INSTALLED ||
                     downloadState?.state == ModelInstallState.READY
@@ -1712,6 +1712,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 downloadManager.deleteModelSynchronously(spec, currentlyLoadedModelId =
                     engineOrchestrator.getLoadedSession()?.modelId)
+                if (spec.id.startsWith("hf_")) {
+                    File(context.filesDir, "huggingface_imports/${spec.id}.json").delete()
+                    ModelCatalogRegistry.unregisterDynamicModel(spec.id)
+                    downloadManager.setModelAccessToken(spec.id, "")
+                }
                 val remainingInstalled = installedModelsRepository.scanVerifiedInstalledSpecs()
                 if (_selectedInstalledModelId.value == spec.id) {
                     val nextId = remainingInstalled.firstOrNull()?.id ?: ""
