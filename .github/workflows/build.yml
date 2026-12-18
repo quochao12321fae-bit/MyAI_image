@@ -94,7 +94,7 @@ jobs:
             -w /workspace \
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
-            -e HEXAGON_SDK_ROOT=/opt/hexagon/6.7.0.0 \
+            -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
             -e CARGO_HOME=/tmp/myai-cargo \
             -e RUSTUP_HOME=/tmp/myai-rustup \
             "$TOOLCHAIN_IMAGE" \
@@ -102,7 +102,15 @@ jobs:
               set -euo pipefail
               test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
               test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
-              test -d "$HEXAGON_SDK_ROOT"
+              if [[ ! -d "$HEXAGON_SDK_ROOT" ]]; then
+                echo "::error::Hexagon SDK path not found: $HEXAGON_SDK_ROOT"
+                echo "SDK directories actually present under /opt/hexagon:"
+                find /opt/hexagon -mindepth 1 -maxdepth 2 -type d -print 2>/dev/null || true
+                exit 1
+              fi
+              echo "Using Android NDK: $ANDROID_NDK_ROOT"
+              echo "Using QNN SDK: $QNN_SDK_ROOT"
+              echo "Using Hexagon SDK: $HEXAGON_SDK_ROOT"
 
               # tokenizers-cpp builds a Rust static library for Android.
               # The Snapdragon container has the native SDKs but no Cargo,
