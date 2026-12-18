@@ -467,7 +467,7 @@ fun ChatScreen(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
                             },
-                            onUpscale = { modelId ->
+                            onUpscale = { modelId, scale ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
                                     ?: msg.thumbnailPath?.takeIf { it.isNotBlank() }
                                 val imageId = msg.generatedImageId
@@ -495,7 +495,8 @@ fun ChatScreen(
                                         durationMs = msg.durationMs,
                                             createdAt = msg.createdAt
                                         ),
-                                        modelId = modelId
+                                        modelId = modelId,
+                                        outputScale = scale
                                     )
                                 }
                             },
@@ -1124,13 +1125,14 @@ private fun ChatMessageCard(
     onSaveToDevice: (String) -> Unit,
     onShareImage: (String) -> Unit,
     onCopyPrompt: (String) -> Unit,
-    onUpscale: (String) -> Unit,
+    onUpscale: (String, Int) -> Unit,
     isUpscaling: Boolean,
     isUpscaleTarget: Boolean,
     upscaleStatusMessage: String?
 ) {
     var showUpscaleOptions by remember { mutableStateOf(false) }
     var selectedUpscalerId by remember { mutableStateOf("ultrasharp_v2_lite") }
+    var selectedUpscaleScale by remember { mutableIntStateOf(4) }
     val refPaths = message.referencePathsList()
     val bubbleShape = if (message.isUser) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
@@ -1145,12 +1147,20 @@ private fun ChatMessageCard(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Chọn mức phóng đại", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = false, onClick = {}, enabled = false, label = { Text("2× · Chưa hỗ trợ") })
-                        FilterChip(selected = true, onClick = {}, label = { Text("4× · Khả dụng") })
-                        FilterChip(selected = false, onClick = {}, enabled = false, label = { Text("8× · Chưa hỗ trợ") })
+                        listOf(2, 4, 8).forEach { scale ->
+                            FilterChip(
+                                selected = selectedUpscaleScale == scale,
+                                onClick = { selectedUpscaleScale = scale },
+                                label = { Text("${scale}×") }
+                            )
+                        }
                     }
                     Text(
-                        "Engine Local Dream hiện chỉ có model AI native 4×. 2× và 8× được hiển thị nhưng tạm khóa để tránh nội suy hoặc chạy chồng model không được kiểm chứng.",
+                        when (selectedUpscaleScale) {
+                            4 -> "AI native 4×: model tái tạo chi tiết trực tiếp ở độ phân giải gấp bốn."
+                            2 -> "AI 4× trước, sau đó thu về 2× bằng lọc ảnh chất lượng cao. Kích thước đầu ra đúng 2×."
+                            else -> "AI 4× trước, sau đó phóng tiếp lên 8× bằng lọc ảnh chất lượng cao. Kích thước đúng 8×; phần 4×→8× không phải AI native."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1181,8 +1191,8 @@ private fun ChatMessageCard(
             confirmButton = {
                 TextButton(onClick = {
                     showUpscaleOptions = false
-                    onUpscale(selectedUpscalerId)
-                }) { Text("Bắt đầu Upscale 4×") }
+                    onUpscale(selectedUpscalerId, selectedUpscaleScale)
+                }) { Text("Bắt đầu Upscale ${selectedUpscaleScale}×") }
             },
             dismissButton = {
                 TextButton(onClick = { showUpscaleOptions = false }) { Text("Hủy") }
