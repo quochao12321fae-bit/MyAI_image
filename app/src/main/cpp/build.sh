@@ -4,8 +4,18 @@ set -e
 # sentencepiece still declare cmake_minimum_required below what CMake 4
 # accepts. Keeps the pinned submodules buildable as-is, with no working-tree
 # patches to carry.
-cmake --preset android-release "$@"
-cmake --build --preset android-release
+# Route Android Clang through ccache when the CI toolchain has it installed.
+CCACHE_LAUNCHER_ARGS=()
+if command -v ccache >/dev/null 2>&1; then
+  ccache --zero-stats || true
+  CCACHE_LAUNCHER_ARGS=(
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache
+    -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+  )
+fi
+
+cmake --preset android-release "${CCACHE_LAUNCHER_ARGS[@]}" "$@"
+cmake --build --preset android-release --parallel
 
 mkdir -p ../assets/qnnlibs ../jniLibs/arm64-v8a
 cp build/android/qnnlibs/*.so ../assets/qnnlibs/
