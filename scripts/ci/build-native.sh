@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Reproducible native build entrypoint for the Snapdragon Android toolchain image.
+# This file is executed directly by Docker; it is intentionally not embedded in
+# a nested "bash -lc '...'" string in the GitHub Actions YAML.
+set -Eeuo pipefail
+
+: "${ANDROID_NDK_ROOT:?ANDROID_NDK_ROOT is required}"
+: "${QNN_SDK_ROOT:?QNN_SDK_ROOT is required}"
+: "${HEXAGON_SDK_ROOT:?HEXAGON_SDK_ROOT is required}"
+: "${HOST_UID:?HOST_UID is required}"
+: "${HOST_GID:?HOST_GID is required}"
+
+WORKSPACE=/workspace
+CPP_ROOT="$WORKSPACE/app/src/main/cpp"
+TOKENIZERS_DIR="$CPP_ROOT/3rdparty/tokenizers-cpp"
+PATCH_FILE="$WORKSPACE/patches/tokenizers-cpp-rust-autoref.patch"
+RUST_VERSION=1.100.1
+ANDROID_RUST_TARGET=aarch64-linux-android
+
+restore_runner_ownership() {
+    local result=$?
+    trap - EXIT
+    local generated_path
+    for generated_path in \
+        /myai-cache \
+        "$CPP_ROOT/build" \
+        "$CPP_ROOT/dit/build" \
+        "$CPP_ROOT/jniLibs" \
+        "$CPP_ROOT/assets" \
+        "$CPP_ROOT/3rdparty/tokenizers-cpp/rust/src/lib.rs" \
+        "$CPP_ROOT/3rdparty/stable-diffusion.cpp"; do
+        if [[ -e "$generated_path" ]]; then
+            chown -R "$HOST_UID:$HOST_GID" "$generated_path" || true
+        fi
+    done
+    exit "$result"
+}
+trap restore_runner_ownership EXIT
+
+# The image is run as root so host build tools can be installed predictably.
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "::error::Native toolchain container must run as root to install build tools."
+    exit 1
+fi
+
+export HOME=/root
+export CARGO_HOME=/myai-cache/cargo
+export RUSTUP_HOME=/myai-cache/rustup
+export CARGO_TARGET_DIR=/myai-cache/cargo-target
+export CCACHE_DIR=/myai-cache/ccache
+export CCACHE_BASEDIR="$WORKSPACE"
+export CCACHE_MAXSIZE=5G
+export PATH="$CARGO_HOME/bin:$PATH"
+
+mkdir -p "$CARGO_HOME" "$RUSTUP_HOME" "$CARGO_TARGET_DIR" "$CCACHE_DIR"
+
+if ! command -v cc >/dev/null 2>&1 \
+    || ! command -v ccache >/dev/null 2>&1 \
+    || ! command -v patch >/dev/null 2>&1; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ccache patch curl ca-certificates
+fi
+
+command -v cc
+command -v ccache
+command -v patch
+cmake --version
+ninja --version
+
+test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
+test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
+test -f "$QNN_SDK_ROOT/LICENSE.pdf"
+test -d "$HEXAGON_SDK_ROOT"
+
+echo "Android NDK: $ANDROID_NDK_ROOT"
+echo "QNN SDK: $QNN_SDK_ROOT"
+echo "Hexagon SDK: $HEXAGON_SDK_ROOT"
+echo "Rust toolchain: $RUST_VERSION"
+echo "Cargo cache: $CARGO_HOME"
+echo "Rustup cache: $RUSTUP_HOME"
+echo "Ccache: $CCACHE_DIR"
+
+ccache --set-config=compiler_check=content
+ccache --max-size="$CCACHE_MAXSIZE"
+
+# Install/select a pinned compiler. Do not use the moving 'stable' channel.
+if [[ ! -x "$CARGO_HOME/bin/rustup" ]]; then
+    RUSTUP_INSTALLER=/tmp/myai-rustup-init.sh
+    curl --fail --location --retry 4 --retry-all-errors \
+        https://sh.rustup.rs --output "$RUSTUP_INSTALLER"
+    sh "$RUSTUP_INSTALLER" -y --no-modify-path --profile minimal \
+        --default-toolchain "$RUST_VERSION"
+fi
+
+rustup toolchain install "$RUST_VERSION" --profile minimal
+rustup default "$RUST_VERSION"
+rustup target add --toolchain "$RUST_VERSION" "$ANDROID_RUST_TARGET"
+cargo --version
+rustc --version
+rustup target list --installed | grep -Fx "$ANDROID_RUST_TARGET"
+
+# Apply the narrowly scoped fix for Rust's dangerous_implicit_autorefs lint.
+# The upstream submodule is checked out fresh for every hosted runner.
+test -f "$TOKENIZERS_DIR/rust/src/lib.rs"
+test -f "$PATCH_FILE"
+
+if grep -Fq '(*handle).decode_str.len()' "$TOKENIZERS_DIR/rust/src/lib.rs" \
+    || grep -Fq '(*handle).id_to_token_result.len()' "$TOKENIZERS_DIR/rust/src/lib.rs"; then
+    (
+        cd "$TOKENIZERS_DIR"
+        patch --dry-run --batch --forward -p1 -i "$PATCH_FILE"
+        patch --batch --forward -p1 -i "$PATCH_FILE"
+    )
+fi
+
+grep -Fq '(&(*handle).decode_str).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
+grep -Fq '(&(*handle).id_to_token_result).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
+echo "Tokenizers Rust compatibility patch verified."
+
+cd "$CPP_ROOT"
+bash build.sh
+bash dit/build.sh
+
+test -s jniLibs/arm64-v8a/libstable_diffusion_core.so
+test -s jniLibs/arm64-v8a/libdit_engine.so
+for htp_version in v73 v75 v79 v81 v85; do
+    test -s "assets/ditlibs/libggml-htp-${htp_version}.so"
+done
+
+echo "Native output verification passed."
+echo "Native ccache statistics:"
+ccache --show-stats
