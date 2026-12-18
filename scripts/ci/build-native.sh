@@ -136,13 +136,28 @@ echo "Tokenizers Rust compatibility patch verified."
 TOKENIZERS_BUILD_DIR="$CPP_ROOT/build/android/tokenizers"
 NDK_LLVM_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
 mkdir -p "$TOKENIZERS_BUILD_DIR"
+
+# Confirm the NDK toolchain binaries exist before invoking Cargo.
+for ndk_tool in \
+    "$NDK_LLVM_BIN/llvm-ar" \
+    "$NDK_LLVM_BIN/aarch64-linux-android21-clang" \
+    "$NDK_LLVM_BIN/aarch64-linux-android21-clang++"; do
+    if [[ ! -x "$ndk_tool" ]]; then
+        echo "::error::Required Android NDK tool is missing or not executable: $ndk_tool"
+        exit 1
+    fi
+done
+
 (
     cd "$TOKENIZERS_DIR/rust"
-    CARGO_TARGET_DIR="$TOKENIZERS_BUILD_DIR" \
-    AR_aarch64-linux-android="$NDK_LLVM_BIN/llvm-ar" \
-    CC_aarch64-linux-android="$NDK_LLVM_BIN/aarch64-linux-android21-clang" \
-    CXX_aarch64-linux-android="$NDK_LLVM_BIN/aarch64-linux-android21-clang++" \
-    RUSTFLAGS="" \
+    # Bash assignment syntax cannot represent environment names containing '-'.
+    # env accepts these target-triple variables exactly as Cargo's cc build script expects.
+    env \
+        "CARGO_TARGET_DIR=$TOKENIZERS_BUILD_DIR" \
+        "AR_aarch64-linux-android=$NDK_LLVM_BIN/llvm-ar" \
+        "CC_aarch64-linux-android=$NDK_LLVM_BIN/aarch64-linux-android21-clang" \
+        "CXX_aarch64-linux-android=$NDK_LLVM_BIN/aarch64-linux-android21-clang++" \
+        "RUSTFLAGS=" \
         cargo build --target "$ANDROID_RUST_TARGET" --release
 )
 TOKENIZERS_RUST_ARCHIVE="$TOKENIZERS_BUILD_DIR/$ANDROID_RUST_TARGET/release/libtokenizers_c.a"
