@@ -125,7 +125,8 @@ jobs:
 
           # The official Snapdragon image supplies CMake, Ninja and Hexagon SDK.
           # Mount the pinned NDK and Qualcomm QNN SDK downloaded in earlier steps.
-          docker run --rm --platform linux/amd64 \
+          # Match the container UID/GID to the GitHub runner so mounted cache and workspace paths are writable.
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$ANDROID_NDK_ROOT:/opt/android-ndk:ro" \
             -v "$QNN_SDK_ROOT:/opt/qnn:ro" \
@@ -134,7 +135,7 @@ jobs:
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
             -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
-            -e HOME=/root \
+            -e HOME=/tmp/myai-home \
             -e CARGO_HOME=/myai-cache/cargo \
             -e RUSTUP_HOME=/myai-cache/rustup \
             -e CCACHE_DIR=/myai-cache/ccache \
@@ -164,9 +165,9 @@ jobs:
               command -v cc
               command -v ccache
 
-              # Explicitly define tool paths inside the container before using them.
-              # Do not rely on Docker -e values surviving a login shell's profile setup.
-              export HOME=/root
+              # Match the runner's UID/GID so the mounted cache and checked-out source stay writable.
+              # Keep HOME under /tmp; Cargo/Rustup/ccache data persist on the mounted cache volume.
+              export HOME=/tmp/myai-home
               export CARGO_HOME=/myai-cache/cargo
               export RUSTUP_HOME=/myai-cache/rustup
               export CCACHE_DIR=/myai-cache/ccache
