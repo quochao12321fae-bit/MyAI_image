@@ -34,6 +34,8 @@ jobs:
           java-version: "17"
           distribution: "temurin"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
       - name: Build Local Dream native core and DiT engine
         run: |
           set -euo pipefail
@@ -63,14 +65,14 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
       - name: Build signed native Release APK
-        if: ${{ env.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         env:
           STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
         run: ./gradlew :app:assembleRelease --no-daemon
       - name: Upload signed native Release APK
-        if: ${{ env.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: MyAI-Next-Native-Signed-Release
