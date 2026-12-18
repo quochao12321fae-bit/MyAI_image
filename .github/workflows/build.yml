@@ -17,7 +17,7 @@ jobs:
     # Native compilation is performed on a GitHub-hosted Ubuntu runner.
     # Android NDK is installed by setup-android; Hexagon SDK comes from the
     # public Snapdragon toolchain image; QNN is downloaded from Qualcomm.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
       QNN_VERSION: 2.51.0.260929
@@ -68,10 +68,11 @@ jobs:
             echo "QNN=$QNN_VERSION"
             echo "HEXAGON=6.4.0.2"
             echo "RUST=1.100.1"
-            echo "TOOLCHAIN_IMAGE=arm64-android:v0.3"
+            echo "HEXAGON_TOOLS=19.0.04"
+            echo "TOOLCHAIN_IMAGE=ghcr.io/snapdragon-toolchain/arm64-android:v0.3@sha256:e0c11123e0104737c5c11643ec64933a11431b5fb95aeb54f85eefa757172332"
             git submodule status --recursive
             echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
-            sha256sum patches/tokenizers-cpp-rust-autoref.patch
+            sha256sum patches/tokenizers-cpp-rust-autoref.patch app/src/main/cpp/dit/ggml.patch scripts/ci/build-native.sh
             find app/src/main/cpp -type f \
               \( -name CMakeLists.txt -o -name '*.cmake' -o -name CMakePresets.json -o -name build.sh \) \
               -print0 | sort -z | xargs -0 -r sha256sum
@@ -133,7 +134,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TOOLCHAIN_IMAGE="ghcr.io/snapdragon-toolchain/arm64-android:v0.3"
+          TOOLCHAIN_IMAGE="ghcr.io/snapdragon-toolchain/arm64-android:v0.3@sha256:e0c11123e0104737c5c11643ec64933a11431b5fb95aeb54f85eefa757172332"
           docker pull --platform linux/amd64 "$TOOLCHAIN_IMAGE"
 
           # The standalone script avoids nested shell quoting and owns all
@@ -147,6 +148,7 @@ jobs:
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
             -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
+            -e HEXAGON_TOOLS_ROOT=/opt/hexagon/6.4.0.2/tools/HEXAGON_Tools/19.0.04 \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
             "$TOOLCHAIN_IMAGE" \

@@ -2,7 +2,7 @@
 # Builds libdit_engine.so and stages it plus its HTP skels for APK packaging.
 # Separate from the core build because this one also needs the Hexagon SDK.
 #
-#   HEXAGON_SDK_ROOT=/path/to/hexagon/6.7.0.0 \
+#   HEXAGON_SDK_ROOT=/path/to/hexagon/6.4.0.2 \
 #   ANDROID_NDK_ROOT=/path/to/ndk/29.0.14206865 \
 #   bash dit/build.sh
 #

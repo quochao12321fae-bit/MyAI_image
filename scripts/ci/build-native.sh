@@ -7,6 +7,7 @@ set -Eeuo pipefail
 : "${ANDROID_NDK_ROOT:?ANDROID_NDK_ROOT is required}"
 : "${QNN_SDK_ROOT:?QNN_SDK_ROOT is required}"
 : "${HEXAGON_SDK_ROOT:?HEXAGON_SDK_ROOT is required}"
+: "${HEXAGON_TOOLS_ROOT:?HEXAGON_TOOLS_ROOT is required}"
 : "${HOST_UID:?HOST_UID is required}"
 : "${HOST_GID:?HOST_GID is required}"
 
@@ -59,7 +60,8 @@ mkdir -p "$CARGO_HOME" "$RUSTUP_HOME" "$CARGO_TARGET_DIR" "$CCACHE_DIR"
 
 if ! command -v cc >/dev/null 2>&1 \
     || ! command -v ccache >/dev/null 2>&1 \
-    || ! command -v patch >/dev/null 2>&1; then
+    || ! command -v patch >/dev/null 2>&1 \
+    || ! command -v curl >/dev/null 2>&1; then
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential ccache patch curl ca-certificates
@@ -75,10 +77,12 @@ test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
 test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
 test -f "$QNN_SDK_ROOT/LICENSE.pdf"
 test -d "$HEXAGON_SDK_ROOT"
+test -d "$HEXAGON_TOOLS_ROOT"
 
 echo "Android NDK: $ANDROID_NDK_ROOT"
 echo "QNN SDK: $QNN_SDK_ROOT"
 echo "Hexagon SDK: $HEXAGON_SDK_ROOT"
+echo "Hexagon tools: $HEXAGON_TOOLS_ROOT"
 echo "Rust toolchain: $RUST_VERSION"
 echo "Cargo cache: $CARGO_HOME"
 echo "Rustup cache: $RUSTUP_HOME"
@@ -102,6 +106,7 @@ rustup target add --toolchain "$RUST_VERSION" "$ANDROID_RUST_TARGET"
 cargo --version
 rustc --version
 rustup target list --installed | grep -Fx "$ANDROID_RUST_TARGET"
+test "$(rustc --version | awk '{print $2}')" = "$RUST_VERSION"
 
 # Apply the narrowly scoped fix for Rust's dangerous_implicit_autorefs lint.
 # The upstream submodule is checked out fresh for every hosted runner.
@@ -124,6 +129,26 @@ fi
 grep -Fq '(&(*handle).decode_str).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
 grep -Fq '(&(*handle).id_to_token_result).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
 echo "Tokenizers Rust compatibility patch verified."
+
+# Build the Rust static library before the large MNN/QNN Ninja graph. In the
+# previous CI run this exact dependency failed at task 799/817; compiling it
+# first catches Rust/linker errors before spending time on the other 798 tasks.
+TOKENIZERS_BUILD_DIR="$CPP_ROOT/build/android/tokenizers"
+NDK_LLVM_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+mkdir -p "$TOKENIZERS_BUILD_DIR"
+(
+    cd "$TOKENIZERS_DIR/rust"
+    CARGO_TARGET_DIR="$TOKENIZERS_BUILD_DIR" \
+    AR_aarch64-linux-android="$NDK_LLVM_BIN/llvm-ar" \
+    CC_aarch64-linux-android="$NDK_LLVM_BIN/aarch64-linux-android21-clang" \
+    CXX_aarch64-linux-android="$NDK_LLVM_BIN/aarch64-linux-android21-clang++" \
+    RUSTFLAGS="" \
+        cargo build --target "$ANDROID_RUST_TARGET" --release
+)
+TOKENIZERS_RUST_ARCHIVE="$TOKENIZERS_BUILD_DIR/$ANDROID_RUST_TARGET/release/libtokenizers_c.a"
+test -s "$TOKENIZERS_RUST_ARCHIVE"
+cp "$TOKENIZERS_RUST_ARCHIVE" "$TOKENIZERS_BUILD_DIR/libtokenizers_c.a"
+echo "Tokenizers Rust preflight build passed."
 
 cd "$CPP_ROOT"
 bash build.sh
