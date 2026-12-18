@@ -11,7 +11,8 @@ class LowMemoryRetryPolicyTest {
     fun sd15CpuRetryReducesResolutionStepsAndCfg() {
         val retry = requireNotNull(lowMemoryRetryParameters("sd15cpu", 768, 512, 20, 7.0f))
         assertEquals(384, retry.width)
-        assertEquals(384, retry.height)
+        assertEquals(256, retry.height)
+        assertEquals(1.5f, retry.width.toFloat() / retry.height.toFloat(), 0.01f)
         assertEquals(8, retry.steps)
         assertEquals(1.0f, retry.guidanceScale)
     }

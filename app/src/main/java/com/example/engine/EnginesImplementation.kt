@@ -19,9 +19,15 @@ internal fun lowMemoryRetryParameters(
     backendType: String, width: Int, height: Int, steps: Int, guidanceScale: Float
 ): LowMemoryRetryParameters? {
     if (backendType != "sd15cpu") return null
-    fun safeDimension(value: Int) = (value.coerceAtMost(384).coerceAtLeast(128) / 8) * 8
+    val safeWidth = width.coerceAtLeast(128)
+    val safeHeight = height.coerceAtLeast(128)
+    val scale = minOf(1f, 384f / maxOf(safeWidth, safeHeight).toFloat())
+    fun scaledDimension(value: Int): Int = ((value * scale).toInt() / 8 * 8).coerceAtLeast(128)
     val retry = LowMemoryRetryParameters(
-        safeDimension(width), safeDimension(height), steps.coerceAtMost(8).coerceAtLeast(1), 1.0f
+        scaledDimension(safeWidth),
+        scaledDimension(safeHeight),
+        steps.coerceAtMost(8).coerceAtLeast(1),
+        1.0f
     )
     return retry.takeIf { it.width < width || it.height < height || it.steps < steps || guidanceScale > 1.0f }
 }

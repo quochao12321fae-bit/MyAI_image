@@ -468,15 +468,19 @@ fun ChatScreen(
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
                             },
                             onUpscale = {
-                                upscaleTargetMessageId = msg.id
-                                viewModel.upscaleGalleryImage(
-                                    GeneratedImageEntity(
-                                        id = msg.generatedImageId ?: 0L,
-                                        conversationId = msg.conversationId,
-                                        prompt = msg.promptText,
-                                        negativePrompt = msg.negativePrompt,
-                                        imagePath = msg.generatedImagePath ?: "",
-                                        thumbnailPath = msg.thumbnailPath ?: msg.generatedImagePath ?: "",
+                                val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
+                                    ?: msg.thumbnailPath?.takeIf { it.isNotBlank() }
+                                val imageId = msg.generatedImageId
+                                if (imageId != null && sourcePath != null) {
+                                    upscaleTargetMessageId = msg.id
+                                    viewModel.upscaleGalleryImage(
+                                        GeneratedImageEntity(
+                                            id = imageId,
+                                            conversationId = msg.conversationId,
+                                            prompt = msg.promptText,
+                                            negativePrompt = msg.negativePrompt,
+                                            imagePath = sourcePath,
+                                            thumbnailPath = msg.thumbnailPath ?: sourcePath,
                                         originalReferencePath = msg.referencePathsList().firstOrNull(),
                                         modelId = msg.modelId,
                                         modelName = msg.modelDisplayName,
@@ -489,9 +493,10 @@ fun ChatScreen(
                                         sampler = msg.sampler,
                                         editMode = msg.editMode,
                                         durationMs = msg.durationMs,
-                                        createdAt = msg.createdAt
+                                            createdAt = msg.createdAt
+                                        )
                                     )
-                                )
+                                }
                             },
                             isUpscaling = isUpscaling,
                             isUpscaleTarget = upscaleTargetMessageId == msg.id,
@@ -1307,7 +1312,10 @@ private fun ChatMessageCard(
                     ) {
                         OutlinedButton(
                             onClick = onUpscale,
-                            enabled = !isUpscaling && message.editMode != "AI_UPSCALE_4X",
+                            enabled = !isUpscaling &&
+                                message.generatedImageId != null &&
+                                (!message.generatedImagePath.isNullOrBlank() || !message.thumbnailPath.isNullOrBlank()) &&
+                                message.editMode != "AI_UPSCALE_4X",
                             border = BorderStroke(1.dp, MyAiChampagneGold),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
