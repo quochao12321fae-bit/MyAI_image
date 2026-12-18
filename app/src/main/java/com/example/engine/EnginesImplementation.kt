@@ -59,7 +59,8 @@ abstract class BaseOnDeviceEngine(
     protected val cancelRequested = AtomicBoolean(false)
 
     override fun checkDeviceResources(hardware: HardwareProfile, model: AiModelSpec): ResourceCheckResult {
-        val hasRam = hardware.totalRamMb >= model.minRamMb && !hardware.isLowMemoryState
+        // Local Dream is authoritative for model memory feasibility; do not pre-block on estimates.
+        val hasRam = true
         val requiredStorageMb = (model.downloadSizeBytes / (1024L * 1024L)).coerceAtLeast(1L)
         val hasStorage = hardware.freeStorageMb >= requiredStorageMb
         val thermalWarning = if (hardware.isThermalThrottling) {
@@ -67,7 +68,6 @@ abstract class BaseOnDeviceEngine(
         } else null
 
         val blockingError = when {
-            !hasRam -> "Không đủ bộ nhớ RAM khả dụng (Hiện có ${hardware.availableRamMb}/${hardware.totalRamMb} MB, cần tối thiểu ${model.minRamMb} MB)."
             !hasStorage -> "Dung lượng lưu trữ còn trống quá thấp (${hardware.freeStorageMb} MB, cần tối thiểu $requiredStorageMb MB)."
             else -> null
         }
