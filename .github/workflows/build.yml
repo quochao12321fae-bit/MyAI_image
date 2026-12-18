@@ -87,7 +87,6 @@ jobs:
           # The official Snapdragon image supplies CMake, Ninja and Hexagon SDK.
           # Mount the pinned NDK and Qualcomm QNN SDK downloaded in earlier steps.
           docker run --rm --platform linux/amd64 \
-            --user "$(id -u):$(id -g)" \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$ANDROID_NDK_ROOT:/opt/android-ndk:ro" \
             -v "$QNN_SDK_ROOT:/opt/qnn:ro" \
@@ -95,6 +94,7 @@ jobs:
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
             -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
+            -e HOME=/tmp/myai-home \
             -e CARGO_HOME=/tmp/myai-cargo \
             -e RUSTUP_HOME=/tmp/myai-rustup \
             "$TOOLCHAIN_IMAGE" \
@@ -115,11 +115,13 @@ jobs:
               # tokenizers-cpp builds a Rust static library for Android.
               # The Snapdragon container has the native SDKs but no Cargo,
               # so install a minimal Rust toolchain and its Android target here.
+              export HOME=/tmp/myai-home
               export PATH="$CARGO_HOME/bin:$PATH"
-              mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+              mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME"
               curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
                 -o /tmp/myai-rustup-init.sh
-              sh /tmp/myai-rustup-init.sh -y --profile minimal --default-toolchain stable
+              # Do not let rustup edit .profile/.bashrc in the ephemeral container.
+              sh /tmp/myai-rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain stable
               rustup target add aarch64-linux-android
               cargo --version
               rustc --version
