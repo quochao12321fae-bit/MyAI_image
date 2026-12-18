@@ -35,6 +35,26 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
 
+/**
+ * Parses Local Dream's /tokenize response.
+ * max_length=0 is the native API's sentinel for dynamically-sized MNN/DiT
+ * context, not an invalid token limit. Missing max_length remains compatible
+ * with older fixed-length backends (77 tokens).
+ */
+internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
+    val data = JSONObject(body)
+    val count = data.getInt("count")
+    val reportedLimit = if (data.has("max_length") && !data.isNull("max_length")) {
+        data.getInt("max_length")
+    } else {
+        77
+    }
+    if (count < 0 || reportedLimit < 0) {
+        throw IllegalStateException("Local Dream trả token count không hợp lệ.")
+    }
+    return count to reportedLimit.takeIf { it > 0 }
+}
+
 data class DiagnosticLogEntry(
     val timestampMs: Long = System.currentTimeMillis(),
     val level: String, // INFO, WARN, ERROR
@@ -648,7 +668,7 @@ class LocalDreamImageSynthesizer(
     }
 
     /** Request real token counts from the active Local Dream model before diffusion. */
-    private fun verifyClipPromptTokenCount(port: Int, prompt: String): Pair<Int, Int> {
+    private fun verifyClipPromptTokenCount(port: Int, prompt: String): Pair<Int, Int?> {
         val conn = URL("http://127.0.0.1:$port/tokenize").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
@@ -663,10 +683,7 @@ class LocalDreamImageSynthesizer(
                 throw IllegalStateException("Không xác minh được token của prompt (HTTP ${conn.responseCode}).")
             }
             val data = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            val count = data.getInt("count")
-            val limit = data.optInt("max_length", 77)
-            if (count < 0 || limit < 1) throw IllegalStateException("Local Dream trả token count không hợp lệ.")
-            return count to limit
+            return parsePromptTokenCountResponse(data.toString())
         } finally {
             conn.disconnect()
         }
@@ -711,8 +728,9 @@ class LocalDreamImageSynthesizer(
         val clipTypes = setOf("sd15cpu", "sd15npu", "sdxl", "sdxlmnn")
         if (request.model.localDreamBackendType in clipTypes) {
             val (tokens, maximum) = verifyClipPromptTokenCount(session.endpointPort, request.prompt)
-            EngineDiagnosticLogger.info("PromptPreflight", "Native tokenizer: $tokens / $maximum for model=${request.model.id}")
-            if (tokens > maximum) {
+            val maximumLabel = maximum?.toString() ?: "động"
+            EngineDiagnosticLogger.info("PromptPreflight", "Native tokenizer: $tokens / $maximumLabel for model=${request.model.id}")
+            if (maximum != null && tokens > maximum) {
                 throw IllegalArgumentException(
                     "Prompt có $tokens token, vượt giới hạn $maximum của CLIP; hãy rút gọn trước khi tạo ảnh."
                 )
