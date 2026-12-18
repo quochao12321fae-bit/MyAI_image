@@ -78,7 +78,7 @@ jobs:
           echo "Native cache source/config fingerprint: $(cat "$RUNNER_TEMP/myai-native-source-key")"
 
       - name: Restore native compiler, Rust and SDK caches
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ${{ runner.temp }}/myai-native-cache
@@ -88,7 +88,7 @@ jobs:
             app/src/main/cpp/assets/ditlibs
             app/src/main/cpp/assets/qnnlibs
             app/src/main/cpp/assets/licenses
-          key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}
+          key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}-${{ github.run_id }}
           restore-keys: |
             ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-
 
@@ -194,6 +194,20 @@ jobs:
               echo "Native ccache statistics:"
               ccache --show-stats || true
             '
+
+      - name: Save native compiler, Rust and SDK caches
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/myai-native-cache
+            ${{ runner.temp }}/qnn-sdk
+            app/src/main/cpp/build
+            app/src/main/cpp/jniLibs/arm64-v8a
+            app/src/main/cpp/assets/ditlibs
+            app/src/main/cpp/assets/qnnlibs
+            app/src/main/cpp/assets/licenses
+          key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}-${{ github.run_id }}
 
       - name: Build and test APK with freshly built native libraries
         shell: bash
