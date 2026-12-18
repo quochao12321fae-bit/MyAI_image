@@ -94,13 +94,29 @@ jobs:
             -w /workspace \
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
-            -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
+            -e HEXAGON_SDK_ROOT=/opt/hexagon/6.7.0.0 \
+            -e CARGO_HOME=/tmp/myai-cargo \
+            -e RUSTUP_HOME=/tmp/myai-rustup \
             "$TOOLCHAIN_IMAGE" \
             bash -lc '
               set -euo pipefail
               test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
               test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
               test -d "$HEXAGON_SDK_ROOT"
+
+              # tokenizers-cpp builds a Rust static library for Android.
+              # The Snapdragon container has the native SDKs but no Cargo,
+              # so install a minimal Rust toolchain and its Android target here.
+              export PATH="$CARGO_HOME/bin:$PATH"
+              mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                -o /tmp/myai-rustup-init.sh
+              sh /tmp/myai-rustup-init.sh -y --profile minimal --default-toolchain stable
+              rustup target add aarch64-linux-android
+              cargo --version
+              rustc --version
+              rustup target list --installed | grep -Fx aarch64-linux-android
+
               cd /workspace/app/src/main/cpp
               bash build.sh
               bash dit/build.sh
