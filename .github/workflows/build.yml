@@ -164,11 +164,20 @@ jobs:
               command -v cc
               command -v ccache
 
-              # Keep HOME consistent with the container's root user.
-              # Persist Cargo registry, Rust toolchains and ccache on the mounted cache volume.
+              # Explicitly define tool paths inside the container before using them.
+              # Do not rely on Docker -e values surviving a login shell's profile setup.
               export HOME=/root
+              export CARGO_HOME=/myai-cache/cargo
+              export RUSTUP_HOME=/myai-cache/rustup
+              export CCACHE_DIR=/myai-cache/ccache
+              export CCACHE_BASEDIR=/workspace
+              export CCACHE_MAXSIZE=5G
               export PATH="$CARGO_HOME/bin:$PATH"
               mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME" "$CCACHE_DIR"
+              echo "HOME=$HOME"
+              echo "CARGO_HOME=$CARGO_HOME"
+              echo "RUSTUP_HOME=$RUSTUP_HOME"
+              echo "CCACHE_DIR=$CCACHE_DIR"
               ccache --set-config=compiler_check=content
               ccache --max-size="$CCACHE_MAXSIZE"
 
