@@ -19,6 +19,11 @@ jobs:
       ANDROID_NDK_ROOT: ${{ vars.MYAI_ANDROID_NDK_ROOT }}
       QNN_SDK_ROOT: ${{ vars.MYAI_QNN_SDK_ROOT }}
       HEXAGON_SDK_ROOT: ${{ vars.MYAI_HEXAGON_SDK_ROOT }}
+      HAS_RELEASE_KEY: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
+      MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
+      MYAI_NEXT_STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
+      MYAI_NEXT_KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
+      MYAI_NEXT_KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +52,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Prepare dedicated release keystore
-        if: ${{ env.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         shell: bash
         env:
           MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
