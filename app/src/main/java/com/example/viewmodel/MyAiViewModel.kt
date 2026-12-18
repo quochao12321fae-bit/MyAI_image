@@ -1614,6 +1614,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             val importedDir = File(context.filesDir, "huggingface_imports").apply { mkdirs() }
             File(importedDir, "${plan.spec.id}.json").writeText(plan.persistedDefinition)
             downloadManager.setModelAccessToken(plan.spec.id, accessToken)
+            downloadManager.clearDownloadState(plan.spec.id)
             _catalogVersionTick.update { it + 1 }
             downloadManager.startOrResumeDownload(
                 spec = plan.spec,
