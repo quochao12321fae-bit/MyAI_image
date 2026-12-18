@@ -28,7 +28,7 @@ diff --git a/src/ggml-hexagon/htp/cpy-ops.c b/src/ggml-hexagon/htp/cpy-ops.c
 index 6dc41236..7beb8008 100644
 --- a/src/ggml-hexagon/htp/cpy-ops.c
 +++ b/src/ggml-hexagon/htp/cpy-ops.c
-@@ -361,6 +361,12 @@
+@@ -361,5 +361,11 @@
      const bool contiguous_outer =
          (ne02 == 1 || (nb02 == ne01 * nb01 && nb2 == ne01 * nb1)) &&
          (ne03 == 1 || (nb03 == ne02 * nb02 && nb3 == ne02 * nb2));
