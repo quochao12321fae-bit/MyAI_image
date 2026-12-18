@@ -165,6 +165,26 @@ test -s "$TOKENIZERS_RUST_ARCHIVE"
 cp "$TOKENIZERS_RUST_ARCHIVE" "$TOKENIZERS_BUILD_DIR/libtokenizers_c.a"
 echo "Tokenizers Rust preflight build passed."
 
+# Preflight each Hexagon patch section independently before the expensive native
+# core build. This catches source drift and safely supports partially applied patches.
+GGML_DIR="$CPP_ROOT/3rdparty/stable-diffusion.cpp/ggml"
+GGML_PATCH="$CPP_ROOT/dit/ggml.patch"
+echo "Pinned ggml revision: $(git -C "$GGML_DIR" rev-parse HEAD)"
+for patch_target in \
+    "src/ggml-hexagon/CMakeLists.txt" \
+    "src/ggml-hexagon/ggml-hexagon.cpp" \
+    "src/ggml-hexagon/htp/cpy-ops.c"; do
+    if (cd "$GGML_DIR" && git apply "--include=$patch_target" --reverse --check "$GGML_PATCH"); then
+        echo "Hexagon patch already applied: $patch_target"
+    elif (cd "$GGML_DIR" && git apply "--include=$patch_target" --check "$GGML_PATCH"); then
+        echo "Hexagon patch can be applied cleanly: $patch_target"
+    else
+        echo "::error::Hexagon patch does not match pinned ggml source: $patch_target"
+        (cd "$GGML_DIR" && git status --short -- "$patch_target") || true
+        exit 1
+    fi
+done
+
 cd "$CPP_ROOT"
 bash build.sh
 bash dit/build.sh
