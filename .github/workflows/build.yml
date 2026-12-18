@@ -84,6 +84,7 @@ jobs:
             ${{ runner.temp }}/myai-native-cache
             ${{ runner.temp }}/qnn-sdk
             app/src/main/cpp/build
+            app/src/main/cpp/dit/build
             app/src/main/cpp/jniLibs/arm64-v8a
             app/src/main/cpp/assets/ditlibs
             app/src/main/cpp/assets/qnnlibs
@@ -123,10 +124,9 @@ jobs:
           TOOLCHAIN_IMAGE="ghcr.io/snapdragon-toolchain/arm64-android:v0.3"
           docker pull --platform linux/amd64 "$TOOLCHAIN_IMAGE"
 
-          # The official Snapdragon image supplies CMake, Ninja and Hexagon SDK.
-          # Mount the pinned NDK and Qualcomm QNN SDK downloaded in earlier steps.
-          # Match the container UID/GID to the GitHub runner so mounted cache and workspace paths are writable.
-          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+          # The toolchain image needs root once to install host build-essential/ccache.
+          # A cleanup trap returns generated workspace/cache files to the GitHub runner UID/GID.
+          docker run --rm --platform linux/amd64 --user 0:0 \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$ANDROID_NDK_ROOT:/opt/android-ndk:ro" \
             -v "$QNN_SDK_ROOT:/opt/qnn:ro" \
@@ -141,9 +141,30 @@ jobs:
             -e CCACHE_DIR=/myai-cache/ccache \
             -e CCACHE_BASEDIR=/workspace \
             -e CCACHE_MAXSIZE=5G \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
             "$TOOLCHAIN_IMAGE" \
             bash -lc '
               set -euo pipefail
+
+              # The image must run as root for apt-get. Hand generated files back
+              # to the GitHub runner even when a later native compile command fails.
+              restore_runner_ownership() {
+                local result=$?
+                for path in \
+                  /myai-cache \
+                  /workspace/app/src/main/cpp/build \
+                  /workspace/app/src/main/cpp/dit/build \
+                  /workspace/app/src/main/cpp/jniLibs \
+                  /workspace/app/src/main/cpp/assets; do
+                  if [[ -e "$path" ]]; then
+                    chown -R "$HOST_UID:$HOST_GID" "$path" || true
+                  fi
+                done
+                exit "$result"
+              }
+              trap restore_runner_ownership EXIT
+
               test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
               test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
               if [[ ! -d "$HEXAGON_SDK_ROOT" ]]; then
@@ -165,16 +186,17 @@ jobs:
               command -v cc
               command -v ccache
 
-              # Match the runner's UID/GID so the mounted cache and checked-out source stay writable.
-              # Keep HOME under /tmp; Cargo/Rustup/ccache data persist on the mounted cache volume.
+              # Use the root-owned container only for tool installation/build; cache data are
+              # mounted from the runner and ownership is restored by the EXIT trap.
               export HOME=/tmp/myai-home
               export CARGO_HOME=/myai-cache/cargo
               export RUSTUP_HOME=/myai-cache/rustup
+              export CARGO_TARGET_DIR=/myai-cache/cargo-target
               export CCACHE_DIR=/myai-cache/ccache
               export CCACHE_BASEDIR=/workspace
               export CCACHE_MAXSIZE=5G
               export PATH="$CARGO_HOME/bin:$PATH"
-              mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME" "$CCACHE_DIR"
+              mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME" "$CARGO_TARGET_DIR" "$CCACHE_DIR"
               echo "HOME=$HOME"
               echo "CARGO_HOME=$CARGO_HOME"
               echo "RUSTUP_HOME=$RUSTUP_HOME"
