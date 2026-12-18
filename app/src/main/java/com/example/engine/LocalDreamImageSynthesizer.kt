@@ -344,8 +344,10 @@ class LocalDreamImageSynthesizer(
     suspend fun upscaleImage(
         sourceFile: File,
         modelFile: File,
-        maxInputDimension: Int = 1024
+        maxInputDimension: Int = 1024,
+        outputScale: Int = 4
     ): LocalDreamUpscaleResult = withContext(Dispatchers.IO) {
+        require(outputScale in setOf(2, 4, 8)) { "Mức upscale chỉ hỗ trợ 2×, 4× hoặc 8×." }
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
         require(modelFile.extension.equals("bin", ignoreCase = true) ||
@@ -361,7 +363,7 @@ class LocalDreamImageSynthesizer(
         // Large camera photos are proportionally downsampled before inference.
         val originalWidth = bounds.outWidth
         val originalHeight = bounds.outHeight
-        val maxPixels = 512L * 1024L
+        val maxPixels = if (outputScale == 8) 256L * 1024L else 512L * 1024L
         val dimensionScale = min(1.0, maxInputDimension.toDouble() / maxOf(originalWidth, originalHeight))
         val areaScale = min(1.0, sqrt(maxPixels.toDouble() / (originalWidth.toLong() * originalHeight.toLong())))
         val scale = min(dimensionScale, areaScale)
@@ -447,18 +449,44 @@ class LocalDreamImageSynthesizer(
                 require(outputFile.isFile && outputFile.length() > 1024L) {
                     "Upscaler không tạo được ảnh kết quả hợp lệ."
                 }
-                val elapsed = conn.getHeaderField("X-Duration-Ms")?.toLongOrNull()
+                val nativeElapsed = conn.getHeaderField("X-Duration-Ms")?.toLongOrNull()
                     ?: (SystemClock.elapsedRealtime() - startTime)
+                val finalWidth = width * outputScale
+                val finalHeight = height * outputScale
+                val finalFile = if (outputScale == 4) outputFile else {
+                    val nativeBitmap = BitmapFactory.decodeFile(outputFile.absolutePath)
+                        ?: throw IllegalStateException("Không đọc được ảnh AI 4× để chuyển sang mức ${outputScale}×.")
+                    try {
+                        val resized = Bitmap.createScaledBitmap(nativeBitmap, finalWidth, finalHeight, true)
+                        try {
+                            val scaledFile = File(outputImagesDir, "upscaled_${outputScale}x_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+                            scaledFile.outputStream().buffered().use { output ->
+                                if (!resized.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                                    throw IllegalStateException("Không lưu được ảnh ở mức ${outputScale}×.")
+                                }
+                            }
+                            scaledFile
+                        } finally {
+                            if (resized !== nativeBitmap) resized.recycle()
+                        }
+                    } finally {
+                        nativeBitmap.recycle()
+                        outputFile.delete()
+                    }
+                }
+                require(finalFile.isFile && finalFile.length() > 1024L) { "Ảnh upscale ${outputScale}× không hợp lệ." }
+                val elapsed = SystemClock.elapsedRealtime() - startTime
                 EngineDiagnosticLogger.info(
                     "LocalDreamUpscaler",
-                    "4x upscale completed: ${width}x${height} -> ${expectedWidth}x${expectedHeight}; ${elapsed}ms; ${if (useOwnedGenerationBackend) "reuse generation backend" else "dedicated upscaler backend"}."
+                    "${outputScale}x output from native 4x AI: ${width}x${height} -> ${finalWidth}x${finalHeight}; native=${nativeElapsed}ms total=${elapsed}ms."
                 )
                 LocalDreamUpscaleResult(
-                    imageFile = outputFile,
-                    width = expectedWidth,
-                    height = expectedHeight,
+                    imageFile = finalFile,
+                    width = finalWidth,
+                    height = finalHeight,
                     durationMs = elapsed,
-                    backendLabel = if (modelFile.extension.equals("mnn", true)) "Local Dream MNN" else "Local Dream QNN / Hexagon NPU"
+                    backendLabel = (if (modelFile.extension.equals("mnn", true)) "Local Dream MNN" else "Local Dream QNN / Hexagon NPU") +
+                        if (outputScale == 4) " · native AI 4×" else " · AI 4× + resize ${outputScale}×"
                 )
             } catch (error: Exception) {
                 outputFile.delete()

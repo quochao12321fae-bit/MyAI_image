@@ -156,8 +156,10 @@ class WorkspaceRepository(
         durationMs: Long,
         backendUsed: String,
         upscalerId: String = "ultrasharp_v2_lite",
-        upscalerName: String = "4x UltraSharp V2 Lite"
+        upscalerName: String = "4x UltraSharp V2 Lite",
+        outputScale: Int = 4
     ): GeneratedImageEntity = withContext(Dispatchers.IO) {
+        require(outputScale in setOf(2, 4, 8)) { "Mức upscale không hợp lệ." }
         require(imageFile.isFile && imageFile.length() > 0L) { "Tệp ảnh upscale không hợp lệ." }
         require(thumbnailFile.isFile && thumbnailFile.length() > 0L) { "Tệp thumbnail upscale không hợp lệ." }
         val derivative = source.copy(
@@ -166,15 +168,15 @@ class WorkspaceRepository(
             imagePath = imageFile.absolutePath,
             thumbnailPath = thumbnailFile.absolutePath,
             originalReferencePath = source.imagePath,
-            modelId = "localdream_upscaler_4x_$upscalerId",
-            modelName = "$upscalerName · 4× AI Upscale",
+            modelId = "localdream_upscaler_${outputScale}x_$upscalerId",
+            modelName = "$upscalerName · ${outputScale}× output",
             backendUsed = backendUsed,
             width = width,
             height = height,
             steps = 0,
             guidanceScale = 0f,
-            sampler = "4× Super Resolution",
-            editMode = "AI_UPSCALE_4X",
+            sampler = "AI 4× + output resize ${outputScale}×",
+            editMode = "AI_UPSCALE_${outputScale}X",
             durationMs = durationMs,
             createdAt = System.currentTimeMillis()
         )

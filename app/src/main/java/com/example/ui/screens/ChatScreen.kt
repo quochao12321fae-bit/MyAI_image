@@ -89,6 +89,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -467,7 +468,7 @@ fun ChatScreen(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
                             },
-                            onUpscale = {
+                            onUpscale = { modelId, scale ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
                                     ?: msg.thumbnailPath?.takeIf { it.isNotBlank() }
                                 val imageId = msg.generatedImageId
@@ -494,7 +495,9 @@ fun ChatScreen(
                                         editMode = msg.editMode,
                                         durationMs = msg.durationMs,
                                             createdAt = msg.createdAt
-                                        )
+                                        ),
+                                        modelId = modelId,
+                                        outputScale = scale
                                     )
                                 }
                             },
@@ -1123,16 +1126,79 @@ private fun ChatMessageCard(
     onSaveToDevice: (String) -> Unit,
     onShareImage: (String) -> Unit,
     onCopyPrompt: (String) -> Unit,
-    onUpscale: () -> Unit,
+    onUpscale: (String, Int) -> Unit,
     isUpscaling: Boolean,
     isUpscaleTarget: Boolean,
     upscaleStatusMessage: String?
 ) {
+    var showUpscaleOptions by remember { mutableStateOf(false) }
+    var selectedUpscalerId by remember { mutableStateOf("ultrasharp_v2_lite") }
+    var selectedUpscaleScale by remember { mutableIntStateOf(4) }
     val refPaths = message.referencePathsList()
     val bubbleShape = if (message.isUser) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
     } else {
         RoundedCornerShape(18.dp)
+    }
+    if (showUpscaleOptions) {
+        AlertDialog(
+            onDismissRequest = { showUpscaleOptions = false },
+            title = { Text("AI Upscale") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Chọn mức phóng đại", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2, 4, 8).forEach { scale ->
+                            FilterChip(
+                                selected = selectedUpscaleScale == scale,
+                                onClick = { selectedUpscaleScale = scale },
+                                label = { Text("${scale}×") }
+                            )
+                        }
+                    }
+                    Text(
+                        when (selectedUpscaleScale) {
+                            4 -> "AI native 4×: model tái tạo chi tiết trực tiếp ở độ phân giải gấp bốn."
+                            2 -> "AI 4× trước, sau đó thu về 2× bằng lọc ảnh chất lượng cao. Kích thước đầu ra đúng 2×."
+                            else -> "AI 4× trước, sau đó phóng tiếp lên 8× bằng lọc ảnh chất lượng cao. Kích thước đúng 8×; phần 4×→8× không phải AI native."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider()
+                    Text("Chọn model AI", style = MaterialTheme.typography.titleSmall)
+                    FilterChip(
+                        selected = selectedUpscalerId == "ultrasharp_v2_lite",
+                        onClick = { selectedUpscalerId = "ultrasharp_v2_lite" },
+                        label = { Text("4× UltraSharp V2 Lite") }
+                    )
+                    Text(
+                        "Ảnh chân thực · chân dung · phong cảnh · sản phẩm",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilterChip(
+                        selected = selectedUpscalerId == "realesrgan_anime_6b",
+                        onClick = { selectedUpscalerId = "realesrgan_anime_6b" },
+                        label = { Text("4× RealESRGAN Anime 6B") }
+                    )
+                    Text(
+                        "Anime · manga · tranh minh họa",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUpscaleOptions = false
+                    onUpscale(selectedUpscalerId, selectedUpscaleScale)
+                }) { Text("Bắt đầu Upscale ${selectedUpscaleScale}×") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpscaleOptions = false }) { Text("Hủy") }
+            }
+        )
     }
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1311,7 +1377,7 @@ private fun ChatMessageCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
-                            onClick = onUpscale,
+                            onClick = { showUpscaleOptions = true },
                             enabled = !isUpscaling &&
                                 message.generatedImageId != null &&
                                 (!message.generatedImagePath.isNullOrBlank() || !message.thumbnailPath.isNullOrBlank()) &&
@@ -1328,7 +1394,7 @@ private fun ChatMessageCard(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 if (message.editMode == "AI_UPSCALE_4X") uiCopy(selectedLanguage, "Đã phóng đại", "Upscaled", "已放大")
-                                else uiCopy(selectedLanguage, "Upscale 4×", "Upscale 4×", "超分 4×"),
+                                else uiCopy(selectedLanguage, "Upscale", "Upscale", "超分"),
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
