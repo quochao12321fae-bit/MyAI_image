@@ -70,6 +70,7 @@ jobs:
             echo "TOOLCHAIN_IMAGE=arm64-android:v0.3"
             git submodule status --recursive
             echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
+            sha256sum patches/tokenizers-cpp-rust-autoref.patch
             find app/src/main/cpp -type f \
               \( -name CMakeLists.txt -o -name '*.cmake' -o -name CMakePresets.json -o -name build.sh \) \
               -print0 | sort -z | xargs -0 -r sha256sum
@@ -218,8 +219,12 @@ jobs:
               # Apply the narrowly scoped upstream Rust 1.100 compatibility patch.
               # The pinned tokenizers-cpp wrapper predates the new denied implicit-autoref lint.
               TOKENIZERS_DIR=/workspace/app/src/main/cpp/3rdparty/tokenizers-cpp
-              git -C "$TOKENIZERS_DIR" apply /workspace/patches/tokenizers-cpp-rust-autoref.patch
-              git -C "$TOKENIZERS_DIR" diff --check
+              # Apply the unified diff directly; this checkout's nested submodule
+              # metadata is not guaranteed to be discoverable by git diff in Docker.
+              (
+                cd "$TOKENIZERS_DIR"
+                patch --batch --forward -p1 -i /workspace/patches/tokenizers-cpp-rust-autoref.patch
+              )
               grep -nF "(&(*handle).decode_str).len()" "$TOKENIZERS_DIR/rust/src/lib.rs"
               grep -nF "(&(*handle).id_to_token_result).len()" "$TOKENIZERS_DIR/rust/src/lib.rs"
 
