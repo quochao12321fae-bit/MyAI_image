@@ -1922,7 +1922,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * Runs the selected Local Dream 4x upscaler fully on-device.
      * The original gallery entry is never overwritten; a new derivative is saved.
      */
-    fun upscaleGalleryImage(image: GeneratedImageEntity) {
+    fun upscaleGalleryImage(image: GeneratedImageEntity, modelId: String = localDreamUpscalerManager.selectedModelId()) {
         if (_isUpscaling.value) {
             _statusBannerMessage.value = "AI Upscale đang chạy. Hãy đợi tác vụ hiện tại hoàn tất."
             return
@@ -1945,9 +1945,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val hardware = hardwareDetector.inspectDevice()
                 _hardwareProfile.value = hardware
-                val modelSpec = localDreamUpscalerManager.modelSpecFor(hardware)
+                val modelSpec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
                 _upscaleStatusMessage.value = "Đang chuẩn bị model ${modelSpec.fileName} (${modelSpec.sizeLabel})…"
-                val modelFile = localDreamUpscalerManager.ensureInstalled(hardware) { downloaded, total ->
+                val modelFile = localDreamUpscalerManager.ensureInstalled(hardware, modelId) { downloaded, total ->
                     val downloadedMb = downloaded / (1024f * 1024f)
                     val totalMb = if (total > 0L) " / %.1f MB".format(total / (1024f * 1024f)) else ""
                     _upscaleStatusMessage.value = "Đang tải model AI Upscale: %.1f MB%s".format(downloadedMb, totalMb)
