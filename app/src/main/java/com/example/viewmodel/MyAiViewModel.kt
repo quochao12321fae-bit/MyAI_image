@@ -1619,6 +1619,31 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 spec = plan.spec,
                 currentlyLoadedModelId = _loadedSession.value?.modelId
             )
+            // Wait for disk verification. Only then ask the standard Local Dream orchestrator to load it.
+            viewModelScope.launch {
+                val terminalStates = setOf(ModelInstallState.INSTALLED, ModelInstallState.READY, ModelInstallState.ERROR)
+                val downloadState = downloadManager.downloadStates.first { states ->
+                    states[plan.spec.id]?.state in terminalStates
+                }[plan.spec.id]
+                if (downloadState?.state == ModelInstallState.INSTALLED ||
+                    downloadState?.state == ModelInstallState.READY
+                ) {
+                    _catalogVersionTick.update { it + 1 }
+                    val currentHardware = hardwareDetector.inspectDevice()
+                    _hardwareProfile.value = currentHardware
+                    val readiness = hardwareDetector.evaluateModelCompatibility(
+                        plan.spec,
+                        currentHardware,
+                        hasVerifiedWeightsOnDisk = true
+                    )
+                    if (readiness.readinessMatrix.canLoadModel) {
+                        selectActiveModel(plan.spec.id)
+                    } else {
+                        _statusBannerMessage.value =
+                            "Đã tải và xác minh ${plan.spec.displayName}, nhưng chưa thể nạp: ${readiness.compatibilityReason}"
+                    }
+                }
+            }
             EngineDiagnosticLogger.info(
                 "HuggingFaceImport",
                 "Đã đăng ký ${plan.spec.displayName} từ ${plan.repositoryId}; ${plan.files.size} thành phần runtime."
