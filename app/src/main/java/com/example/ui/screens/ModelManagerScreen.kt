@@ -62,16 +62,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.HardwareProfile
+import com.example.modelcatalog.HuggingFaceArchitecture
+import com.example.modelcatalog.HuggingFaceModelImportPlan
 import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelCompatibilityStatus
 import com.example.modelcatalog.ModelEvaluationResult
@@ -94,6 +98,7 @@ import com.example.viewmodel.MainDestination
 import com.example.viewmodel.ModelFilterCategory
 import com.example.viewmodel.ModelManagerTab
 import com.example.viewmodel.MyAiViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun ModelManagerScreen(
@@ -118,6 +123,15 @@ fun ModelManagerScreen(
     var showManifestDialog by remember { mutableStateOf(false) }
     var showHardwareSheet by remember { mutableStateOf(false) }
     var manifestJsonDraft by remember { mutableStateOf("") }
+
+    var showHuggingFaceDialog by remember { mutableStateOf(false) }
+    var huggingFaceRepositoryUrl by remember { mutableStateOf("") }
+    var huggingFaceAccessToken by remember { mutableStateOf("") }
+    var huggingFaceArchitecture by remember { mutableStateOf(HuggingFaceArchitecture.SD15) }
+    var huggingFacePlan by remember { mutableStateOf<HuggingFaceModelImportPlan?>(null) }
+    var huggingFaceBusy by remember { mutableStateOf(false) }
+    var huggingFaceError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
 
     var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
     val importFileLauncher = rememberLauncherForActivityResult(
@@ -260,6 +274,23 @@ fun ModelManagerScreen(
                         .padding(horizontal = 16.dp)
                         .testTag("model_search_input")
                 )
+
+                OutlinedButton(
+                    onClick = {
+                        huggingFacePlan = null
+                        huggingFaceError = null
+                        showHuggingFaceDialog = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("huggingface_import_open_button"),
+                    border = BorderStroke(1.dp, MyAiChampagneGold)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Import Model from Hugging Face")
+                }
 
                 Row(
                     modifier = Modifier
@@ -459,6 +490,201 @@ fun ModelManagerScreen(
             confirmButton = {
                 TextButton(onClick = { showHardwareSheet = false }) {
                     Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    if (showHuggingFaceDialog) {
+        val hardwareEvaluation = huggingFacePlan?.let { plan ->
+            viewModel.hardwareDetector.evaluateModelCompatibility(
+                plan.spec,
+                hardwareProfile,
+                hasVerifiedWeightsOnDisk = false
+            )
+        }
+        val hardwareBlocked = hardwareEvaluation?.compatibilityStatus in setOf(
+            ModelCompatibilityStatus.INCOMPATIBLE_ABI,
+            ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
+            ModelCompatibilityStatus.INSUFFICIENT_MEMORY
+        )
+
+        AlertDialog(
+            onDismissRequest = { if (!huggingFaceBusy) showHuggingFaceDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text("Hugging Face Model Import", fontWeight = FontWeight.SemiBold)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Dán URL repository. MyAI sẽ đọc danh sách file, nhận diện layout Local Dream và kiểm tra yêu cầu thiết bị trước khi cho phép tải.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = huggingFaceRepositoryUrl,
+                        onValueChange = {
+                            huggingFaceRepositoryUrl = it
+                            huggingFacePlan = null
+                            huggingFaceError = null
+                        },
+                        label = { Text("Repository URL") },
+                        placeholder = { Text("https://huggingface.co/owner/model-name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("huggingface_repository_url")
+                    )
+                    Text("Model architecture", fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HuggingFaceArchitecture.entries.forEach { architecture ->
+                            FilterChip(
+                                selected = huggingFaceArchitecture == architecture,
+                                onClick = {
+                                    huggingFaceArchitecture = architecture
+                                    huggingFacePlan = null
+                                    huggingFaceError = null
+                                },
+                                label = { Text(architecture.label) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = huggingFaceAccessToken,
+                        onValueChange = {
+                            huggingFaceAccessToken = it
+                            huggingFacePlan = null
+                            huggingFaceError = null
+                        },
+                        label = { Text("Hugging Face Read Token (không bắt buộc)") },
+                        placeholder = { Text("hf_…") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("huggingface_access_token")
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                huggingFaceBusy = true
+                                huggingFaceError = null
+                                huggingFacePlan = null
+                                val result = viewModel.analyzeHuggingFaceRepository(
+                                    repositoryUrl = huggingFaceRepositoryUrl,
+                                    architecture = huggingFaceArchitecture,
+                                    accessToken = huggingFaceAccessToken
+                                )
+                                result.onSuccess { huggingFacePlan = it }
+                                    .onFailure { huggingFaceError = it.message ?: "Không thể phân tích repository." }
+                                huggingFaceBusy = false
+                            }
+                        },
+                        enabled = !huggingFaceBusy && huggingFaceRepositoryUrl.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("huggingface_analyze_button")
+                    ) {
+                        if (huggingFaceBusy) {
+                            LinearProgressIndicator(modifier = Modifier.width(24.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (huggingFaceBusy) "Đang phân tích…" else "Phân tích repository")
+                    }
+                    if (huggingFaceBusy) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    huggingFaceError?.let { error ->
+                        Text(
+                            error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    huggingFacePlan?.let { plan ->
+                        HorizontalDivider()
+                        Text(plan.spec.displayName, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Backend: ${plan.spec.localDreamBackendType} • ${plan.spec.runtimeFamily.label}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "RAM tối thiểu: ${plan.spec.minRamMb} MB • Dung lượng tải: ${plan.spec.approximateSizeLabel}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        hardwareEvaluation?.let { evaluation ->
+                            Text(
+                                "Thiết bị ${hardwareProfile.socModel}: ${evaluation.compatibilityStatus.badgeText}. ${evaluation.compatibilityReason}",
+                                color = if (hardwareBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (!hardwareBlocked && !evaluation.readinessMatrix.canLoadModel) {
+                                Text(
+                                    "Có thể nhập và tải model, nhưng runtime native hiện tại chưa đủ điều kiện nạp. Sau khi cài APK có đúng core/QNN/DiT runtime, ứng dụng sẽ kiểm tra và nạp lại.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Text("Thành phần đã đối chiếu", fontWeight = FontWeight.SemiBold)
+                        plan.files.forEach { file ->
+                            Text(
+                                "• ${file.repositoryPath} → ${file.destinationName} (${file.sizeBytes / (1024L * 1024L)} MB)",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        plan.checks.forEach { check ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MyAiGoldDeep,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(check, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    Text(
+                        "Lưu ý: file .safetensors/.ckpt gốc không tự động trở thành model chạy được. FLUX/DiT và GGUF cần manifest myai-localdream.json để khai báo đúng pipeline và các thành phần đi kèm. Access Token chỉ được giữ trong bộ nhớ khi tải, không lưu vào file metadata.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        huggingFacePlan?.let { plan ->
+                            viewModel.importHuggingFaceModel(plan, huggingFaceAccessToken)
+                            showHuggingFaceDialog = false
+                        }
+                    },
+                    enabled = huggingFacePlan != null && !huggingFaceBusy && !hardwareBlocked,
+                    colors = myAiPrimaryButtonColors(),
+                    modifier = Modifier.testTag("huggingface_add_download_button")
+                ) {
+                    Text("Thêm & tải model")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { if (!huggingFaceBusy) showHuggingFaceDialog = false },
+                    enabled = !huggingFaceBusy
+                ) {
+                    Text("Đóng")
                 }
             }
         )
