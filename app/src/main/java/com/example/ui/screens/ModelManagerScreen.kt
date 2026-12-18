@@ -503,11 +503,13 @@ fun ModelManagerScreen(
                 hasVerifiedWeightsOnDisk = false
             )
         }
-        val hardwareBlocked = hardwareEvaluation?.compatibilityStatus in setOf(
-            ModelCompatibilityStatus.INCOMPATIBLE_ABI,
-            ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
-            ModelCompatibilityStatus.INSUFFICIENT_MEMORY
-        )
+        val hardwareBlocked = hardwareEvaluation?.compatibilityStatus?.let { status ->
+            status in setOf(
+                ModelCompatibilityStatus.INCOMPATIBLE_ABI,
+                ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
+                ModelCompatibilityStatus.INSUFFICIENT_MEMORY
+            )
+        } == true
 
         AlertDialog(
             onDismissRequest = { if (!huggingFaceBusy) showHuggingFaceDialog = false },
