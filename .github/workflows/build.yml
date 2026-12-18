@@ -1,4 +1,5 @@
 name: Build MyAI Next APK
+
 on:
   push:
     branches: [ myai-next-localdream ]
@@ -12,126 +13,147 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  native-build:
-    if: ${{ vars.MYAI_NEXT_NATIVE_RUNNER == 'true' }}
-    runs-on: [self-hosted, linux, x64, myai-next-native]
+  build:
+    # Native compilation is performed on a GitHub-hosted Ubuntu runner.
+    # Android NDK is installed by setup-android; Hexagon SDK comes from the
+    # public Snapdragon toolchain image; QNN is downloaded from Qualcomm.
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
     env:
-      ANDROID_NDK_ROOT: ${{ vars.MYAI_ANDROID_NDK_ROOT }}
-      QNN_SDK_ROOT: ${{ vars.MYAI_QNN_SDK_ROOT }}
-      HEXAGON_SDK_ROOT: ${{ vars.MYAI_HEXAGON_SDK_ROOT }}
+      QNN_VERSION: 2.51.0.260929
       HAS_RELEASE_KEY: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
       MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
       MYAI_NEXT_STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
       MYAI_NEXT_KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
       MYAI_NEXT_KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source and pinned submodules
+        uses: actions/checkout@v4
         with:
           lfs: true
           submodules: recursive
-      - uses: actions/setup-java@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           java-version: "17"
           distribution: "temurin"
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ndk;29.0.14206865
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           validate-wrappers: false
-      - name: Build Local Dream native core and DiT engine
+
+      - name: Locate Android NDK
+        shell: bash
         run: |
           set -euo pipefail
-          test -d "$ANDROID_NDK_ROOT"
-          test -d "$QNN_SDK_ROOT"
-          test -d "$HEXAGON_SDK_ROOT"
-          (cd app/src/main/cpp && bash build.sh)
-          (cd app/src/main/cpp && bash dit/build.sh)
-      - name: Build and test APK with freshly built native libraries
+          NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865"
+          test -f "$NDK_ROOT/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Download Qualcomm QNN SDK
+        shell: bash
         run: |
+          set -euo pipefail
+          QNN_ARCHIVE="$RUNNER_TEMP/qnn-${QNN_VERSION}.zip"
+          QNN_EXTRACT="$RUNNER_TEMP/qnn-sdk"
+          mkdir -p "$QNN_EXTRACT"
+          QNN_URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QNN_VERSION}/v${QNN_VERSION}.zip"
+          curl --fail --location --retry 4 --retry-all-errors --retry-delay 3 \
+            "$QNN_URL" --output "$QNN_ARCHIVE"
+          unzip -q "$QNN_ARCHIVE" -d "$QNN_EXTRACT"
+          QNN_README="$(find "$QNN_EXTRACT" -type f -name QNN_README.txt -print -quit)"
+          test -n "$QNN_README"
+          QNN_ROOT="$(dirname "$QNN_README")"
+          test -d "$QNN_ROOT/examples/QNN/SampleApp/SampleApp"
+          test -f "$QNN_ROOT/LICENSE.pdf"
+          echo "QNN_SDK_ROOT=$QNN_ROOT" >> "$GITHUB_ENV"
+          echo "QNN SDK located at $QNN_ROOT"
+
+      - name: Build native core and Hexagon DiT engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLCHAIN_IMAGE="ghcr.io/snapdragon-toolchain/arm64-android:v0.3"
+          docker pull --platform linux/amd64 "$TOOLCHAIN_IMAGE"
+
+          # The official Snapdragon image supplies CMake, Ninja and Hexagon SDK.
+          # Mount the pinned NDK and Qualcomm QNN SDK downloaded in earlier steps.
+          docker run --rm --platform linux/amd64 \
+            --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -v "$ANDROID_NDK_ROOT:/opt/android-ndk:ro" \
+            -v "$QNN_SDK_ROOT:/opt/qnn:ro" \
+            -w /workspace \
+            -e ANDROID_NDK_ROOT=/opt/android-ndk \
+            -e QNN_SDK_ROOT=/opt/qnn \
+            -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
+            "$TOOLCHAIN_IMAGE" \
+            bash -lc '
+              set -euo pipefail
+              test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
+              test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
+              test -d "$HEXAGON_SDK_ROOT"
+              cd /workspace/app/src/main/cpp
+              bash build.sh
+              bash dit/build.sh
+              test -s jniLibs/arm64-v8a/libstable_diffusion_core.so
+              test -s jniLibs/arm64-v8a/libdit_engine.so
+              test -s assets/ditlibs/libggml-htp-v79.so
+              test -s assets/ditlibs/libggml-htp-v81.so
+              test -s assets/ditlibs/libggml-htp-v85.so
+            '
+
+      - name: Build and test APK with freshly built native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload native Debug APK
+        uses: actions/upload-artifact@v4
         with:
           name: MyAI-Next-Native-Debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
+
       - name: Prepare dedicated release keystore
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         shell: bash
-        env:
-          MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          KEYSTORE_PATH="${RUNNER_TEMP}/myai-next-release.jks"
+          KEYSTORE_PATH="$RUNNER_TEMP/myai-next-release.jks"
           printf '%s' "$MYAI_NEXT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-      - name: Build signed native Release APK
+
+      - name: Build signed Release APK
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}
+        shell: bash
         env:
           STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
         run: ./gradlew :app:assembleRelease --no-daemon
-      - name: Upload signed native Release APK
+
+      - name: Upload signed Release APK
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: MyAI-Next-Native-Signed-Release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 30
 
-  build:
-    runs-on: ubuntu-latest
-    env:
-      HAS_RELEASE_KEY: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
-      MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
-      MYAI_NEXT_STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
-      MYAI_NEXT_KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
-      MYAI_NEXT_KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-          submodules: recursive
-      - uses: actions/setup-java@v4
-        with:
-          java-version: "17"
-          distribution: "temurin"
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          validate-wrappers: false
-      - name: Build and test debug variant
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MyAI-Next-Debug-Validation
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-      - name: Prepare dedicated release keystore
-        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          KEYSTORE_PATH="${RUNNER_TEMP}/myai-next-release.jks"
-          printf '%s' "$MYAI_NEXT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
-          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-      - name: Build signed release variant
-        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
-        env:
-          STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
-        run: ./gradlew :app:assembleRelease --no-daemon
-      - name: Upload signed release APK
-        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: MyAI-Next-Signed-Release
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
       - name: Explain missing release signing setup
         if: ${{ env.HAS_RELEASE_KEY != 'true' }}
-        run: echo "::notice title=Release signing not configured::Add MYAI_NEXT_KEYSTORE_BASE64, MYAI_NEXT_STORE_PASSWORD, MYAI_NEXT_KEY_PASSWORD and MYAI_NEXT_KEY_ALIAS repository secrets to enable signed release APKs."
+        run: echo "::notice title=Release signing not configured::Add MYAI_NEXT_KEYSTORE_BASE64, MYAI_NEXT_STORE_PASSWORD, MYAI_NEXT_KEY_PASSWORD and MYAI_NEXT_KEY_ALIAS repository secrets to enable signed Release APKs."
