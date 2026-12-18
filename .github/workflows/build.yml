@@ -1,24 +1,64 @@
-name: Build Android APK
+name: Build MyAI Next APK
 on:
   push:
-    branches: [ main ]
+    branches: [ myai-next-localdream ]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_RELEASE_KEY: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
+      MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
+      MYAI_NEXT_STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
+      MYAI_NEXT_KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
+      MYAI_NEXT_KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           java-version: "17"
           distribution: "temurin"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew
-      - run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build and test debug variant
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: MyAI-ImageGen-Full-Debug-APK
+          name: MyAI-Next-Debug-Validation
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Prepare dedicated release keystore
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="${RUNNER_TEMP}/myai-next-release.jks"
+          printf '%s' "$MYAI_NEXT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+      - name: Build signed release variant
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
+        env:
+          STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MYAI_NEXT_KEY_ALIAS }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Upload signed release APK
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyAI-Next-Signed-Release
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+      - name: Explain missing release signing setup
+        if: ${{ env.HAS_RELEASE_KEY != 'true' }}
+        run: echo "::notice title=Release signing not configured::Add MYAI_NEXT_KEYSTORE_BASE64, MYAI_NEXT_STORE_PASSWORD, MYAI_NEXT_KEY_PASSWORD and MYAI_NEXT_KEY_ALIAS repository secrets to enable signed release APKs."
