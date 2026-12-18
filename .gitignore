@@ -16,3 +16,9 @@
 local.properties
 .env
 debug.keystore
+
+# Android release signing material - never commit private keys or exported secrets
+*.jks
+*.keystore
+*.p12
+*.pfx

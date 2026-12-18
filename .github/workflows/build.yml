@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 300
     env:
       QNN_VERSION: 2.51.0.260929
-      HAS_RELEASE_KEY: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 != '' }}
+      HAS_RELEASE_KEY: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 != '' && secrets.MYAI_NEXT_STORE_PASSWORD != '' && secrets.MYAI_NEXT_KEY_PASSWORD != '' && secrets.MYAI_NEXT_KEY_ALIAS != '' }}
       MYAI_NEXT_KEYSTORE_BASE64: ${{ secrets.MYAI_NEXT_KEYSTORE_BASE64 }}
       MYAI_NEXT_STORE_PASSWORD: ${{ secrets.MYAI_NEXT_STORE_PASSWORD }}
       MYAI_NEXT_KEY_PASSWORD: ${{ secrets.MYAI_NEXT_KEY_PASSWORD }}
@@ -192,6 +192,10 @@ jobs:
           KEYSTORE_PATH="$RUNNER_TEMP/myai-next-release.jks"
           printf '%s' "$MYAI_NEXT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
+          # Fail early if the keystore, store password, or alias do not match.
+          keytool -list -keystore "$KEYSTORE_PATH" \
+            -storepass "$MYAI_NEXT_STORE_PASSWORD" \
+            -alias "$MYAI_NEXT_KEY_ALIAS" >/dev/null
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Build signed Release APK
