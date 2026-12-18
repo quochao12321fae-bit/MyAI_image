@@ -227,21 +227,18 @@ class HardwareCapabilityDetector(private val context: Context) {
         // - Neither -> Runtime not installed yet
         val hasRequiredRuntime = when {
             hardware.isLocalDreamHttpServerReachable -> true
-            isDitModel -> hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable && hardware.isSm8750OrNewer
-            isQnnNpuModel -> hardware.hasNativeCoreExecutable && hardware.isQualcommSnapdragon &&
-                hardware.snapdragonGenerationTier >= model.minSnapdragonTier &&
+            // A matching Local Dream runtime is the authority; SoC tier is advisory only.
+            isDitModel -> hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
+            isQnnNpuModel -> hardware.hasNativeCoreExecutable &&
                 (hardware.hasSystemQnnHtpSo || hardware.hasAppBundledQnnJni)
             isCpuMnnModel -> hardware.hasNativeCoreExecutable || hardware.hasAppBundledMnnJni
             else -> hardware.hasNativeCoreExecutable
         }
 
-        val ramOk = hardware.totalRamMb >= model.minRamMb
+        // minRamMb is advisory metadata; do not block models before Local Dream tries loading.
         val storageOk = hasVerifiedWeightsOnDisk || hardware.freeStorageMb >= requiredStorageMb
-        val canRunCpuGpu = isCpuMnnModel && (hardware.hasNativeCoreExecutable || hardware.hasAppBundledMnnJni || hardware.isLocalDreamHttpServerReachable) && ramOk
+        val canRunCpuGpu = isCpuMnnModel && (hardware.hasNativeCoreExecutable || hardware.hasAppBundledMnnJni || hardware.isLocalDreamHttpServerReachable)
         val canRunNpu = (isQnnNpuModel || isDitModel) &&
-            hardware.isQualcommSnapdragon &&
-            hardware.snapdragonGenerationTier >= model.minSnapdragonTier &&
-            (!isDitModel || hardware.isSm8750OrNewer) &&
             (hardware.hasNativeCoreExecutable || hardware.isLocalDreamHttpServerReachable) &&
             ramOk
 
@@ -267,33 +264,7 @@ class HardwareCapabilityDetector(private val context: Context) {
             )
         }
 
-        // 2. Check hardware chipset requirements for DiT (SM8750+) and SDXL/SD15 QNN NPU
-        if (isDitModel && !hardware.isSm8750OrNewer && !hardware.isLocalDreamHttpServerReachable) {
-            return ModelEvaluationResult(
-                spec = model,
-                compatibilityStatus = ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
-                activeOrRecommendedBackend = ComputeBackend.NONE,
-                compatibilityReason = "Yêu cầu Snapdragon 8 Elite (SM8750+) và libdit_engine.so (Hiện tại: ${hardware.socModel}).",
-                runtimeFailureReason = RuntimeFailureReason.INCOMPATIBLE_HARDWARE,
-                readinessMatrix = readinessMatrix,
-                recommendedAlternativeModelId = fallbackId,
-                recommendedAlternativeReason = fallbackReason
-            )
-        }
-
-        if (isQnnNpuModel && (!hardware.isQualcommSnapdragon || hardware.snapdragonGenerationTier < model.minSnapdragonTier) && !hardware.isLocalDreamHttpServerReachable) {
-            val neededChip = if (model.minSnapdragonTier >= 3) "Snapdragon 8 Gen 3 / 8 Elite" else "Snapdragon Hexagon V68+"
-            return ModelEvaluationResult(
-                spec = model,
-                compatibilityStatus = ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
-                activeOrRecommendedBackend = ComputeBackend.NONE,
-                compatibilityReason = "Yêu cầu $neededChip (Hiện tại: ${hardware.socModel}).",
-                runtimeFailureReason = RuntimeFailureReason.INCOMPATIBLE_HARDWARE,
-                readinessMatrix = readinessMatrix,
-                recommendedAlternativeModelId = fallbackId,
-                recommendedAlternativeReason = fallbackReason
-            )
-        }
+        // Hardware generation is advisory; allow the matching Local Dream runtime to attempt the model.
 
         // Do not incorrectly say "missing C++" if the APK contains core but Android did not extract it.
         if (!hardware.hasNativeCoreExecutable && hardware.hasNativeCorePackaged &&
@@ -356,20 +327,7 @@ class HardwareCapabilityDetector(private val context: Context) {
             )
         }
 
-        // 4. Check RAM & Storage
-        if (hardware.totalRamMb < model.minRamMb) {
-            return ModelEvaluationResult(
-                spec = model,
-                compatibilityStatus = ModelCompatibilityStatus.INSUFFICIENT_MEMORY,
-                activeOrRecommendedBackend = ComputeBackend.NONE,
-                compatibilityReason = "Thiếu RAM (${hardware.totalRamMb} MB / cần ${model.minRamMb} MB).",
-                runtimeFailureReason = RuntimeFailureReason.INCOMPATIBLE_HARDWARE,
-                readinessMatrix = readinessMatrix,
-                recommendedAlternativeModelId = fallbackId,
-                recommendedAlternativeReason = fallbackReason
-            )
-        }
-
+        // RAM is intentionally not a pre-flight blocker. Native Local Dream reports actual allocation failures.
         if (hardware.freeStorageMb < requiredStorageMb && !hasVerifiedWeightsOnDisk) {
             return ModelEvaluationResult(
                 spec = model,
