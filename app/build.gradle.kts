@@ -13,11 +13,11 @@ android {
   compileSdk = 36 // Available on the MacBook; avoid requiring 36.1 minor platform
 
   defaultConfig {
-    applicationId = "com.aistudio.myai.npuxqk"
+    applicationId = "com.aistudio.myai.npuxqk.next"
     minSdk = 28 // Native Local Dream executable and DiT use Android API 28+
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0.0"
+    versionName = "2.0.0"
 
     ndk { abiFilters += listOf("arm64-v8a") }
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -30,7 +30,7 @@ android {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
+      keyAlias = System.getenv("KEY_ALIAS") ?: "myai-next"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
