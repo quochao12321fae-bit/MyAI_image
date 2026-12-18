@@ -239,13 +239,12 @@ class HardwareCapabilityDetector(private val context: Context) {
         val storageOk = hasVerifiedWeightsOnDisk || hardware.freeStorageMb >= requiredStorageMb
         val canRunCpuGpu = isCpuMnnModel && (hardware.hasNativeCoreExecutable || hardware.hasAppBundledMnnJni || hardware.isLocalDreamHttpServerReachable)
         val canRunNpu = (isQnnNpuModel || isDitModel) &&
-            (hardware.hasNativeCoreExecutable || hardware.isLocalDreamHttpServerReachable) &&
-            ramOk
+            (hardware.hasNativeCoreExecutable || hardware.isLocalDreamHttpServerReachable)
 
         val readinessMatrix = ModelReadinessMatrix(
             canDownload = hasValidUrl,
             canInstall = storageOk && hardware.isArm64Supported,
-            canLoadModel = hasVerifiedWeightsOnDisk && hasRequiredRuntime && ramOk,
+            canLoadModel = hasVerifiedWeightsOnDisk && hasRequiredRuntime,
             canRunOnCpuGpu = canRunCpuGpu,
             canRunOnNpu = canRunNpu
         )
