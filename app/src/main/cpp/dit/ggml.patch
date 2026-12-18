@@ -1,30 +1,15 @@
 diff --git a/src/ggml-hexagon/CMakeLists.txt b/src/ggml-hexagon/CMakeLists.txt
-index 845b922b..00627459 100644
 --- a/src/ggml-hexagon/CMakeLists.txt
 +++ b/src/ggml-hexagon/CMakeLists.txt
-@@ -80,6 +80,7 @@ build_htp_skel(v73)
- build_htp_skel(v75)
- build_htp_skel(v79)
- build_htp_skel(v81)
-+build_htp_skel(v85)
- 
- # Install Hexagon skels required at runtime
- install(FILES ${HTP_SKELS} TYPE LIB)
-diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 6ad65530..b8872b5a 100644
---- a/src/ggml-hexagon/ggml-hexagon.cpp
-+++ b/src/ggml-hexagon/ggml-hexagon.cpp
-@@ -7869,6 +7869,6 @@
-                 GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is under supported range, capping at v73\n", opt_arch);
-                 opt_arch = 73;
-             } else if (opt_arch > 81) {
--                GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is over supported range, capping at v81\n", opt_arch);
--                opt_arch = 81;
-+                GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is over supported range, capping at v85\n", opt_arch);
-+                opt_arch = 85;
-             }
+@@ -70,5 +70,6 @@
+             -DHEXAGON_SDK_ROOT=${HEXAGON_SDK_ROOT}
+             -DHEXAGON_TOOLS_ROOT=${HEXAGON_TOOLS_ROOT}
+             -DHEXAGON_HTP_DEBUG=${GGML_HEXAGON_HTP_DEBUG}
+             -DDSP_VERSION=${V}
++            -DHEXAGON_ARCH=${V}
+             -DPREBUILT_LIB_DIR="toolv19_${V}")
+
 diff --git a/src/ggml-hexagon/htp/cpy-ops.c b/src/ggml-hexagon/htp/cpy-ops.c
-index 6dc41236..7beb8008 100644
 --- a/src/ggml-hexagon/htp/cpy-ops.c
 +++ b/src/ggml-hexagon/htp/cpy-ops.c
 @@ -361,5 +361,11 @@

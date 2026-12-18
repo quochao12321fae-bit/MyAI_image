@@ -78,10 +78,9 @@ object ModelCatalogRegistry {
     }
 
     fun isDitSupportedSoc(socModel: String): Boolean {
-        val soc = normalizeSocModel(socModel)
-        if (!soc.startsWith("SM")) return false
-        val partNumber = soc.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull()
-        return partNumber != null && partNumber >= 8750
+        // This release includes verified HTP V79 (SM8750) and V81 (SM8850) skels.
+        // V85 devices remain disabled until a matching SDK/toolchain is validated.
+        return normalizeSocModel(socModel) in setOf("SM8750", "SM8850")
     }
 
     private fun detectCurrentDeviceSuffix(): String {

@@ -57,12 +57,19 @@ class HardwareCapabilityDetector(private val context: Context) {
                 combinedHardwareString.contains("SNAPDRAGON")
             )
 
+        val normalizedSocModel = socModel.trim().uppercase().substringBefore("-").substringBefore("_")
         val snapdragonTier = if (isEmulator) 0 else detectSnapdragonTier(socModel.uppercase(), combinedHardwareString)
         val isSm8750OrNewer = !isEmulator && ModelCatalogRegistry.isDitSupportedSoc(socModel)
         val chipsetSuffix = if (isEmulator) null else ModelCatalogRegistry.getChipsetSuffix(socModel)
 
         val hexagonVersion = when (snapdragonTier) {
-            3 -> if (isSm8750OrNewer) "Hexagon NPU V79+ (Snapdragon 8 Elite SM8750+)" else "Hexagon NPU V75 (Snapdragon 8 Gen 3 SM8650)"
+            3 -> when (normalizedSocModel) {
+                "SM8850" -> "Hexagon NPU V81 (Snapdragon 8 Elite Gen 5 SM8850)"
+                "SM8750" -> "Hexagon NPU V79 (Snapdragon 8 Elite SM8750)"
+                "SM8950", "SM8975" -> "Hexagon NPU V85 (chưa hỗ trợ trong bản này)"
+                "SM8650" -> "Hexagon NPU V75 (Snapdragon 8 Gen 3 SM8650)"
+                else -> "Hexagon NPU (chưa xác định kiến trúc)"
+            }
             2 -> "Hexagon NPU V73 (Snapdragon 8 Gen 2 SM8550)"
             1 -> "Hexagon NPU V68 / V69 (Snapdragon 888 / 8 Gen 1)"
             else -> if (isQualcomm) "Hexagon DSP (QNN min)" else "Không có Hexagon NPU"

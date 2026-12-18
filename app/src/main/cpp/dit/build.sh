@@ -55,14 +55,13 @@ cp "$BUILD_DIR/lib/arm64-v8a/libdit_engine.so" "$JNI_DIR/"
 
 # The skels are Hexagon DSP binaries (ELF32, QUALCOMM DSP6), not Android
 # libraries: nothing on the CPU side ever loads them; FastRPC hands them to
-# the DSP. Package the complete set used by current Local Dream, including
-# v73/v75 ConvRot paths and v79+ devices such as HONOR Magic8 Pro (SM8850).
+# the DSP. Package the verified HTP range for this toolchain: v73, v75, v79
+# and v81, including HONOR Magic8 Pro (SM8850).
 ASSET_DIR="$(cd ../.. && pwd)/assets/ditlibs"
 mkdir -p "$ASSET_DIR"
 cp "$BUILD_DIR"/sdcpp/ggml/src/ggml-hexagon/libggml-htp-v73.so \
    "$BUILD_DIR"/sdcpp/ggml/src/ggml-hexagon/libggml-htp-v75.so \
    "$BUILD_DIR"/sdcpp/ggml/src/ggml-hexagon/libggml-htp-v79.so \
    "$BUILD_DIR"/sdcpp/ggml/src/ggml-hexagon/libggml-htp-v81.so \
-   "$BUILD_DIR"/sdcpp/ggml/src/ggml-hexagon/libggml-htp-v85.so \
    "$ASSET_DIR/"
 ls -la "$JNI_DIR" "$ASSET_DIR"

@@ -182,7 +182,6 @@ fi
 echo "Pinned ggml revision: $GGML_REVISION"
 for patch_target in \
     "src/ggml-hexagon/CMakeLists.txt" \
-    "src/ggml-hexagon/ggml-hexagon.cpp" \
     "src/ggml-hexagon/htp/cpy-ops.c"; do
     if (cd "$GGML_DIR" && git apply "--include=$patch_target" --reverse --check "$GGML_PATCH"); then
         echo "Hexagon patch already applied: $patch_target"
@@ -201,7 +200,7 @@ bash dit/build.sh
 
 test -s "$APP_JNI_DIR/libstable_diffusion_core.so"
 test -s "$APP_JNI_DIR/libdit_engine.so"
-for htp_version in v73 v75 v79 v81 v85; do
+for htp_version in v73 v75 v79 v81; do
     test -s "$APP_ASSETS_DIR/ditlibs/libggml-htp-${htp_version}.so"
 done
 
