@@ -29,6 +29,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 
 data class ModelUrlProbeResult(
@@ -96,6 +97,13 @@ class ModelDownloadManager(
     val downloadStates: StateFlow<Map<String, ActiveDownloadState>> = _downloadStates.asStateFlow()
 
     private val activeJobs = mutableMapOf<String, Job>()
+    // Access tokens are kept in memory only; they are never written to model metadata or logs.
+    private val modelAccessTokens = ConcurrentHashMap<String, String>()
+
+    fun setModelAccessToken(modelId: String, token: String) {
+        if (token.isBlank()) modelAccessTokens.remove(modelId)
+        else modelAccessTokens[modelId] = token.trim()
+    }
 
     fun getModelDir(modelId: String): File = File(modelsRootDir, modelId)
 
@@ -728,6 +736,13 @@ class ModelDownloadManager(
             if (savedEtag.isNotBlank()) {
                 reqBuilder.header("If-Range", savedEtag)
             }
+        }
+        val accessToken = modelAccessTokens[spec.id]
+        if (spec.requiresAuthToken && accessToken.isNullOrBlank()) {
+            throw SecurityException("Model này cần Hugging Face Read Token. Hãy mở chức năng Import Model from Hugging Face và nhập lại token trước khi tải tiếp.")
+        }
+        if (!accessToken.isNullOrBlank()) {
+            reqBuilder.header("Authorization", "Bearer $accessToken")
         }
 
         val startMs = System.currentTimeMillis()
