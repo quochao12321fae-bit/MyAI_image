@@ -67,6 +67,7 @@ jobs:
             echo "NDK=29.0.14206865"
             echo "QNN=$QNN_VERSION"
             echo "HEXAGON=6.4.0.2"
+            echo "RUST=1.100.1"
             echo "TOOLCHAIN_IMAGE=arm64-android:v0.3"
             git submodule status --recursive
             echo "SOURCE_COMMIT=$(git rev-parse HEAD)"
@@ -93,6 +94,16 @@ jobs:
           key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}-${{ github.run_id }}
           restore-keys: |
             ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-
+
+      - name: Validate native build scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/ci/build-native.sh
+          bash -n app/src/main/cpp/build.sh
+          bash -n app/src/main/cpp/dit/build.sh
+          test -s patches/tokenizers-cpp-rust-autoref.patch
+          echo "Native build scripts passed Bash syntax validation."
 
       - name: Download Qualcomm QNN SDK
         shell: bash
@@ -125,8 +136,8 @@ jobs:
           TOOLCHAIN_IMAGE="ghcr.io/snapdragon-toolchain/arm64-android:v0.3"
           docker pull --platform linux/amd64 "$TOOLCHAIN_IMAGE"
 
-          # The toolchain image needs root once to install host build-essential/ccache.
-          # A cleanup trap returns generated workspace/cache files to the GitHub runner UID/GID.
+          # The standalone script avoids nested shell quoting and owns all
+          # container setup, Rust pinning, patching, native compilation and cleanup.
           docker run --rm --platform linux/amd64 --user 0:0 \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$ANDROID_NDK_ROOT:/opt/android-ndk:ro" \
@@ -136,109 +147,10 @@ jobs:
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
             -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
-            -e HOME=/tmp/myai-home \
-            -e CARGO_HOME=/myai-cache/cargo \
-            -e RUSTUP_HOME=/myai-cache/rustup \
-            -e CCACHE_DIR=/myai-cache/ccache \
-            -e CCACHE_BASEDIR=/workspace \
-            -e CCACHE_MAXSIZE=5G \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
             "$TOOLCHAIN_IMAGE" \
-            bash -lc '
-              set -euo pipefail
-
-              # The image must run as root for apt-get. Hand generated files back
-              # to the GitHub runner even when a later native compile command fails.
-              restore_runner_ownership() {
-                local result=$?
-                for path in \
-                  /myai-cache \
-                  /workspace/app/src/main/cpp/build \
-                  /workspace/app/src/main/cpp/dit/build \
-                  /workspace/app/src/main/cpp/jniLibs \
-                  /workspace/app/src/main/cpp/assets; do
-                  if [[ -e "$path" ]]; then
-                    chown -R "$HOST_UID:$HOST_GID" "$path" || true
-                  fi
-                done
-                exit "$result"
-              }
-              trap restore_runner_ownership EXIT
-
-              test -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
-              test -d "$QNN_SDK_ROOT/examples/QNN/SampleApp/SampleApp"
-              if [[ ! -d "$HEXAGON_SDK_ROOT" ]]; then
-                echo "::error::Hexagon SDK path not found: $HEXAGON_SDK_ROOT"
-                echo "SDK directories actually present under /opt/hexagon:"
-                find /opt/hexagon -mindepth 1 -maxdepth 2 -type d -print 2>/dev/null || true
-                exit 1
-              fi
-              echo "Using Android NDK: $ANDROID_NDK_ROOT"
-              echo "Using QNN SDK: $QNN_SDK_ROOT"
-              echo "Using Hexagon SDK: $HEXAGON_SDK_ROOT"
-
-              # Cargo build scripts execute on the x86_64 host and need a host C linker.
-              # The last CI attempt stopped at tokenizers-cpp with "linker cc not found".
-              if ! command -v cc >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
-                apt-get update
-                DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential ccache
-              fi
-              command -v cc
-              command -v ccache
-
-              # Use the root-owned container only for tool installation/build; cache data are
-              # mounted from the runner and ownership is restored by the EXIT trap.
-              export HOME=/tmp/myai-home
-              export CARGO_HOME=/myai-cache/cargo
-              export RUSTUP_HOME=/myai-cache/rustup
-              export CARGO_TARGET_DIR=/myai-cache/cargo-target
-              export CCACHE_DIR=/myai-cache/ccache
-              export CCACHE_BASEDIR=/workspace
-              export CCACHE_MAXSIZE=5G
-              export PATH="$CARGO_HOME/bin:$PATH"
-              mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME" "$CARGO_TARGET_DIR" "$CCACHE_DIR"
-              echo "HOME=$HOME"
-              echo "CARGO_HOME=$CARGO_HOME"
-              echo "RUSTUP_HOME=$RUSTUP_HOME"
-              echo "CCACHE_DIR=$CCACHE_DIR"
-              ccache --set-config=compiler_check=content
-              ccache --max-size="$CCACHE_MAXSIZE"
-
-              # tokenizers-cpp builds a Rust static library for Android.
-              if [[ ! -x "$CARGO_HOME/bin/rustup" ]]; then
-                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-                  -o /tmp/myai-rustup-init.sh
-                sh /tmp/myai-rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain stable
-              fi
-              rustup target add aarch64-linux-android
-              cargo --version
-              rustc --version
-              rustup target list --installed | grep -Fx aarch64-linux-android
-
-              # Apply the narrowly scoped upstream Rust 1.100 compatibility patch.
-              # The pinned tokenizers-cpp wrapper predates the new denied implicit-autoref lint.
-              TOKENIZERS_DIR=/workspace/app/src/main/cpp/3rdparty/tokenizers-cpp
-              # Apply the unified diff directly; this checkout's nested submodule
-              # metadata is not guaranteed to be discoverable by git diff in Docker.
-              (
-                cd "$TOKENIZERS_DIR"
-                patch --batch --forward -p1 -i /workspace/patches/tokenizers-cpp-rust-autoref.patch
-              )
-              grep -nF "(&(*handle).decode_str).len()" "$TOKENIZERS_DIR/rust/src/lib.rs"
-              grep -nF "(&(*handle).id_to_token_result).len()" "$TOKENIZERS_DIR/rust/src/lib.rs"
-
-              cd /workspace/app/src/main/cpp
-              bash build.sh
-              bash dit/build.sh
-              test -s jniLibs/arm64-v8a/libstable_diffusion_core.so
-              test -s jniLibs/arm64-v8a/libdit_engine.so
-              test -s assets/ditlibs/libggml-htp-v79.so
-              test -s assets/ditlibs/libggml-htp-v81.so
-              test -s assets/ditlibs/libggml-htp-v85.so
-              echo "Native ccache statistics:"
-              ccache --show-stats || true
-            '
+            bash /workspace/scripts/ci/build-native.sh
 
       - name: Save native compiler, Rust and SDK caches
         if: always()
