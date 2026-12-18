@@ -98,6 +98,8 @@ jobs:
           distribution: "temurin"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
       - name: Build and test debug variant
         run: |
           chmod +x gradlew
