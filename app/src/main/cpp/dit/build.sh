@@ -26,7 +26,15 @@ ABI_VERSION=$(sed -n 's/^#define DIT_ENGINE_ABI_VERSION \([0-9]*\).*/\1/p' ../in
 BUILD_DIR=build/android
 # armv8.7a and API 28 are the engine's alone: the core still builds for every
 # device the app supports, and the two only meet across the DitEngine ABI.
+CCACHE_LAUNCHER_ARGS=()
+if command -v ccache >/dev/null 2>&1; then
+    CCACHE_LAUNCHER_ARGS=(
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache
+        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    )
+fi
 cmake -B "$BUILD_DIR" -G Ninja \
+    "${CCACHE_LAUNCHER_ARGS[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a \
     -DANDROID_PLATFORM=android-28 \
