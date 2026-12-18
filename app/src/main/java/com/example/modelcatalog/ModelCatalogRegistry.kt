@@ -25,6 +25,8 @@ object ModelCatalogRegistry {
     const val ID_ILLUSTRIOUS_V16_DMD2 = "illustrious_v16_dmd2"
 
     const val ID_FLUX2_KLEIN_4B = "flux2_klein_4b"
+    const val ID_FLUX2_KLEIN_9B = "flux2_klein_9b"
+    const val ID_FLUX3_IMAGE_KLEIN = "flux3_image_klein"
     const val ID_Z_IMAGE_TURBO = "z_image_turbo"
     const val ID_QWEN_IMAGE_2_1 = "qwen_image_2_1"
     const val ID_QWEN_IMAGE_2_1_TURBO = "qwen_image_2_1_turbo"
@@ -90,6 +92,22 @@ object ModelCatalogRegistry {
         "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf|llm.gguf",
         "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
         "Qwen/Qwen3-4B/resolve/main/tokenizer.json|tokenizer.json"
+    )
+
+    // Synced with xororz/local-dream Model.kt at master 9a1116c.
+    // SM8850 uses the default GGUF/FP8 package (ConvRot is selected only for SM8550–SM8749).
+    val KLEIN_9B_PACKAGE_FILES = listOf(
+        "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf|dit.gguf",
+        "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf|llm.gguf",
+        "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
+        "Qwen/Qwen3-8B/resolve/main/tokenizer.json|tokenizer.json"
+    )
+
+    val FLUX3_IMAGE_KLEIN_PACKAGE_FILES = listOf(
+        "unsloth/flux-3-image-klein/resolve/main/variants/fp8r/model.safetensors|dit.safetensors",
+        "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf|llm.gguf",
+        "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
+        "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json|tokenizer.json"
     )
 
     val ZIMAGE_PACKAGE_FILES = listOf(
@@ -1143,6 +1161,129 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
                 searchKeywords = listOf("cuteyukimix", "anime", "sd15", "qnn", "npu"),
                 parameterSpec = sd15ParameterSpec,
+                engineId = "engine_local_dream"
+            )
+        ) + listOf(
+            AiModelSpec(
+                id = ID_FLUX2_KLEIN_9B,
+                displayName = "FLUX.2 Klein 9B",
+                version = "9B Q4_0 DiT (4 steps)",
+                developer = "Black Forest Labs / xororz",
+                baseModelAuthor = "black-forest-labs",
+                modelFamily = "FLUX",
+                architecture = "9B DiT + Qwen3-8B Q4_0 (klein)",
+                localDreamBackendType = "klein",
+                ditMarkerFileName = "KLEIN",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.gguf + llm.gguf + vae.safetensors + tokenizer.json)",
+                downloadSizeBytes = 10_800_000_000L,
+                approximateSizeLabel = "10.8 GB",
+                minRamMb = 16384,
+                recommendedRamMb = 24576,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.MULTI_REFERENCE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "Experimental on 16 GB devices",
+                qualityRating = 5,
+                speedRating = 3,
+                description = "FLUX.2 Klein 9B sử dụng gói Q4_0 nhiều tệp theo catalog Local Dream.",
+                technicalNotes = "Gói đồng bộ Model.KLEIN_9B_PACKAGE_FILES upstream; dùng backend --type klein và marker KLEIN. Yêu cầu kiểm tra bộ nhớ thực tế trên thiết bị 16 GB.",
+                officialSourceUrl = "https://huggingface.co/leejet/FLUX.2-klein-9B-GGUF",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf",
+                isZipArchive = false,
+                multiFilePackageEntries = KLEIN_9B_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(KLEIN_9B_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon SM8750+; thực nghiệm bộ nhớ trên SM8850 16 GB"),
+                searchKeywords = listOf("flux", "flux2", "klein", "9b", "flux2_klein_9b", "gguf", "dit", "local dream"),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768, 512 to 512),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 16,
+                    defaultSteps = 4,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 3
+                ),
+                engineId = "engine_local_dream"
+            ),
+            AiModelSpec(
+                id = ID_FLUX3_IMAGE_KLEIN,
+                displayName = "FLUX.3 Image Klein",
+                version = "FP8 DiT + Qwen3-VL-4B (16 steps)",
+                developer = "Black Forest Labs / unsloth / xororz",
+                baseModelAuthor = "Black Forest Labs",
+                modelFamily = "FLUX",
+                architecture = "FP8 DiT + Qwen3-VL-4B (klein)",
+                localDreamBackendType = "klein",
+                ditMarkerFileName = "KLEIN",
+                runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+                architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+                sizeTier = ModelSizeTier.OVER_3GB,
+                fileFormat = "Multi-File (dit.safetensors + llm.gguf + vae.safetensors + tokenizer.json)",
+                downloadSizeBytes = 9_000_000_000L,
+                approximateSizeLabel = "9.0 GB",
+                minRamMb = 12288,
+                recommendedRamMb = 16384,
+                minSnapdragonTier = 3,
+                requiresSm8750ForDit = true,
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.MULTI_REFERENCE,
+                    ModelTaskCapability.INPAINT_MASK
+                ),
+                expectedLatencyLabel = "Experimental: 16 default steps",
+                qualityRating = 5,
+                speedRating = 4,
+                description = "FLUX.3 Image Klein FP8 với Qwen3-VL-4B, tích hợp qua backend Klein của Local Dream.",
+                technicalNotes = "Gói đồng bộ Model.FLUX3_PACKAGE_FILES upstream; dùng backend --type klein và marker KLEIN. Các chức năng ảnh tham chiếu cần kiểm thử trên thiết bị thật.",
+                officialSourceUrl = "https://huggingface.co/unsloth/flux-3-image-klein",
+                downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/unsloth/flux-3-image-klein/resolve/main/variants/fp8r/model.safetensors",
+                isZipArchive = false,
+                multiFilePackageEntries = FLUX3_IMAGE_KLEIN_PACKAGE_FILES,
+                licenseName = "Apache-2.0",
+                isLightweight = false,
+                isPhotorealisticSpecialized = true,
+                requiresVerifiedQnnContextBinary = true,
+                requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+                requiredWeightFiles = ditPackageWeightFiles(FLUX3_IMAGE_KLEIN_PACKAGE_FILES),
+                verifiedCompatibleDevices = listOf("Snapdragon SM8750+; cần xác minh thực tế trên SM8850"),
+                searchKeywords = listOf("flux3", "flux.3", "flux3_image_klein", "klein", "qwen3-vl", "dit", "image editing"),
+                parameterSpec = ModelParameterSpec(
+                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768, 512 to 512),
+                    defaultWidth = 1024,
+                    defaultHeight = 1024,
+                    minSteps = 1,
+                    maxSteps = 30,
+                    defaultSteps = 16,
+                    minGuidanceScale = 1.0f,
+                    maxGuidanceScale = 5.0f,
+                    defaultGuidanceScale = 1.0f,
+                    supportedSamplers = listOf("euler"),
+                    defaultSampler = "euler",
+                    supportsNegativePrompt = false,
+                    maxReferenceImages = 3
+                ),
                 engineId = "engine_local_dream"
             )
         )
