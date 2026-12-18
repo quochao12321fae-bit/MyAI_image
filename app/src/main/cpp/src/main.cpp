@@ -147,7 +147,7 @@ static void showHelp() {
          "  --lowram               (sdxl/anima) load/release models per stage\n"
          "  --anima_seq_dit        (anima+lowram) never keep both DiT halves "
          "resident; for 12GB devices\n"
-         "  --dit_convrot          Use dit-convrot.safetensors and keep TE on disk\\n"
+         "  --dit_convrot          Use dit-convrot.safetensors and keep TE on disk\n"
          "  --clip_skip_2          (convert) export CLIP with skip 2\n"
          "  --log_level <n>        QNN log level\n"
          "  --version              Print QNN SDK build id\n"
@@ -396,7 +396,6 @@ static std::unique_ptr<Pipeline> createPipeline(const ServerOptions &opts,
         text_encoder, opts.model_dir, engine_path, dit_path, llm_path,
         llm_vision_path, vae_path, kind, opts.dit_backend,
         opts.dit_convrot ? "te=disk" : opts.dit_params_backend,
-        opts.dit_params_backend,
         opts.dit_threads, opts.dit_vae_tile_size, !opts.no_img2img);
   }
 
