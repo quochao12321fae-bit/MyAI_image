@@ -1327,6 +1327,23 @@ object ModelCatalogRegistry {
 
     private val dynamicCustomModels = mutableListOf<AiModelSpec>()
 
+    /** Adds a runtime-verified custom model while preserving built-in catalog entries. */
+    fun registerDynamicModel(spec: AiModelSpec): Result<Unit> = runCatching {
+        require(spec.id.isNotBlank() && spec.id.startsWith("hf_")) {
+            "ID model nhập từ Hugging Face không hợp lệ."
+        }
+        require(buildBuiltInCatalog().none { it.id == spec.id }) {
+            "ID model trùng với model tích hợp sẵn."
+        }
+        require(spec.requiredWeightFiles.isNotEmpty() && spec.multiFilePackageEntries.isNotEmpty()) {
+            "Model Hugging Face chưa có đủ cấu hình file runtime."
+        }
+        synchronized(dynamicCustomModels) {
+            dynamicCustomModels.removeAll { it.id == spec.id }
+            dynamicCustomModels.add(spec)
+        }
+    }
+
     val allModels: List<AiModelSpec>
         get() = buildBuiltInCatalog() + synchronized(dynamicCustomModels) { dynamicCustomModels.toList() }
 
@@ -1448,8 +1465,12 @@ object ModelCatalogRegistry {
                 )
             }
             synchronized(dynamicCustomModels) {
+                // Keep previously imported Hugging Face specs when a catalog JSON is refreshed.
+                val imported = dynamicCustomModels.filter { it.id.startsWith("hf_") }
                 dynamicCustomModels.clear()
-                dynamicCustomModels.addAll(parsed)
+                dynamicCustomModels.addAll(imported)
+                parsed.filterNot { candidate -> imported.any { it.id == candidate.id } }
+                    .let(dynamicCustomModels::addAll)
             }
             Result.success(parsed.size)
         } catch (e: Exception) {
