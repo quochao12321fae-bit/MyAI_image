@@ -251,7 +251,7 @@ class LocalDreamImageSynthesizer(
                 env["ADSP_LIBRARY_PATH"] = dspPaths
                 env["DSP_LIBRARY_PATH"] = dspPaths
 
-                val proc = pb.start()
+                val proc = appContext?.let { LocalDreamBackendService.launch(it, pb, model.displayName) } ?: pb.start()
                 embeddedProcess = proc
 
                 // Keep native stdout/stderr in Logcat AND retain a bounded tail for crash diagnostics.
@@ -613,6 +613,7 @@ class LocalDreamImageSynthesizer(
                     if (!isPortListening(backendPort)) {
                         embeddedProcess = null
                         activeBackendSession = null
+                        appContext?.let { LocalDreamBackendService.requestStop(it) }
                         return Result.success(Unit)
                     }
                     Thread.sleep(150)
@@ -627,6 +628,7 @@ class LocalDreamImageSynthesizer(
             }
         }
         activeBackendSession = null
+        appContext?.let { LocalDreamBackendService.requestStop(it) }
         return Result.success(Unit)
     }
 

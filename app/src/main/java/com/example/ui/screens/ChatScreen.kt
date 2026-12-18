@@ -302,7 +302,7 @@ fun ChatScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(56.dp)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -320,13 +320,13 @@ fun ChatScreen(
                             imageVector = Icons.Outlined.Menu,
                             contentDescription = label("Menu", "Menu", "菜单"),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     MyAiBrandWordmark(
                         modifier = Modifier.size(width = 72.dp, height = 28.dp)
                             .testTag("myai_in_app_header_logo"),
-                        fontSize = 17.sp
+                        fontSize = 16.sp
                     )
                     Spacer(Modifier.weight(1f))
                     Spacer(Modifier.width(6.dp))
@@ -980,7 +980,7 @@ private fun InstalledModelPicker(
 
     Box {
         Surface(
-            modifier = (if (compact) Modifier.widthIn(max = 178.dp) else Modifier)
+            modifier = (if (compact) Modifier.widthIn(max = 140.dp) else Modifier)
                 .testTag("installed_model_selector")
                 .clip(RoundedCornerShape(999.dp))
                 .clickable(enabled = enabled) {

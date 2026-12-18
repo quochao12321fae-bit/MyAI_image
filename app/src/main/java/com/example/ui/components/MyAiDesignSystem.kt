@@ -133,7 +133,7 @@ fun MyAiMonogramBadge(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(cornerRadius),
         color = bgColor,
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.85f))
+        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.68f))
     ) {
         Canvas(modifier = Modifier.padding(size * 0.20f)) {
             val w = this.size.width
@@ -195,7 +195,7 @@ fun MyAiTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
+                    .height(56.dp)
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -209,7 +209,7 @@ fun MyAiTopBar(
                         imageVector = Icons.Outlined.Menu,
                         contentDescription = "Menu",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 if (showMonogram) {

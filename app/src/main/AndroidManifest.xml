@@ -5,6 +5,10 @@
     <!-- Normal permissions for model downloading (HTTPS) & optional online Research mode -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.EXECUTE_PRIVATE_BINARY" />
 
     <!-- Optional camera permission for taking reference images directly -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -23,6 +27,12 @@
         android:largeHeap="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.MyApplication">
+        <service
+            android:name=".engine.LocalDreamBackendService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

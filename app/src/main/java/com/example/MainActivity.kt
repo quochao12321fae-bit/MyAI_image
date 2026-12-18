@@ -35,13 +35,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.AddComment
-import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -245,25 +245,25 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.CHAT,
                                 onClick = { viewModel.navigateTo(MainDestination.CHAT) },
-                                icon = { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Chat") },
+                                icon = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Chat", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Trò chuyện", "Chat", "聊天")) }
                             )
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.HISTORY,
                                 onClick = { viewModel.navigateTo(MainDestination.HISTORY) },
-                                icon = { Icon(Icons.Default.History, contentDescription = "Lịch sử") },
+                                icon = { Icon(Icons.Outlined.History, contentDescription = "Lịch sử", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Lịch sử", "History", "历史")) }
                             )
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.GALLERY,
                                 onClick = { viewModel.navigateTo(MainDestination.GALLERY) },
-                                icon = { Icon(Icons.Default.PhotoLibrary, contentDescription = "Thư viện") },
+                                icon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Thư viện", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Thư viện", "Gallery", "图库")) }
                             )
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.SETTINGS,
                                 onClick = { viewModel.navigateTo(MainDestination.SETTINGS) },
-                                icon = { Icon(Icons.Default.Settings, contentDescription = "Cài đặt") },
+                                icon = { Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Cài đặt", "Settings", "设置")) }
                             )
                         }
