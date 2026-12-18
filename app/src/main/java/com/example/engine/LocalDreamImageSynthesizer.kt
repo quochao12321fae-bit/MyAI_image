@@ -184,6 +184,7 @@ class LocalDreamImageSynthesizer(
                 cmd += listOf("--lib_dir", libDir.absolutePath)
             }
             if (File(localModelDir, "V_PRED").isFile) cmd += "--use_v_pred"
+            if (requiresDit && File(localModelDir, "dit-convrot.safetensors").isFile) cmd += "--dit_convrot"
             if (model.localDreamBackendType in setOf("sdxl", "sdxlmnn")) cmd += "--lowram"
             try {
                 EngineDiagnosticLogger.info(
