@@ -215,6 +215,14 @@ jobs:
               rustc --version
               rustup target list --installed | grep -Fx aarch64-linux-android
 
+              # Apply the narrowly scoped upstream Rust 1.100 compatibility patch.
+              # The pinned tokenizers-cpp wrapper predates the new denied implicit-autoref lint.
+              TOKENIZERS_DIR=/workspace/app/src/main/cpp/3rdparty/tokenizers-cpp
+              git -C "$TOKENIZERS_DIR" apply /workspace/patches/tokenizers-cpp-rust-autoref.patch
+              git -C "$TOKENIZERS_DIR" diff --check
+              grep -nF '(&(*handle).decode_str).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
+              grep -nF '(&(*handle).id_to_token_result).len()' "$TOKENIZERS_DIR/rust/src/lib.rs"
+
               cd /workspace/app/src/main/cpp
               bash build.sh
               bash dit/build.sh
