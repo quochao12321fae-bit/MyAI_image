@@ -63,19 +63,22 @@ object ModelCatalogRegistry {
         "SM8750", "SM8750P", "SM8850", "SM8850P", "SM8845", "SM8950", "SM8975", "SM8650"
     )
 
+    private fun normalizeSocModel(socModel: String): String =
+        socModel.trim().uppercase().substringBefore("-").substringBefore("_")
+
     fun getChipsetSuffix(socModel: String): String? {
-        val soc = socModel.trim().uppercase()
+        val soc = normalizeSocModel(socModel)
         if (soc in chipsetModelSuffixes) return chipsetModelSuffixes[soc]
         if (soc.startsWith("SM")) return "min"
         return null
     }
 
     fun isSdxlCapableSoc(socModel: String): Boolean {
-        return socModel.trim().uppercase() in SDXL_CAPABLE_SOCS
+        return normalizeSocModel(socModel) in SDXL_CAPABLE_SOCS
     }
 
     fun isDitSupportedSoc(socModel: String): Boolean {
-        val soc = socModel.trim().uppercase()
+        val soc = normalizeSocModel(socModel)
         if (!soc.startsWith("SM")) return false
         val partNumber = soc.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull()
         return partNumber != null && partNumber >= 8750
