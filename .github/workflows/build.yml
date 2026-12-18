@@ -58,6 +58,38 @@ jobs:
           test -f "$NDK_ROOT/build/cmake/android.toolchain.cmake"
           echo "ANDROID_NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Fingerprint native build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "NDK=29.0.14206865"
+            echo "QNN=$QNN_VERSION"
+            echo "HEXAGON=6.4.0.2"
+            echo "TOOLCHAIN_IMAGE=arm64-android:v0.3"
+            git submodule status --recursive
+            find app/src/main/cpp -type f \\
+              \\( -name CMakeLists.txt -o -name '*.cmake' -o -name CMakePresets.json -o -name build.sh \\) \\
+              -print0 | sort -z | xargs -0 -r sha256sum
+          } | sha256sum | cut -c1-20 > "$RUNNER_TEMP/myai-native-source-key"
+          echo "NATIVE_SOURCE_KEY=$(cat "$RUNNER_TEMP/myai-native-source-key")" >> "$GITHUB_ENV"
+          echo "Native cache source/config fingerprint: $(cat "$RUNNER_TEMP/myai-native-source-key")"
+
+      - name: Restore native compiler, Rust and SDK caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/myai-native-cache
+            ${{ runner.temp }}/qnn-sdk
+            app/src/main/cpp/build
+            app/src/main/cpp/jniLibs/arm64-v8a
+            app/src/main/cpp/assets/ditlibs
+            app/src/main/cpp/assets/qnnlibs
+            app/src/main/cpp/assets/licenses
+          key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}
+          restore-keys: |
+            ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-
+
       - name: Download Qualcomm QNN SDK
         shell: bash
         run: |
@@ -65,11 +97,16 @@ jobs:
           QNN_ARCHIVE="$RUNNER_TEMP/qnn-${QNN_VERSION}.zip"
           QNN_EXTRACT="$RUNNER_TEMP/qnn-sdk"
           mkdir -p "$QNN_EXTRACT"
-          QNN_URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QNN_VERSION}/v${QNN_VERSION}.zip"
-          curl --fail --location --retry 4 --retry-all-errors --retry-delay 3 \
-            "$QNN_URL" --output "$QNN_ARCHIVE"
-          unzip -q "$QNN_ARCHIVE" -d "$QNN_EXTRACT"
           QNN_README="$(find "$QNN_EXTRACT" -type f -name QNN_README.txt -print -quit)"
+          if [[ -z "$QNN_README" ]]; then
+            QNN_URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QNN_VERSION}/v${QNN_VERSION}.zip"
+            curl --fail --location --retry 4 --retry-all-errors --retry-delay 3 \
+              "$QNN_URL" --output "$QNN_ARCHIVE"
+            unzip -q "$QNN_ARCHIVE" -d "$QNN_EXTRACT"
+            QNN_README="$(find "$QNN_EXTRACT" -type f -name QNN_README.txt -print -quit)"
+          else
+            echo "Reusing cached Qualcomm QNN SDK."
+          fi
           test -n "$QNN_README"
           QNN_ROOT="$(dirname "$QNN_README")"
           test -d "$QNN_ROOT/examples/QNN/SampleApp/SampleApp"
@@ -90,13 +127,17 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$ANDROID_NDK_ROOT:/opt/android-ndk:ro" \
             -v "$QNN_SDK_ROOT:/opt/qnn:ro" \
+            -v "$RUNNER_TEMP/myai-native-cache:/myai-cache" \
             -w /workspace \
             -e ANDROID_NDK_ROOT=/opt/android-ndk \
             -e QNN_SDK_ROOT=/opt/qnn \
             -e HEXAGON_SDK_ROOT=/opt/hexagon/6.4.0.2 \
-            -e HOME=/tmp/myai-home \
-            -e CARGO_HOME=/tmp/myai-cargo \
-            -e RUSTUP_HOME=/tmp/myai-rustup \
+            -e HOME=/root \
+            -e CARGO_HOME=/myai-cache/cargo \
+            -e RUSTUP_HOME=/myai-cache/rustup \
+            -e CCACHE_DIR=/myai-cache/ccache \
+            -e CCACHE_BASEDIR=/workspace \
+            -e CCACHE_MAXSIZE=5G \
             "$TOOLCHAIN_IMAGE" \
             bash -lc '
               set -euo pipefail
@@ -112,16 +153,29 @@ jobs:
               echo "Using QNN SDK: $QNN_SDK_ROOT"
               echo "Using Hexagon SDK: $HEXAGON_SDK_ROOT"
 
-              # tokenizers-cpp builds a Rust static library for Android.
-              # The Snapdragon container has the native SDKs but no Cargo,
-              # so install a minimal Rust toolchain and its Android target here.
-              export HOME=/tmp/myai-home
+              # Cargo build scripts execute on the x86_64 host and need a host C linker.
+              # The last CI attempt stopped at tokenizers-cpp with "linker cc not found".
+              if ! command -v cc >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
+                apt-get update
+                DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential ccache
+              fi
+              command -v cc
+              command -v ccache
+
+              # Keep HOME consistent with the container's root user.
+              # Persist Cargo registry, Rust toolchains and ccache on the mounted cache volume.
+              export HOME=/root
               export PATH="$CARGO_HOME/bin:$PATH"
-              mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME"
-              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-                -o /tmp/myai-rustup-init.sh
-              # Do not let rustup edit .profile/.bashrc in the ephemeral container.
-              sh /tmp/myai-rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain stable
+              mkdir -p "$HOME" "$CARGO_HOME" "$RUSTUP_HOME" "$CCACHE_DIR"
+              ccache --set-config=compiler_check=content
+              ccache --max-size="$CCACHE_MAXSIZE"
+
+              # tokenizers-cpp builds a Rust static library for Android.
+              if [[ ! -x "$CARGO_HOME/bin/rustup" ]]; then
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                  -o /tmp/myai-rustup-init.sh
+                sh /tmp/myai-rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain stable
+              fi
               rustup target add aarch64-linux-android
               cargo --version
               rustc --version
@@ -135,6 +189,8 @@ jobs:
               test -s assets/ditlibs/libggml-htp-v79.so
               test -s assets/ditlibs/libggml-htp-v81.so
               test -s assets/ditlibs/libggml-htp-v85.so
+              echo "Native ccache statistics:"
+              ccache --show-stats || true
             '
 
       - name: Build and test APK with freshly built native libraries
