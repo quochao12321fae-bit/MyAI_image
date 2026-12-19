@@ -358,8 +358,20 @@ class DitLoraRepository(
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         val target = File(loraDir, fileName)
         if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
-        if (target.exists() && !target.delete()) throw IOException("Không xóa được LoRA.")
-        save(list())
+        // The adapter bytes are shared. Remove this model's selection first, and
+        // only unlink the shared payload when no sibling model config references it.
+        save(list().filterNot { it.fileName == fileName })
+        val referencedBySibling = modelDir.parentFile?.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name != modelDir.name }
+            .map { File(it, CONFIG_FILE_NAME) }
+            .filter { it.isFile }
+            .any { config ->
+                runCatching { JSONObject(config.readText(StandardCharsets.UTF_8)).has(fileName) }
+                    .getOrDefault(false)
+            }
+        if (!referencedBySibling && target.exists() && !target.delete()) {
+            throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
+        }
     }
 
     /**
