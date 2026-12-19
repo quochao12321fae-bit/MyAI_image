@@ -47,7 +47,8 @@ private data class DitLoraCatalogEntry(
     val downloadUrl: String? = null,
     val infoUrl: String? = null,
     val initialStrength: Float = 1.0f,
-    val modelIds: Set<String> = emptySet()
+    val modelIds: Set<String> = emptySet(),
+    val moderationLabel: String = "Chưa xác minh · phụ thuộc model và ứng dụng"
 )
 
 /**
@@ -59,8 +60,8 @@ private val DIT_LORA_CATALOG = listOf(
         category = "Chân thật",
         title = "Mayradai Quality LoRA — chi tiết & ánh sáng tự nhiên",
         fileName = "Q2.1_Quality_lora.safetensors",
-        fileInfo = "117 MB · rank 32 · Turbo-trained · strength 1.0",
-        description = "LoRA cải thiện texture, ánh sáng tự nhiên và bố cục người trong cảnh. Tác giả thử nghiệm trên Qwen Image 2.1 Turbo: 8 steps, Euler, CFG 1.0. Không có trigger word. Cho phép thử trên Turbo; chưa công bố tương thích Base. Giấy phép Qwen Research, phi thương mại.",
+        fileInfo = "117 MB · rank 32 · Base-trained · thử nghiệm trên Turbo chưa xác minh",
+        description = "LoRA cải thiện texture và ánh sáng. Đính chính model card: Quality được huấn luyện trên Qwen Image 2.1 Base, không phải Turbo; tác giả chưa thử inference trên Turbo. MyAI giữ trạng thái thử nghiệm, không xem là tương thích đã xác minh. Strength 1.0 theo thiết lập của tác giả. Giấy phép Qwen Research, phi thương mại.",
         downloadUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora/resolve/main/Q2.1_Quality_lora.safetensors?download=true",
         infoUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora",
         initialStrength = 1.0f,
@@ -70,8 +71,8 @@ private val DIT_LORA_CATALOG = listOf(
         category = "Chân thật",
         title = "Mayradai ID LoRA — giữ góc đầu khi thay mặt",
         fileName = "Q2.1_id_lora.safetensors",
-        fileInfo = "59 MB · rank 16 · Turbo-trained · strength 0.6",
-        description = "Chuyên thay mặt/đầu trong ảnh chỉnh sửa. BẮT BUỘC bật cùng Mayradai Quality LoRA ở strength 1.0; tác giả không thử độc lập. Khuyến nghị ID strength 0.6, không nên đặt 1.0 vì da và tóc có thể bị gắt. Turbo 8 steps / CFG 1.0.",
+        fileInfo = "59 MB · rank 16 · Turbo-trained · cần Quality LoRA · strength 0.6",
+        description = "Chuyên thay mặt/đầu trong ảnh chỉnh sửa. Tác giả huấn luyện ID trên Turbo với Quality LoRA đóng băng ở strength 1.0; không dùng ID một mình. Strength ID 0.6. Chỉ dùng ảnh người đã đồng ý cho chỉnh sửa; không dùng để giả mạo hoặc quấy rối.",
         downloadUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora/resolve/main/Q2.1_id_lora.safetensors?download=true",
         infoUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora",
         initialStrength = 0.6f,
@@ -124,6 +125,7 @@ private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
         title = "ChatR Labs Uncensored Omni v0.1",
+        moderationLabel = "Không có bộ lọc riêng · theo công bố tác giả",
         fileName = "chatrlabs-omni-lora-v0.1-bf16.safetensors",
         fileInfo = "671 MB · PEFT / BF16 · strength khởi điểm 0.8",
         description = "Adapter Omni cho Qwen Image 2.1 Base. Để chạy chế độ Omni Turbo, phải dùng CÙNG adapter Turbo 8-step bên dưới; không gắn riêng lên checkpoint Qwen Image 2.1 Turbo. Strength khuyến nghị 1.0. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
@@ -135,6 +137,7 @@ private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
         title = "ChatR Labs Omni Turbo 8-step companion",
+        moderationLabel = "Không có bộ lọc riêng · theo công bố tác giả",
         fileName = "chatrlabs-omni-turbo-8step-fp32.safetensors",
         fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 8 steps / CFG 1",
         description = "Adapter tăng tốc được huấn luyện cho Omni đã hợp nhất. BẮT BUỘC dùng cùng ChatR Labs Omni v0.1 ở trên; MyAI cho phép thử cặp này trên Qwen Image 2.1 Base và Turbo nhưng kết quả trên checkpoint Turbo gốc là thử nghiệm, chưa được tác giả xác nhận. Không dùng file này một mình. Cần xác minh lịch FlowMatch shift_terminal=None ở native engine trước khi đánh dấu tương thích hoàn toàn.",
@@ -296,6 +299,29 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     }
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun downloadOneCatalogEntry(entry: DitLoraCatalogEntry) {
+        if (entry.downloadUrl == null || entry.fileName.isBlank()) return
+        if (entry.fileName in adapters.map { it.fileName }) {
+            status = "LoRA này đã được tải."
+            return
+        }
+        scope.launch {
+            busy = true
+            status = "Đang tải ${entry.title}…"
+            try {
+                withContext(Dispatchers.IO) {
+                    repository.downloadFromUrl(entry.downloadUrl, entry.fileName, entry.initialStrength)
+                }
+                adapters = withContext(Dispatchers.IO) { repository.list() }
+                status = "Đã tải và kiểm tra ${entry.fileName}. LoRA vẫn tắt cho đến khi bạn bật."
+            } catch (error: Exception) {
+                status = error.message ?: "Không tải được LoRA."
             } finally {
                 busy = false
             }
@@ -468,6 +494,18 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Text(
+                                        "Kiểm duyệt: ${entry.moderationLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (entry.moderationLabel.startsWith("Không có bộ lọc")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (entry.downloadUrl != null) {
+                                        OutlinedButton(
+                                            onClick = { downloadOneCatalogEntry(entry) },
+                                            enabled = !busy && !isAlreadyInstalled,
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) { Text(if (isAlreadyInstalled) "Đã tải" else "Tải trực tiếp") }
+                                    }
                                     if (entry.downloadUrl == null && entry.infoUrl != null) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
