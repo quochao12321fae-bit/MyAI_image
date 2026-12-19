@@ -114,7 +114,16 @@ fun HistoryAndMemoryScreen(
             onDismissRequest = { confirmHistoryDelete = false },
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(myaiString(R.string.history_delete_title, lang), fontWeight = FontWeight.SemiBold) },
-            text = { Text("${myaiString(R.string.history_delete_body, lang)} (${actualIds.size})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${myaiString(R.string.history_delete_body, lang)} (${actualIds.size})")
+                    Text(
+                        "Ảnh đã tạo sẽ vẫn được giữ trong Thư viện. Chỉ xóa ảnh khi bạn chủ động xóa tại Thư viện.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
             confirmButton = {
                 Button(
                     enabled = actualIds.isNotEmpty(),

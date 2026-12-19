@@ -425,6 +425,11 @@ class WorkspaceRepository(
         dao.updateConversation(previous.copy(title = title, updatedAt = System.currentTimeMillis()))
     }
 
+    /**
+     * Deletes only the conversation, its chat-message rows and its summary.
+     * Generated images are independent Gallery records and their files are deliberately
+     * preserved. Gallery images can only be removed through deleteGalleryImageSafely().
+     */
     suspend fun deleteConversationSafely(conversationId: Long) = withContext(Dispatchers.IO) {
         dao.deleteMessagesForConversation(conversationId)
         dao.deleteConversationSummary(conversationId)

@@ -224,6 +224,9 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                 },
                 onTogglePinConversation = { conversation ->
                     viewModel.toggleConversationPin(conversation)
+                },
+                onDeleteConversations = { conversationIds ->
+                    viewModel.deleteConversations(conversationIds)
                 }
             )
         }

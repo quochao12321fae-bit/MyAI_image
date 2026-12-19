@@ -22,6 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +93,8 @@ fun MyAiMinimalDrawer(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onOpenConversation: (ConversationEntity) -> Unit,
-    onTogglePinConversation: (ConversationEntity) -> Unit = {}
+    onTogglePinConversation: (ConversationEntity) -> Unit = {},
+    onDeleteConversations: (Set<Long>) -> Unit = {}
 ) {
     MyAiMinimalDrawer(
         conversations = conversations,
@@ -98,6 +105,7 @@ fun MyAiMinimalDrawer(
         onNewChat = onNewChat,
         onSelectConversation = onOpenConversation,
         onTogglePinConversation = onTogglePinConversation,
+        onDeleteConversations = onDeleteConversations,
         onNavigate = { destination ->
             when (destination) {
                 MainDestination.GALLERY -> onGallery()
@@ -120,15 +128,47 @@ fun MyAiMinimalDrawer(
     onNewChat: () -> Unit,
     onSelectConversation: (ConversationEntity) -> Unit,
     onNavigate: (MainDestination) -> Unit,
-    onTogglePinConversation: (ConversationEntity) -> Unit = {}
+    onTogglePinConversation: (ConversationEntity) -> Unit = {},
+    onDeleteConversations: (Set<Long>) -> Unit = {}
 ) {
     var search by rememberSaveable { mutableStateOf("") }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedConversationIds by remember { mutableStateOf(setOf<Long>()) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val l: (String, String, String) -> String = { vi, en, zh -> uiCopy(language, vi, en, zh) }
     val recent = conversations.filter {
         search.isBlank() ||
             it.title.contains(search, ignoreCase = true) ||
             it.projectName.contains(search, ignoreCase = true)
     }.take(24)
+
+    val selectedVisibleIds = selectedConversationIds.intersect(recent.map { it.id }.toSet())
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Xóa ${selectedVisibleIds.size} cuộc trò chuyện?") },
+            text = {
+                Text(
+                    "Chỉ nội dung hội thoại và tin nhắn sẽ bị xóa. Ảnh đã tạo vẫn được giữ nguyên trong Thư viện; muốn xóa ảnh, hãy xóa riêng trong Thư viện."
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = selectedVisibleIds.isNotEmpty(),
+                    onClick = {
+                        onDeleteConversations(selectedVisibleIds)
+                        selectedConversationIds = emptySet()
+                        selectionMode = false
+                        confirmDelete = false
+                        onClose()
+                    }
+                ) { Text("Xóa hội thoại") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Hủy") }
+            }
+        )
+    }
 
     ModalDrawerSheet(
         modifier = Modifier
@@ -233,13 +273,79 @@ fun MyAiMinimalDrawer(
             Spacer(Modifier.height(14.dp))
 
             // 5. Recent Conversations Header & Scrollable List
-            Text(
-                text = l("Gần đây", "Recent", "最近"),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (selectionMode) {
+                        "${selectedConversationIds.intersect(recent.map { it.id }.toSet()).size} đã chọn"
+                    } else {
+                        l("Gần đây", "Recent", "最近")
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        selectionMode = !selectionMode
+                        selectedConversationIds = emptySet()
+                    },
+                    modifier = Modifier.testTag("drawer_toggle_chat_selection")
+                ) {
+                    Text(
+                        if (selectionMode) l("Hủy", "Cancel", "取消")
+                        else l("Chọn", "Select", "选择"),
+                        color = MyAiGoldDeep,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            if (selectionMode) {
+                val visibleIds = recent.map { it.id }.toSet()
+                val selectedVisible = selectedConversationIds.intersect(visibleIds)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            selectedConversationIds = if (selectedVisible.size == visibleIds.size) {
+                                selectedConversationIds - visibleIds
+                            } else {
+                                selectedConversationIds + visibleIds
+                            }
+                        },
+                        enabled = recent.isNotEmpty(),
+                        modifier = Modifier.testTag("drawer_select_all_chats")
+                    ) {
+                        Text(
+                            if (selectedVisible.size == visibleIds.size && visibleIds.isNotEmpty()) {
+                                l("Bỏ chọn tất cả", "Deselect all", "取消全选")
+                            } else {
+                                l("Chọn tất cả", "Select all", "全选")
+                            },
+                            color = MyAiGoldDeep
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { confirmDelete = true },
+                        enabled = selectedVisible.isNotEmpty(),
+                        modifier = Modifier.testTag("drawer_delete_selected_chats")
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = MyAiErrorRed)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            l("Xóa (${selectedVisible.size})", "Delete (${selectedVisible.size})", "删除 (${selectedVisible.size})"),
+                            color = MyAiErrorRed
+                        )
+                    }
+                }
+            }
 
             LazyColumn(
                 modifier = Modifier
@@ -274,8 +380,16 @@ fun MyAiMinimalDrawer(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
-                                    onSelectConversation(conv)
-                                    onClose()
+                                    if (selectionMode) {
+                                        selectedConversationIds = if (conv.id in selectedConversationIds) {
+                                            selectedConversationIds - conv.id
+                                        } else {
+                                            selectedConversationIds + conv.id
+                                        }
+                                    } else {
+                                        onSelectConversation(conv)
+                                        onClose()
+                                    }
                                 }
                                 .testTag("drawer_chat_${conv.id}")
                         ) {
@@ -286,15 +400,28 @@ fun MyAiMinimalDrawer(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (active) 7.dp else 5.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (active) MyAiChampagneGold
-                                            else MaterialTheme.colorScheme.outline
-                                        )
-                                )
+                                if (selectionMode) {
+                                    Icon(
+                                        imageVector = if (conv.id in selectedConversationIds) {
+                                            Icons.Default.CheckBox
+                                        } else {
+                                            Icons.Default.CheckBoxOutlineBlank
+                                        },
+                                        contentDescription = if (conv.id in selectedConversationIds) "Đã chọn" else "Chọn hội thoại",
+                                        tint = if (conv.id in selectedConversationIds) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (active) 7.dp else 5.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (active) MyAiChampagneGold
+                                                else MaterialTheme.colorScheme.outline
+                                            )
+                                    )
+                                }
                                 Text(
                                     text = conv.title,
                                     maxLines = 1,
@@ -304,7 +431,7 @@ fun MyAiMinimalDrawer(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
-                                IconButton(
+                                if (!selectionMode) IconButton(
                                     onClick = { onTogglePinConversation(conv) },
                                     modifier = Modifier.size(30.dp)
                                 ) {
