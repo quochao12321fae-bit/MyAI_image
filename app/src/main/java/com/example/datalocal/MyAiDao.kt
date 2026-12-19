@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 interface MyAiDao {
 
     // Conversations
-    @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAt DESC")
     fun observeConversations(): Flow<List<ConversationEntity>>
 
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
@@ -22,6 +22,9 @@ interface MyAiDao {
 
     @Update
     suspend fun updateConversation(conversation: ConversationEntity)
+
+    @Query("UPDATE conversations SET isPinned = :pinned WHERE id = :conversationId")
+    suspend fun setConversationPinned(conversationId: Long, pinned: Boolean)
 
     @Query("DELETE FROM conversations WHERE id = :conversationId")
     suspend fun deleteConversationById(conversationId: Long)
