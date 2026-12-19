@@ -18,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -25,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,10 +42,20 @@ import androidx.compose.ui.unit.dp
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+
+private data class DitLoraDownloadProgress(
+    val fileName: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long
+) {
+    val percent: Int? get() = if (totalBytes > 0L)
+        ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100) else null
+}
 
 private data class DitLoraCatalogEntry(
     val category: String,
@@ -98,6 +110,28 @@ private val DIT_LORA_CATALOG = listOf(
     ),
     DitLoraCatalogEntry(
         category = "Anime",
+        title = "FUSAL Anime V3 R80 — Base",
+        fileName = "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+        fileInfo = "419 MB · rank 80 · Base-only · strength 0.7–1.0",
+        description = "Bản FUSAL Base mới hơn, có các phong cách cel shading, gouache, watercolor và nét mực. Trigger: fusal style. Strength khởi điểm 0.7. Không bật cùng FUSAL V2/V4/Turbo. Qwen Research License, phi thương mại.",
+        downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-v3-exact-r80.safetensors?download=true",
+        infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "FUSAL Anime V4 Preview R80 — Base",
+        fileName = "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+        fileInfo = "419 MB · rank 80 · Base-only · preview",
+        description = "Bản preview có điều khiển pose từ ảnh tham chiếu; chưa phải bản ổn định. Dùng riêng, không chồng FUSAL V2/V3/Turbo. Strength khởi điểm 0.7.",
+        downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-v4-preview-r80.safetensors?download=true",
+        infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
         title = "Qwen2.1 Anime Consistency — Base",
         fileName = "Qwen2.1_Anime_consistency.safetensors",
         fileInfo = "168 MB · Base-only · strength 0.7",
@@ -116,6 +150,50 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs/resolve/main/Qwen2.1_Anything2RealCharacters.safetensors?download=true",
         infoUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs",
         initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Filmstills — ảnh phim 35mm",
+        fileName = "filmstills_qwen21.safetensors",
+        fileInfo = "79.7 MB · Qwen Image 2.1 Base · strength 0.7",
+        description = "Khung hình điện ảnh 35mm, ánh sáng tương phản và màu phim. Prompt mô tả một film still; không yêu cầu trigger word. Qwen Research License, phi thương mại.",
+        downloadUrl = "https://huggingface.co/Danrisi/filmstills_qwen2.1/resolve/29242138fcc2eea95970fe7b66e6e17c4bb373a8/filmstills_qwen21.safetensors?download=true",
+        infoUrl = "https://huggingface.co/Danrisi/filmstills_qwen2.1",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "NiceGirls v2 — chân dung đời thường",
+        fileName = "nicegirls_v2_qwen21.safetensors",
+        fileInfo = "79.7 MB · Qwen Image 2.1 Base · strength 0.6",
+        description = "Thiên về chân dung nữ như ảnh chụp đời thường. Ví dụ tác giả dùng trigger l3n0v0, strength 0.6. Giấy phép chưa thể xác nhận rõ từ trang nguồn; cần xem điều kiện trước khi phát hành thương mại.",
+        downloadUrl = "https://huggingface.co/Danrisi/nicegirls2_qwen2.1/resolve/main/nicegirls_v2_qwen21.safetensors?download=true",
+        infoUrl = "https://huggingface.co/Danrisi/nicegirls2_qwen2.1",
+        initialStrength = 0.6f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "Nick 2Anime — ảnh thật sang anime",
+        fileName = "2anime-QwenImage2.1.safetensors",
+        fileInfo = "83.9 MB · Base-only · image-to-image",
+        description = "Chuyên chuyển ảnh người thật hoặc chân dung sang phong cách anime. MyAI đánh dấu thử nghiệm vì model card ưu tiên image-to-image, chưa xác nhận text-to-image. Strength khởi điểm 1.0. Qwen Research License, phi thương mại.",
+        downloadUrl = "https://huggingface.co/NicknickAI/QwenImage2.1-2anime/resolve/main/2anime-QwenImage2.1.safetensors?download=true",
+        infoUrl = "https://huggingface.co/NicknickAI/QwenImage2.1-2anime",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "Genshin TCG 2D Style — Base thử nghiệm",
+        fileName = "genshintcg_style_st4000.safetensors",
+        fileInfo = "159 MB · rank 32 · Base INT8 ConvRot-trained",
+        description = "Phong cách minh họa game 2D với cel shading và đường nét sạch. Trigger: genshintcg_style; strength mẫu 0.8. Tác giả huấn luyện trên Qwen Image 2.1 INT8 ConvRot, nên kết quả trên checkpoint MyAI hiện tại cần kiểm tra tensor match. Apache 2.0.",
+        downloadUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-Genshin-2D-Lora/resolve/main/genshintcg_style_st4000.safetensors?download=true",
+        infoUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-Genshin-2D-Lora",
+        initialStrength = 0.8f,
         modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
@@ -139,7 +217,7 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
+        modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
@@ -151,7 +229,7 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
+        modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -171,6 +249,17 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
         initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Manga",
+        title = "Manga Page LoRA V2 — trang truyện nhiều khung",
+        fileName = "qwen-image-2.1-turbo-manga-lora-v2.safetensors",
+        fileInfo = "134 MB · Turbo-only · strength 0.3–0.5",
+        description = "Chuyên tạo trang manga nhiều khung, bong bóng thoại và screentone đen trắng. Strength mặc định 0.5; tác giả cảnh báo 1.0 có thể làm nhân vật nhòe và chữ lỗi. Qwen Research License, phi thương mại.",
+        downloadUrl = "https://huggingface.co/ysharma/qwen-image-2.1-turbo-manga-lora-v2/resolve/main/pytorch_lora_weights.safetensors?download=true",
+        infoUrl = "https://huggingface.co/ysharma/qwen-image-2.1-turbo-manga-lora-v2",
+        initialStrength = 0.5f,
         modelIds = setOf("qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
@@ -206,6 +295,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     var useLoras by remember(modelId) { mutableStateOf(false) }
     var busy by remember(modelId) { mutableStateOf(false) }
     var status by remember(modelId) { mutableStateOf<String?>(null) }
+    val progressFlow = remember(modelId) { MutableStateFlow<DitLoraDownloadProgress?>(null) }
+    val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
     val selectedCount = adapters.count { it.enabled }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
@@ -227,7 +318,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     repository.importFromUri(context, uri)
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
-                status = "Đã nhập " + importedName + ". LoRA vẫn đang tắt cho đến khi bật công tắc tổng."
+                val importedAdapter = adapters.firstOrNull { it.fileName == importedName }
+                status = "Đã nhập " + importedName + ". " +
+                    (importedAdapter?.compatibilityMessage ?: "Cần kiểm tra model đích.")
             } catch (error: Exception) {
                 status = error.message ?: "Không nhập được LoRA."
             } finally {
@@ -284,11 +377,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 selectedEntries.forEach { entry ->
                     try {
                         withContext(Dispatchers.IO) {
+                            progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
                             repository.downloadFromUrl(
                                 entry.downloadUrl!!,
                                 entry.fileName,
                                 entry.initialStrength
-                            )
+                            ) { downloaded, total ->
+                                progressFlow.value = DitLoraDownloadProgress(entry.fileName, downloaded, total)
+                            }
                         }
                         completed += entry.fileName
                     } catch (error: Exception) {
@@ -307,6 +403,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
             } finally {
+                progressFlow.value = null
                 busy = false
             }
         }
@@ -322,14 +419,18 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
             busy = true
             status = "Đang tải ${entry.title}…"
             try {
+                progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
                 withContext(Dispatchers.IO) {
-                    repository.downloadFromUrl(entry.downloadUrl, entry.fileName, entry.initialStrength)
+                    repository.downloadFromUrl(entry.downloadUrl, entry.fileName, entry.initialStrength) { downloaded, total ->
+                        progressFlow.value = DitLoraDownloadProgress(entry.fileName, downloaded, total)
+                    }
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 status = "Đã tải và kiểm tra ${entry.fileName}. LoRA vẫn tắt cho đến khi bạn bật."
             } catch (error: Exception) {
                 status = error.message ?: "Không tải được LoRA."
             } finally {
+                progressFlow.value = null
                 busy = false
             }
         }
@@ -417,6 +518,25 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    downloadProgress?.let { progress ->
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            val percent = progress.percent
+                            Text(
+                                if (percent != null) "Đang tải ${progress.fileName} · $percent%"
+                                else "Đang tải ${progress.fileName} · ${progress.downloadedBytes / (1024L * 1024L)} MB",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (percent != null) {
+                                LinearProgressIndicator(
+                                    progress = percent / 100f,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -580,6 +700,12 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             "Q2.1_Quality_lora.safetensors",
                                             "Q2.1_id_lora.safetensors"
                                         )
+                                        val fusalFamily = setOf(
+                                            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+                                            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+                                            "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+                                            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
+                                        )
                                         val pair = when (adapter.fileName) {
                                             in omniPair -> omniPair
                                             "Q2.1_id_lora.safetensors" -> qualityIdPair
@@ -587,6 +713,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         }
                                         val updated = adapters.map {
                                             when {
+                                                adapter.fileName in fusalFamily && it.fileName in fusalFamily ->
+                                                    it.copy(enabled = enabled && it.fileName == adapter.fileName)
                                                 it.fileName in pair && adapter.fileName in qualityIdPair ->
                                                     it.copy(enabled = enabled, strength = if (it.fileName == "Q2.1_Quality_lora.safetensors") 1.0f else 0.6f)
                                                 it.fileName in pair -> it.copy(enabled = enabled, strength = 1.0f)
