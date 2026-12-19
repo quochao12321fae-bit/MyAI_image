@@ -59,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -86,6 +87,7 @@ import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.uiCopy
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -184,6 +186,14 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val researchHistory by viewModel.researchHistory.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
+
+    // Auto-dismiss transient status notifications; changing the message restarts the timer.
+    LaunchedEffect(statusBanner) {
+        if (!statusBanner.isNullOrBlank()) {
+            delay(4_500)
+            viewModel.dismissBanner()
+        }
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
