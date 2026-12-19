@@ -8,6 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
@@ -66,6 +71,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -93,6 +102,9 @@ import com.example.ui.theme.MyAiGoldTint
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun GalleryScreen(
@@ -465,74 +477,127 @@ fun FullScreenImageDialog(
 ) {
     val context = LocalContext.current
     var showOriginalReference by remember { mutableStateOf(false) }
-    val hasOriginalRef = !image.originalReferencePath.isNullOrBlank() && File(image.originalReferencePath).exists()
+    var showImageInfo by remember { mutableStateOf(false) }
+    var imageScale by remember(image.id, showOriginalReference) { mutableStateOf(1f) }
+    var imageOffset by remember(image.id, showOriginalReference) { mutableStateOf(Offset.Zero) }
+    val hasOriginalRef = !image.originalReferencePath.isNullOrBlank() &&
+        File(image.originalReferencePath).isFile
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val nextScale = (imageScale * zoomChange).coerceIn(1f, 5f)
+        imageScale = nextScale
+        imageOffset = if (nextScale <= 1.001f) Offset.Zero else imageOffset + panChange
+    }
+    val displayedFile = if (showOriginalReference && hasOriginalRef) {
+        File(image.originalReferencePath!!)
+    } else {
+        File(image.imagePath)
+    }
+    val createdAtLabel = remember(image.createdAt) {
+        SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.getDefault()).format(Date(image.createdAt))
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = Color.Black,
             modifier = Modifier.fillMaxSize()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Minimal viewer toolbar: the image opens immediately, details are optional.
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF101010))
+                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = Color.White)
+                    }
                     Text(
-                        text = if (showOriginalReference) "Ảnh Gốc Tham Chiếu" else "Chi tiết Ảnh AI & Metadata",
+                        text = if (showOriginalReference) "Ảnh gốc" else "Xem ảnh",
+                        color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
-                    Row {
-                        IconButton(onClick = onToggleFavorite) {
-                            Icon(
-                                imageVector = if (image.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = "Yêu thích",
-                                tint = if (image.isFavorite) MyAiGoldDeep else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Đóng")
-                        }
+                    IconButton(onClick = { showImageInfo = !showImageInfo }) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = if (showImageInfo) "Ẩn thông tin ảnh" else "Thông tin ảnh",
+                            tint = if (showImageInfo) MyAiChampagneGold else Color.White
+                        )
+                    }
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (image.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "Yêu thích",
+                            tint = if (image.isFavorite) MyAiChampagneGold else Color.White
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                val displayedFile = if (showOriginalReference && hasOriginalRef) {
-                    File(image.originalReferencePath!!)
-                } else {
-                    File(image.imagePath)
-                }
-
+                // Immersive image canvas; pinch to zoom, drag while zoomed, double tap to reset/zoom.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        .weight(1f)
+                        .background(Color.Black)
+                        .pointerInput(image.id, showOriginalReference) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (imageScale > 1.01f) {
+                                        imageScale = 1f
+                                        imageOffset = Offset.Zero
+                                    } else {
+                                        imageScale = 2.5f
+                                    }
+                                }
+                            )
+                        }
+                        .transformable(
+                            state = transformState,
+                            canPan = { imageScale > 1.001f }
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(
                         model = displayedFile,
                         contentDescription = image.prompt,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = imageScale
+                                scaleY = imageScale
+                                translationX = imageOffset.x
+                                translationY = imageOffset.y
+                            }
                     )
+                    if (imageScale > 1.01f) {
+                        Surface(
+                            color = Color(0x99000000),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                        ) {
+                            Text(
+                                text = "Zoom ${String.format(Locale.getDefault(), "%.1f", imageScale)}× • Chạm hai lần để đặt lại",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                 }
 
                 if (hasOriginalRef) {
-                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF101010))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
                         FilterChip(
@@ -540,147 +605,156 @@ fun FullScreenImageDialog(
                             onClick = { showOriginalReference = false },
                             colors = myAiFilterChipColors(),
                             border = myAiFilterChipBorder(selected = !showOriginalReference),
-                            label = { Text("Ảnh AI đã chỉnh sửa") }
+                            label = { Text("Ảnh AI") }
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(Modifier.width(8.dp))
                         FilterChip(
                             selected = showOriginalReference,
                             onClick = { showOriginalReference = true },
                             colors = myAiFilterChipColors(),
                             border = myAiFilterChipBorder(selected = showOriginalReference),
-                            label = { Text("So sánh Ảnh gốc") }
+                            label = { Text("Ảnh gốc") }
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
+                // Compact actions remain available without forcing a metadata page first.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .background(Color(0xFF101010))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = onSaveToDevice,
-                        border = BorderStroke(1.dp, MyAiChampagneGold)
-                    ) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Lưu máy")
+                    TextButton(onClick = onSaveToDevice) {
+                        Icon(Icons.Outlined.Download, contentDescription = null, tint = MyAiChampagneGold)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Lưu ảnh", color = Color.White)
                     }
-                    OutlinedButton(
-                        onClick = onUpscale,
-                        enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X",
-                        border = BorderStroke(1.dp, MyAiChampagneGold)
-                    ) {
+                    TextButton(onClick = onUpscale, enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X") {
                         if (isUpscaling) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MyAiGoldDeep
-                            )
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MyAiChampagneGold)
                         } else {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiChampagneGold)
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (image.editMode == "AI_UPSCALE_4X") "Đã Upscale 4×" else "AI Upscale 4×")
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (image.editMode == "AI_UPSCALE_4X") "Đã upscale" else "Upscale", color = Color.White)
                     }
-                    OutlinedButton(
-                        onClick = onShare,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Chia sẻ")
+                    TextButton(onClick = onShare) {
+                        Icon(Icons.Outlined.Share, contentDescription = null, tint = MyAiChampagneGold)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Chia sẻ", color = Color.White)
                     }
-                    OutlinedButton(
-                        onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) },
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Tạo biến thể")
+                    TextButton(onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) }) {
+                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiChampagneGold)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Biến thể", color = Color.White)
                     }
                     if (image.id > 0L) {
-                        OutlinedButton(
-                            onClick = onOpenConversation,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Mở hội thoại")
+                        TextButton(onClick = onOpenConversation) {
+                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = MyAiChampagneGold)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Hội thoại", color = Color.White)
                         }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cb.setPrimaryClip(ClipData.newPlainText("Prompt", image.prompt))
-                        },
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Chép Prompt")
-                    }
-                    if (image.id > 0L) {
                         IconButton(onClick = onDelete) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Xóa ảnh", tint = MyAiErrorRed)
                         }
                     }
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Prompt", image.prompt))
+                        }
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MyAiChampagneGold)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Chép prompt", color = Color.White)
+                    }
                 }
 
                 if (!upscaleStatusMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = upscaleStatusMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (image.editMode != "AI_UPSCALE_4X") {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Xử lý ảnh hoàn toàn trên thiết bị bằng Local Dream (Snapdragon ARM64 / Hexagon NPU). Lần đầu cần tải model khoảng 22–24 MB; ảnh lớn sẽ được thu nhỏ đầu vào để bảo vệ RAM. Ảnh kết quả được lưu riêng, không ghi đè ảnh gốc.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed else Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF101010)).padding(horizontal = 14.dp, vertical = 4.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                if (showImageInfo) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MyAiChampagneGold.copy(alpha = 0.7f)),
+                        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
                     ) {
-                        Text("Metadata Kỹ thuật", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text("Prompt: ${image.prompt}", style = MaterialTheme.typography.bodySmall)
-                        if (image.negativePrompt.isNotBlank()) {
-                            Text(
-                                "Negative Prompt: ${image.negativePrompt}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text("Thông tin ảnh", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            ImageInfoLine("Tạo bởi", "MyAI • ${image.modelName}")
+                            ImageInfoLine("Model ID", image.modelId)
+                            ImageInfoLine("Backend", image.backendUsed)
+                            ImageInfoLine("Ngày tạo", createdAtLabel)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            Text("Prompt đã sử dụng", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text(image.prompt, style = MaterialTheme.typography.bodySmall)
+                            if (image.negativePrompt.isNotBlank()) {
+                                Text("Negative prompt", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text(image.negativePrompt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            Text("Thiết lập tạo ảnh", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            ImageInfoLine("Kích thước", "${image.width} × ${image.height} px")
+                            ImageInfoLine("Steps", image.steps.toString())
+                            ImageInfoLine("CFG", image.guidanceScale.toString())
+                            ImageInfoLine("Sampler", image.sampler)
+                            ImageInfoLine("Seed", image.seed.toString())
+                            ImageInfoLine("Chế độ", image.editMode)
+                            ImageInfoLine("Thời gian xử lý", "${image.durationMs} ms")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Prompt", image.prompt))
+                                }) {
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Sao chép prompt")
+                                }
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { showImageInfo = false }) { Text("Đóng") }
+                            }
                         }
-                        Text("Model: ${image.modelName} (${image.modelId})", style = MaterialTheme.typography.labelSmall)
-                        Text("Backend thực thi: ${image.backendUsed}", style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            "Kích thước: ${image.width}×${image.height} • Steps: ${image.steps} • CFG: ${image.guidanceScale}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Text(
-                            "Seed: ${image.seed} • Sampler: ${image.sampler} • Thời gian: ${image.durationMs}ms",
-                            style = MaterialTheme.typography.labelSmall
-                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ImageInfoLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            value,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
