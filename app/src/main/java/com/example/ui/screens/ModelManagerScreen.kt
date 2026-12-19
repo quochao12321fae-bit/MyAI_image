@@ -177,15 +177,31 @@ fun ModelManagerScreen(
             ),
             onOpenDrawer = onOpenDrawer,
             actions = {
-                IconButton(onClick = { showHardwareSheet = true }, modifier = Modifier.size(36.dp).testTag("hardware_info_button")) {
-                    MyAiLineIcon(MyAiLineIconType.MODEL, modifier = Modifier.size(18.dp))
+                IconButton(
+                    onClick = { showHardwareSheet = true },
+                    modifier = Modifier.size(40.dp).testTag("hardware_info_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Memory,
+                        contentDescription = "Thông tin thiết bị",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 if (selectedTab != ModelManagerTab.UPSCALERS) {
-                    IconButton(onClick = { viewModel.autoScanModelsOnDevice() }, modifier = Modifier.size(36.dp).testTag("auto_scan_models_button")) {
-                        MyAiLineIcon(MyAiLineIconType.REFRESH, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = { viewModel.reloadModelCatalog() }, modifier = Modifier.size(36.dp).testTag("refresh_hardware_button")) {
-                        MyAiLineIcon(MyAiLineIconType.REFRESH, modifier = Modifier.size(18.dp))
+                    IconButton(
+                        onClick = {
+                            viewModel.autoScanModelsOnDevice()
+                            viewModel.reloadModelCatalog()
+                        },
+                        modifier = Modifier.size(40.dp).testTag("refresh_models_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.Sync,
+                            contentDescription = "Quét lại thiết bị và làm mới danh mục",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -197,15 +213,21 @@ fun ModelManagerScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
+                val visibleTabs = listOf(
+                    ModelManagerTab.ALL_MODELS,
+                    ModelManagerTab.INSTALLED,
+                    ModelManagerTab.UPSCALERS
+                )
+                val visibleSelectedIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)
                 ScrollableTabRow(
-                    selectedTabIndex = selectedTab.ordinal,
-                    edgePadding = 8.dp,
+                    selectedTabIndex = visibleSelectedIndex,
+                    edgePadding = 12.dp,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     indicator = { tabPositions ->
-                        if (selectedTab.ordinal < tabPositions.size) {
+                        if (visibleSelectedIndex < tabPositions.size) {
                             TabRowDefaults.SecondaryIndicator(
-                                Modifier.tabIndicatorOffset(tabPositions[selectedTab.ordinal]),
+                                Modifier.tabIndicatorOffset(tabPositions[visibleSelectedIndex]),
                                 height = 2.dp,
                                 color = MyAiChampagneGold
                             )
@@ -215,7 +237,7 @@ fun ModelManagerScreen(
                         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
                     }
                 ) {
-                    ModelManagerTab.entries.forEach { tab ->
+                    visibleTabs.forEach { tab ->
                         val selected = selectedTab == tab
                         Tab(
                             selected = selected,
