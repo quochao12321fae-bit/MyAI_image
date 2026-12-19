@@ -56,6 +56,72 @@ private data class DitLoraCatalogEntry(
  */
 private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Mayradai Quality LoRA — chi tiết & ánh sáng tự nhiên",
+        fileName = "Q2.1_Quality_lora.safetensors",
+        fileInfo = "117 MB · rank 32 · Turbo-trained · strength 1.0",
+        description = "LoRA cải thiện texture, ánh sáng tự nhiên và bố cục người trong cảnh. Tác giả thử nghiệm trên Qwen Image 2.1 Turbo: 8 steps, Euler, CFG 1.0. Không có trigger word. Cho phép thử trên Turbo; chưa công bố tương thích Base. Giấy phép Qwen Research, phi thương mại.",
+        downloadUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora/resolve/main/Q2.1_Quality_lora.safetensors?download=true",
+        infoUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Mayradai ID LoRA — giữ góc đầu khi thay mặt",
+        fileName = "Q2.1_id_lora.safetensors",
+        fileInfo = "59 MB · rank 16 · Turbo-trained · strength 0.6",
+        description = "Chuyên thay mặt/đầu trong ảnh chỉnh sửa. BẮT BUỘC bật cùng Mayradai Quality LoRA ở strength 1.0; tác giả không thử độc lập. Khuyến nghị ID strength 0.6, không nên đặt 1.0 vì da và tóc có thể bị gắt. Turbo 8 steps / CFG 1.0.",
+        downloadUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora/resolve/main/Q2.1_id_lora.safetensors?download=true",
+        infoUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora",
+        initialStrength = 0.6f,
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "FUSAL Style + Hires Exact R56 — Base",
+        fileName = "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+        fileInfo = "Khoảng 280 MiB · rank 56 · Base-only · strength 1.0",
+        description = "Anime style + chi tiết độ phân giải cao, prompt prefix: fusal style. Chỉ dành cho Qwen Image 2.1 Base; tác giả nói không khuyến nghị Turbo. Dùng riêng, 30–40 steps; không chồng với FUSAL Turbo.",
+        downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/loras/fusal-qwen-image-2.1-style-hires-exact-r56.safetensors?download=true",
+        infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "Qwen2.1 Anime Consistency — Base",
+        fileName = "Qwen2.1_Anime_consistency.safetensors",
+        fileInfo = "168 MB · Base-only · strength 0.7",
+        description = "Tăng tính nhất quán nhân vật anime khi chỉnh sửa ảnh theo character sheet 4 góc và biểu cảm. Tác giả đánh dấu experimental; kết quả chưa được bảo đảm. Chỉ công bố cho Qwen Image 2.1 Base.",
+        downloadUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs/resolve/main/Qwen2.1_Anime_consistency.safetensors?download=true",
+        infoUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Anything2RealCharacters — Base",
+        fileName = "Qwen2.1_Anything2RealCharacters.safetensors",
+        fileInfo = "319 MB · Base-only · strength 0.7",
+        description = "Chuyển nhân vật từ phong cách minh họa sang người thật, tập trung gương mặt và biểu cảm. Tác giả đề xuất strength 0.6–0.8, Euler + FlowMatchEulerDiscreteScheduler. Chỉ công bố cho Qwen Image 2.1 Base.",
+        downloadUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs/resolve/main/Qwen2.1_Anything2RealCharacters.safetensors?download=true",
+        infoUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "Zenless Zone Zero Style v1.7 — Base thử nghiệm",
+        fileName = "zzz_style_v1.7_4000.safetensors",
+        fileInfo = "79.7 MB · rank 32 / alpha 64 · Base INT8 ConvRot",
+        description = "Phong cách anime game ZZZ, trigger zzz_style hoặc zenlesszonezero; strength 0.8. Tác giả huấn luyện trên Qwen Image 2.1 INT8 ConvRot, không công bố Turbo. MyAI cho tải thử trên Base nhưng cần kiểm tra tensor match vì checkpoint huấn luyện là bản quantized ConvRot.",
+        downloadUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-ZenlessZoneZero-Lora/resolve/main/zzz_style_v1.7_4000.safetensors?download=true",
+        infoUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-ZenlessZoneZero-Lora",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
         title = "ChatR Labs Uncensored Omni v0.1",
         fileName = "chatrlabs-omni-lora-v0.1-bf16.safetensors",
@@ -358,13 +424,19 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                         "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                                                         "chatrlabs-omni-turbo-8step-fp32.safetensors"
                                                     )
-                                                    selectedCatalogFileNames = if (entry.fileName in omniPair) {
-                                                        if (checked) selectedCatalogFileNames + omniPair
-                                                        else selectedCatalogFileNames - omniPair
-                                                    } else if (checked) {
-                                                        selectedCatalogFileNames + entry.fileName
-                                                    } else {
-                                                        selectedCatalogFileNames - entry.fileName
+                                                    val qualityIdPair = setOf(
+                                                        "Q2.1_Quality_lora.safetensors",
+                                                        "Q2.1_id_lora.safetensors"
+                                                    )
+                                                    selectedCatalogFileNames = when {
+                                                        entry.fileName in omniPair ->
+                                                            if (checked) selectedCatalogFileNames + omniPair else selectedCatalogFileNames - omniPair
+                                                        entry.fileName == "Q2.1_id_lora.safetensors" ->
+                                                            if (checked) selectedCatalogFileNames + qualityIdPair else selectedCatalogFileNames - entry.fileName
+                                                        entry.fileName == "Q2.1_Quality_lora.safetensors" ->
+                                                            if (checked) selectedCatalogFileNames + entry.fileName else selectedCatalogFileNames - qualityIdPair
+                                                        checked -> selectedCatalogFileNames + entry.fileName
+                                                        else -> selectedCatalogFileNames - entry.fileName
                                                     }
                                                 },
                                                 enabled = !busy && !isAlreadyInstalled
@@ -456,16 +528,26 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                                             "chatrlabs-omni-turbo-8step-fp32.safetensors"
                                         )
-                                        val pairMember = adapter.fileName in omniPair
-                                        val updated = adapters.map {
-                                            if (pairMember && it.fileName in omniPair) {
-                                                it.copy(enabled = enabled, strength = 1.0f)
-                                            } else if (it.fileName == adapter.fileName) {
-                                                it.copy(enabled = enabled)
-                                            } else it
+                                        val qualityIdPair = setOf(
+                                            "Q2.1_Quality_lora.safetensors",
+                                            "Q2.1_id_lora.safetensors"
+                                        )
+                                        val pair = when (adapter.fileName) {
+                                            in omniPair -> omniPair
+                                            "Q2.1_id_lora.safetensors" -> qualityIdPair
+                                            else -> emptySet()
                                         }
-                                        if (pairMember && updated.count { it.fileName in omniPair } != 2) {
-                                            status = "Cần tải đủ cả Omni v0.1 và Omni Turbo 8-step trước khi bật chế độ này."
+                                        val updated = adapters.map {
+                                            when {
+                                                it.fileName in pair && adapter.fileName in qualityIdPair ->
+                                                    it.copy(enabled = enabled, strength = if (it.fileName == "Q2.1_Quality_lora.safetensors") 1.0f else 0.6f)
+                                                it.fileName in pair -> it.copy(enabled = enabled, strength = 1.0f)
+                                                it.fileName == adapter.fileName -> it.copy(enabled = enabled)
+                                                else -> it
+                                            }
+                                        }
+                                        if (pair.isNotEmpty() && enabled && updated.count { it.fileName in pair && it.enabled } != pair.size) {
+                                            status = "Cần tải đủ các adapter bắt buộc của cặp LoRA trước khi bật."
                                         } else persistAdapters(updated)
                                     }
                                 },
