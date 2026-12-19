@@ -765,8 +765,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             status = "Cần tải đủ các adapter bắt buộc của cặp LoRA trước khi bật."
                                         } else persistAdapters(updated)
                                     }
-                                },
-                                enabled = !busy
+                                }
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(adapter.fileName, style = MaterialTheme.typography.bodyMedium)
