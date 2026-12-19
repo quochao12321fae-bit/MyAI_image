@@ -468,14 +468,24 @@ fun UpscaleModelManagerScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Chọn model nền cho bộ LoRA",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedButton(
                             onClick = { loraTargetModelId = "qwen_image_2_1" },
                             enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1",
                             border = BorderStroke(
                                 1.dp,
                                 if (loraTargetModelId == "qwen_image_2_1") MyAiChampagneGold else MaterialTheme.colorScheme.outline
-                            )
+                            ),
+                            modifier = Modifier.weight(1f).height(44.dp)
                         ) {
                             Text("Qwen Base", color = if (loraTargetModelId == "qwen_image_2_1") MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
                         }
@@ -485,7 +495,8 @@ fun UpscaleModelManagerScreen(
                             border = BorderStroke(
                                 1.dp,
                                 if (loraTargetModelId == "qwen_image_2_1_turbo") MyAiChampagneGold else MaterialTheme.colorScheme.outline
-                            )
+                            ),
+                            modifier = Modifier.weight(1f).height(44.dp)
                         ) {
                             Text("Qwen Turbo", color = if (loraTargetModelId == "qwen_image_2_1_turbo") MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
                         }
