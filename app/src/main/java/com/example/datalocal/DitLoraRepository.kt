@@ -167,26 +167,200 @@ class DitLoraRepository(private val modelDir: File) {
             name.endsWith(".safetensors", ignoreCase = true)
     }
 
+    /**
+     * Accepts either stable-diffusion.cpp's native lora_down/lora_up naming or
+     * the Diffusers/PEFT lora_A/lora_B naming used by ChatR Qwen Image adapters.
+     * PEFT tensor data is unchanged; only Safetensors header keys are remapped.
+     */
     private fun validateSafetensorsLoraHeader(file: File) {
+        val (oldHeaderLength, header) = readSafetensorsHeader(file)
+        val metadata = header.optJSONObject("__metadata__")
+        val peftA = linkedMapOf<String, JSONObject>()
+        val peftB = linkedMapOf<String, JSONObject>()
+        val nativeDown = linkedMapOf<String, JSONObject>()
+        val nativeUp = linkedMapOf<String, JSONObject>()
+        val auxiliary = linkedMapOf<String, JSONObject>()
+        val keys = header.keys()
+
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key == "__metadata__") continue
+            val tensor = header.optJSONObject(key)
+                ?: throw IOException("Safetensors có tensor descriptor không hợp lệ.")
+            if (!tensor.has("shape") || !tensor.has("data_offsets")) {
+                throw IOException("Tensor LoRA thiếu shape hoặc data_offsets.")
+            }
+
+            val peftSuffix = when {
+                key.endsWith(".lora_A.weight") -> ".lora_A.weight"
+                key.endsWith(".lora_B.weight") -> ".lora_B.weight"
+                key.endsWith(".lora_A.default.weight") -> ".lora_A.default.weight"
+                key.endsWith(".lora_B.default.weight") -> ".lora_B.default.weight"
+                else -> null
+            }
+            if (peftSuffix != null) {
+                val base = key.removeSuffix(peftSuffix)
+                if (peftSuffix.contains("lora_A")) peftA[base] = tensor else peftB[base] = tensor
+                continue
+            }
+
+            val nativeKey = key.removePrefix("lora.")
+            when {
+                nativeKey.endsWith(".lora_down.weight") ->
+                    nativeDown[nativeKey.removeSuffix(".weight")] = tensor
+                nativeKey.endsWith(".lora_up.weight") ->
+                    nativeUp[nativeKey.removeSuffix(".weight")] = tensor
+                nativeKey.endsWith(".lora_down") -> nativeDown[nativeKey] = tensor
+                nativeKey.endsWith(".lora_up") -> nativeUp[nativeKey] = tensor
+                nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") ->
+                    auxiliary[nativeKey] = tensor
+                else -> throw IOException("Định dạng LoRA chưa được hỗ trợ: " + key)
+            }
+        }
+
+        if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
+            if (!modelDir.name.startsWith("qwen_image_2_1")) {
+                throw IOException("LoRA Diffusers/PEFT này chỉ được ánh xạ tự động cho Qwen Image 2.1.")
+            }
+            if (peftA.keys != peftB.keys || peftA.isEmpty()) {
+                throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
+            }
+            val normalized = JSONObject()
+            if (metadata != null) normalized.put("__metadata__", metadata)
+            peftA.forEach { (base, downTensor) ->
+                val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
+                validatePeftPairShapes(base, downTensor, upTensor)
+                val module = normalizeQwenPeftModule(base)
+                val downName = module + ".lora_down"
+                val upName = module + ".lora_up"
+                if (normalized.has(downName) || normalized.has(upName)) {
+                    throw IOException("Tên tensor LoRA bị trùng sau chuẩn hóa.")
+                }
+                normalized.put(downName, downTensor)
+                normalized.put(upName, upTensor)
+            }
+            rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+            return
+        }
+
+        if (nativeDown.isEmpty() || nativeDown.keys != nativeUp.keys) {
+            throw IOException("LoRA phải có đủ cặp tensor lora_down/lora_up hoặc lora_A/lora_B.")
+        }
+        val normalized = JSONObject()
+        if (metadata != null) normalized.put("__metadata__", metadata)
+        nativeDown.forEach { (base, downTensor) ->
+            val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
+            validatePeftPairShapes(base, downTensor, upTensor)
+            normalized.put(base, downTensor)
+            normalized.put(base.removeSuffix(".lora_down") + ".lora_up", upTensor)
+        }
+        auxiliary.forEach { (name, tensor) -> normalized.put(name, tensor) }
+        if (normalized.length() <= 1) {
+            throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
+        }
+        rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+    }
+
+    private fun normalizeQwenPeftModule(original: String): String {
+        var module = original.removePrefix("base_model.model.")
+        if (module.startsWith("transformer.")) module = module.removePrefix("transformer.")
+        if (!module.startsWith("transformer_blocks.") || module.contains('/') || module.contains("..")) {
+            throw IOException("Tensor PEFT không thuộc transformer Qwen Image 2.1: " + original)
+        }
+        return "model.diffusion_model." + module
+    }
+
+    private fun validatePeftPairShapes(
+        base: String,
+        downTensor: JSONObject,
+        upTensor: JSONObject
+    ) {
+        val downShape = downTensor.optJSONArray("shape")
+        val upShape = upTensor.optJSONArray("shape")
+        if (downShape == null || upShape == null || downShape.length() != 2 || upShape.length() != 2) {
+            throw IOException("LoRA chỉ hỗ trợ tensor tuyến tính 2D: " + base)
+        }
+        if (downShape.optInt(0, -1) <= 0 || downShape.optInt(1, -1) <= 0 ||
+            upShape.optInt(0, -1) <= 0 || upShape.optInt(1, -1) <= 0 ||
+            downShape.optInt(0, -1) != upShape.optInt(1, -1)) {
+            throw IOException("Rank lora_down/lora_up không khớp: " + base)
+        }
+    }
+
+    private fun readSafetensorsHeader(file: File): Pair<Long, JSONObject> {
         FileInputStream(file).use { input ->
             val prefix = ByteArray(8)
             readFully(input, prefix)
             val headerLength = ByteBuffer.wrap(prefix).order(ByteOrder.LITTLE_ENDIAN).long
-            if (headerLength <= 1L || headerLength > MAX_HEADER_BYTES || headerLength > file.length() - 8L)
+            if (headerLength <= 1L || headerLength > MAX_HEADER_BYTES ||
+                headerLength > file.length() - 8L) {
                 throw IOException("Header safetensors không hợp lệ.")
+            }
             val headerBytes = ByteArray(headerLength.toInt())
             readFully(input, headerBytes)
             val header = runCatching { JSONObject(String(headerBytes, StandardCharsets.UTF_8)) }
                 .getOrElse { throw IOException("Không đọc được header safetensors.", it) }
-            var tensorCount = 0
-            val keys = header.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                if (key == "__metadata__" || !key.contains("lora", ignoreCase = true)) continue
-                val tensor = header.optJSONObject(key) ?: continue
-                if (tensor.has("shape") && tensor.has("data_offsets")) tensorCount++
+            return headerLength to header
+        }
+    }
+
+    private fun rewriteSafetensorsHeader(file: File, oldHeaderLength: Long, header: JSONObject) {
+        val rawJson = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawJson.size % 8) % 8
+        val newHeaderBytes = rawJson + ByteArray(padding) { 0x20 }
+        if (newHeaderBytes.size > MAX_HEADER_BYTES) throw IOException("Header LoRA sau chuẩn hóa quá lớn.")
+
+        val temporary = File(file.parentFile, file.name + ".normalized")
+        val backup = File(file.parentFile, file.name + ".backup")
+        try {
+            FileInputStream(file).use { input ->
+                val oldPrefix = ByteArray(8)
+                readFully(input, oldPrefix)
+                val actualOldLength = ByteBuffer.wrap(oldPrefix).order(ByteOrder.LITTLE_ENDIAN).long
+                if (actualOldLength != oldHeaderLength) throw IOException("Safetensors đã thay đổi trong lúc nhập.")
+                skipFully(input, oldHeaderLength)
+                FileOutputStream(temporary).use { output ->
+                    val newPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+                        .putLong(newHeaderBytes.size.toLong()).array()
+                    output.write(newPrefix)
+                    output.write(newHeaderBytes)
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                    output.fd.sync()
+                }
             }
-            if (tensorCount == 0) throw IOException("Không tìm thấy tensor LoRA trong tệp safetensors đã chọn.")
+
+            if (backup.exists() && !backup.delete()) throw IOException("Không dọn được bản sao tạm.")
+            if (!file.renameTo(backup)) throw IOException("Không thể tạo bản sao an toàn trước khi chuẩn hóa.")
+            if (!temporary.renameTo(file)) {
+                backup.renameTo(file)
+                throw IOException("Không thể hoàn tất chuẩn hóa LoRA.")
+            }
+            backup.delete()
+        } catch (error: Exception) {
+            temporary.delete()
+            if (!file.exists() && backup.exists()) backup.renameTo(file)
+            throw error
+        }
+    }
+
+    private fun skipFully(input: FileInputStream, byteCount: Long) {
+        var remaining = byteCount
+        val scratch = ByteArray(8192)
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                val read = input.read(scratch, 0, minOf(scratch.size.toLong(), remaining).toInt())
+                if (read < 0) throw IOException("Safetensors payload bị cắt cụt.")
+                remaining -= read.toLong()
+            }
         }
     }
 
