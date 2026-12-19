@@ -5,6 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -83,4 +89,55 @@ class DitLoraSharedStorageTest {
             root.deleteRecursively()
         }
     }
+    @Test
+    fun `normalized PEFT adapter is not rewritten on every inference`() {
+        val root = createTempDir(prefix = "myai-lora-idempotent-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val adapter = File(shared, "sample-qwen.safetensors")
+            writeMinimalPeftAdapter(adapter)
+
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true) })
+            repository.setUseLoraEnabled(true)
+
+            assertEquals(1, repository.loadActive().size)
+            val normalizedBytes = adapter.readBytes()
+            assertEquals(1, repository.loadActive().size)
+            assertTrue(
+                "Already normalized adapter bytes must remain unchanged between generations",
+                normalizedBytes.contentEquals(adapter.readBytes())
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun writeMinimalPeftAdapter(file: File) {
+        val prefix = "base_model.model.transformer.transformer_blocks.0.attn.to_q"
+        val header = JSONObject().apply {
+            put("$prefix.lora_A.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(2).put(4))
+                .put("data_offsets", JSONArray().put(0).put(32)))
+            put("$prefix.lora_B.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(4).put(2))
+                .put("data_offsets", JSONArray().put(32).put(64)))
+        }
+        val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawHeader.size % 8) % 8
+        val paddedHeader = rawHeader + ByteArray(padding) { 0x20 }
+        val lengthPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(paddedHeader.size.toLong()).array()
+        file.outputStream().use { output ->
+            output.write(lengthPrefix)
+            output.write(paddedHeader)
+            output.write(ByteArray(64))
+        }
+    }
+
 }
