@@ -24,13 +24,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 data class ModelUrlProbeResult(
     val modelId: String,
@@ -1052,6 +1055,148 @@ class ModelDownloadManager(
                 )
             )
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Imports one or more files selected from the device.
+     *
+     * Multi-file DiT packages (including Qwen Image 2.1) are mapped from their
+     * original Hugging Face filenames to the exact Local Dream filenames, then
+     * staged as a ZIP so the existing verifier installs the complete package
+     * atomically from the user's perspective.
+     */
+    suspend fun importLocalModelFiles(
+        spec: AiModelSpec,
+        uris: List<Uri>,
+        currentlyLoadedModelId: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (uris.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Chưa chọn tệp model nào."))
+        }
+        if (currentlyLoadedModelId != null && currentlyLoadedModelId == spec.id) {
+            return@withContext Result.failure(
+                IllegalStateException("Model '${spec.displayName}' đang được nạp trong RAM/NPU. Hãy giải phóng model trước khi nhập tệp.")
+            )
+        }
+
+        val stagingDir = File(modelsRootDir, ".local_import_${spec.id}_${System.currentTimeMillis()}")
+        try {
+            if (!modelsRootDir.exists() && !modelsRootDir.mkdirs()) {
+                throw IOException("Không tạo được thư mục lưu model.")
+            }
+            if (!stagingDir.mkdirs()) throw IOException("Không tạo được thư mục tạm để nhập model.")
+
+            val stagedSources = uris.mapIndexed { index, uri ->
+                val displayName = resolveDisplayNameFromUri(uri)
+                    ?: throw IOException("Không đọc được tên tệp đã chọn.")
+                val stagedFile = File(stagingDir, "source_${index}.bin")
+                val input = if (uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
+                    FileInputStream(File(uri.path!!))
+                } else {
+                    context.contentResolver.openInputStream(uri)
+                } ?: throw IOException("Không mở được tệp: $displayName")
+                input.use { source ->
+                    FileOutputStream(stagedFile).use { target ->
+                        source.copyTo(target)
+                        target.fd.sync()
+                    }
+                }
+                if (!stagedFile.isFile || stagedFile.length() <= 0L) {
+                    throw IOException("Tệp rỗng hoặc không đọc được: $displayName")
+                }
+                displayName to stagedFile
+            }
+
+            val zipSources = stagedSources.filter { isZipFileHeader(it.second) }
+            if (zipSources.isNotEmpty()) {
+                if (stagedSources.size != 1) {
+                    throw IOException("Hãy chọn gói ZIP riêng, không chọn kèm các tệp thành phần khác.")
+                }
+                return@withContext importLocalModelFile(
+                    spec = spec,
+                    uri = Uri.fromFile(zipSources.single().second),
+                    currentlyLoadedModelId = currentlyLoadedModelId
+                )
+            }
+
+            val modelDir = getModelDir(spec.id)
+            val mappedFiles = linkedMapOf<String, Pair<com.example.modelcatalog.RequiredWeightFileSpec, File>>()
+            stagedSources.forEach { (sourceName, stagedFile) ->
+                val required = spec.requiredWeightFiles.firstOrNull { candidate ->
+                    val remoteName = candidate.remoteDownloadUrl
+                        ?.substringBefore('?')
+                        ?.substringAfterLast('/')
+                    sourceName.equals(candidate.fileName, ignoreCase = true) ||
+                        (!remoteName.isNullOrBlank() && sourceName.equals(remoteName, ignoreCase = true))
+                } ?: if (spec.requiredWeightFiles.size == 1) {
+                    spec.requiredWeightFiles.single()
+                } else {
+                    val alreadyMapped = mappedFiles.keys
+                    val missingCandidates = spec.requiredWeightFiles.filter { candidate ->
+                        candidate.fileName !in alreadyMapped &&
+                            !(File(modelDir, candidate.fileName).let {
+                                it.isFile && it.length() >= candidate.minValidSizeBytes
+                            })
+                    }
+                    missingCandidates.singleOrNull()
+                } ?: throw IOException(
+                    "Không xác định được thành phần của tệp '$sourceName'. Tệp hợp lệ cho model này: " +
+                        spec.requiredWeightFiles.joinToString { requiredFile ->
+                            val remoteName = requiredFile.remoteDownloadUrl?.substringBefore('?')?.substringAfterLast('/')
+                            if (remoteName.isNullOrBlank() || remoteName == requiredFile.fileName) {
+                                requiredFile.fileName
+                            } else {
+                                "${requiredFile.fileName} (nguồn: $remoteName)"
+                            }
+                        }
+                )
+
+                if (stagedFile.length() < required.minValidSizeBytes) {
+                    throw IOException(
+                        "Tệp '$sourceName' quá nhỏ cho thành phần ${required.fileName} " +
+                            "(tối thiểu ${required.minValidSizeBytes / 1024} KB)."
+                    )
+                }
+                if (mappedFiles.put(required.fileName, required to stagedFile) != null) {
+                    throw IOException("Bạn đã chọn nhiều tệp cùng ánh xạ tới ${required.fileName}.")
+                }
+            }
+
+            val missingAfterSelection = spec.requiredWeightFiles.filter { required ->
+                required.fileName !in mappedFiles &&
+                    !(File(modelDir, required.fileName).let {
+                        it.isFile && it.length() >= required.minValidSizeBytes
+                    })
+            }
+            if (missingAfterSelection.isNotEmpty()) {
+                throw IOException(
+                    "Model ${spec.displayName} cần đủ ${spec.requiredWeightFiles.size} thành phần. " +
+                        "Bạn còn thiếu: ${missingAfterSelection.joinToString { it.fileName }}. " +
+                        "Hãy chọn tất cả tệp còn thiếu trong một lần hoặc chọn gói ZIP đã giải nén đúng tên."
+                )
+            }
+
+            val bundle = File(stagingDir, "myai_model_bundle.zip")
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(bundle))).use { zip ->
+                mappedFiles.values.forEach { (required, source) ->
+                    zip.putNextEntry(ZipEntry(required.fileName))
+                    BufferedInputStream(FileInputStream(source)).use { input ->
+                        input.copyTo(zip)
+                    }
+                    zip.closeEntry()
+                }
+            }
+
+            importLocalModelFile(
+                spec = spec,
+                uri = Uri.fromFile(bundle),
+                currentlyLoadedModelId = currentlyLoadedModelId
+            )
+        } catch (error: Exception) {
+            Result.failure(error)
+        } finally {
+            stagingDir.deleteRecursively()
         }
     }
 
