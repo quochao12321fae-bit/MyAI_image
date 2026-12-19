@@ -285,6 +285,94 @@ private val DIT_LORA_CATALOG = listOf(
         description = "Được huấn luyện trên Turbo, nhưng cần thay VAE decoder và dùng condition embedding / chế độ albedo riêng. MyAI hiện chỉ nạp LoRA Transformer thường, nên chưa thể cài hoặc chạy đúng bộ 3D này.",
         infoUrl = "https://huggingface.co/IgorAherne/spellcast3d-marigold-albedo-qwen-image-2.1",
         modelIds = setOf("qwen_image_2_1_turbo")
+    
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "RefRes v5 — phục hồi ảnh & giữ nhận dạng",
+        fileName = "RefRes-v5-qwen-image-2.1.safetensors",
+        fileInfo = "638 MB · Turbo 8 bước · strength 1.0 · tối đa 9 ảnh nhận dạng",
+        description = "Phục hồi ảnh chân dung cũ/mờ bằng ảnh gốc và tối đa 9 ảnh tham chiếu nhận dạng (tổng tối đa 10 ảnh). Giữ gần đặc điểm khuôn mặt và bố cục; trigger không bắt buộc. Dùng 8 bước / CFG 1, strength 1.0. Chi tiết nhỏ được tái dựng, không phải khôi phục bằng chứng gốc. Qwen Research License, phi thương mại. Chạy trong MyAI cần kiểm tra tensor match trên checkpoint FP8.",
+        downloadUrl = "https://huggingface.co/hc0/RefRes/resolve/main/qwen-image-2.1/RefRes-v5-qwen-image-2.1.safetensors?download=true",
+        infoUrl = "https://huggingface.co/hc0/RefRes",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chỉnh sửa",
+        title = "Swap Illustration — thay nhân vật trong tranh 2D",
+        fileName = "anime-swap.safetensors",
+        fileInfo = "168 MB · rank 32 · Turbo 8 bước · strength 0.8",
+        description = "Thay người được chọn trong tranh minh họa 2D bằng nhân vật từ ảnh tham chiếu, giữ tư thế, biểu cảm, nền, bố cục và vẽ lại theo phong cách tranh gốc. Một ảnh cảnh + tối đa 4 ảnh nhân vật. Không dành cho ảnh chụp thật. Qwen Research License, phi thương mại. Đã có tệp tải; cần kiểm tra tensor match trên MyAI.",
+        downloadUrl = "https://huggingface.co/Kohei-Yamashita/swap-illustration-lora/resolve/main/anime-swap.safetensors?download=true",
+        infoUrl = "https://huggingface.co/Kohei-Yamashita/swap-illustration-lora",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Restore LoRA — phục hồi ảnh cũ/ảnh nén",
+        fileName = "",
+        fileInfo = "159 MB · thử nghiệm với Viggle Turbo · chưa xác minh trên FP8 MyAI",
+        description = "Giảm hiện tượng tạo texture quá gắt khi phóng to ảnh cũ, ảnh nén hoặc ảnh trầy xước; ưu tiên giữ bố cục và màu gần ảnh đầu vào. Tác giả thử với Viggle Turbo 8 bước và base INT8 ConvRot, chưa xác minh với checkpoint FP8 Turbo của MyAI. Strength tham khảo 1.0; ảnh nhòe thử 0.5. Chỉ mở nguồn, chưa cho tải trong ứng dụng.",
+        infoUrl = "https://huggingface.co/ausboss/Qwen-Image-2.1-Restore-LoRA",
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chỉnh sửa",
+        title = "Turbo Character Swap — thay người trong ảnh",
+        fileName = "",
+        fileInfo = "168 MB · Turbo 8 bước · giấy phép chưa rõ",
+        description = "Thay người trong ảnh cảnh bằng nhân vật từ ảnh tham chiếu; dùng hai ảnh: cảnh gốc và nhân vật mẫu. Giữ nền, ánh sáng và các thành phần còn lại. Model card ghi giấy phép 'other' nên MyAI chỉ mở trang nguồn, chưa cho cài/tải.",
+        infoUrl = "https://huggingface.co/akhaliq/Qwen-Image-2.1-Turbo-Character-Swap-LoRA",
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chỉnh sửa",
+        title = "ForceEdit Turbo — chỉnh sửa nhiều lượt",
+        fileName = "",
+        fileInfo = "32 MB · rank 16 · cần dual-encoder PAB",
+        description = "Dành cho chỉnh sửa ảnh liên tiếp nhiều lượt, hạn chế chi tiết bị trôi sau mỗi lần sửa. Cần cơ chế PAB đồng bộ hai encoder và quy trình riêng; runtime LoRA thường của MyAI chưa hỗ trợ nên chỉ mở nguồn, chưa thể kích hoạt.",
+        infoUrl = "https://huggingface.co/ming0531/ForceEdit-Qwen-Image-2.1-Turbo",
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Elusarca Detail Enhancer — tăng texture ảnh",
+        fileName = "",
+        fileInfo = "Image-to-Image · chưa xác minh trên Turbo",
+        description = "Tăng độ rõ và micro-texture cho ảnh đầu vào, phục hồi và phóng to sáng tạo. Chủ yếu dành cho Image-to-Image; dễ làm ảnh quá sắc nếu strength/prompt không phù hợp. Model card chưa xác nhận checkpoint Turbo riêng nên chỉ mở nguồn, chưa bật tải tự động.",
+        infoUrl = "https://huggingface.co/reverentelusarca/elusarcas-qwen-2.1-detail-enhancer-lora",
+        modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "PureLens Realism — chân dung & giải phẫu tự nhiên",
+        fileName = "",
+        fileInfo = "152 MB · Qwen Image 2.1 Base · link nguồn",
+        description = "Tập trung ảnh người chân thật, cấu trúc cơ thể và chi tiết da. Trigger p3r4l4ns. Tác giả ghi nhận đôi khi nền rối và thử nghiệm còn hạn chế; chưa xác nhận Turbo nên chỉ xuất hiện ở Base và mở trang nguồn.",
+        infoUrl = "https://civarchive.com/models/2728005?modelVersionId=3431103",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Lenovo Realism — ảnh điện thoại thiếu sáng",
+        fileName = "",
+        fileInfo = "Qwen Image 2.1 Base · strength 0.7 · trigger l3n0v0",
+        description = "Tạo phong cách ảnh chụp điện thoại bình dân: ánh sáng yếu, nhiễu ISO, màu đời thường và cảm giác ảnh nghiệp dư. Không phải LoRA tăng lỗ chân lông hay giải phẫu; chưa có xác minh Turbo. Chỉ mở trang nguồn.",
+        infoUrl = "https://huggingface.co/Danrisi/lenovo_qwen2.1",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Samsung Smartphone Realism — ảnh chụp tự nhiên",
+        fileName = "",
+        fileInfo = "Qwen Image 2.1 Base · trigger s2msun9",
+        description = "Phong cách ảnh chụp smartphone/candid, ánh sáng có sẵn và màu ảnh đời thường. Không phải LoRA chuyên tăng chi tiết từng bộ phận; chưa có xác minh Turbo. Chỉ mở trang nguồn.",
+        infoUrl = "https://huggingface.co/Danrisi/samsung_qwen2.1",
+        modelIds = setOf("qwen_image_2_1")
     )
 )
 
@@ -535,7 +623,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Tất cả", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                        listOf("Tất cả", "Không kiểm duyệt", "Chân thật", "Chỉnh sửa", "Anime", "Manga", "3D").forEach { category ->
                             FilterChip(
                                 selected = selectedCatalogCategory == category,
                                 onClick = { selectedCatalogCategory = category },
@@ -579,7 +667,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
                         }
                     }
-                    listOf("Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                    listOf("Không kiểm duyệt", "Chân thật", "Chỉnh sửa", "Anime", "Manga", "3D").forEach { category ->
                         val query = catalogSearch.trim()
                         val categoryItems = catalogForModel.filter {
                             it.category == category &&

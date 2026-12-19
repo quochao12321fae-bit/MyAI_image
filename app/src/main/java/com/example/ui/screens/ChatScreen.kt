@@ -182,6 +182,14 @@ fun ChatScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val activeModelEval = evaluatedModels.find { it.spec.id == activeModelId } ?: evaluatedModels.firstOrNull()
     val activeSpec = activeModelEval?.spec ?: ModelCatalogRegistry.allModels.first()
+    val modelMaxReferenceImages = when {
+        ModelTaskCapability.MULTI_REFERENCE in activeSpec.capabilities ->
+            activeSpec.parameterSpec.maxReferenceImages.coerceIn(1, 10)
+        ModelTaskCapability.IMAGE_TO_IMAGE in activeSpec.capabilities -> 1
+        else -> 0
+    }
+    val remainingReferenceSlots =
+        (modelMaxReferenceImages - generationConfig.referenceAttachments.size).coerceAtLeast(0)
     val language = userSettings.appLanguage
     val loadingModelId by viewModel.loadingModelId.collectAsState()
     val canUndoMask by viewModel.canUndoMask.collectAsState()
@@ -236,6 +244,14 @@ fun ChatScreen(
         if (uri != null) {
             viewModel.attachReferenceImageUri(uri)
         }
+    }
+
+    val multiplePhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(
+            maxItems = remainingReferenceSlots.coerceAtLeast(2)
+        )
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.attachReferenceImageUris(uris)
     }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
@@ -608,16 +624,22 @@ fun ChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    generationConfig.referenceAttachments.take(3).forEach { attachment ->
-                        AsyncImage(
-                            model = File(attachment.internalPath),
-                            contentDescription = label("Ảnh tham khảo", "Reference image", "参考图片"),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, MyAiChampagneGold, RoundedCornerShape(10.dp))
-                        )
+                    Row(
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        generationConfig.referenceAttachments.forEach { attachment ->
+                            AsyncImage(
+                                model = File(attachment.internalPath),
+                                contentDescription = label("Ảnh tham khảo", "Reference image", "参考图片"),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, MyAiChampagneGold, RoundedCornerShape(10.dp))
+                            )
+                        }
                     }
                     Text(
                         text = label(
@@ -628,7 +650,7 @@ fun ChatScreen(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.widthIn(min = 72.dp, max = 116.dp)
                     )
                     TextButton(onClick = { showEditOptions = !showEditOptions }) {
                         Text(
@@ -661,7 +683,7 @@ fun ChatScreen(
                     maxReferenceImages == 0 ->
                         "${activeSpec.displayName} không hỗ trợ đọc ảnh đầu vào. Ảnh sẽ không được gửi đến model."
                     activeSpec.localDreamBackendType == "qwen21" ->
-                        "${activeSpec.displayName}: tối đa $maxReferenceImages ảnh đầu vào. Ảnh tham chiếu giữ nguyên tỷ lệ và độ phân giải gốc (tối đa 8192 px cạnh dài)."
+                        "${activeSpec.displayName}: tối đa $maxReferenceImages ảnh đầu vào theo giới hạn Qwen. Ảnh giữ tỷ lệ, tối đa 8192 px cạnh dài; càng nhiều ảnh càng tốn RAM/NPU."
                     else ->
                         "${activeSpec.displayName}: tối đa $maxReferenceImages ảnh đầu vào theo khả năng model."
                 },
@@ -799,6 +821,7 @@ fun ChatScreen(
                                 ) {
                                     DropdownMenuItem(
                                         text = { Text(label("Ảnh từ điện thoại", "Choose photo", "选择照片")) },
+                                        enabled = remainingReferenceSlots > 0,
                                         leadingIcon = {
                                             Icon(
                                                 Icons.Outlined.AddPhotoAlternate,
@@ -808,9 +831,15 @@ fun ChatScreen(
                                         },
                                         onClick = {
                                             showAttachMenu = false
-                                            photoPickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
+                                            if (remainingReferenceSlots > 1) {
+                                                multiplePhotoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            } else {
+                                                photoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
                                         }
                                     )
                                     DropdownMenuItem(

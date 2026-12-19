@@ -907,74 +907,88 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun attachReferenceImageUri(uri: Uri) {
-        viewModelScope.launch {
-            val model = ModelCatalogRegistry.findById(_activeModelId.value)
-            if (model == null) {
-                _statusBannerMessage.value = "Chưa chọn được model để đọc ảnh đầu vào."
-                return@launch
-            }
-            val supportsSingle = ModelTaskCapability.IMAGE_TO_IMAGE in model.capabilities
-            val supportsMultiple = ModelTaskCapability.MULTI_REFERENCE in model.capabilities
-            if (!supportsSingle && !supportsMultiple) {
-                _statusBannerMessage.value =
-                    "${model.displayName} không hỗ trợ đọc ảnh đầu vào/ảnh tham chiếu. Hãy chọn model có Image-to-Image."
-                return@launch
-            }
-            val maxReferences = if (supportsMultiple) {
-                model.parameterSpec.maxReferenceImages.coerceAtLeast(1)
-            } else {
-                1
-            }
-            val currentCount = _generationConfig.value.referenceAttachments.size
-            if (currentCount >= maxReferences) {
-                _statusBannerMessage.value =
-                    "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; hiện đã có $currentCount ảnh. Hãy xóa một ảnh trước khi thêm."
-                return@launch
-            }
+        attachReferenceImageUris(listOf(uri))
+    }
 
-            val isQwenReferenceModel = model.localDreamBackendType == "qwen21"
-            val referenceDecodeMaxDimension = if (isQwenReferenceModel) 8192 else 1280
-            val cropRatio = _generationConfig.value.cropRatioOption
-            val result = workspaceRepository.importAndPrepareReferenceImage(
-                uri = uri,
-                cropAspectRatio = cropRatio,
-                maxDimension = referenceDecodeMaxDimension
-            )
-            result.onSuccess { attachment ->
-                var rejectedAtLimit = false
-                _generationConfig.update { current ->
-                    if (current.referenceAttachments.size >= maxReferences) {
-                        rejectedAtLimit = true
-                        current
-                    } else {
-                        val updatedList = current.referenceAttachments + attachment
-                        val nextEditMode = when {
-                            updatedList.size > 1 && supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
-                            current.editMode in model.capabilities -> current.editMode
-                            supportsSingle -> ModelTaskCapability.IMAGE_TO_IMAGE
-                            supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
-                            else -> current.editMode
-                        }
-                        current.copy(referenceAttachments = updatedList, editMode = nextEditMode)
-                    }
-                }
-                if (rejectedAtLimit) {
-                    File(attachment.internalPath).delete()
-                    _statusBannerMessage.value =
-                        "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; không thể thêm ảnh thứ ${currentCount + 1}."
-                } else {
-                    val resolutionNote = if (isQwenReferenceModel) {
-                        "Qwen giữ tỷ lệ và độ phân giải ảnh đầu vào (giới hạn cạnh dài 8192 px)."
-                    } else {
-                        "Ảnh được chuẩn bị theo giới hạn 1280 px của model."
-                    }
-                    _statusBannerMessage.value =
-                        "Đã thêm ảnh ${attachment.width}×${attachment.height}. Model nhận tối đa $maxReferences ảnh. $resolutionNote"
-                }
-            }.onFailure { err ->
-                _statusBannerMessage.value = err.message ?: "Lỗi khi xử lý ảnh tham chiếu."
+    /** Imports a multi-selection sequentially so model limits and ordering stay deterministic. */
+    fun attachReferenceImageUris(uris: List<Uri>) {
+        val distinctUris = uris.distinct()
+        if (distinctUris.isEmpty()) return
+        viewModelScope.launch {
+            distinctUris.forEach { uri ->
+                attachReferenceImageUriInternal(uri)
             }
         }
+    }
+
+    private suspend fun attachReferenceImageUriInternal(uri: Uri) {
+        val model = ModelCatalogRegistry.findById(_activeModelId.value)
+        if (model == null) {
+            _statusBannerMessage.value = "Chưa chọn được model để đọc ảnh đầu vào."
+            return
+        }
+        val supportsSingle = ModelTaskCapability.IMAGE_TO_IMAGE in model.capabilities
+        val supportsMultiple = ModelTaskCapability.MULTI_REFERENCE in model.capabilities
+        if (!supportsSingle && !supportsMultiple) {
+            _statusBannerMessage.value =
+                "${model.displayName} không hỗ trợ đọc ảnh đầu vào/ảnh tham chiếu. Hãy chọn model có Image-to-Image."
+            return
+        }
+        val maxReferences = if (supportsMultiple) {
+            model.parameterSpec.maxReferenceImages.coerceAtLeast(1)
+        } else {
+            1
+        }
+        val currentCount = _generationConfig.value.referenceAttachments.size
+        if (currentCount >= maxReferences) {
+            _statusBannerMessage.value =
+                "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; hiện đã có $currentCount ảnh. Hãy xóa một ảnh trước khi thêm."
+            return
+        }
+
+        val isQwenReferenceModel = model.localDreamBackendType == "qwen21"
+        val referenceDecodeMaxDimension = if (isQwenReferenceModel) 8192 else 1280
+        val cropRatio = _generationConfig.value.cropRatioOption
+        val result = workspaceRepository.importAndPrepareReferenceImage(
+            uri = uri,
+            cropAspectRatio = cropRatio,
+            maxDimension = referenceDecodeMaxDimension
+        )
+        result.onSuccess { attachment ->
+            var rejectedAtLimit = false
+            _generationConfig.update { current ->
+                if (current.referenceAttachments.size >= maxReferences) {
+                    rejectedAtLimit = true
+                    current
+                } else {
+                    val updatedList = current.referenceAttachments + attachment
+                    val nextEditMode = when {
+                        updatedList.size > 1 && supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
+                        current.editMode in model.capabilities -> current.editMode
+                        supportsSingle -> ModelTaskCapability.IMAGE_TO_IMAGE
+                        supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
+                        else -> current.editMode
+                    }
+                    current.copy(referenceAttachments = updatedList, editMode = nextEditMode)
+                }
+            }
+            if (rejectedAtLimit) {
+                File(attachment.internalPath).delete()
+                _statusBannerMessage.value =
+                    "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; không thể thêm ảnh thứ ${currentCount + 1}."
+            } else {
+                val resolutionNote = if (isQwenReferenceModel) {
+                    "Qwen giữ tỷ lệ và độ phân giải ảnh đầu vào (giới hạn cạnh dài 8192 px)."
+                } else {
+                    "Ảnh được chuẩn bị theo giới hạn 1280 px của model."
+                }
+                _statusBannerMessage.value =
+                    "Đã thêm ảnh ${attachment.width}×${attachment.height}. Model nhận tối đa $maxReferences ảnh. $resolutionNote"
+            }
+        }.onFailure { err ->
+            _statusBannerMessage.value = err.message ?: "Lỗi khi xử lý ảnh tham chiếu."
+        }
+
     }
 
     fun useGeneratedImageAsReference(imagePath: String, mode: ModelTaskCapability = ModelTaskCapability.IMAGE_TO_IMAGE) {
@@ -1029,15 +1043,26 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             fileSizeKb = (file.length() / 1024L).coerceAtLeast(1L),
             aspectRatioLabel = "${width / ratioGcd}:${height / ratioGcd}"
         )
-        _generationConfig.update {
-            it.copy(
-                referenceAttachments = listOf(attachment),
-                editMode = effectiveMode
-            )
+        val currentReferences = _generationConfig.value.referenceAttachments
+        if (currentReferences.any { it.internalPath == attachment.internalPath }) {
+            _statusBannerMessage.value = "Ảnh này đã nằm trong danh sách tham chiếu."
+            return
+        }
+        if (currentReferences.size >= maxReferences) {
+            _statusBannerMessage.value =
+                "${spec.displayName} đã đạt giới hạn $maxReferences ảnh tham chiếu; hãy xóa một ảnh trước."
+            return
+        }
+        _generationConfig.update { current ->
+            val updated = current.referenceAttachments + attachment
+            val nextMode = if (updated.size > 1 && supportsMultiple) {
+                ModelTaskCapability.MULTI_REFERENCE
+            } else effectiveMode
+            current.copy(referenceAttachments = updated, editMode = nextMode)
         }
         _currentDestination.value = MainDestination.CHAT
         _statusBannerMessage.value =
-            "Đã chọn ảnh ${width}×${height} làm tham chiếu. ${spec.displayName} nhận tối đa $maxReferences ảnh."
+            "Đã thêm ảnh ${width}×${height} vào tham chiếu (${currentReferences.size + 1}/$maxReferences)."
     }
 
     fun removeReferenceAttachment(path: String) {

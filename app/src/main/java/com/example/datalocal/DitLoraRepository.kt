@@ -344,10 +344,12 @@ class DitLoraRepository(private val modelDir: File) {
     private fun compatibilityFor(file: File): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = modelDir.name
         val curated = when (file.name) {
-            "Q2.1_Quality_lora.safetensors",
+            "Q2.1_Quality_lora.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Được công bố cho Qwen 2.1; tác giả có thử trên Turbo INT8 ConvRot nhưng MyAI dùng checkpoint FP8, cần xác minh tensor.")
             "Q2.1_id_lora.safetensors" ->
-                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
-                    "Đã khai báo cho Qwen Image 2.1 Turbo.")
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "ID được huấn luyện trên Turbo cùng Quality strength 1.0; cần bật cặp và kiểm tra tensor match trên checkpoint FP8 MyAI.")
             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
             "chatrlabs-omni-turbo-8step-fp32.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
@@ -363,6 +365,12 @@ class DitLoraRepository(private val modelDir: File) {
             "qwen-image-2.1-turbo-manga-lora-v2.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
                     "LoRA dành cho Qwen Image 2.1 Turbo; cần dùng đúng strength được tác giả khuyến nghị.")
+            "RefRes-v5-qwen-image-2.1.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "RefRes v5 được công bố hỗ trợ Qwen Image 2.1 Turbo 8 bước; MyAI vẫn cần kiểm tra tensor match trên checkpoint FP8.")
+            "anime-swap.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Swap Illustration được công bố tải và chạy trên Qwen Image 2.1 Turbo; cần kiểm tra tensor match trên MyAI.")
             "filmstills_qwen21.safetensors",
             "nicegirls_v2_qwen21.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
