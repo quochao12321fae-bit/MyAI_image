@@ -1087,7 +1087,7 @@ class ModelDownloadManager(
             }
             if (!stagingDir.mkdirs()) throw IOException("Không tạo được thư mục tạm để nhập model.")
 
-            val stagedSources = uris.mapIndexed { index, uri ->
+            val selectedSources = uris.mapIndexed { index, uri ->
                 val displayName = resolveDisplayNameFromUri(uri)
                     ?: throw IOException("Không đọc được tên tệp đã chọn.")
                 val stagedFile = File(stagingDir, "source_${index}.bin")
@@ -1108,16 +1108,20 @@ class ModelDownloadManager(
                 displayName to stagedFile
             }
 
-            val zipSources = stagedSources.filter { isZipFileHeader(it.second) }
-            if (zipSources.isNotEmpty()) {
-                if (stagedSources.size != 1) {
-                    throw IOException("Hãy chọn gói ZIP riêng, không chọn kèm các tệp thành phần khác.")
-                }
-                return@withContext importLocalModelFile(
-                    spec = spec,
-                    uri = Uri.fromFile(zipSources.single().second),
-                    currentlyLoadedModelId = currentlyLoadedModelId
-                )
+            val zipSources = selectedSources.filter { isZipFileHeader(it.second) }
+            if (zipSources.isNotEmpty() && selectedSources.size != 1) {
+                throw IOException("Hãy chọn gói ZIP riêng, không chọn kèm các tệp thành phần khác.")
+            }
+            val stagedSources = if (zipSources.isNotEmpty()) {
+                val extractedDir = File(stagingDir, "zip_contents").apply { mkdirs() }
+                unzipPackageArchive(zipSources.single().second, extractedDir)
+                extractedDir.walkTopDown()
+                    .filter { it.isFile }
+                    .map { it.name to it }
+                    .toList()
+                    .ifEmpty { throw IOException("Gói ZIP không chứa tệp model nào.") }
+            } else {
+                selectedSources
             }
 
             val modelDir = getModelDir(spec.id)
