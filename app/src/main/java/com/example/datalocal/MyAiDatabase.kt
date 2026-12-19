@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ConversationSummaryEntity::class,
         ImageGenerationExperienceEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MyAiDatabase : RoomDatabase() {
@@ -103,6 +103,18 @@ abstract class MyAiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Non-destructive v3 -> v4 migration: existing conversations remain intact
+         * and are initialized as unpinned.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `conversations` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: MyAiDatabase? = null
 
@@ -115,7 +127,7 @@ abstract class MyAiDatabase : RoomDatabase() {
                 )
                     // IMPORTANT: database migrations must be explicit to preserve user memories.
                     // Without one, Room fails safely rather than destroying stored conversations.
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
