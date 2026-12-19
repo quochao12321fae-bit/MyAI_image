@@ -293,7 +293,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(modelId, modelsRootDir) {
-        DitLoraRepository(File(modelsRootDir, modelId))
+        DitLoraRepository(
+            modelDir = File(modelsRootDir, modelId),
+            sharedLoraDir = File(modelsRootDir, "shared_dit_loras/adapters")
+        )
     }
     var adapters by remember(modelId) { mutableStateOf(emptyList<ManagedDitLora>()) }
     var useLoras by remember(modelId) { mutableStateOf(false) }
