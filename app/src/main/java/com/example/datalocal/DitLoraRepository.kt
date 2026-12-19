@@ -244,7 +244,9 @@ class DitLoraRepository(
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             val updated = list().toMutableList()
-            updated += ManagedDitLora(destination.name, true, 1.0f, destination.length())
+            // User-imported adapters without an authoritative model target stay OFF
+            // until the user reviews the compatibility warning and enables them.
+            updated += ManagedDitLora(destination.name, false, 1.0f, destination.length())
             save(updated)
             return destination.name
         } catch (error: Exception) {
