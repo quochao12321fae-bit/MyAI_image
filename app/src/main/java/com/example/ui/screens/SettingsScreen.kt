@@ -574,7 +574,7 @@ fun SettingsScreen(
                         Text(l("Độ phân giải tối đa", "Maximum resolution", "最高分辨率"), style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val caps = if (selectedModel?.spec?.localDreamBackendType in setOf("klein", "zimage", "qwen21", "krea2turbo")) {
-                                listOf(512, 768, 1024, 2048)
+                                listOf(512, 768, 1024, 1536, 2048)
                             } else {
                                 listOf(512, 768, 1024)
                             }
