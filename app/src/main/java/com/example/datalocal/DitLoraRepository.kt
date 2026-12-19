@@ -218,7 +218,7 @@ class DitLoraRepository(private val modelDir: File) {
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
-            val updated = list().toMutableList()
+            val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
             updated += ManagedDitLora(destination.name, true, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
             save(updated)
             return destination.name
