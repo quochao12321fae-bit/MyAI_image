@@ -865,7 +865,9 @@ class LocalDreamImageSynthesizer(
             doOutput = true
             doInput = true
             connectTimeout = 5_000
-            readTimeout = 300_000
+            // Inactivity timeout between SSE reads, not a total generation limit.
+            // VAE decode at 1.5K/2K can be silent for several minutes on mobile.
+            readTimeout = 15 * 60_000
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "text/event-stream")
         }
@@ -888,6 +890,7 @@ class LocalDreamImageSynthesizer(
             var finalBitmap: Bitmap? = null
             var finalSeed: Long = request.seed
             var finalStepsExecuted = totalSteps
+            EngineDiagnosticLogger.info("LocalDreamHTTP", "Đã kết nối SSE; đang chờ tiến trình sinh ảnh và VAE decode.")
 
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
                 var line: String?
@@ -909,6 +912,9 @@ class LocalDreamImageSynthesizer(
                             val step = event.optInt("step", 1)
                             val total = event.optInt("total_steps", totalSteps).coerceAtLeast(1)
                             finalStepsExecuted = total
+                            if (step == 1 || step == total || step % 5 == 0) {
+                                EngineDiagnosticLogger.info("LocalDreamHTTP", "Denoising $step/$total; elapsed=${SystemClock.elapsedRealtime() - startWallClockMs}ms")
+                            }
                             onProgress(
                                 GenerationProgress(
                                     stageName = "Local Dream Denoising Step $step/$total",
@@ -930,6 +936,7 @@ class LocalDreamImageSynthesizer(
                             finalSeed = event.optLong("seed", request.seed)
                             val decodedBytes = Base64.decode(imgBase64, Base64.DEFAULT)
 
+                            EngineDiagnosticLogger.info("LocalDreamHTTP", "Nhận gói complete: ${outW}x${outH}, channels=$channels, format=$format, bytes=${decodedBytes.size}. Đang giải mã ảnh.")
                             finalBitmap = when (format) {
                                 "png", "jpeg", "jpg", "webp" -> {
                                     BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
@@ -990,19 +997,45 @@ class LocalDreamImageSynthesizer(
             val imageFile = File(outputImagesDir, "$fileBaseName.png")
             val thumbFile = File(outputThumbsDir, "${fileBaseName}_thumb.jpg")
 
+            EngineDiagnosticLogger.info("LocalDreamHTTP", "Đang lưu ảnh gốc PNG ${outWidth}x${outHeight}.")
             FileOutputStream(imageFile).use { out ->
-                resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                val compressed = resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+                check(compressed) { "Bitmap.compress không thể mã hóa ảnh PNG." }
+            }
+            check(imageFile.isFile && imageFile.length() > 8L) { "Tệp PNG không được tạo hoặc có kích thước không hợp lệ." }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(imageFile.absolutePath, bounds)
+            check(bounds.outWidth == outWidth && bounds.outHeight == outHeight) {
+                "Ảnh PNG lưu ra không hợp lệ (${bounds.outWidth}x${bounds.outHeight}, mong đợi ${outWidth}x${outHeight})."
             }
 
-            val thumbScale = min(256f / outWidth.toFloat(), 256f / outHeight.toFloat()).coerceAtMost(1f)
-            val thumbW = (outWidth * thumbScale).toInt().coerceAtLeast(64)
-            val thumbH = (outHeight * thumbScale).toInt().coerceAtLeast(64)
-            val thumbBitmap = Bitmap.createScaledBitmap(resultBitmap, thumbW, thumbH, true)
-            FileOutputStream(thumbFile).use { out ->
-                thumbBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            // Thumbnail is best-effort: never discard a valid full-resolution image because
+            // the device cannot allocate memory for the 256px preview.
+            var thumbnailReady = false
+            try {
+                val thumbScale = min(256f / outWidth.toFloat(), 256f / outHeight.toFloat()).coerceAtMost(1f)
+                val thumbW = (outWidth * thumbScale).toInt().coerceAtLeast(64)
+                val thumbH = (outHeight * thumbScale).toInt().coerceAtLeast(64)
+                val thumbBitmap = Bitmap.createScaledBitmap(resultBitmap, thumbW, thumbH, true)
+                try {
+                    FileOutputStream(thumbFile).use { out ->
+                        val compressed = thumbBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                        out.flush()
+                        check(compressed) { "Không mã hóa được thumbnail JPEG." }
+                    }
+                    thumbnailReady = thumbFile.isFile && thumbFile.length() > 0L
+                } finally {
+                    if (thumbBitmap !== resultBitmap) thumbBitmap.recycle()
+                }
+            } catch (thumbError: Throwable) {
+                thumbFile.delete()
+                EngineDiagnosticLogger.warn("LocalDreamHTTP", "Không tạo được thumbnail; vẫn giữ ảnh gốc: ${thumbError.message}")
+            } finally {
+                resultBitmap.recycle()
             }
-            if (thumbBitmap != resultBitmap) thumbBitmap.recycle()
-            resultBitmap.recycle()
+            EngineDiagnosticLogger.info("LocalDreamHTTP", "Ảnh gốc đã lưu và xác thực: ${imageFile.length()} bytes; thumbnail=${if (thumbnailReady) "OK" else "bỏ qua"}.")
+
 
             // Private, local inference receipt. It proves what request was sent and which PNG
             // was written; it DOES NOT certify semantic correctness or Hexagon utilization.
@@ -1066,7 +1099,7 @@ class LocalDreamImageSynthesizer(
 
             GenerationOutput(
                 imageFile = imageFile,
-                thumbnailFile = thumbFile,
+                thumbnailFile = if (thumbnailReady) thumbFile else imageFile,
                 width = outWidth,
                 height = outHeight,
                 seed = finalSeed,
