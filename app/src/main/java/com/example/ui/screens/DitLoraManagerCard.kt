@@ -269,7 +269,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
-                    "Qwen Image 2.1 Turbo đã có sẵn tăng tốc 8 bước. Nên dùng LoRA phong cách, chân thực hoặc Omni tương thích; không chồng thêm Turbo 8-step LoRA lên model này.",
+                    "Qwen Image 2.1 Turbo đã có sẵn lịch 8 bước. Chỉ bật adapter được huấn luyện và xác minh riêng cho Turbo. LoRA Base không được xem là tương thích chỉ vì cùng tên kiến trúc. ChatRLabs Omni cần quy trình ghép Omni + Turbo riêng; không cài như một LoRA đơn. Photorealism và 3D đa dụng chỉ hiển thị khi có adapter Turbo đã xác minh.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
