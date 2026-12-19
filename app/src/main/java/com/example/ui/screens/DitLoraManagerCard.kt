@@ -60,10 +60,21 @@ private val DIT_LORA_CATALOG = listOf(
         title = "ChatR Labs Uncensored Omni v0.1",
         fileName = "chatrlabs-omni-lora-v0.1-bf16.safetensors",
         fileInfo = "671 MB · PEFT / BF16 · strength khởi điểm 0.8",
-        description = "Tạo ảnh và chỉnh ảnh. Huấn luyện trên Qwen Image 2.1 Base, không phải Turbo riêng; cùng kiến trúc Qwen 2.1 nên được đánh dấu thử nghiệm trên Turbo. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
+        description = "Adapter Omni cho Qwen Image 2.1 Base. Để chạy chế độ Omni Turbo, phải dùng CÙNG adapter Turbo 8-step bên dưới; không gắn riêng lên checkpoint Qwen Image 2.1 Turbo. Strength khuyến nghị 1.0. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "ChatR Labs Omni Turbo 8-step companion",
+        fileName = "chatrlabs-omni-turbo-8step-fp32.safetensors",
+        fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 8 steps / CFG 1",
+        description = "Adapter tăng tốc được huấn luyện cho Omni đã hợp nhất. BẮT BUỘC dùng cùng ChatR Labs Omni v0.1 ở trên trên model Qwen Image 2.1 Base. MyAI sẽ bật/tắt hai file theo cặp; không dùng file này một mình hoặc trên checkpoint Turbo gốc. Cần xác minh lịch FlowMatch shift_terminal=None ở native engine trước khi đánh dấu tương thích hoàn toàn.",
+        downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors?download=true",
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
+        initialStrength = 1.0f,
         modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
@@ -267,6 +278,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            if (modelId == "qwen_image_2_1") {
+                Text(
+                    "CHẾ ĐỘ CHATRLABS OMNI TURBO: tải đủ cả hai file Omni v0.1 và Omni Turbo 8-step. MyAI áp dụng chúng như một cặp trên Qwen Image 2.1 Base; không thay bằng checkpoint Turbo gốc. Thiết lập 8 bước / CFG 1 chỉ được xác nhận sau khi native engine hỗ trợ đúng FlowMatch schedule shift_terminal=None. Trước khi có xác nhận đó, chế độ này được xem là thử nghiệm, chưa phải bản tương thích đã kiểm chứng.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
                     "Qwen Image 2.1 Turbo đã có sẵn lịch 8 bước. Chỉ bật adapter được huấn luyện và xác minh riêng cho Turbo. LoRA Base không được xem là tương thích chỉ vì cùng tên kiến trúc. ChatRLabs Omni cần quy trình ghép Omni + Turbo riêng; không cài như một LoRA đơn. Photorealism và 3D đa dụng chỉ hiển thị khi có adapter Turbo đã xác minh.",
@@ -327,7 +346,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             Checkbox(
                                                 checked = entry.fileName in selectedCatalogFileNames,
                                                 onCheckedChange = { checked ->
-                                                    selectedCatalogFileNames = if (checked) {
+                                                    val omniPair = setOf(
+                                                        "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+                                                        "chatrlabs-omni-turbo-8step-fp32.safetensors"
+                                                    )
+                                                    selectedCatalogFileNames = if (entry.fileName in omniPair) {
+                                                        if (checked) selectedCatalogFileNames + omniPair
+                                                        else selectedCatalogFileNames - omniPair
+                                                    } else if (checked) {
                                                         selectedCatalogFileNames + entry.fileName
                                                     } else {
                                                         selectedCatalogFileNames - entry.fileName
@@ -417,11 +443,23 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                 onCheckedChange = { enabled ->
                                     if (enabled && !adapter.enabled && selectedCount >= 8) {
                                         status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
-                                    } else persistAdapters(
-                                        adapters.map {
-                                            if (it.fileName == adapter.fileName) it.copy(enabled = enabled) else it
+                                    } else {
+                                        val omniPair = setOf(
+                                            "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+                                            "chatrlabs-omni-turbo-8step-fp32.safetensors"
+                                        )
+                                        val pairMember = adapter.fileName in omniPair
+                                        val updated = adapters.map {
+                                            if (pairMember && it.fileName in omniPair) {
+                                                it.copy(enabled = enabled, strength = 1.0f)
+                                            } else if (it.fileName == adapter.fileName) {
+                                                it.copy(enabled = enabled)
+                                            } else it
                                         }
-                                    )
+                                        if (pairMember && updated.count { it.fileName in omniPair } != 2) {
+                                            status = "Cần tải đủ cả Omni v0.1 và Omni Turbo 8-step trước khi bật chế độ này."
+                                        } else persistAdapters(updated)
+                                    }
                                 },
                                 enabled = !busy
                             )
