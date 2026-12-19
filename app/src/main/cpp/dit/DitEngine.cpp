@@ -269,6 +269,16 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
     }
     gen.ref_images = reference_images.data();
     gen.ref_images_count = static_cast<int>(reference_images.size());
+    // Never route Z-Image Turbo references through the FLUX.2 preset.
+    // The official Turbo checkpoint is text-to-image only; Z-Image-Edit /
+    // Omni-Base are separate editing variants and are not interchangeable.
+    // Qwen Base and Turbo intentionally share the Qwen native model kind.
+    if (ctx->kind == DIT_MODEL_Z_IMAGE) {
+      ctx->last_error =
+          "Z-Image Turbo does not support native image editing/reference conditioning. "
+          "Select an image-edit model instead.";
+      return false;
+    }
     gen.ref_image_args =
         ctx->kind == DIT_MODEL_QWEN_IMAGE_2_1
             ? "preset=qwen"
