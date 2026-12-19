@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -471,6 +472,16 @@ fun HistoryAndMemoryScreen(
                                     )
                                 }
                                 if (!historySelectionMode) {
+                                    IconButton(
+                                        onClick = { viewModel.toggleConversationPin(conv) },
+                                        modifier = Modifier.testTag("history_pin_${conv.id}")
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.PushPin,
+                                            contentDescription = if (conv.isPinned) "Bỏ ghim" else "Ghim cuộc trò chuyện",
+                                            tint = if (conv.isPinned) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     IconButton(onClick = {
                                         conversationRenameDraft = conv.title
                                         editingConversation = conv
