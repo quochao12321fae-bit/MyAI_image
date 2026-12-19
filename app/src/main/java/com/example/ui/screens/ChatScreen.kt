@@ -172,7 +172,6 @@ fun ChatScreen(
     latestResearchResult: ResearchSynthesisResult?,
     onOpenDrawer: () -> Unit
 ) {
-    val preflight by viewModel.promptPreflight.collectAsState()
     val userSettings by viewModel.appSettings.collectAsState()
     val feedbackTick by viewModel.feedbackTick.collectAsState()
     val isUpscaling by viewModel.isUpscaling.collectAsState()
@@ -226,23 +225,6 @@ fun ChatScreen(
         draftPrompt = ""
         keyboardController?.hide()
         focusManager.clearFocus()
-    }
-
-    if (preflight?.requiresReview == true) {
-        PromptPreflightReviewDialog(
-            review = preflight!!,
-            selectedLanguage = userSettings.appLanguage,
-            onDismiss = {
-                val restore = pendingPrompt ?: preflight!!.originalPrompt
-                viewModel.dismissPromptPreflight()
-                pendingPrompt = null
-                draftPrompt = restore
-                viewModel.updatePrompt(restore)
-            },
-            onApprove = { prompt, negative, includeRefs, applyPrecision ->
-                viewModel.approvePromptPreflight(prompt, negative, includeRefs, applyPrecision)
-            }
-        )
     }
 
     var showAdvancedSheet by remember { mutableStateOf(false) }
@@ -667,6 +649,27 @@ fun ChatScreen(
                     }
                 }
             }
+            val supportsSingleReference = ModelTaskCapability.IMAGE_TO_IMAGE in activeSpec.capabilities
+            val supportsMultipleReferences = ModelTaskCapability.MULTI_REFERENCE in activeSpec.capabilities
+            val maxReferenceImages = when {
+                supportsMultipleReferences -> activeSpec.parameterSpec.maxReferenceImages.coerceAtLeast(1)
+                supportsSingleReference -> 1
+                else -> 0
+            }
+            Text(
+                text = when {
+                    maxReferenceImages == 0 ->
+                        "${activeSpec.displayName} không hỗ trợ đọc ảnh đầu vào. Ảnh sẽ không được gửi đến model."
+                    activeSpec.localDreamBackendType == "qwen21" ->
+                        "${activeSpec.displayName}: tối đa $maxReferenceImages ảnh đầu vào. Ảnh tham chiếu giữ nguyên tỷ lệ và độ phân giải gốc (tối đa 8192 px cạnh dài)."
+                    else ->
+                        "${activeSpec.displayName}: tối đa $maxReferenceImages ảnh đầu vào theo khả năng model."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (maxReferenceImages == 0) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)
+            )
             if (showEditOptions && !keyboardVisible) {
                 ReferenceAttachmentsStrip(
                     attachments = generationConfig.referenceAttachments,
