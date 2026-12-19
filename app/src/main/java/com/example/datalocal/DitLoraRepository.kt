@@ -67,7 +67,23 @@ class DitLoraRepository(private val modelDir: File) {
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
-        return list().filter { it.enabled }
+        val active = list().filter { it.enabled }
+        // ChatRLabs Omni Turbo is a two-adapter composition for the Qwen
+        // Image 2.1 Base checkpoint. Applying only one half is an invalid
+        // configuration, so fail closed before sending a generation request.
+        if (modelDir.name == "qwen_image_2_1") {
+            val omniFiles = setOf(
+                "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+                "chatrlabs-omni-turbo-8step-fp32.safetensors"
+            )
+            val activeOmniFiles = active.map { it.fileName }.filter { it in omniFiles }.toSet()
+            if (activeOmniFiles.isNotEmpty() && activeOmniFiles != omniFiles) {
+                throw IOException(
+                    "ChatRLabs Omni Turbo cần bật đồng thời cả Omni v0.1 và Omni Turbo 8-step."
+                )
+            }
+        }
+        return active
     }
 
     @Synchronized
