@@ -789,10 +789,18 @@ class LocalDreamImageSynthesizer(
             put("preview_format", "jpeg")
 
             if (isDit) {
-                val activeLoras = DitLoraRepository(
+                val loraRepository = DitLoraRepository(
                     modelDir = session.modelDir,
                     sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
-                ).loadActive()
+                )
+                val masterEnabled = loraRepository.isUseLoraEnabled()
+                val activeLoras = loraRepository.loadActive()
+                EngineDiagnosticLogger.info(
+                    "DitLoRA",
+                    "model=${request.model.id}; master=${if (masterEnabled) "ON" else "OFF"}; " +
+                        "active=${activeLoras.size}; " +
+                        activeLoras.joinToString { "${it.fileName}@${"%.2f".format(java.util.Locale.ROOT, it.strength)}" }
+                )
                 if (activeLoras.isNotEmpty()) {
                     put("loras", org.json.JSONArray().apply {
                         activeLoras.forEach { lora ->
