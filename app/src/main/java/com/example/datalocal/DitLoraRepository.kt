@@ -231,8 +231,10 @@ class DitLoraRepository(private val modelDir: File) {
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
                 val module = normalizeQwenPeftModule(base)
-                val downName = module + ".lora_down"
-                val upName = module + ".lora_up"
+                // stable-diffusion.cpp appends ".lora_down/.lora_up" to the
+                // complete base tensor name, including its ".weight" suffix.
+                val downName = module + ".weight.lora_down"
+                val upName = module + ".weight.lora_up"
                 if (normalized.has(downName) || normalized.has(upName)) {
                     throw IOException("Tên tensor LoRA bị trùng sau chuẩn hóa.")
                 }
