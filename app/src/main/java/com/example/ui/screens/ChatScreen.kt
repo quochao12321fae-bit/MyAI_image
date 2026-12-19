@@ -43,16 +43,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StopCircle
@@ -577,7 +577,7 @@ fun ChatScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.ExpandMore,
+                                imageVector = Icons.Outlined.ExpandMore,
                                 contentDescription = label(
                                     "Xem tin nhắn mới nhất",
                                     "Jump to latest message",
@@ -655,7 +655,7 @@ fun ChatScreen(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = label("Bỏ ảnh", "Remove images", "移除图片"),
                             modifier = Modifier.size(18.dp)
                         )
@@ -793,7 +793,7 @@ fun ChatScreen(
                                         text = { Text(label("Ảnh từ điện thoại", "Choose photo", "选择照片")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Default.AddPhotoAlternate,
+                                                Icons.Outlined.AddPhotoAlternate,
                                                 contentDescription = null,
                                                 tint = MyAiGoldDeep
                                             )
@@ -809,7 +809,7 @@ fun ChatScreen(
                                         text = { Text(label("Chụp ảnh", "Camera", "拍摄照片")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Default.CameraAlt,
+                                                Icons.Outlined.CameraAlt,
                                                 contentDescription = null,
                                                 tint = MyAiGoldDeep
                                             )
@@ -840,7 +840,7 @@ fun ChatScreen(
                                         text = { Text(label("Thư viện ảnh", "Gallery", "图库")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Default.PhotoLibrary,
+                                                Icons.Outlined.PhotoLibrary,
                                                 contentDescription = null,
                                                 tint = MyAiGoldDeep
                                             )
@@ -1041,7 +1041,7 @@ private fun InstalledModelPicker(
                         else Modifier.widthIn(max = 245.dp)
                 )
                 Icon(
-                    imageVector = Icons.Default.ExpandMore,
+                    imageVector = Icons.Outlined.ExpandMore,
                     contentDescription = null,
                     tint = selectorChevron,
                     modifier = Modifier.size(16.dp)
@@ -1303,7 +1303,7 @@ private fun ChatMessageCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Fullscreen,
+                                    imageVector = Icons.Outlined.Fullscreen,
                                     contentDescription = "Mở toàn màn hình",
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(14.dp)
@@ -1564,7 +1564,7 @@ private fun ResearchResultCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Đóng", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", modifier = Modifier.size(16.dp))
                     }
                 }
                 Text(
@@ -1668,7 +1668,7 @@ private fun ReferenceAttachmentsStrip(
                                         .size(22.dp)
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Xóa ảnh", modifier = Modifier.size(13.dp))
+                                    Icon(Icons.Outlined.Close, contentDescription = "Xóa ảnh", modifier = Modifier.size(13.dp))
                                 }
                             }
                             Text(
