@@ -28,9 +28,36 @@ data class ManagedDitLora(
 )
 
 /** Per-model private storage and validation for imported DiT LoRA adapters. */
-class DitLoraRepository(private val modelDir: File) {
-    private val loraDir = File(modelDir, "loras")
-    private val configFile = File(loraDir, CONFIG_FILE_NAME)
+class DitLoraRepository(
+    private val modelDir: File,
+    sharedLoraDir: File? = null
+) {
+    // Both Qwen checkpoints point to the same physical adapter directory.
+    // Per-model enable/strength settings remain isolated in modelDir.
+    private val legacyLoraDir = File(modelDir, "loras")
+    private val loraDir = sharedLoraDir ?: legacyLoraDir
+    private val configFile = File(modelDir, CONFIG_FILE_NAME)
+
+    init {
+        migrateLegacyStorage()
+    }
+
+    /** One-time, non-destructive migration from the former per-model folder. */
+    private fun migrateLegacyStorage() {
+        if (loraDir.canonicalFile == legacyLoraDir.canonicalFile) return
+        if (!loraDir.exists() && !loraDir.mkdirs()) {
+            throw IOException("Không tạo được thư viện LoRA dùng chung.")
+        }
+        if (!legacyLoraDir.isDirectory) return
+        legacyLoraDir.listFiles().orEmpty().filter { it.isFile }.forEach { old ->
+            if (old.name == CONFIG_FILE_NAME) {
+                if (!configFile.exists()) old.copyTo(configFile, overwrite = false)
+            } else if (old.extension.equals("safetensors", ignoreCase = true)) {
+                val target = File(loraDir, old.name)
+                if (!target.exists()) old.copyTo(target, overwrite = false)
+            }
+        }
+    }
 
     @Synchronized
     fun list(): List<ManagedDitLora> {
