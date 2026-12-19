@@ -952,7 +952,14 @@ class ModelDownloadManager(
             // Detect ZIP magic header (PK\x03\x04)
             val isZip = isZipFileHeader(tempImport)
             if (isZip) {
-                unzipPackageArchive(tempImport, modelDir)
+                unzipPackageArchive(
+                    tempImport,
+                    modelDir,
+                    maxExtractedBytes = maxOf(
+                        12L * 1024L * 1024L * 1024L,
+                        spec.downloadSizeBytes + 1024L * 1024L * 1024L
+                    )
+                )
                 tempImport.delete()
                 if (!spec.ditMarkerFileName.isNullOrBlank()) {
                     val allPresent = spec.requiredWeightFiles.all { File(modelDir, it.fileName).exists() }
@@ -1199,23 +1206,120 @@ class ModelDownloadManager(
                 )
             }
 
-            val bundle = File(stagingDir, "myai_model_bundle.zip")
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(bundle))).use { zip ->
-                mappedFiles.values.forEach { (required, source) ->
-                    zip.putNextEntry(ZipEntry(required.fileName))
-                    BufferedInputStream(FileInputStream(source)).use { input ->
-                        input.copyTo(zip)
-                    }
-                    zip.closeEntry()
+            // Commit staged files directly. Do not build an intermediate ZIP:
+            // Qwen Image 2.1 Turbo is ~13.7 GB, larger than the old 12 GiB ZIP guard,
+            // and ZIP repacking needlessly required several extra copies of the model.
+            if (!modelDir.exists() && !modelDir.mkdirs()) {
+                throw IOException("Không tạo được thư mục cài đặt model.")
+            }
+
+            // Remove the completion marker before replacing files so a partial import
+            // can never be mistaken for an installed package.
+            val markerFile = spec.ditMarkerFileName
+                ?.takeIf { it.isNotBlank() }
+                ?.let { File(modelDir, it) }
+            if (markerFile?.exists() == true && !markerFile.delete()) {
+                throw IOException("Không thể gỡ marker cũ trước khi cập nhật model.")
+            }
+
+            for ((required, source) in mappedFiles.values) {
+                val targetFile = File(modelDir, required.fileName)
+                val pendingFile = File(modelDir, "${required.fileName}.importing")
+                if (pendingFile.exists() && !pendingFile.delete()) {
+                    throw IOException("Không thể dọn tệp nhập dở: ${pendingFile.name}")
+                }
+
+                // Both source and destination are under modelsRootDir, so rename avoids
+                // creating another 13+ GB copy on internal storage.
+                if (!source.renameTo(pendingFile)) {
+                    throw IOException("Không thể chuyển thành phần ${required.fileName} vào thư mục model.")
+                }
+                if (!pendingFile.isFile || pendingFile.length() < required.minValidSizeBytes) {
+                    pendingFile.delete()
+                    throw IOException("Tệp ${required.fileName} không đạt dung lượng tối thiểu sau khi chuyển.")
+                }
+                if (targetFile.exists() && !targetFile.delete()) {
+                    pendingFile.delete()
+                    throw IOException("Không thể thay thế tệp model cũ: ${targetFile.name}")
+                }
+                if (!pendingFile.renameTo(targetFile)) {
+                    pendingFile.delete()
+                    throw IOException("Không thể hoàn tất cài đặt tệp: ${targetFile.name}")
                 }
             }
 
-            importLocalModelFile(
-                spec = spec,
-                uri = Uri.fromFile(bundle),
-                currentlyLoadedModelId = currentlyLoadedModelId
+            val stillMissing = spec.requiredWeightFiles.filter { required ->
+                val file = File(modelDir, required.fileName)
+                !file.isFile || file.length() < required.minValidSizeBytes
+            }
+            if (stillMissing.isNotEmpty()) {
+                throw IOException(
+                    "Chưa đủ thành phần để hoàn tất ${spec.displayName}: " +
+                        stillMissing.joinToString { it.fileName }
+                )
+            }
+
+            if (markerFile != null && !markerFile.exists() && !markerFile.createNewFile()) {
+                throw IOException("Không thể tạo marker hoàn tất gói DiT.")
+            }
+
+            val report = verifyModelInstallationOnDisk(spec, modelDir)
+            if (!report.isValid) {
+                throw IOException(report.failureReason ?: "Không xác minh được gói model sau khi nhập.")
+            }
+
+            val fileHashes = mutableMapOf<String, String>()
+            val fileSizes = mutableMapOf<String, Long>()
+            for (required in spec.requiredWeightFiles) {
+                val file = File(modelDir, required.fileName)
+                fileSizes[required.fileName] = file.length()
+                if (file.length() <= 32L * 1024L * 1024L) {
+                    fileHashes[required.fileName] = computeFileSha256(file)
+                }
+            }
+            writeVerifiedManifest(modelDir, spec, fileHashes, fileSizes)
+
+            val primaryFile = File(modelDir, spec.requiredWeightFiles.first().fileName)
+            val sha256 = fileHashes[primaryFile.name] ?: report.primarySha256 ?: ""
+            dao.upsertInstalledModel(
+                InstalledModelEntity(
+                    modelId = spec.id,
+                    version = "${spec.version} (Imported)",
+                    installState = ModelInstallState.INSTALLED.name,
+                    downloadedBytes = report.totalVerifiedBytes,
+                    totalBytes = report.totalVerifiedBytes,
+                    localDirPath = modelDir.absolutePath,
+                    verifiedSha256 = sha256,
+                    sourceUrl = "local-import://${uris.size}-files",
+                    licenseName = spec.licenseName,
+                    installedFormat = spec.fileFormat,
+                    hasQnnContextBinary = spec.requiresVerifiedQnnContextBinary,
+                    installedAt = System.currentTimeMillis()
+                )
             )
+            updateDownloadState(
+                spec.id,
+                ActiveDownloadState(
+                    modelId = spec.id,
+                    state = ModelInstallState.INSTALLED,
+                    downloadedBytes = report.totalVerifiedBytes,
+                    totalBytes = report.totalVerifiedBytes,
+                    progressPercent = 100,
+                    verifiedSha256 = sha256,
+                    checksumStatus = ChecksumVerificationStatus.LOCAL_MANIFEST_SIZE_AND_HASH
+                )
+            )
+            Result.success(sha256)
         } catch (error: Exception) {
+            updateDownloadState(
+                spec.id,
+                ActiveDownloadState(
+                    modelId = spec.id,
+                    state = ModelInstallState.ERROR,
+                    errorMessage = error.message,
+                    failureCategory = RuntimeFailureReason.CORRUPTED_FILE
+                )
+            )
             Result.failure(error)
         } finally {
             stagingDir.deleteRecursively()
