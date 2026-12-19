@@ -1794,15 +1794,26 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
 
     fun importLocalModelUri(spec: AiModelSpec, uri: Uri) {
+        importLocalModelUris(spec, listOf(uri))
+    }
+
+    fun importLocalModelUris(spec: AiModelSpec, uris: List<Uri>) {
         viewModelScope.launch {
-            val res = downloadManager.importLocalModelFile(
+            val res = downloadManager.importLocalModelFiles(
                 spec = spec,
-                uri = uri,
+                uris = uris,
                 currentlyLoadedModelId = _loadedSession.value?.modelId
             )
             res.onSuccess { sha ->
-                EngineDiagnosticLogger.info("ModelManager", "Nhập model ${spec.displayName} thành công (SHA-256: $sha)")
-                _statusBannerMessage.value = "Đã nhập ${spec.displayName} (SHA-256: ${sha.take(8)}…)."
+                downloadManager.autoDetectExistingModelsOnDisk()
+                _hardwareProfile.value = hardwareDetector.inspectDevice()
+                _catalogVersionTick.update { it + 1 }
+                EngineDiagnosticLogger.info(
+                    "ModelManager",
+                    "Nhập và xác minh model ${spec.displayName} thành công (SHA-256: $sha; ${uris.size} tệp nguồn)."
+                )
+                _statusBannerMessage.value =
+                    "Đã nhập và xác minh ${spec.displayName} từ ${uris.size} tệp. SHA-256: ${sha.take(8)}…"
             }.onFailure { err ->
                 EngineDiagnosticLogger.error("ModelManager", "Nhập model ${spec.displayName} thất bại: ${err.message}")
                 _statusBannerMessage.value = err.message ?: "Lỗi nhập file model."
