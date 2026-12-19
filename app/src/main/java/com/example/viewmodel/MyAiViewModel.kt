@@ -1008,13 +1008,21 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
         val width = bounds.outWidth.takeIf { it > 0 } ?: _generationConfig.value.width
         val height = bounds.outHeight.takeIf { it > 0 } ?: _generationConfig.value.height
+        var ratioA = width
+        var ratioB = height
+        while (ratioB != 0) {
+            val remainder = ratioA % ratioB
+            ratioA = ratioB
+            ratioB = remainder
+        }
+        val ratioGcd = ratioA.coerceAtLeast(1)
         val attachment = ReferenceImageAttachment(
             internalPath = file.absolutePath,
             originalName = file.name,
             width = width,
             height = height,
             fileSizeKb = (file.length() / 1024L).coerceAtLeast(1L),
-            aspectRatioLabel = "${width}×${height}"
+            aspectRatioLabel = "${width / ratioGcd}:${height / ratioGcd}"
         )
         _generationConfig.update {
             it.copy(
@@ -1081,8 +1089,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Opens a mandatory review before any image model is loaded. A native LLM is NOT assumed.
-     * This form is explicit and does not invent unseen objects or alter the prompt.
+     * Validates the prompt/model/reference inputs and directly starts the exact request.
+     * This build does not show a separate approval dialog and does not silently drop images.
      */
     fun requestPromptPreflight(): Boolean {
         if (_isGenerating.value || _loadingModelId.value != null) return false
@@ -1182,8 +1190,6 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 add("${model.displayName} không hỗ trợ ảnh đầu vào; ảnh tham chiếu sẽ không được gửi đến model.")
             }
         }
-        val requestedWebQuery = intake.webSearchQuery
-            ?: if (appSettings.value.autoResearchForImages) original.take(160) else null
         val defaultPrecisionOverlay = intake.preserveExact ||
             intake.literalTokens.isNotEmpty() ||
             fallbackVisualPlan.exactTexts.isNotEmpty() ||
@@ -1242,7 +1248,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _promptPreflight.value = null
     }
 
-    /** Final prompt is frozen after approval: no hidden RAG/research/style suffix afterwards. */
+    /** Final prompt is frozen before inference; no hidden RAG/research/style suffix is appended. */
     fun approvePromptPreflight(
         approvedPrompt: String,
         approvedNegativePrompt: String,
@@ -1259,14 +1265,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             cfg.inpaintMaskRect.toString() != preview.maskBounds
         ) {
             _promptPreflight.value = null
-            _statusBannerMessage.value = "Model hoặc mô tả đã thay đổi. Vui lòng duyệt lại trước khi tạo ảnh."
+            _statusBannerMessage.value = "Model hoặc mô tả đã thay đổi trước khi gửi. Hãy gửi lại yêu cầu tạo ảnh."
             return
         }
         if (!ReferenceSourceGuard.unchanged(
                 preview.approvedSources, cfg.referenceAttachments.map { it.internalPath }
             )) {
             _promptPreflight.value = null
-            _statusBannerMessage.value = "Ảnh tham khảo đã thay đổi sau bước duyệt. Hãy duyệt lại để tránh sử dụng nhầm ảnh."
+            _statusBannerMessage.value = "Ảnh tham khảo đã thay đổi trước khi gửi. Hãy chọn lại ảnh để tiếp tục."
             return
         }
         val final = approvedPrompt.trim()
@@ -1363,7 +1369,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Verified Image Generation Pipeline (Zero fake fallback).
-     * Called ONLY after explicit prompt approval.
+     * Called only after local validation of the user's prompt and reference inputs.
      */
     private fun executeApprovedGeneration(
         originalUserPrompt: String,
