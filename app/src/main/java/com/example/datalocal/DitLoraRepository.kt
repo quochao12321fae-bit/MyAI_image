@@ -47,22 +47,53 @@ class DitLoraRepository(private val modelDir: File) {
             }.toList()
     }
 
+    /**
+     * Master switch for this model. Defaults to OFF so importing an adapter
+     * never changes the model's generation behavior without user consent.
+     */
     @Synchronized
-    fun loadActive(): List<ManagedDitLora> = list().filter { it.enabled }
+    fun isUseLoraEnabled(): Boolean =
+        readSavedSettings().optJSONObject(MANAGER_SETTINGS_KEY)?.optBoolean("enabled", false) ?: false
+
+    @Synchronized
+    fun setUseLoraEnabled(enabled: Boolean) {
+        val payload = readSavedSettings()
+        payload.put(MANAGER_SETTINGS_KEY, JSONObject().put("enabled", enabled))
+        writeSettingsAtomically(payload)
+    }
+
+    @Synchronized
+    fun loadActive(): List<ManagedDitLora> {
+        if (!isUseLoraEnabled()) return emptyList()
+        return list().filter { it.enabled }
+    }
 
     @Synchronized
     fun save(items: List<ManagedDitLora>) {
-        if (!loraDir.exists() && !loraDir.mkdirs()) throw IOException("Không tạo được thư mục LoRA của model.")
+        if (!loraDir.exists() && !loraDir.mkdirs()) {
+            throw IOException("Không tạo được thư mục LoRA của model.")
+        }
         val currentFiles = loraDir.listFiles().orEmpty()
             .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
             .filter { isInsideLoraDirectory(it) }.associateBy { it.name }
-        val payload = JSONObject()
+        val oldSettings = readSavedSettings()
+        val payload = JSONObject().put(
+            MANAGER_SETTINGS_KEY,
+            oldSettings.optJSONObject(MANAGER_SETTINGS_KEY) ?: JSONObject().put("enabled", false)
+        )
         items.distinctBy { it.fileName }.forEach { item ->
             if (currentFiles.containsKey(item.fileName) && isSafeBaseName(item.fileName)) {
                 payload.put(item.fileName, JSONObject()
                     .put("enabled", item.enabled)
                     .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble()))
             }
+        }
+        writeSettingsAtomically(payload)
+    }
+
+    private fun writeSettingsAtomically(payload: JSONObject) {
+        if (!loraDir.exists() && !loraDir.mkdirs()) {
+            throw IOException("Không tạo được thư mục LoRA của model.")
         }
         val tmp = File(loraDir, CONFIG_FILE_NAME + ".part")
         FileOutputStream(tmp).use { stream ->
@@ -219,11 +250,8 @@ class DitLoraRepository(private val modelDir: File) {
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (modelDir.name != "qwen_image_2_1") {
-                throw IOException(
-                    "LoRA Diffusers/PEFT ChatR này phải dùng với Qwen Image 2.1 gốc, " +
-                        "không dùng trực tiếp trên checkpoint Qwen Image 2.1 Turbo."
-                )
+            if (modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_turbo")) {
+                throw IOException("LoRA Diffusers/PEFT này chỉ hỗ trợ họ model Qwen Image 2.1.")
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
@@ -380,6 +408,7 @@ class DitLoraRepository(private val modelDir: File) {
 
     companion object {
         private const val CONFIG_FILE_NAME = "myai_lora_selection.json"
+        private const val MANAGER_SETTINGS_KEY = "__manager"
         private const val MIN_FILE_BYTES = 256L
         private const val MAX_FILE_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HEADER_BYTES = 16L * 1024L * 1024L
