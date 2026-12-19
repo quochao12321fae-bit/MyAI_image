@@ -726,7 +726,7 @@ object ModelCatalogRegistry {
                     "black-forest-labs", "dit", "safetensors", "gguf", "qwen3", "local dream"
                 ),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768, 512 to 512),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
@@ -782,7 +782,7 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750 / SM8750P) và mới hơn"),
                 searchKeywords = listOf("z-image", "z_image_turbo", "zimage", "6b", "dit", "turbo", "local dream"),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
@@ -843,7 +843,7 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750) 16GB RAM"),
                 searchKeywords = listOf("qwen", "qwen_image_2_1", "qwen21", "dit", "turbo", "local dream"),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
@@ -904,7 +904,7 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750) 16GB RAM"),
                 searchKeywords = listOf("qwen", "qwen_image_2_1_turbo", "qwen21", "dit", "turbo", "local dream"),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
@@ -963,7 +963,7 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750 / SM8750P)"),
                 searchKeywords = listOf("krea", "krea_2_turbo", "krea2", "12b", "dit", "gguf", "local dream"),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
@@ -1244,7 +1244,7 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon SM8750+; thực nghiệm bộ nhớ trên SM8850 16 GB"),
                 searchKeywords = listOf("flux", "flux2", "klein", "9b", "flux2_klein_9b", "gguf", "dit", "local dream"),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768, 512 to 512),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
@@ -1305,7 +1305,7 @@ object ModelCatalogRegistry {
                 verifiedCompatibleDevices = listOf("Snapdragon SM8750+; cần xác minh thực tế trên SM8850"),
                 searchKeywords = listOf("flux3", "flux.3", "flux3_image_klein", "klein", "qwen3-vl", "dit", "image editing"),
                 parameterSpec = ModelParameterSpec(
-                    supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768, 512 to 512),
+                    supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
