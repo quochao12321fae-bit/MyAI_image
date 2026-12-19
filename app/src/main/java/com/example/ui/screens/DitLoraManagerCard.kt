@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -535,10 +537,13 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     )
                 }
                 OutlinedButton(
-                    onClick = { picker.launch(arrayOf("application/octet-stream", "*/*")) },
-                    enabled = !busy
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("import_lora_from_device")
                 ) {
-                    Text(if (busy) "Đang xử lý…" else "Thêm LoRA")
+                    Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (busy) "Đang xử lý…" else "Chọn tệp .safetensors")
                 }
             }
 
