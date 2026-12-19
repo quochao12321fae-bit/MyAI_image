@@ -50,6 +50,20 @@ class InstalledModelsAndOrchestratorTest {
     }
 
     @Test
+    fun ditModelsExposeHighResolutionPresets() {
+        val ditBackendTypes = setOf("klein", "zimage", "qwen21", "krea2turbo")
+        val ditModels = ModelCatalogRegistry.allModels.filter {
+            it.localDreamBackendType in ditBackendTypes
+        }
+
+        assertTrue("Expected DiT models in the catalog", ditModels.isNotEmpty())
+        ditModels.forEach { model ->
+            assertTrue("${model.id} must expose 1536x1536", 1536 to 1536 in model.parameterSpec.supportedResolutions)
+            assertTrue("${model.id} must expose 2048x2048", 2048 to 2048 in model.parameterSpec.supportedResolutions)
+        }
+    }
+
+    @Test
     fun m01_zeroInstalledModels_returnsEmptyAndDoesNotFakeDefault() {
         val allSpecs = InstalledModelsRepository.getAllCatalogModels()
         val evals = allSpecs.map { spec ->
