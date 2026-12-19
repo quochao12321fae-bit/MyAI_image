@@ -168,6 +168,21 @@ class DitLoraRepository(
                 activeNames.intersect(qualityIdFiles).size != 2) {
                 throw IOException("Cặp Mayradai Quality + ID chưa đầy đủ.")
             }
+            if ("Q2.1_id_lora.safetensors" in activeNames) {
+                val quality = active.first { it.fileName == "Q2.1_Quality_lora.safetensors" }
+                if (kotlin.math.abs(quality.strength - 1.0f) > 0.0001f) {
+                    throw IOException("Mayradai ID LoRA yêu cầu Quality LoRA cố định ở strength 1.0.")
+                }
+            }
+        }
+        // Re-validate every active file immediately before it reaches native code.
+        // This catches truncated or externally replaced shared files.
+        active.forEach { item ->
+            val file = File(loraDir, item.fileName)
+            if (!isInsideLoraDirectory(file) || !file.isFile) {
+                throw IOException("Không tìm thấy LoRA hợp lệ: ${item.fileName}")
+            }
+            validateSafetensorsLoraHeader(file)
         }
         return active
     }
@@ -385,10 +400,12 @@ class DitLoraRepository(
     private fun compatibilityFor(file: File): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = modelDir.name
         val curated = when (file.name) {
-            "Q2.1_Quality_lora.safetensors",
+            "Q2.1_Quality_lora.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Được huấn luyện trên Qwen Image 2.1 Base; tác giả chưa xác minh inference trên Turbo.")
             "Q2.1_id_lora.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
-                    "Đã khai báo cho Qwen Image 2.1 Turbo.")
+                    "Được huấn luyện cho Qwen Image 2.1 Turbo; cần Quality LoRA Base ở strength 1.0 như adapter companion.")
             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
             "chatrlabs-omni-turbo-8step-fp32.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
