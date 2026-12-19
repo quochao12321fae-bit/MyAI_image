@@ -688,8 +688,11 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         ) {
                             Checkbox(
                                 checked = adapter.enabled,
+                                enabled = !busy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
                                 onCheckedChange = { enabled ->
-                                    if (enabled && !adapter.enabled && selectedCount >= 8) {
+                                    if (adapter.compatibilityStatus == com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE) {
+                                        status = adapter.compatibilityMessage
+                                    } else if (enabled && !adapter.enabled && selectedCount >= 8) {
                                         status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
                                     } else {
                                         val omniPair = setOf(
@@ -735,6 +738,16 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                     String.format(Locale.ROOT, "%.1f MB", adapter.sizeBytes / (1024f * 1024f)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    adapter.compatibilityMessage,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (adapter.compatibilityStatus) {
+                                        com.example.datalocal.DitLoraCompatibilityStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                        com.example.datalocal.DitLoraCompatibilityStatus.EXPERIMENTAL -> MaterialTheme.colorScheme.tertiary
+                                        com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE -> MaterialTheme.colorScheme.error
+                                        com.example.datalocal.DitLoraCompatibilityStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             }
                             OutlinedButton(
