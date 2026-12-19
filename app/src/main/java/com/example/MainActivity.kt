@@ -221,6 +221,9 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                 onOpenConversation = { conversation ->
                     scope.launch { drawerState.close() }
                     viewModel.openConversation(conversation)
+                },
+                onTogglePinConversation = { conversation ->
+                    viewModel.toggleConversationPin(conversation)
                 }
             )
         }
