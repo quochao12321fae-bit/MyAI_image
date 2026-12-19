@@ -963,8 +963,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _statusBannerMessage.value =
                         "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; không thể thêm ảnh thứ ${currentCount + 1}."
                 } else {
+                    val resolutionNote = if (isQwenReferenceModel) {
+                        "Qwen giữ tỷ lệ và độ phân giải ảnh đầu vào (giới hạn cạnh dài 8192 px)."
+                    } else {
+                        "Ảnh được chuẩn bị theo giới hạn 1280 px của model."
+                    }
                     _statusBannerMessage.value =
-                        "Đã thêm ảnh ${attachment.width}×${attachment.height}. Model nhận tối đa $maxReferences ảnh; giữ độ phân giải đầu vào (giới hạn cạnh dài 8192 px cho Qwen)."
+                        "Đã thêm ảnh ${attachment.width}×${attachment.height}. Model nhận tối đa $maxReferences ảnh. $resolutionNote"
                 }
             }.onFailure { err ->
                 _statusBannerMessage.value = err.message ?: "Lỗi khi xử lý ảnh tham chiếu."
