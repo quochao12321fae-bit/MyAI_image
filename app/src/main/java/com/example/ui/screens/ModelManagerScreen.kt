@@ -351,6 +351,7 @@ fun ModelManagerScreen(
             UpscaleModelManagerScreen(
                 hardwareProfile = hardwareProfile,
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
+                modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 modifier = Modifier.weight(1f)
             )
         } else {

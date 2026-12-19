@@ -61,11 +61,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.io.File
 
 @Composable
 fun UpscaleModelManagerScreen(
     hardwareProfile: HardwareProfile,
     isBusy: Boolean,
+    modelsRootDir: File,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -83,6 +85,14 @@ fun UpscaleModelManagerScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var detailSpec by remember { mutableStateOf<LocalDreamUpscalerManager.ModelSpec?>(null) }
     var deleteSpec by remember { mutableStateOf<LocalDreamUpscalerManager.ModelSpec?>(null) }
+
+    var showQwenLoraManager by remember { mutableStateOf(false) }
+    var loraTargetModelId by remember { mutableStateOf("qwen_image_2_1") }
+    val loraTargetModelName = if (loraTargetModelId == "qwen_image_2_1_turbo") {
+        "Qwen Image 2.1 Turbo"
+    } else {
+        "Qwen Image 2.1 Base"
+    }
 
     LaunchedEffect(refreshKey, catalog) {
         val states = withContext(Dispatchers.IO) {
@@ -419,6 +429,83 @@ fun UpscaleModelManagerScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                )
+            }
+        }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MyAiChampagneGold.copy(alpha = 0.58f)),
+                modifier = Modifier.fillMaxWidth().testTag("upscale_qwen_lora_entry")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.Memory,
+                            contentDescription = null,
+                            tint = MyAiGoldDeep,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            "LoRA cho Qwen Image",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            if (showQwenLoraManager) "Đang mở" else "Tùy chọn",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "Tải và quản lý adapter Qwen tại đây. Lưu ý: LoRA này áp dụng cho Qwen Image khi tạo ảnh, không gắn trực tiếp vào các model Upscale ESRGAN/RealESRGAN.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { loraTargetModelId = "qwen_image_2_1" },
+                            enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1",
+                            border = BorderStroke(
+                                1.dp,
+                                if (loraTargetModelId == "qwen_image_2_1") MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                            )
+                        ) {
+                            Text("Qwen Base", color = if (loraTargetModelId == "qwen_image_2_1") MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
+                        }
+                        OutlinedButton(
+                            onClick = { loraTargetModelId = "qwen_image_2_1_turbo" },
+                            enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1_turbo",
+                            border = BorderStroke(
+                                1.dp,
+                                if (loraTargetModelId == "qwen_image_2_1_turbo") MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                            )
+                        ) {
+                            Text("Qwen Turbo", color = if (loraTargetModelId == "qwen_image_2_1_turbo") MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showQwenLoraManager = !showQwenLoraManager },
+                        modifier = Modifier.fillMaxWidth().testTag("toggle_upscale_qwen_lora_manager"),
+                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                    ) {
+                        Text(if (showQwenLoraManager) "Thu gọn quản lý LoRA" else "Mở quản lý và tải LoRA")
+                    }
+                }
+            }
+        }
+        if (showQwenLoraManager) {
+            item {
+                DitLoraManagerCard(
+                    modelId = loraTargetModelId,
+                    modelName = loraTargetModelName,
+                    modelsRootDir = modelsRootDir
                 )
             }
         }
