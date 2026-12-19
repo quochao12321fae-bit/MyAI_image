@@ -131,6 +131,7 @@ fun ModelManagerScreen(
     var manifestJsonDraft by remember { mutableStateOf("") }
 
     var showHuggingFaceDialog by remember { mutableStateOf(false) }
+    var showLocalImportDialog by remember { mutableStateOf(false) }
     var huggingFaceRepositoryUrl by remember { mutableStateOf("") }
     var huggingFaceAccessToken by remember { mutableStateOf("") }
     var huggingFaceArchitecture by remember { mutableStateOf(HuggingFaceArchitecture.SD15) }
@@ -141,11 +142,12 @@ fun ModelManagerScreen(
 
     var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
     val importFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
         val spec = pendingImportSpec
-        if (uri != null && spec != null) {
-            viewModel.importLocalModelUri(spec, uri)
+        pendingImportSpec = null
+        if (uris.isNotEmpty() && spec != null) {
+            viewModel.importLocalModelUris(spec, uris)
         }
     }
 
@@ -294,22 +296,48 @@ fun ModelManagerScreen(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        huggingFacePlan = null
-                        huggingFaceError = null
-                        showHuggingFaceDialog = true
-                    },
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .testTag("huggingface_import_open_button"),
-                    border = BorderStroke(1.dp, MyAiChampagneGold)
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Import Model from Hugging Face")
+                    OutlinedButton(
+                        onClick = { showLocalImportDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .testTag("local_model_import_open_button"),
+                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                    ) {
+                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Tệp trên máy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            huggingFacePlan = null
+                            huggingFaceError = null
+                            showHuggingFaceDialog = true
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .testTag("huggingface_import_open_button"),
+                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
+                Text(
+                    "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Row(
                     modifier = Modifier
@@ -477,6 +505,55 @@ fun ModelManagerScreen(
                 viewModel.selectActiveModel(altId)
             },
             onDismiss = { viewModel.openModelDetail(null) }
+        )
+    }
+
+    if (showLocalImportDialog) {
+        val importableSpecs = allEvaluatedModels
+            .map { it.spec }
+            .filter { it.requiredWeightFiles.isNotEmpty() }
+        AlertDialog(
+            onDismissRequest = { showLocalImportDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Nhập model từ thiết bị", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Chọn model đích trước khi mở bộ chọn tệp. Model nhiều thành phần cần chọn đủ các tệp còn thiếu trong một lần hoặc dùng gói ZIP.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    importableSpecs.forEach { spec ->
+                        OutlinedButton(
+                            onClick = {
+                                pendingImportSpec = spec
+                                showLocalImportDialog = false
+                                importFileLauncher.launch(arrayOf("*/*"))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(spec.displayName, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${spec.requiredWeightFiles.size} thành phần · ${spec.fileFormat} · RAM tối thiểu ${spec.minRamMb} MB",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLocalImportDialog = false }) { Text("Đóng") }
+            }
         )
     }
 
@@ -1120,7 +1197,7 @@ private fun ModelDetailDialog(
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Nhập file (.zip/.bin)")
+                        Text("Nhập từ thiết bị")
                     }
                     if (isInstalled) {
                         OutlinedButton(
