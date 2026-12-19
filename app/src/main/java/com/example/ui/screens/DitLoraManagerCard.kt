@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.Icon
@@ -19,6 +21,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -300,6 +304,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     val latestAdapters by rememberUpdatedState(adapters)
     val selectedCount = adapters.count { it.enabled }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
+    var catalogSearch by remember(modelId) { mutableStateOf("") }
+    var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
 
     LaunchedEffect(repository) {
         val loaded = withContext(Dispatchers.IO) {
@@ -518,6 +524,25 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedTextField(
+                        value = catalogSearch,
+                        onValueChange = { catalogSearch = it },
+                        singleLine = true,
+                        label = { Text("Tìm LoRA theo tên hoặc mô tả") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Tất cả", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                            FilterChip(
+                                selected = selectedCatalogCategory == category,
+                                onClick = { selectedCatalogCategory = category },
+                                label = { Text(category) }
+                            )
+                        }
+                    }
                     downloadProgress?.let { progress ->
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             val percent = progress.percent
@@ -555,7 +580,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         }
                     }
                     listOf("Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
-                        val categoryItems = catalogForModel.filter { it.category == category }
+                        val query = catalogSearch.trim()
+                        val categoryItems = catalogForModel.filter {
+                            it.category == category &&
+                                (selectedCatalogCategory == "Tất cả" || selectedCatalogCategory == category) &&
+                                (query.isBlank() || it.title.contains(query, ignoreCase = true) ||
+                                    it.description.contains(query, ignoreCase = true) ||
+                                    it.fileInfo.contains(query, ignoreCase = true))
+                        }
                         if (categoryItems.isNotEmpty()) {
                             Text(
                                 category.uppercase(),
