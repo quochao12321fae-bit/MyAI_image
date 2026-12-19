@@ -768,6 +768,23 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleConversationPin(conversation: ConversationEntity) {
+        viewModelScope.launch {
+            val pinned = !conversation.isPinned
+            runCatching { dao.setConversationPinned(conversation.id, pinned) }
+                .onSuccess {
+                    _statusBannerMessage.value = if (pinned) {
+                        "Đã ghim cuộc trò chuyện: ${conversation.title}"
+                    } else {
+                        "Đã bỏ ghim cuộc trò chuyện: ${conversation.title}"
+                    }
+                }
+                .onFailure {
+                    _statusBannerMessage.value = "Không thể cập nhật ghim hội thoại: ${it.message}"
+                }
+        }
+    }
+
     fun openConversation(conversation: ConversationEntity) {
         _activeConversationId.value = conversation.id
         _currentDestination.value = MainDestination.CHAT
