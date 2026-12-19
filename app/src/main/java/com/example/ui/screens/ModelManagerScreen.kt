@@ -160,14 +160,14 @@ fun ModelManagerScreen(
     ) {
         MyAiTopBar(
             title = if (selectedTab == ModelManagerTab.UPSCALERS) {
-                uiCopy(appSettings.appLanguage, "Quản lý model Upscale", "Upscale model manager", "超分模型管理")
-            } else uiCopy(appSettings.appLanguage, "Khám phá mô hình", "Explore models", "探索模型"),
+                uiCopy(appSettings.appLanguage, "Upscale", "Upscale", "超分")
+            } else uiCopy(appSettings.appLanguage, "Mô hình AI", "AI Models", "AI 模型"),
             subtitle = if (selectedTab == ModelManagerTab.UPSCALERS) {
                 uiCopy(
                     appSettings.appLanguage,
-                    "Tải, chọn và quản lý model phóng đại ảnh cục bộ",
-                    "Download, select and manage on-device upscalers",
-                    "下载、选择和管理本地超分模型"
+                    "Quản lý model phóng đại ảnh",
+                    "Manage on-device upscalers",
+                    "管理本地超分模型"
                 )
             } else uiCopy(
                 appSettings.appLanguage,
@@ -187,19 +187,6 @@ fun ModelManagerScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
-                }
-                if (selectedTab != ModelManagerTab.UPSCALERS) {
-                    IconButton(
-                        onClick = { viewModel.refreshAndScanModels() },
-                        modifier = Modifier.size(40.dp).testTag("refresh_models_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.Sync,
-                            contentDescription = "Quét lại thiết bị và làm mới danh mục",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
         )
@@ -256,10 +243,15 @@ fun ModelManagerScreen(
                 }
 
                 if (selectedTab != ModelManagerTab.UPSCALERS) {
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = searchQuery,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
                     onValueChange = { viewModel.setModelSearchQuery(it) },
                     placeholder = {
                         Text(uiCopy(appSettings.appLanguage, "Tìm mô hình", "Search models", "搜索模型"))
@@ -285,11 +277,22 @@ fun ModelManagerScreen(
                         focusedBorderColor = MyAiChampagneGold,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .testTag("model_search_input")
-                )
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("model_search_input")
+                    )
+                    IconButton(
+                        onClick = { viewModel.refreshAndScanModels() },
+                        modifier = Modifier.size(48.dp).testTag("refresh_models_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.Sync,
+                            contentDescription = "Quét lại thiết bị và làm mới danh mục",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
                 OutlinedButton(
                     onClick = {

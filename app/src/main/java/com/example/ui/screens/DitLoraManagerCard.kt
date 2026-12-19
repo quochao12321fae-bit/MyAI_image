@@ -121,6 +121,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     var status by remember(modelId) { mutableStateOf<String?>(null) }
     val latestAdapters by rememberUpdatedState(adapters)
     val selectedCount = adapters.count { it.enabled }
+    var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
 
     LaunchedEffect(repository) {
         val loaded = withContext(Dispatchers.IO) {
@@ -170,6 +171,54 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 }
             } catch (error: Exception) {
                 status = error.message ?: "Không lưu được trạng thái LoRA."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun downloadSelectedCatalogEntries() {
+        val selectedEntries = DIT_LORA_CATALOG.filter {
+            it.modelIds.contains(modelId) &&
+                it.downloadUrl != null &&
+                it.fileName in selectedCatalogFileNames &&
+                adapters.none { loaded -> loaded.fileName == it.fileName }
+        }
+        if (selectedEntries.isEmpty()) {
+            status = "Chọn ít nhất một LoRA có liên kết tải trực tiếp."
+            return
+        }
+        scope.launch {
+            busy = true
+            status = "Đang chuẩn bị tải ${selectedEntries.size} LoRA…"
+            val completed = mutableListOf<String>()
+            val failures = mutableListOf<String>()
+            try {
+                selectedEntries.forEach { entry ->
+                    try {
+                        withContext(Dispatchers.IO) {
+                            repository.downloadFromUrl(
+                                entry.downloadUrl!!,
+                                entry.fileName,
+                                entry.initialStrength
+                            )
+                        }
+                        completed += entry.fileName
+                    } catch (error: Exception) {
+                        failures += "${entry.title}: ${error.message ?: "Lỗi tải"}"
+                    }
+                }
+                adapters = withContext(Dispatchers.IO) { repository.list() }
+                selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
+                status = buildString {
+                    if (completed.isNotEmpty()) append("Đã tải và xác minh ${completed.size} LoRA.")
+                    if (failures.isNotEmpty()) {
+                        if (isNotEmpty()) append(" ")
+                        append("Chưa tải được: ")
+                        append(failures.joinToString(" · "))
+                    }
+                    if (isEmpty()) append("Không có LoRA nào được tải.")
+                }
             } finally {
                 busy = false
             }
@@ -228,63 +277,103 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1" || modelId == "qwen_image_2_1_turbo") {
                 val uriHandler = LocalUriHandler.current
+                val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
+                val alreadyInstalled = adapters.map { it.fileName }.toSet()
+                val selectedDownloadCount = catalogForModel.count {
+                    it.downloadUrl != null &&
+                        it.fileName in selectedCatalogFileNames &&
+                        it.fileName !in alreadyInstalled
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Tải thẳng vào thư mục riêng của model. File luôn được kiểm tra Safetensors trước khi thêm vào danh sách.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                listOf("Không kiểm duyệt", "Chân thật", "Anime", "3D").forEach { category ->
-                    val categoryItems = DIT_LORA_CATALOG.filter {
-                it.category == category && (it.modelIds.isEmpty() || modelId in it.modelIds)
-            }
-                    if (categoryItems.isNotEmpty()) {
-                        Text(category.uppercase(), style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary)
-                        categoryItems.forEach { entry ->
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(entry.title, style = MaterialTheme.typography.bodyMedium)
-                                Text(entry.description, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(entry.fileInfo, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (entry.downloadUrl != null) {
-                                        Button(
-                                            onClick = {
-                                                scope.launch {
-                                                    busy = true
-                                                    status = null
-                                                    try {
-                                                        val importedName = withContext(Dispatchers.IO) {
-                                                            repository.downloadFromUrl(entry.downloadUrl, entry.fileName, entry.initialStrength)
-                                                        }
-                                                        adapters = withContext(Dispatchers.IO) { repository.list() }
-                                                        status = "Đã tải và kiểm tra " + importedName +
-                                                            ". Bật công tắc tổng để sử dụng LoRA."
-                                                    } catch (error: Exception) {
-                                                        status = error.message ?: "Không tải được LoRA."
-                                                    } finally {
-                                                        busy = false
+                    Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Đánh dấu những adapter muốn tải. MyAI chỉ cài các tệp có định dạng đã hỗ trợ và sẽ kiểm tra Safetensors trước khi dùng.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${selectedDownloadCount} mục đã chọn",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = ::downloadSelectedCatalogEntries,
+                            enabled = !busy && selectedDownloadCount > 0
+                        ) {
+                            Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
+                        }
+                    }
+                    listOf("Không kiểm duyệt", "Chân thật", "Anime", "3D").forEach { category ->
+                        val categoryItems = catalogForModel.filter { it.category == category }
+                        if (categoryItems.isNotEmpty()) {
+                            Text(
+                                category.uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            categoryItems.forEach { entry ->
+                                val isAlreadyInstalled = entry.fileName in alreadyInstalled
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (entry.downloadUrl != null) {
+                                            Checkbox(
+                                                checked = entry.fileName in selectedCatalogFileNames,
+                                                onCheckedChange = { checked ->
+                                                    selectedCatalogFileNames = if (checked) {
+                                                        selectedCatalogFileNames + entry.fileName
+                                                    } else {
+                                                        selectedCatalogFileNames - entry.fileName
                                                     }
-                                                }
-                                            },
-                                            enabled = !busy
-                                        ) { Text(if (busy) "Đang tải…" else "Tải và cài") }
+                                                },
+                                                enabled = !busy && !isAlreadyInstalled
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(entry.title, style = MaterialTheme.typography.bodyMedium)
+                                            Text(
+                                                entry.fileInfo,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        when {
+                                            isAlreadyInstalled -> Text(
+                                                "Đã tải",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            entry.downloadUrl == null -> Text(
+                                                "Chỉ mở nguồn",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
-                                    if (entry.infoUrl != null) {
+                                    Text(
+                                        entry.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (entry.downloadUrl == null && entry.infoUrl != null) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
-                                            enabled = !busy
-                                        ) { Text("Nguồn / chi tiết") }
+                                            enabled = !busy,
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) { Text("Mở trang nguồn") }
                                     }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
-                }
                 }
             }
 
