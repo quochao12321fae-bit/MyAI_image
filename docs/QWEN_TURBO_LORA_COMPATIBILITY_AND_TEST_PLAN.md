@@ -1,0 +1,61 @@
+# Qwen Image 2.1 Turbo LoRA compatibility and validation plan
+
+This document is the acceptance matrix for the MyAI LoRA manager. It deliberately separates **downloadable**, **structurally valid**, **architecture-compatible**, and **visually verified**. A successful Safetensors parse is not proof that an adapter changes generated images.
+
+## Model targets
+
+- Base: `qwen_image_2_1` / `Qwen/Qwen-Image-2.1`
+- Turbo: `qwen_image_2_1_turbo` / `Qwen/Qwen-Image-2.1-Turbo`
+
+Do not treat shared Transformer module names as proof of equivalent training behavior.
+
+## Current compatibility matrix
+
+| Category | Candidate | Target | Current decision |
+|---|---|---|---|
+| Uncensored / Omni | ChatRLabs Omni v0.1 | Base model | Base-only catalog entry. Do not advertise as a direct Turbo adapter. |
+| Uncensored / Omni Turbo | ChatRLabs Omni + its 8-step Turbo adapter | Omni fine-tuned Base plus a second Turbo adapter | Not a drop-in adapter for the official Qwen Turbo checkpoint. The published recipe first fuses Omni into Base, then applies the Turbo adapter with a special 8-step schedule. MyAI must implement and test that exact model composition before enabling it. |
+| Photorealism | PhotoReal10 | Qwen Image 2.1 Base | Source-only until a Turbo-trained release and its tensor layout are verified. |
+| Anime | FUSAL E6 Preview R128 | Qwen Image 2.1 Turbo | Turbo-specific experimental preview. Use alone; start at 0.7; fixed Turbo 8-step schedule. Known style/knowledge degradation. |
+| 3D | tiny.london v3 | Qwen Image 2.1 Turbo | Downloadable only as a narrow specialist: aerial London 3D tiles to isometric pixel-art map. Not a general-purpose 3D adapter. |
+| 3D general-purpose | No verified candidate found | Qwen Image 2.1 Turbo | Do not provide a fake download entry. Keep unavailable until a Turbo-trained general 3D adapter is found and tested. |
+
+## Required pre-download validation
+
+1. Request only the Safetensors header using an HTTP byte-range request. If the host does not support a safe partial-header request, explain that preflight is unavailable and do not claim pre-download verification.
+2. Validate the Safetensors header length, JSON, tensor descriptors, dtype, dimensions, byte offsets, payload bounds, and non-overlapping ranges.
+3. Require complete LoRA pairs (`lora_A/lora_B` or `lora_down/lora_up`); reject unmatched or duplicate pairs.
+4. For Qwen PEFT adapters, require Qwen Transformer module paths and reject text-encoder, VAE, unrelated architecture, path traversal, and unsupported tensor layouts.
+5. Compare the adapter's declared base model / repository metadata and catalog allow-list against the selected model ID. Base-only adapters must never be silently enabled on Turbo.
+6. Validate rank consistency, alpha scalar shape/dtype, and expected module coverage. Unknown formats remain source-only; do not normalize them speculatively.
+7. Only after preflight passes, download to a temporary file, verify exact length and SHA-256 when a pinned digest is available, validate the complete payload again, then atomically move it into the active LoRA directory.
+
+## Required runtime-effect test
+
+For each catalog adapter and target device:
+
+- Generate a baseline with LoRA OFF and save prompt, negative prompt, seed, resolution, steps, sampler, backend, model revision, and output SHA-256.
+- Generate again with the same settings and seed, LoRA ON at the adapter's documented strength.
+- Generate a third time with the adapter enabled at strength 0.0.
+- Confirm the strength-0 result matches the baseline deterministically (or within the backend's documented nondeterminism tolerance).
+- Confirm the nonzero-strength result differs from baseline, and inspect a category-specific expected effect. A changed image alone is not sufficient proof of correct effect.
+- Record native logs showing how many adapter tensors/modules were actually matched and applied. Fail the test if the runtime accepts the file but matches zero tensors.
+- Test both text-to-image and image editing when the adapter claims to support both.
+
+## Release gate
+
+A LoRA may be labelled **Verified on Turbo** only after:
+- pre-download metadata/header validation passes;
+- full-file validation and hash check pass;
+- runtime reports nonzero matched adapter modules;
+- fixed-seed OFF / zero-strength / nonzero-strength comparison passes;
+- a human-reviewed sample confirms the intended category effect;
+- the exact model, backend, device, adapter revision, and test settings are recorded.
+
+## Source references
+
+- Qwen Image 2.1 Turbo model and its 8-step sampling behavior: https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo
+- FUSAL's explicit separation of Base and Turbo adapters, plus Turbo preview limitations: https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal
+- tiny.london's Turbo base, required input format, and narrow task scope: https://huggingface.co/ktoyame/tiny-london-lora
+- ChatRLabs Omni and the required two-stage Omni-fuse + Turbo-adapter recipe: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1
+- PhotoReal10 source (Base-targeted; Turbo not established): https://huggingface.co/RunningHubAI/rh-pipi-qwen2.1-photoreal10-lora
