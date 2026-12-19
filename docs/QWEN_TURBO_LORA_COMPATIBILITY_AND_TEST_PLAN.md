@@ -15,7 +15,8 @@ Do not treat shared Transformer module names as proof of equivalent training beh
 |---|---|---|---|
 | Uncensored / Omni | ChatRLabs Omni v0.1 | Base model | Base-only catalog entry. Do not advertise as a direct Turbo adapter. |
 | Uncensored / Omni Turbo | ChatRLabs Omni + its 8-step Turbo adapter | Omni fine-tuned Base plus a second Turbo adapter | Not a drop-in adapter for the official Qwen Turbo checkpoint. The published recipe first fuses Omni into Base, then applies the Turbo adapter with a special 8-step schedule. MyAI must implement and test that exact model composition before enabling it. |
-| Photorealism | PhotoReal10 | Qwen Image 2.1 Base | Source-only until a Turbo-trained release and its tensor layout are verified. |
+| Photorealism | PhotoReal10 | Qwen Image 2.1 Base | Source-only until its exact tensor layout and runtime matching are verified. |
+| Quality | Mayradai Quality | Qwen Image 2.1 Base | Base-targeted; Turbo remains experimental because the author has not verified Turbo inference. |
 | Anime | FUSAL E6 Preview R128 | Qwen Image 2.1 Turbo | Turbo-specific experimental preview. Use alone; start at 0.7; fixed Turbo 8-step schedule. Known style/knowledge degradation. |
 | 3D | tiny.london v3 | Qwen Image 2.1 Turbo | Downloadable only as a narrow specialist: aerial London 3D tiles to isometric pixel-art map. Not a general-purpose 3D adapter. |
 | 3D general-purpose | No verified candidate found | Qwen Image 2.1 Turbo | Do not provide a fake download entry. Keep unavailable until a Turbo-trained general 3D adapter is found and tested. |
@@ -48,6 +49,7 @@ A LoRA may be labelled **Verified on Turbo** only after:
 - pre-download metadata/header validation passes;
 - full-file validation and hash check pass;
 - runtime reports nonzero matched adapter modules;
+- downloaded/imported adapters remain OFF until explicit user activation;
 - fixed-seed OFF / zero-strength / nonzero-strength comparison passes;
 - a human-reviewed sample confirms the intended category effect;
 - the exact model, backend, device, adapter revision, and test settings are recorded.
