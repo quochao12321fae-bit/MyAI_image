@@ -2,7 +2,12 @@ name: Build MyAI Next APK
 
 on:
   push:
-    branches: [ myai-next-localdream ]
+    branches:
+      - myai-next-localdream
+      - feature/qwen21-turbo-lora-validation
+  pull_request:
+    branches:
+      - myai-next-localdream
   workflow_dispatch:
 
 permissions:
