@@ -712,6 +712,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         val pair = when (adapter.fileName) {
                                             in omniPair -> omniPair
                                             "Q2.1_id_lora.safetensors" -> qualityIdPair
+                                            "Q2.1_Quality_lora.safetensors" -> if (!enabled) qualityIdPair else emptySet()
                                             else -> emptySet()
                                         }
                                         val updated = adapters.map {
