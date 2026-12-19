@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
-        <!-- The Android 12+ system splash runs briefly before the Compose wallpaper. -->
-        <item name="android:windowSplashScreenBackground">@android:color/black</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/myai_next_launcher</item>
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <!-- Keep the Android 12+ system splash visually quiet until the full MyAI artwork is ready. -->
+        <item name="android:windowSplashScreenBackground">@color/myai_splash_transition</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/myai_splash_transparent_icon</item>
+        <item name="android:windowBackground">@color/myai_splash_transition</item>
+        <item name="android:statusBarColor">@color/myai_splash_transition</item>
+        <item name="android:navigationBarColor">@color/myai_splash_transition</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
