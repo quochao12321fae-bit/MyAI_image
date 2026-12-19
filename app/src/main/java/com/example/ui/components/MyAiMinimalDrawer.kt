@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
@@ -85,7 +86,8 @@ fun MyAiMinimalDrawer(
     onExplore: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onOpenConversation: (ConversationEntity) -> Unit
+    onOpenConversation: (ConversationEntity) -> Unit,
+    onTogglePinConversation: (ConversationEntity) -> Unit = {}
 ) {
     MyAiMinimalDrawer(
         conversations = conversations,
@@ -95,6 +97,7 @@ fun MyAiMinimalDrawer(
         onClose = onClose,
         onNewChat = onNewChat,
         onSelectConversation = onOpenConversation,
+        onTogglePinConversation = onTogglePinConversation,
         onNavigate = { destination ->
             when (destination) {
                 MainDestination.GALLERY -> onGallery()
@@ -116,7 +119,8 @@ fun MyAiMinimalDrawer(
     onClose: () -> Unit,
     onNewChat: () -> Unit,
     onSelectConversation: (ConversationEntity) -> Unit,
-    onNavigate: (MainDestination) -> Unit
+    onNavigate: (MainDestination) -> Unit,
+    onTogglePinConversation: (ConversationEntity) -> Unit = {}
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     val l: (String, String, String) -> String = { vi, en, zh -> uiCopy(language, vi, en, zh) }
@@ -300,6 +304,17 @@ fun MyAiMinimalDrawer(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
+                                IconButton(
+                                    onClick = { onTogglePinConversation(conv) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.PushPin,
+                                        contentDescription = if (conv.isPinned) "Bỏ ghim" else "Ghim cuộc trò chuyện",
+                                        tint = if (conv.isPinned) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
