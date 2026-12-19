@@ -360,7 +360,9 @@ class DitLoraRepository(
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
             val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
-            updated += ManagedDitLora(destination.name, true, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
+            // Downloads are staged but never activated implicitly. The user must
+            // review the target-model compatibility and explicitly enable the adapter.
+            updated += ManagedDitLora(destination.name, false, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
             save(updated)
             return destination.name
         } catch (error: Exception) {
@@ -401,9 +403,16 @@ class DitLoraRepository(
     private fun compatibilityFor(file: File): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = modelDir.name
         val curated = when (file.name) {
-            "Q2.1_Quality_lora.safetensors" ->
-                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Được huấn luyện trên Qwen Image 2.1 Base; tác giả chưa xác minh inference trên Turbo.")
+            "Q2.1_Quality_lora.safetensors" -> when (modelId) {
+                "qwen_image_2_1" ->
+                    Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
+                        "Adapter Quality được công bố/huấn luyện cho Qwen Image 2.1 Base.")
+                "qwen_image_2_1_turbo" ->
+                    Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                        "Adapter được huấn luyện trên Base; tác giả chưa xác minh inference trên Turbo.")
+                else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    "Adapter chỉ dành cho Qwen Image 2.1 Base hoặc thử nghiệm trên Turbo.")
+            }
             "Q2.1_id_lora.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
                     "Được huấn luyện cho Qwen Image 2.1 Turbo; cần Quality LoRA Base ở strength 1.0 như adapter companion.")
