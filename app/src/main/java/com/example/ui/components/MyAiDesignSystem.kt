@@ -186,7 +186,7 @@ fun MyAiLineIcon(
     type: MyAiLineIconType,
     modifier: Modifier = Modifier.size(20.dp),
     tint: Color = MaterialTheme.colorScheme.onSurface,
-    strokeWidth: Dp = 1.65.dp
+    strokeWidth: Dp = 1.55.dp
 ) {
     Canvas(modifier = modifier) {
         val unit = size.minDimension / 24f
