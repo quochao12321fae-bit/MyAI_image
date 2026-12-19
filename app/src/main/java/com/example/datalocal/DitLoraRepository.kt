@@ -418,8 +418,8 @@ class DitLoraRepository(
                     "Được huấn luyện cho Qwen Image 2.1 Turbo; cần Quality LoRA Base ở strength 1.0 như adapter companion.")
             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
             "chatrlabs-omni-turbo-8step-fp32.safetensors" ->
-                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Đúng họ Qwen Image 2.1 Base; quy trình fuse Omni và lịch Turbo 8 bước trong MyAI vẫn cần xác minh.")
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    "Chưa hỗ trợ trong MyAI: thiếu bước fuse Omni và scheduler FlowMatch shift_terminal=None. Không cho phép nạp như LoRA độc lập.")
             "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
             "fusal-qwen-image-2.1-v3-exact-r80.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
