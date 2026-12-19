@@ -85,12 +85,7 @@ class DitLoraRepository(
                     "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                     "chatrlabs-omni-turbo-8step-fp32.safetensors"
                 )
-                val hasBrokenPair = when {
-                    file.name in omniPair -> !installedNames.containsAll(omniPair)
-                    file.name == "Q2.1_id_lora.safetensors" ->
-                        "Q2.1_Quality_lora.safetensors" !in installedNames
-                    else -> false
-                }
+                val hasBrokenPair = file.name in omniPair && !installedNames.containsAll(omniPair)
                 val defaultEnabled = compatibility.first == DitLoraCompatibilityStatus.VERIFIED
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
                 ManagedDitLora(
@@ -170,26 +165,6 @@ class DitLoraRepository(
                 throw IOException(
                     "ChatRLabs Omni Turbo cần bật đồng thời cả Omni v0.1 và Omni Turbo 8-step."
                 )
-            }
-            val qualityIdFiles = setOf(
-                "Q2.1_Quality_lora.safetensors",
-                "Q2.1_id_lora.safetensors"
-            )
-            if ("Q2.1_id_lora.safetensors" in activeNames &&
-                "Q2.1_Quality_lora.safetensors" !in activeNames) {
-                throw IOException(
-                    "Mayradai ID LoRA cần bật cùng Quality LoRA ở strength 1.0."
-                )
-            }
-            if ("Q2.1_id_lora.safetensors" in activeNames &&
-                activeNames.intersect(qualityIdFiles).size != 2) {
-                throw IOException("Cặp Mayradai Quality + ID chưa đầy đủ.")
-            }
-            if ("Q2.1_id_lora.safetensors" in activeNames) {
-                val quality = active.first { it.fileName == "Q2.1_Quality_lora.safetensors" }
-                if (kotlin.math.abs(quality.strength - 1.0f) > 0.0001f) {
-                    throw IOException("Mayradai ID LoRA yêu cầu Quality LoRA cố định ở strength 1.0.")
-                }
             }
         }
         // Re-validate every active file immediately before it reaches native code.
@@ -453,7 +428,7 @@ class DitLoraRepository(
             }
             "Q2.1_id_lora.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
-                    "Được huấn luyện cho Qwen Image 2.1 Turbo; cần Quality LoRA Base ở strength 1.0 như adapter companion.")
+                    "Được huấn luyện cho Qwen Image 2.1 Turbo. Có thể bật độc lập; tác giả khuyến nghị phối hợp Quality LoRA cho quy trình ID cụ thể.")
             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
             "chatrlabs-omni-turbo-8step-fp32.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.INCOMPATIBLE,
