@@ -41,6 +41,30 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `Quality adapter is Base verified and Turbo experimental with isolated selections`() {
+        val root = createTempDir(prefix = "myai-quality-target-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            File(shared, "Q2.1_Quality_lora.safetensors").writeBytes(ByteArray(512) { 3 })
+            val base = DitLoraRepository(File(root, "qwen_image_2_1").apply { mkdirs() }, shared)
+            val turbo = DitLoraRepository(File(root, "qwen_image_2_1_turbo").apply { mkdirs() }, shared)
+
+            val baseItem = base.list().single()
+            val turboItem = turbo.list().single()
+            assertEquals(DitLoraCompatibilityStatus.VERIFIED, baseItem.compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turboItem.compatibilityStatus)
+
+            base.save(listOf(baseItem.copy(enabled = true, strength = 0.8f)))
+            assertTrue(base.list().single().enabled)
+            assertFalse(turbo.list().single().enabled)
+            assertEquals(0.8f, base.list().single().strength, 0.0001f)
+            assertEquals(1.0f, turbo.list().single().strength, 0.0001f)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `legacy per-model adapters migrate into shared directory without deleting source`() {
         val root = createTempDir(prefix = "myai-lora-migration-")
         try {
