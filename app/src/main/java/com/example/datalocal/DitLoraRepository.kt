@@ -310,7 +310,11 @@ class DitLoraRepository(private val modelDir: File) {
             }
 
             if (key.endsWith(".alpha")) {
-                peftAlpha[key.removeSuffix(".alpha")] = tensor
+                val alphaBase = key.removeSuffix(".alpha")
+                peftAlpha[alphaBase] = tensor
+                // Keep a normalized copy for native-format adapters too. PEFT
+                // adapters consume the scalar through peftAlpha when paired.
+                auxiliary[key.removePrefix("lora.")] = tensor
                 continue
             }
 
@@ -359,8 +363,11 @@ class DitLoraRepository(private val modelDir: File) {
                 val module = normalizeQwenPeftModule(base)
                 // stable-diffusion.cpp appends ".lora_down/.lora_up" to the
                 // complete base tensor name, including its ".weight" suffix.
-                val downName = module + ".weight.lora_down"
-                val upName = module + ".weight.lora_up"
+                // stable-diffusion.cpp looks up adapter tensors with a leading
+                // "lora." namespace (see LoraModel::get_lora_weight_diff).
+                // Without it the file imports successfully but every tensor is unused.
+                val downName = "lora." + module + ".weight.lora_down"
+                val upName = "lora." + module + ".weight.lora_up"
                 if (normalized.has(downName) || normalized.has(upName)) {
                     throw IOException("Tên tensor LoRA bị trùng sau chuẩn hóa.")
                 }
@@ -369,7 +376,7 @@ class DitLoraRepository(private val modelDir: File) {
 
                 peftAlpha[base]?.let { alphaTensor ->
                     validatePeftAlphaShape(base, alphaTensor)
-                    normalized.put(module + ".weight.alpha", alphaTensor)
+                    normalized.put("lora." + module + ".weight.alpha", alphaTensor)
                 }
             }
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
@@ -384,10 +391,10 @@ class DitLoraRepository(private val modelDir: File) {
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
-            normalized.put(base, downTensor)
-            normalized.put(base.removeSuffix(".lora_down") + ".lora_up", upTensor)
+            normalized.put("lora." + base, downTensor)
+            normalized.put("lora." + base.removeSuffix(".lora_down") + ".lora_up", upTensor)
         }
-        auxiliary.forEach { (name, tensor) -> normalized.put(name, tensor) }
+        auxiliary.forEach { (name, tensor) -> normalized.put("lora." + name, tensor) }
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
