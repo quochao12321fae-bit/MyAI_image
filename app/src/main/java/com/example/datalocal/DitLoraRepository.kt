@@ -154,7 +154,7 @@ class DitLoraRepository(private val modelDir: File) {
      * as manual imports is always applied before the file becomes visible to the engine.
      */
     @Synchronized
-    fun downloadFromUrl(downloadUrl: String, suggestedFileName: String): String {
+    fun downloadFromUrl(downloadUrl: String, suggestedFileName: String, initialStrength: Float = 1.0f): String {
         val parsed = runCatching { URL(downloadUrl) }
             .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
         if (!parsed.protocol.equals("https", ignoreCase = true) ||
@@ -219,7 +219,7 @@ class DitLoraRepository(private val modelDir: File) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
             val updated = list().toMutableList()
-            updated += ManagedDitLora(destination.name, true, 1.0f, destination.length())
+            updated += ManagedDitLora(destination.name, true, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
             save(updated)
             return destination.name
         } catch (error: Exception) {

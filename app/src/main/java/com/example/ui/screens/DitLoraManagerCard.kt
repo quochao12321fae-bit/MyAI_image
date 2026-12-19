@@ -45,7 +45,8 @@ private data class DitLoraCatalogEntry(
     val fileInfo: String,
     val description: String,
     val downloadUrl: String? = null,
-    val infoUrl: String? = null
+    val infoUrl: String? = null,
+    val initialStrength: Float = 1.0f
 )
 
 /**
@@ -60,7 +61,8 @@ private val DIT_LORA_CATALOG = listOf(
         fileInfo = "671 MB · PEFT / BF16 · strength khởi điểm 0.8",
         description = "Tạo ảnh và chỉnh ảnh. Huấn luyện trên Qwen Image 2.1 Base, không phải Turbo riêng; cùng kiến trúc Qwen 2.1 nên được đánh dấu thử nghiệm trên Turbo. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors?download=true",
-        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1"
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
+        initialStrength = 0.8f
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -77,7 +79,8 @@ private val DIT_LORA_CATALOG = listOf(
         fileInfo = "Khoảng 640 MiB · Turbo chuyên biệt · strength khởi điểm 0.7",
         description = "Đúng base Qwen Image 2.1 Turbo. Bản preview thử nghiệm; tác giả cảnh báo chất lượng phong cách và kiến thức suy giảm so với bản Base. MyAI giữ lại 224 alpha để runtime scale đúng.",
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors?download=true",
-        infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal"
+        infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
+        initialStrength = 0.7f
     ),
     DitLoraCatalogEntry(
         category = "3D",
@@ -86,7 +89,8 @@ private val DIT_LORA_CATALOG = listOf(
         fileInfo = "159 MB · Turbo-trained · strength 1.0",
         description = "Đúng Qwen Image 2.1 Turbo nhưng rất chuyên biệt: chuyển ảnh đầu vào bản đồ 3D chụp xiên 1024×1024 thành bản đồ pixel-art isometric; cần viền đỏ 2 px và prompt riêng. Không phải LoRA tạo mọi loại vật thể 3D.",
         downloadUrl = "https://huggingface.co/ktoyame/tiny-london-lora/resolve/main/tiny-london-v3.safetensors?download=true",
-        infoUrl = "https://huggingface.co/ktoyame/tiny-london-lora"
+        infoUrl = "https://huggingface.co/ktoyame/tiny-london-lora",
+        initialStrength = 1.0f
     ),
     DitLoraCatalogEntry(
         category = "3D",
@@ -215,8 +219,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 )
             }
 
-            val uriHandler = LocalUriHandler.current
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (modelId == "qwen_image_2_1" || modelId == "qwen_image_2_1_turbo") {
+                val uriHandler = LocalUriHandler.current
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Tải thẳng vào thư mục riêng của model. File luôn được kiểm tra Safetensors trước khi thêm vào danh sách.",
@@ -244,7 +249,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                     status = null
                                                     try {
                                                         val importedName = withContext(Dispatchers.IO) {
-                                                            repository.downloadFromUrl(entry.downloadUrl, entry.fileName)
+                                                            repository.downloadFromUrl(entry.downloadUrl, entry.fileName, entry.initialStrength)
                                                         }
                                                         adapters = withContext(Dispatchers.IO) { repository.list() }
                                                         status = "Đã tải và kiểm tra " + importedName +
@@ -270,6 +275,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             }
                         }
                     }
+                }
                 }
             }
 
