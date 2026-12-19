@@ -932,6 +932,7 @@ fun ChatScreen(
         ) {
             AdvancedParametersSheetContent(
                 activeSpec = activeSpec,
+                modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 config = generationConfig,
                 onResolutionSelect = { w, h -> viewModel.updateResolution(w, h) },
                 onStepsChange = { viewModel.updateSteps(it) },
@@ -1793,6 +1794,7 @@ private fun ReferenceAttachmentsStrip(
 @Composable
 private fun AdvancedParametersSheetContent(
     activeSpec: com.example.modelcatalog.AiModelSpec,
+    modelsRootDir: File,
     config: GenerationConfigUiState,
     onResolutionSelect: (Int, Int) -> Unit,
     onStepsChange: (Int) -> Unit,
@@ -1836,6 +1838,28 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (activeSpec.id == "qwen_image_2_1" || activeSpec.id == "qwen_image_2_1_turbo") {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                "CHỈNH LoRA",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                "Thiết lập LoRA riêng cho model đang chọn. Các thay đổi được lưu theo từng model.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            DitLoraManagerCard(
+                modelId = activeSpec.id,
+                modelName = activeSpec.displayName,
+                modelsRootDir = modelsRootDir
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
         Text("Độ phân giải & Tỷ lệ khung hình", style = MaterialTheme.typography.labelLarge)
         Row(
