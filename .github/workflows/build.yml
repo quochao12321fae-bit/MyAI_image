@@ -5,6 +5,7 @@ on:
     branches:
       - myai-next-localdream
       - feature/qwen21-turbo-lora-validation
+      - fix/qwen-image-edit-flow-and-auto-dismiss
   pull_request:
     branches:
       - myai-next-localdream
