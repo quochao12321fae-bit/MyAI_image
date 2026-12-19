@@ -116,6 +116,29 @@ class DitLoraSharedStorageTest {
         }
     }
 
+    @Test
+    fun `loadActive rejects more than eight enabled adapters before native generation`() {
+        val root = createTempDir(prefix = "myai-lora-limit-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            repeat(9) { index ->
+                writeMinimalPeftAdapter(File(shared, "adapter-$index.safetensors"))
+            }
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true) })
+            repository.setUseLoraEnabled(true)
+
+            val error = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+            assertTrue(error?.message.orEmpty().contains("tối đa 8 LoRA"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun writeMinimalPeftAdapter(file: File) {
         val prefix = "base_model.model.transformer.transformer_blocks.0.attn.to_q"
         val header = JSONObject().apply {
