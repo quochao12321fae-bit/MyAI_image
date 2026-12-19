@@ -16,11 +16,15 @@ import java.nio.charset.StandardCharsets
 import java.net.HttpURLConnection
 import java.net.URL
 
+enum class DitLoraCompatibilityStatus { VERIFIED, EXPERIMENTAL, UNKNOWN, INCOMPATIBLE }
+
 data class ManagedDitLora(
     val fileName: String,
     val enabled: Boolean,
     val strength: Float,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val compatibilityStatus: DitLoraCompatibilityStatus = DitLoraCompatibilityStatus.UNKNOWN,
+    val compatibilityMessage: String = "Chưa xác minh model đích."
 )
 
 /** Per-model private storage and validation for imported DiT LoRA adapters. */
@@ -39,12 +43,15 @@ class DitLoraRepository(private val modelDir: File) {
             .sortedBy { it.name.lowercase() }
             .map { file ->
                 val settings = saved.optJSONObject(file.name)
+                val compatibility = compatibilityFor(file)
                 ManagedDitLora(
                     fileName = file.name,
                     enabled = settings?.optBoolean("enabled", true) ?: true,
                     strength = (settings?.optDouble("strength", 1.0) ?: 1.0)
                         .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH),
-                    sizeBytes = file.length()
+                    sizeBytes = file.length(),
+                    compatibilityStatus = compatibility.first,
+                    compatibilityMessage = compatibility.second
                 )
             }.toList()
     }
@@ -68,6 +75,21 @@ class DitLoraRepository(private val modelDir: File) {
     fun loadActive(): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
         val active = list().filter { it.enabled }
+        active.firstOrNull {
+            it.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE
+        }?.let {
+            throw IOException("Không thể áp dụng ${it.fileName}: ${it.compatibilityMessage}")
+        }
+        val activeNames = active.map { it.fileName }.toSet()
+        val fusalFamily = setOf(
+            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+            "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
+        )
+        if (activeNames.intersect(fusalFamily).size > 1) {
+            throw IOException("Chỉ bật một phiên bản FUSAL tại một thời điểm; các bản V2/V3/V4/Turbo không được chồng lên nhau.")
+        }
         // ChatRLabs Omni Turbo is a two-adapter composition for the Qwen
         // Image 2.1 Base checkpoint. Applying only one half is an invalid
         // configuration, so fail closed before sending a generation request.
@@ -189,7 +211,12 @@ class DitLoraRepository(private val modelDir: File) {
      * as manual imports is always applied before the file becomes visible to the engine.
      */
     @Synchronized
-    fun downloadFromUrl(downloadUrl: String, suggestedFileName: String, initialStrength: Float = 1.0f): String {
+    fun downloadFromUrl(
+        downloadUrl: String,
+        suggestedFileName: String,
+        initialStrength: Float = 1.0f,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
+    ): String {
         val parsed = runCatching { URL(downloadUrl) }
             .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
         if (!parsed.protocol.equals("https", ignoreCase = true) ||
@@ -225,6 +252,7 @@ class DitLoraRepository(private val modelDir: File) {
             }
 
             var copied = 0L
+            var lastReportedPercent = -1
             connection.inputStream.use { input ->
                 BufferedInputStream(input).use { buffered ->
                     BufferedOutputStream(FileOutputStream(part)).use { output ->
@@ -237,11 +265,22 @@ class DitLoraRepository(private val modelDir: File) {
                                 throw IOException("LoRA vượt giới hạn 2 GB.")
                             }
                             output.write(buffer, 0, count)
+                            if (expectedLength > 0L) {
+                                val percent = ((copied * 100L) / expectedLength)
+                                    .toInt().coerceIn(0, 100)
+                                if (percent != lastReportedPercent) {
+                                    onProgress?.invoke(copied, expectedLength)
+                                    lastReportedPercent = percent
+                                }
+                            } else if (copied == count.toLong() || copied % (256L * 1024L) < count) {
+                                onProgress?.invoke(copied, -1L)
+                            }
                         }
                         output.flush()
                     }
                 }
             }
+            onProgress?.invoke(copied, expectedLength)
             if (copied < MIN_FILE_BYTES) {
                 throw IOException("Tệp tải về quá nhỏ để là một LoRA hợp lệ.")
             }
@@ -272,6 +311,98 @@ class DitLoraRepository(private val modelDir: File) {
         if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
         if (target.exists() && !target.delete()) throw IOException("Không xóa được LoRA.")
         save(list())
+    }
+
+    /**
+     * Compatibility uses the curated model-target registry first. For user imports,
+     * explicit Safetensors metadata can reject a different architecture/base.
+     * Unknown adapters stay marked UNKNOWN rather than being called compatible
+     * merely because the file passed structural validation.
+     */
+    private fun compatibilityFor(file: File): Pair<DitLoraCompatibilityStatus, String> {
+        val modelId = modelDir.name
+        val curated = when (file.name) {
+            "Q2.1_Quality_lora.safetensors",
+            "Q2.1_id_lora.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
+                    "Đã khai báo cho Qwen Image 2.1 Turbo.")
+            "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+            "chatrlabs-omni-turbo-8step-fp32.safetensors" ->
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Đúng họ Qwen Image 2.1 Base; quy trình fuse Omni và lịch Turbo 8 bước trong MyAI vẫn cần xác minh.")
+            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+            "fusal-qwen-image-2.1-v3-exact-r80.safetensors" ->
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
+                    "LoRA được công bố cho Qwen Image 2.1 Base.")
+            "fusal-qwen-image-2.1-v4-preview-r80.safetensors" ->
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Bản V4 preview cho Qwen Image 2.1 Base; không dùng cùng V2/V3.")
+            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors",
+            "qwen-image-2.1-turbo-manga-lora-v2.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "LoRA dành cho Qwen Image 2.1 Turbo; cần dùng đúng strength được tác giả khuyến nghị.")
+            "filmstills_qwen21.safetensors",
+            "nicegirls_v2_qwen21.safetensors" ->
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
+                    "LoRA được công bố cho Qwen Image 2.1 Base.")
+            "2anime-QwenImage2.1.safetensors",
+            "genshintcg_style_st4000.safetensors",
+            "Qwen2.1_Anime_consistency.safetensors",
+            "Qwen2.1_Anything2RealCharacters.safetensors",
+            "zzz_style_v1.7_4000.safetensors" ->
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Được công bố cho Qwen Image 2.1 Base nhưng có giới hạn hoặc cấu hình riêng; cần kiểm tra tensor match trên MyAI.")
+            "tiny-london-v3.safetensors" ->
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "LoRA Turbo cho tác vụ bản đồ 3D isometric, không phải phong cách tạo ảnh đa dụng.")
+            else -> null
+        }
+        if (curated != null) {
+            if (modelId !in curated.first) {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "LoRA này chỉ dành cho ${curated.first.joinToString()}; model hiện tại là $modelId."
+            }
+            return curated.second to curated.third
+        }
+
+        val metadata = runCatching { readSafetensorsHeader(file).second.optJSONObject("__metadata__") }
+            .getOrNull()
+        val metadataText = metadata?.let { meta ->
+            buildString {
+                val keys = meta.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    append(key.lowercase()).append('=')
+                    append(meta.optString(key).lowercase()).append(';')
+                }
+            }
+        }.orEmpty()
+        if (metadataText.isNotBlank()) {
+            val wrongArchitecture = listOf("flux", "sdxl", "stable-diffusion", "stable_diffusion", "sd3", "anima")
+                .firstOrNull { metadataText.contains(it) }
+            if (wrongArchitecture != null) {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Metadata cho biết adapter thuộc kiến trúc $wrongArchitecture, không phải Qwen Image 2.1."
+            }
+            val targetsTurbo = metadataText.contains("qwen-image-2.1-turbo") ||
+                metadataText.contains("qwen_image_2_1_turbo")
+            val targetsBase = metadataText.contains("qwen-image-2.1") ||
+                metadataText.contains("qwen_image_2_1")
+            if (targetsTurbo && modelId != "qwen_image_2_1_turbo") {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Metadata chỉ rõ Qwen Image 2.1 Turbo; không áp dụng lên Base."
+            }
+            if (targetsBase && !targetsTurbo && modelId != "qwen_image_2_1") {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Metadata chỉ rõ Qwen Image 2.1 Base; không tự động áp dụng lên Turbo."
+            }
+            if (targetsTurbo || targetsBase) {
+                return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Metadata nhận diện họ Qwen Image 2.1 nhưng chưa có xác nhận tương thích riêng của adapter."
+            }
+        }
+        return DitLoraCompatibilityStatus.UNKNOWN to
+            "Đã kiểm tra cấu trúc Safetensors/Qwen nhưng chưa xác định được model gốc. Hãy chỉ bật khi đã xác minh nguồn."
     }
 
     private fun readSavedSettings(): JSONObject {
