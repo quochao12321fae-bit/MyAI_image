@@ -27,6 +27,13 @@ data class ManagedDitLora(
     val compatibilityMessage: String = "Chưa xác minh model đích."
 )
 
+data class DitLoraModelAssessment(
+    val modelId: String,
+    val modelLabel: String,
+    val status: DitLoraCompatibilityStatus,
+    val explanation: String
+)
+
 /** Per-model private storage and validation for imported DiT LoRA adapters. */
 class DitLoraRepository(
     private val modelDir: File,
@@ -404,13 +411,35 @@ class DitLoraRepository(
     }
 
     /**
+     * Analyze one imported adapter against every Qwen checkpoint currently supported
+     * by this manager. This is a metadata/curated-source assessment, not proof that
+     * the adapter has a visible effect; UNKNOWN and EXPERIMENTAL remain opt-in only.
+     */
+    @Synchronized
+    fun analyzeModelTargets(fileName: String): List<DitLoraModelAssessment> {
+        if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
+        val file = File(loraDir, fileName)
+        if (!isInsideLoraDirectory(file) || !file.isFile) {
+            throw IOException("Không tìm thấy LoRA để phân tích.")
+        }
+        validateSafetensorsLoraHeader(file)
+        return listOf(
+            "qwen_image_2_1" to "Qwen Image 2.1 Base",
+            "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo"
+        ).map { (targetId, label) ->
+            val (status, explanation) = compatibilityFor(file, targetId)
+            DitLoraModelAssessment(targetId, label, status, explanation)
+        }
+    }
+
+    /**
      * Compatibility uses the curated model-target registry first. For user imports,
      * explicit Safetensors metadata can reject a different architecture/base.
      * Unknown adapters stay marked UNKNOWN rather than being called compatible
      * merely because the file passed structural validation.
      */
-    private fun compatibilityFor(file: File): Pair<DitLoraCompatibilityStatus, String> {
-        val modelId = modelDir.name
+    private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
+        val modelId = targetModelId
         val curated = when (file.name) {
             "Q2.1_Quality_lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" ->
