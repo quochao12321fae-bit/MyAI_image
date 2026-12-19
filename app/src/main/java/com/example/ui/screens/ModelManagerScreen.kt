@@ -53,7 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -205,9 +205,9 @@ fun ModelManagerScreen(
                     ModelManagerTab.UPSCALERS
                 )
                 val visibleSelectedIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)
-                ScrollableTabRow(
+                TabRow(
                     selectedTabIndex = visibleSelectedIndex,
-                    edgePadding = 12.dp,
+                    modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     indicator = { tabPositions ->
