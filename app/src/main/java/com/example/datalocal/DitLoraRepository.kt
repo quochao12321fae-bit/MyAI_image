@@ -84,7 +84,8 @@ class DitLoraRepository(
                         "Q2.1_Quality_lora.safetensors" !in installedNames
                     else -> false
                 }
-                val savedEnabled = settings?.optBoolean("enabled", true) ?: true
+                val defaultEnabled = compatibility.first == DitLoraCompatibilityStatus.VERIFIED
+                val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
                 ManagedDitLora(
                     fileName = file.name,
                     enabled = savedEnabled &&
