@@ -111,6 +111,9 @@ fun SettingsScreen(
     var langDropdown by remember { mutableStateOf(false) }
     var modelDropdown by remember { mutableStateOf(false) }
     val selectedModel = evaluatedModels.find { it.spec.id == activeModelId }
+    val selectedDitModel = selectedModel?.spec?.takeIf {
+        it.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
+    }
     val generationConfig by viewModel.generationConfig.collectAsState()
     val installedModels = remember(evaluatedModels) {
         viewModel.installedModelsRepository.filterSelectableInstalledModels(evaluatedModels)
@@ -286,6 +289,16 @@ fun SettingsScreen(
                     ) {
                         Text(l("Quản lý và tải mô hình", "Manage and download models", "管理和下载模型"))
                     }
+                }
+            }
+
+            if (selectedDitModel != null) {
+                item {
+                    DitLoraManagerCard(
+                        modelId = selectedDitModel.id,
+                        modelName = selectedDitModel.displayName,
+                        modelsRootDir = viewModel.downloadManager.modelsRootDir
+                    )
                 }
             }
 

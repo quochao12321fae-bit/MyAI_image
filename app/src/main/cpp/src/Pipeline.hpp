@@ -47,6 +47,11 @@ struct ReferenceImage {
   int height = 0;
 };
 
+struct LoraSelection {
+  std::string file_name;
+  float weight = 1.0f;
+};
+
 struct GenerationRequest {
   std::string prompt;
   std::string negative_prompt;
@@ -69,6 +74,7 @@ struct GenerationRequest {
   // from img_data: a reference is appended to the DiT token sequence instead
   // of being noised into the generation latent.
   std::vector<ReferenceImage> reference_images;
+  std::vector<LoraSelection> loras;
 
   // Wire encoding for images sent back to the client: "raw" (RGB bytes),
   // "jpeg" or "png", each base64-wrapped inside the SSE JSON. Raw stays the

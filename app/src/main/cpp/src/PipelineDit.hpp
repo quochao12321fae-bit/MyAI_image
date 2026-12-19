@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 
 #include <chrono>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,7 @@ class PipelineDit : public Pipeline {
               std::string params_backend, int n_threads, int vae_tile_size,
               bool img2img_enabled)
       : Pipeline(text_encoder, model_dir, /*sdxl=*/false, /*use_v_pred=*/false),
+        lora_dir_(std::filesystem::path(model_dir) / "loras"),
         engine_path_(std::move(engine_path)),
         diffusion_model_path_(std::move(diffusion_model_path)),
         llm_path_(std::move(llm_path)),
@@ -162,7 +164,41 @@ class PipelineDit : public Pipeline {
       }
     }
 
+    std::vector<std::string> lora_path_storage;
+    std::vector<const char *> lora_path_ptrs;
+    std::vector<float> lora_weights;
+    if (!req.loras.empty()) {
+      std::error_code ec;
+      const auto lora_root = std::filesystem::canonical(lora_dir_, ec);
+      if (ec || !std::filesystem::is_directory(lora_root))
+        throw std::runtime_error("LoRA directory is missing for this model");
+      lora_path_storage.reserve(req.loras.size());
+      lora_weights.reserve(req.loras.size());
+      for (const auto &selection : req.loras) {
+        if (selection.file_name.empty() ||
+            selection.file_name.find('/') != std::string::npos ||
+            selection.file_name.find('\\') != std::string::npos ||
+            selection.file_name.find("..") != std::string::npos ||
+            !std::isfinite(selection.weight) || selection.weight < 0.0f ||
+            selection.weight > 2.0f)
+          throw std::invalid_argument("Invalid DiT LoRA selection");
+        ec.clear();
+        const auto resolved = std::filesystem::canonical(lora_root / selection.file_name, ec);
+        if (ec || resolved.parent_path() != lora_root ||
+            !std::filesystem::is_regular_file(resolved, ec) || ec)
+          throw std::runtime_error("Selected LoRA file is missing or outside model storage: " +
+                                   selection.file_name);
+        lora_path_storage.push_back(resolved.string());
+        lora_weights.push_back(selection.weight);
+      }
+      lora_path_ptrs.reserve(lora_path_storage.size());
+      for (const auto &path : lora_path_storage) lora_path_ptrs.push_back(path.c_str());
+    }
+
     dit_gen_params params{};
+    params.lora_paths = lora_path_ptrs.empty() ? nullptr : lora_path_ptrs.data();
+    params.lora_weights = lora_weights.empty() ? nullptr : lora_weights.data();
+    params.lora_count = static_cast<int>(lora_path_ptrs.size());
     params.prompt = req.prompt.c_str();
     params.negative_prompt = req.negative_prompt.c_str();
     params.width = req.width;
@@ -449,6 +485,7 @@ class PipelineDit : public Pipeline {
     }
   }
 
+  const std::filesystem::path lora_dir_;
   const std::string engine_path_;
   const std::string diffusion_model_path_;
   const std::string llm_path_;

@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import com.example.datalocal.DitLoraRepository
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
@@ -786,6 +787,17 @@ class LocalDreamImageSynthesizer(
             put("show_diffusion_process", false)
             put("show_diffusion_stride", 1)
             put("preview_format", "jpeg")
+
+            if (isDit) {
+                val activeLoras = DitLoraRepository(session.modelDir).loadActive()
+                if (activeLoras.isNotEmpty()) {
+                    put("loras", org.json.JSONArray().apply {
+                        activeLoras.forEach { lora ->
+                            put(JSONObject().put("file", lora.fileName).put("weight", lora.strength.toDouble()))
+                        }
+                    })
+                }
+            }
 
             if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty()) {
                 val refs = editRequest.referenceImagePaths

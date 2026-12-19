@@ -7,6 +7,7 @@
 #include "DitEngine.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -147,6 +148,7 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
 
   sd_ctx_params_t sd_params;
   sd_ctx_params_init(&sd_params);
+  sd_params.lora_apply_mode = LORA_APPLY_AT_RUNTIME;
   sd_params.diffusion_model_path = params->diffusion_model_path;
   sd_params.llm_path = params->llm_path;
   sd_params.llm_vision_path = params->llm_vision_path;
@@ -199,6 +201,26 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   gen.sample_params.sample_steps = params->steps;
   gen.sample_params.guidance.txt_cfg = params->cfg_scale;
   gen.sample_params.guidance.distilled_guidance = params->guidance;
+
+  std::vector<sd_lora_t> request_loras;
+  if (params->lora_count < 0 || params->lora_count > 8 ||
+      (params->lora_count > 0 && (!params->lora_paths || !params->lora_weights))) {
+    ctx->last_error = "invalid LoRA request";
+    return false;
+  }
+  request_loras.reserve(static_cast<size_t>(params->lora_count));
+  for (int i = 0; i < params->lora_count; ++i) {
+    const char *path = params->lora_paths[i];
+    const float weight = params->lora_weights[i];
+    if (!path || !path[0] || !std::isfinite(weight) || weight < 0.0f || weight > 2.0f) {
+      ctx->last_error = "invalid LoRA path or weight";
+      return false;
+    }
+    request_loras.push_back({false, weight, path});
+  }
+  gen.loras = request_loras.empty() ? nullptr : request_loras.data();
+  gen.lora_count = static_cast<uint32_t>(request_loras.size());
+
   if (params->sample_method && params->sample_method[0])
     gen.sample_params.sample_method = str_to_sample_method(params->sample_method);
 

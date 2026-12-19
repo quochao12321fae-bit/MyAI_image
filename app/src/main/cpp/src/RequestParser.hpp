@@ -2,6 +2,7 @@
 #define REQUESTPARSER_HPP
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <string>
 #include <vector>
@@ -90,6 +91,36 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
   };
   req.preview_format = sanitize_format(json.value("preview_format", "raw"));
   req.output_format = sanitize_format(json.value("output_format", "raw"));
+
+  // Optional per-request DiT LoRA selections. Only safe .safetensors basenames
+  // are accepted; the native pipeline resolves files under model_dir/loras.
+  if (json.contains("loras")) {
+    const auto &loras = json["loras"];
+    if (!loras.is_array()) throw std::invalid_argument("'loras' must be an array");
+    if (loras.size() > 8) throw std::invalid_argument("At most 8 LoRAs can be active at once");
+    for (const auto &entry : loras) {
+      if (!entry.is_object() || !entry.contains("file") || !entry["file"].is_string())
+        throw std::invalid_argument("Each LoRA needs a 'file' string");
+      const std::string file = entry["file"].get<std::string>();
+      if (file.empty() || file.size() > 180 || file == "." || file == ".." ||
+          file.find('/') != std::string::npos || file.find('\\') != std::string::npos ||
+          file.find("..") != std::string::npos)
+        throw std::invalid_argument("Invalid LoRA filename");
+      std::string lower = file;
+      std::transform(lower.begin(), lower.end(), lower.begin(),
+                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      if (lower.size() < 12 || lower.compare(lower.size() - 12, 12, ".safetensors") != 0)
+        throw std::invalid_argument("DiT LoRA files must use .safetensors");
+      const float weight = entry.value("weight", 1.0f);
+      if (!std::isfinite(weight) || weight < 0.0f || weight > 2.0f)
+        throw std::invalid_argument("LoRA weight must be between 0 and 2");
+      const auto duplicate = std::find_if(
+          req.loras.begin(), req.loras.end(),
+          [&file](const LoraSelection &item) { return item.file_name == file; });
+      if (duplicate != req.loras.end()) throw std::invalid_argument("Duplicate LoRA selection");
+      req.loras.push_back({file, weight});
+    }
+  }
 
   // Native multimodal edit inputs. Keep their aspect ratios: FLUX.2 encodes
   // them as independent clean reference latents and positions them with its
