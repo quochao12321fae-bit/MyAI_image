@@ -590,11 +590,13 @@ class DitLoraRepository(
             val nativeKey = key.removePrefix("lora.")
             when {
                 nativeKey.endsWith(".lora_down.weight") ->
-                    nativeDown[nativeKey.removeSuffix(".weight")] = tensor
+                    nativeDown[nativeKey.removeSuffix(".lora_down.weight") + ".weight"] = tensor
                 nativeKey.endsWith(".lora_up.weight") ->
-                    nativeUp[nativeKey.removeSuffix(".weight")] = tensor
-                nativeKey.endsWith(".lora_down") -> nativeDown[nativeKey] = tensor
-                nativeKey.endsWith(".lora_up") -> nativeUp[nativeKey] = tensor
+                    nativeUp[nativeKey.removeSuffix(".lora_up.weight") + ".weight"] = tensor
+                nativeKey.endsWith(".lora_down") ->
+                    nativeDown[nativeKey.removeSuffix(".lora_down")] = tensor
+                nativeKey.endsWith(".lora_up") ->
+                    nativeUp[nativeKey.removeSuffix(".lora_up")] = tensor
                 nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") ->
                     auxiliary[nativeKey] = tensor
                 else -> throw IOException("Định dạng LoRA chưa được hỗ trợ: " + key)
@@ -649,8 +651,8 @@ class DitLoraRepository(
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
-            normalized.put("lora." + base, downTensor)
-            normalized.put("lora." + base.removeSuffix(".lora_down") + ".lora_up", upTensor)
+            normalized.put("lora." + base + ".lora_down", downTensor)
+            normalized.put("lora." + base + ".lora_up", upTensor)
         }
         auxiliary.forEach { (name, tensor) -> normalized.put("lora." + name, tensor) }
         if (normalized.length() <= 1) {
