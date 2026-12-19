@@ -44,14 +44,36 @@ class DitLoraRepository(private val modelDir: File) {
             .map { file ->
                 val settings = saved.optJSONObject(file.name)
                 val compatibility = compatibilityFor(file)
+                val installedNames = loraDir.listFiles().orEmpty()
+                    .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
+                    .map { it.name }.toSet()
+                val omniPair = setOf(
+                    "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+                    "chatrlabs-omni-turbo-8step-fp32.safetensors"
+                )
+                val hasBrokenPair = when {
+                    file.name in omniPair -> !installedNames.containsAll(omniPair)
+                    file.name == "Q2.1_id_lora.safetensors" ->
+                        "Q2.1_Quality_lora.safetensors" !in installedNames
+                    else -> false
+                }
+                val savedEnabled = settings?.optBoolean("enabled", true) ?: true
                 ManagedDitLora(
                     fileName = file.name,
-                    enabled = settings?.optBoolean("enabled", true) ?: true,
+                    enabled = savedEnabled &&
+                        compatibility.first != DitLoraCompatibilityStatus.INCOMPATIBLE &&
+                        !hasBrokenPair,
                     strength = (settings?.optDouble("strength", 1.0) ?: 1.0)
                         .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH),
                     sizeBytes = file.length(),
                     compatibilityStatus = compatibility.first,
-                    compatibilityMessage = compatibility.second
+                    compatibilityMessage = when {
+                        compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
+                            compatibility.second
+                        hasBrokenPair ->
+                            "Tự tắt vì thiếu adapter bắt buộc của cặp LoRA."
+                        else -> compatibility.second
+                    }
                 )
             }.toList()
     }
