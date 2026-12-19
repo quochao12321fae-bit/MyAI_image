@@ -1117,16 +1117,33 @@ class ModelDownloadManager(
                 unzipPackageArchive(zipSources.single().second, extractedDir)
                 extractedDir.walkTopDown()
                     .filter { it.isFile }
-                    .map { it.name to it }
-                    .toList()
+                    .associateBy { it.name }
+                    .map { (name, file) -> name to file }
                     .ifEmpty { throw IOException("Gói ZIP không chứa tệp model nào.") }
             } else {
                 selectedSources
             }
 
+            val mappingSources = if (zipSources.isNotEmpty()) {
+                stagedSources.filter { (sourceName, _) ->
+                    spec.requiredWeightFiles.any { candidate ->
+                        val remoteName = candidate.remoteDownloadUrl
+                            ?.substringBefore('?')
+                            ?.substringAfterLast('/')
+                        sourceName.equals(candidate.fileName, ignoreCase = true) ||
+                            (!remoteName.isNullOrBlank() && sourceName.equals(remoteName, ignoreCase = true))
+                    }
+                }
+            } else {
+                stagedSources
+            }
+            if (mappingSources.isEmpty()) {
+                throw IOException("Không tìm thấy tệp trọng số tương thích trong gói ZIP đã chọn.")
+            }
+
             val modelDir = getModelDir(spec.id)
             val mappedFiles = linkedMapOf<String, Pair<com.example.modelcatalog.RequiredWeightFileSpec, File>>()
-            stagedSources.forEach { (sourceName, stagedFile) ->
+            mappingSources.forEach { (sourceName, stagedFile) ->
                 val required = spec.requiredWeightFiles.firstOrNull { candidate ->
                     val remoteName = candidate.remoteDownloadUrl
                         ?.substringBefore('?')
