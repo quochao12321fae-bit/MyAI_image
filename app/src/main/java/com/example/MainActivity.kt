@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import com.example.datalocal.ThemeModePreference
 import com.example.ui.components.MyAiMinimalDrawer
 import com.example.ui.screens.ChatScreen
@@ -184,6 +186,15 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val researchHistory by viewModel.researchHistory.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(statusBanner) {
+        val message = statusBanner ?: return@LaunchedEffect
+        delay(3_000L)
+        // A newer notification replaces the timer; don't clear a message that arrived later.
+        if (viewModel.statusBannerMessage.value == message) {
+            viewModel.dismissBanner()
+        }
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
