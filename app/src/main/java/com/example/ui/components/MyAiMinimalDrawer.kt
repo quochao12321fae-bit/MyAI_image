@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,7 +153,7 @@ fun MyAiMinimalDrawer(
                     onClick = onClose,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    MyAiLineIcon(MyAiLineIconType.CLOSE, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Close, contentDescription = l("Đóng menu", "Close menu", "关闭菜单"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
                 }
             }
 
@@ -180,7 +181,7 @@ fun MyAiMinimalDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MyAiLineIcon(MyAiLineIconType.EDIT, tint = MyAiGoldDeep, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Outlined.Edit, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(21.dp))
                     Text(
                         text = l("Trò chuyện mới", "New chat", "新对话"),
                         style = MaterialTheme.typography.bodyLarge,
@@ -196,7 +197,7 @@ fun MyAiMinimalDrawer(
 
             // 3. Primary Navigation Group (Thư viện, Mô hình AI)
             DrawerItem(
-                icon = MyAiLineIconType.GALLERY,
+                icon = Icons.Outlined.PhotoLibrary,
                 text = l("Thư viện", "Gallery", "图库"),
                 selected = activeDestination == MainDestination.GALLERY,
                 tag = "drawer_gallery"
@@ -206,7 +207,7 @@ fun MyAiMinimalDrawer(
             }
             Spacer(Modifier.height(4.dp))
             DrawerItem(
-                icon = MyAiLineIconType.MODEL,
+                icon = Icons.Outlined.Memory,
                 text = l("Mô hình AI", "AI models", "AI 模型"),
                 selected = activeDestination == MainDestination.MODELS,
                 tag = "drawer_models"
@@ -312,7 +313,7 @@ fun MyAiMinimalDrawer(
                 modifier = Modifier.padding(vertical = 8.dp)
             )
             DrawerItem(
-                icon = MyAiLineIconType.HISTORY,
+                icon = Icons.Outlined.History,
                 text = l("Lịch sử và bộ nhớ", "History and memory", "历史与记忆"),
                 selected = activeDestination == MainDestination.HISTORY,
                 tag = "drawer_history"
@@ -322,7 +323,7 @@ fun MyAiMinimalDrawer(
             }
             Spacer(Modifier.height(4.dp))
             DrawerItem(
-                icon = MyAiLineIconType.SETTINGS,
+                icon = Icons.Outlined.Settings,
                 text = l("Cài đặt", "Settings", "设置"),
                 selected = activeDestination == MainDestination.SETTINGS,
                 tag = "drawer_settings"
@@ -336,7 +337,7 @@ fun MyAiMinimalDrawer(
 
 @Composable
 private fun DrawerItem(
-    icon: MyAiLineIconType,
+    icon: ImageVector,
     text: String,
     selected: Boolean,
     tag: String,
@@ -370,7 +371,7 @@ private fun DrawerItem(
                         .background(MyAiChampagneGold)
                 )
             }
-            MyAiLineIcon(type = icon, modifier = Modifier.size(19.dp), tint = if (selected) MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
+            Icon(imageVector = icon, contentDescription = null, tint = if (selected) MyAiGoldDeep else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
@@ -419,7 +420,7 @@ private fun DrawerSearchField(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MyAiLineIcon(MyAiLineIconType.SEARCH, modifier = Modifier.size(18.dp), tint = if (hasQuery) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (hasQuery) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(modifier = Modifier.weight(1f)) {
                         if (value.isEmpty()) {
                             Text(
@@ -437,7 +438,7 @@ private fun DrawerSearchField(
                             onClick = { onValueChange("") },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.CLOSE, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Outlined.Close, contentDescription = clearLabel, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
