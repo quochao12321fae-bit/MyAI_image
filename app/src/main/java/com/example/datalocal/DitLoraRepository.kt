@@ -219,8 +219,11 @@ class DitLoraRepository(private val modelDir: File) {
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (!modelDir.name.startsWith("qwen_image_2_1")) {
-                throw IOException("LoRA Diffusers/PEFT này chỉ được ánh xạ tự động cho Qwen Image 2.1.")
+            if (modelDir.name != "qwen_image_2_1") {
+                throw IOException(
+                    "LoRA Diffusers/PEFT ChatR này phải dùng với Qwen Image 2.1 gốc, " +
+                        "không dùng trực tiếp trên checkpoint Qwen Image 2.1 Turbo."
+                )
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
