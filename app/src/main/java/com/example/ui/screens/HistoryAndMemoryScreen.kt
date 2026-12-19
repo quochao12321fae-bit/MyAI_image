@@ -20,12 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.FolderSpecial
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
@@ -381,7 +381,7 @@ fun HistoryAndMemoryScreen(
                                         colors = myAiPrimaryButtonColors(),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Icon(Icons.Default.Add, contentDescription = null)
+                                        Icon(Icons.Outlined.Add, contentDescription = null)
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Tạo")
                                     }
@@ -438,7 +438,7 @@ fun HistoryAndMemoryScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = if (isCurrent) Icons.Default.FolderSpecial else Icons.Default.History,
+                                            imageVector = if (isCurrent) Icons.Default.FolderSpecial else Icons.Outlined.History,
                                             contentDescription = null,
                                             tint = if (isCurrent) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -705,7 +705,7 @@ fun HistoryAndMemoryScreen(
                                         onClick = { viewModel.toggleMemoryFactForgotten(fact) },
                                         modifier = Modifier.testTag("forget_memory_fact_${fact.id}")
                                     ) {
-                                        Icon(Icons.Default.VisibilityOff, contentDescription = "Đánh dấu quên / Khôi phục")
+                                        Icon(Icons.Outlined.VisibilityOff, contentDescription = "Đánh dấu quên / Khôi phục")
                                     }
                                     IconButton(
                                         onClick = { viewModel.deleteMemoryFact(fact.id) },
