@@ -789,7 +789,10 @@ class LocalDreamImageSynthesizer(
             put("preview_format", "jpeg")
 
             if (isDit) {
-                val activeLoras = DitLoraRepository(session.modelDir).loadActive()
+                val activeLoras = DitLoraRepository(
+                    modelDir = session.modelDir,
+                    sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
+                ).loadActive()
                 if (activeLoras.isNotEmpty()) {
                     put("loras", org.json.JSONArray().apply {
                         activeLoras.forEach { lora ->
