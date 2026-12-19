@@ -653,17 +653,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                         "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                                                         "chatrlabs-omni-turbo-8step-fp32.safetensors"
                                                     )
-                                                    val qualityIdPair = setOf(
-                                                        "Q2.1_Quality_lora.safetensors",
-                                                        "Q2.1_id_lora.safetensors"
-                                                    )
                                                     selectedCatalogFileNames = when {
                                                         entry.fileName in omniPair ->
                                                             if (checked) selectedCatalogFileNames + omniPair else selectedCatalogFileNames - omniPair
-                                                        entry.fileName == "Q2.1_id_lora.safetensors" ->
-                                                            if (checked) selectedCatalogFileNames + qualityIdPair else selectedCatalogFileNames - entry.fileName
-                                                        entry.fileName == "Q2.1_Quality_lora.safetensors" ->
-                                                            if (checked) selectedCatalogFileNames + entry.fileName else selectedCatalogFileNames - qualityIdPair
                                                         checked -> selectedCatalogFileNames + entry.fileName
                                                         else -> selectedCatalogFileNames - entry.fileName
                                                     }
@@ -775,36 +767,21 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                                             "chatrlabs-omni-turbo-8step-fp32.safetensors"
                                         )
-                                        val qualityIdPair = setOf(
-                                            "Q2.1_Quality_lora.safetensors",
-                                            "Q2.1_id_lora.safetensors"
-                                        )
                                         val fusalFamily = setOf(
                                             "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
                                             "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
                                             "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
                                             "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
                                         )
-                                        val pair = when (adapter.fileName) {
-                                            in omniPair -> omniPair
-                                            "Q2.1_id_lora.safetensors" -> qualityIdPair
-                                            "Q2.1_Quality_lora.safetensors" -> if (!enabled) qualityIdPair else emptySet()
-                                            else -> emptySet()
-                                        }
                                         val updated = adapters.map {
                                             when {
                                                 adapter.fileName in fusalFamily && it.fileName in fusalFamily ->
                                                     it.copy(enabled = enabled && it.fileName == adapter.fileName)
-                                                it.fileName in pair && adapter.fileName in qualityIdPair ->
-                                                    it.copy(enabled = enabled, strength = if (it.fileName == "Q2.1_Quality_lora.safetensors") 1.0f else 0.6f)
-                                                it.fileName in pair -> it.copy(enabled = enabled, strength = 1.0f)
                                                 it.fileName == adapter.fileName -> it.copy(enabled = enabled)
                                                 else -> it
                                             }
                                         }
-                                        if (pair.isNotEmpty() && enabled && updated.count { it.fileName in pair && it.enabled } != pair.size) {
-                                            status = "Cần tải đủ các adapter bắt buộc của cặp LoRA trước khi bật."
-                                        } else persistAdapters(updated)
+                                        persistAdapters(updated)
                                     }
                                 }
                             )
@@ -854,8 +831,6 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             Text("Trọng số", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             Text(String.format(Locale.ROOT, "%.2f", adapter.strength), style = MaterialTheme.typography.labelMedium)
                         }
-                        val qualityLockedById = adapter.fileName == "Q2.1_Quality_lora.safetensors" &&
-                            adapters.any { it.fileName == "Q2.1_id_lora.safetensors" && it.enabled }
                         Slider(
                             value = adapter.strength,
                             onValueChange = { value ->
@@ -874,15 +849,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy && !qualityLockedById
+                            enabled = !busy
                         )
-                        if (qualityLockedById) {
-                            Text(
-                                "Quality được khóa ở strength 1.00 khi ID LoRA đang bật.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
                     }
                 }
             }
