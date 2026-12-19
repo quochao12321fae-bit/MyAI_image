@@ -56,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,6 +90,7 @@ import com.example.ui.theme.MyAiTextPrimary
 import com.example.ui.uiCopy
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(
@@ -132,6 +134,14 @@ fun SettingsScreen(
     var showHardwareDialog by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showLogsDialog by remember { mutableStateOf(false) }
+    var diagnosticLogs by remember { mutableStateOf(EngineDiagnosticLogger.getRecentLogs(60)) }
+
+    LaunchedEffect(showLogsDialog) {
+        while (showLogsDialog) {
+            diagnosticLogs = EngineDiagnosticLogger.getRecentLogs(60)
+            delay(1_000)
+        }
+    }
     var showClearDataConfirmation by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -762,7 +772,7 @@ fun SettingsScreen(
                             Text(l("Giấy phép mã nguồn mở", "Open-source licenses", "开源许可"))
                         }
                         OutlinedButton(
-                            onClick = { showLogsDialog = true },
+                            onClick = { diagnosticLogs = EngineDiagnosticLogger.getRecentLogs(60); showLogsDialog = true },
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.testTag("open_diagnostic_logs_button")
@@ -898,15 +908,19 @@ fun SettingsScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(l("Nhật ký chẩn đoán", "Diagnostic logs", "诊断日志"), fontWeight = FontWeight.SemiBold) },
             text = {
-                val logs = EngineDiagnosticLogger.getRecentLogs(30)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
-                    if (logs.isEmpty()) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { diagnosticLogs = EngineDiagnosticLogger.getRecentLogs(60) }) {
+                            Text(l("Làm mới", "Refresh", "刷新"))
+                        }
+                    }
+                    if (diagnosticLogs.isEmpty()) {
                         Text(l("Chưa có bản ghi.", "No entries yet.", "暂无记录。"), style = MaterialTheme.typography.bodySmall)
                     } else {
-                        logs.forEach { entry ->
+                        diagnosticLogs.forEach { entry ->
                             Text(
                                 text = "[${entry.level}] ${entry.tag}: ${entry.message}",
                                 style = MaterialTheme.typography.labelSmall,
