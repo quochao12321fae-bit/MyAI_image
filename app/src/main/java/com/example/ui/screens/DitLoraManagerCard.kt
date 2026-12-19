@@ -225,7 +225,7 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Không có bộ lọc riêng · theo công bố tác giả",
         fileName = "chatrlabs-omni-turbo-8step-fp32.safetensors",
         fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 8 steps / CFG 1",
-        description = "Adapter tăng tốc được huấn luyện cho Omni đã hợp nhất. BẮT BUỘC dùng cùng ChatR Labs Omni v0.1 ở trên; MyAI cho phép thử cặp này trên Qwen Image 2.1 Base và Turbo nhưng kết quả trên checkpoint Turbo gốc là thử nghiệm, chưa được tác giả xác nhận. Không dùng file này một mình. Cần xác minh lịch FlowMatch shift_terminal=None ở native engine trước khi đánh dấu tương thích hoàn toàn.",
+        description = "Adapter tăng tốc được huấn luyện cho Omni đã hợp nhất. BẮT BUỘC dùng cùng ChatR Labs Omni v0.1 ở trên và chỉ dành cho Qwen Image 2.1 Base. MyAI hiện vẫn cần bổ sung bước fuse Omni và lịch FlowMatch shift_terminal=None trước khi xem đây là cấu hình đã hỗ trợ hoàn chỉnh. Không dùng file này một mình.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
@@ -554,7 +554,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
                         }
                     }
-                    listOf("Không kiểm duyệt", "Chân thật", "Anime", "3D").forEach { category ->
+                    listOf("Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
                         val categoryItems = catalogForModel.filter { it.category == category }
                         if (categoryItems.isNotEmpty()) {
                             Text(
