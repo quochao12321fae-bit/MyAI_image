@@ -146,7 +146,11 @@ class DitLoraRepository(private val modelDir: File) {
     @Synchronized
     fun importFromUri(context: Context, uri: Uri): String {
         if (!loraDir.exists() && !loraDir.mkdirs()) throw IOException("Không tạo được thư mục LoRA của model.")
-        val destination = uniqueDestination(sanitizeFileName(queryDisplayName(context, uri)))
+        val pickedName = queryDisplayName(context, uri)
+        if (!pickedName.endsWith(".safetensors", ignoreCase = true)) {
+            throw IOException("LoRA Qwen Image hiện chỉ nhận tệp .safetensors. Hãy chọn đúng tệp adapter, không chọn .ckpt/.bin/.zip.")
+        }
+        val destination = uniqueDestination(sanitizeFileName(pickedName))
         val part = File(loraDir, destination.name + ".part")
         try {
             val source = context.contentResolver.openInputStream(uri)
