@@ -489,7 +489,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
-                    "THỬ NGHIỆM CHATRLABS TRÊN TURBO: MyAI cho phép nạp cặp Omni v0.1 + Omni Turbo 8-step để kiểm tra thực tế trên checkpoint Turbo hiện tại. Đây là chế độ thử nghiệm, không phải cấu hình tương thích được tác giả xác nhận cho checkpoint Turbo gốc. Luôn bật/tắt cả hai file cùng nhau; dùng 8 bước / CFG 1 chỉ khi native scheduler đã được xác minh đúng.",
+                    "ChatRLabs Omni là cấu hình dành cho Qwen Image 2.1 Base, không phải checkpoint Turbo gốc. Hai adapter không được bật trên Turbo; muốn hỗ trợ cần triển khai đúng quy trình fuse và scheduler riêng trước.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -497,7 +497,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1") {
                 Text(
-                    "CHẾ ĐỘ CHATRLABS OMNI TURBO: tải đủ cả hai file Omni v0.1 và Omni Turbo 8-step. MyAI áp dụng chúng như một cặp trên Qwen Image 2.1 Base; không thay bằng checkpoint Turbo gốc. Thiết lập 8 bước / CFG 1 chỉ được xác nhận sau khi native engine hỗ trợ đúng FlowMatch schedule shift_terminal=None. Trước khi có xác nhận đó, chế độ này được xem là thử nghiệm, chưa phải bản tương thích đã kiểm chứng.",
+                    "CHATRLabs Omni: hai tệp là một công thức ghép dành cho Base, không phải hai LoRA độc lập. Phiên bản MyAI hiện chưa triển khai bước fuse Omni và lịch FlowMatch shift_terminal=None; không bật để sử dụng thực tế cho đến khi native pipeline hỗ trợ đầy đủ.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
