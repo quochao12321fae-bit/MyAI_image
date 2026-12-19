@@ -815,13 +815,30 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateResolution(width: Int, height: Int) {
-        val cap = appSettings.value.maxResolutionCap
-        _generationConfig.update {
-            it.copy(
-                width = width.coerceAtMost(cap),
-                height = height.coerceAtMost(cap)
-            )
+        val spec = ModelCatalogRegistry.findById(_activeModelId.value) ?: return
+        val isDit = spec.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
+        if ((width to height) !in spec.parameterSpec.supportedResolutions) return
+
+        val currentCap = appSettings.value.maxResolutionCap
+        val requestedCap = maxOf(width, height)
+        if (isDit && requestedCap > currentCap && requestedCap <= 2048) {
+            // Explicitly choosing a larger DiT preset is consent to raise the app-wide cap.
+            // Persist the cap so settings and generation preflight agree with the selected size.
+            _generationConfig.update { it.copy(width = width, height = height) }
+            viewModelScope.launch {
+                preferencesManager.setMaxResolutionCap(requestedCap)
+                _statusBannerMessage.value =
+                    "Đã nâng giới hạn độ phân giải lên $requestedCap px để dùng kích thước đã chọn."
+            }
+            return
         }
+
+        if (width > currentCap || height > currentCap) {
+            _statusBannerMessage.value =
+                "Kích thước vượt giới hạn hiện tại $currentCap px. Hãy tăng giới hạn trong Cài đặt."
+            return
+        }
+        _generationConfig.update { it.copy(width = width, height = height) }
     }
 
     fun updateSteps(steps: Int) {
