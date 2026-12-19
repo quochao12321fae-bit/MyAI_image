@@ -290,6 +290,7 @@ class DitLoraRepository(private val modelDir: File) {
      */
     private fun validateSafetensorsLoraHeader(file: File) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
+        validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
         val peftA = linkedMapOf<String, JSONObject>()
         val peftB = linkedMapOf<String, JSONObject>()
@@ -428,6 +429,54 @@ class DitLoraRepository(private val modelDir: File) {
             upShape.optInt(0, -1) <= 0 || upShape.optInt(1, -1) <= 0 ||
             downShape.optInt(0, -1) != upShape.optInt(1, -1)) {
             throw IOException("Rank lora_down/lora_up không khớp: " + base)
+        }
+    }
+
+    private fun validateTensorDescriptors(header: JSONObject, payloadBytes: Long) {
+        data class Range(val start: Long, val end: Long)
+        val ranges = mutableListOf<Range>()
+        val keys = header.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key == "__metadata__") continue
+            val tensor = header.optJSONObject(key)
+                ?: throw IOException("Tensor descriptor không hợp lệ: " + key)
+            val shape = tensor.optJSONArray("shape")
+                ?: throw IOException("Tensor thiếu shape: " + key)
+            val offsets = tensor.optJSONArray("data_offsets")
+                ?: throw IOException("Tensor thiếu data_offsets: " + key)
+            if (offsets.length() != 2) throw IOException("data_offsets không hợp lệ: " + key)
+            val start = offsets.optLong(0, -1L)
+            val end = offsets.optLong(1, -1L)
+            if (start < 0L || end < start || end > payloadBytes) {
+                throw IOException("Tensor vượt khỏi vùng dữ liệu Safetensors: " + key)
+            }
+            val bytesPerElement = when (tensor.optString("dtype", "")) {
+                "F64", "I64", "U64" -> 8L
+                "F32", "I32", "U32" -> 4L
+                "F16", "BF16", "I16", "U16" -> 2L
+                "I8", "U8", "BOOL" -> 1L
+                else -> throw IOException("Kiểu tensor không được hỗ trợ: " + key)
+            }
+            var elements = 1L
+            for (i in 0 until shape.length()) {
+                val dimension = shape.optLong(i, -1L)
+                if (dimension < 0L || (dimension > 0L && elements > Long.MAX_VALUE / dimension)) {
+                    throw IOException("Shape tensor không hợp lệ: " + key)
+                }
+                elements *= dimension
+            }
+            if (elements > Long.MAX_VALUE / bytesPerElement ||
+                end - start != elements * bytesPerElement) {
+                throw IOException("Kích thước dữ liệu tensor không khớp shape: " + key)
+            }
+            ranges += Range(start, end)
+        }
+        ranges.sortBy { it.start }
+        for (i in 1 until ranges.size) {
+            if (ranges[i].start < ranges[i - 1].end) {
+                throw IOException("Các vùng tensor Safetensors bị chồng lấn.")
+            }
         }
     }
 

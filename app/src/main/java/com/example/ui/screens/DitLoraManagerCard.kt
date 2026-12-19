@@ -46,7 +46,8 @@ private data class DitLoraCatalogEntry(
     val description: String,
     val downloadUrl: String? = null,
     val infoUrl: String? = null,
-    val initialStrength: Float = 1.0f
+    val initialStrength: Float = 1.0f,
+    val modelIds: Set<String> = emptySet()
 )
 
 /**
@@ -62,7 +63,8 @@ private val DIT_LORA_CATALOG = listOf(
         description = "Tạo ảnh và chỉnh ảnh. Huấn luyện trên Qwen Image 2.1 Base, không phải Turbo riêng; cùng kiến trúc Qwen 2.1 nên được đánh dấu thử nghiệm trên Turbo. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
-        initialStrength = 0.8f
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -70,7 +72,8 @@ private val DIT_LORA_CATALOG = listOf(
         fileName = "",
         fileInfo = "80 MB · chỉ mở trang nguồn, không tự nạp",
         description = "Adapter photorealistic được công bố cho Qwen Image 2.1 Base, chưa xác nhận Turbo và định dạng tensor chưa được kiểm chứng trong MyAI. Mình không bật cài tự động để tránh nhận nhầm file không tương thích.",
-        infoUrl = "https://huggingface.co/RunningHubAI/rh-pipi-qwen2.1-photoreal10-lora"
+        infoUrl = "https://huggingface.co/RunningHubAI/rh-pipi-qwen2.1-photoreal10-lora",
+        modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -80,7 +83,8 @@ private val DIT_LORA_CATALOG = listOf(
         description = "Đúng base Qwen Image 2.1 Turbo. Bản preview thử nghiệm; tác giả cảnh báo chất lượng phong cách và kiến thức suy giảm so với bản Base. MyAI giữ lại 224 alpha để runtime scale đúng.",
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
-        initialStrength = 0.7f
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "3D",
@@ -90,7 +94,8 @@ private val DIT_LORA_CATALOG = listOf(
         description = "Đúng Qwen Image 2.1 Turbo nhưng rất chuyên biệt: chuyển ảnh đầu vào bản đồ 3D chụp xiên 1024×1024 thành bản đồ pixel-art isometric; cần viền đỏ 2 px và prompt riêng. Không phải LoRA tạo mọi loại vật thể 3D.",
         downloadUrl = "https://huggingface.co/ktoyame/tiny-london-lora/resolve/main/tiny-london-v3.safetensors?download=true",
         infoUrl = "https://huggingface.co/ktoyame/tiny-london-lora",
-        initialStrength = 1.0f
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "3D",
@@ -98,7 +103,8 @@ private val DIT_LORA_CATALOG = listOf(
         fileName = "",
         fileInfo = "LoRA 684 MB + VAE decoder 518 MB + condition embedding",
         description = "Được huấn luyện trên Turbo, nhưng cần thay VAE decoder và dùng condition embedding / chế độ albedo riêng. MyAI hiện chỉ nạp LoRA Transformer thường, nên chưa thể cài hoặc chạy đúng bộ 3D này.",
-        infoUrl = "https://huggingface.co/IgorAherne/spellcast3d-marigold-albedo-qwen-image-2.1"
+        infoUrl = "https://huggingface.co/IgorAherne/spellcast3d-marigold-albedo-qwen-image-2.1",
+        modelIds = setOf("qwen_image_2_1_turbo")
     )
 )
 
@@ -117,10 +123,11 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     val selectedCount = adapters.count { it.enabled }
 
     LaunchedEffect(repository) {
-        withContext(Dispatchers.IO) {
-            adapters = repository.list()
-            useLoras = repository.isUseLoraEnabled()
+        val loaded = withContext(Dispatchers.IO) {
+            repository.list() to repository.isUseLoraEnabled()
         }
+        adapters = loaded.first
+        useLoras = loaded.second
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -229,7 +236,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 listOf("Không kiểm duyệt", "Chân thật", "Anime", "3D").forEach { category ->
-                    val categoryItems = DIT_LORA_CATALOG.filter { it.category == category }
+                    val categoryItems = DIT_LORA_CATALOG.filter {
+                it.category == category && (it.modelIds.isEmpty() || modelId in it.modelIds)
+            }
                     if (categoryItems.isNotEmpty()) {
                         Text(category.uppercase(), style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary)
@@ -317,7 +326,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             Checkbox(
                                 checked = adapter.enabled,
                                 onCheckedChange = { enabled ->
-                                    persistAdapters(
+                                    if (enabled && !adapter.enabled && selectedCount >= 8) {
+                                        status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
+                                    } else persistAdapters(
                                         adapters.map {
                                             if (it.fileName == adapter.fileName) it.copy(enabled = enabled) else it
                                         }

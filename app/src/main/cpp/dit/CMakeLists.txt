@@ -34,6 +34,7 @@ function(apply_local_patch patch_file work_dir)
     endif()
 endfunction()
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/stable-diffusion.cpp.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-fused-mlp.patch" "${SDCPP_DIR}")
 
 # The ggml patch spans multiple files. Check/apply each file independently:
 # one part may already be present after a partially completed earlier configure.
