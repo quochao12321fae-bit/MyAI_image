@@ -908,26 +908,63 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun attachReferenceImageUri(uri: Uri) {
         viewModelScope.launch {
+            val model = ModelCatalogRegistry.findById(_activeModelId.value)
+            if (model == null) {
+                _statusBannerMessage.value = "Chưa chọn được model để đọc ảnh đầu vào."
+                return@launch
+            }
+            val supportsSingle = ModelTaskCapability.IMAGE_TO_IMAGE in model.capabilities
+            val supportsMultiple = ModelTaskCapability.MULTI_REFERENCE in model.capabilities
+            if (!supportsSingle && !supportsMultiple) {
+                _statusBannerMessage.value =
+                    "${model.displayName} không hỗ trợ đọc ảnh đầu vào/ảnh tham chiếu. Hãy chọn model có Image-to-Image."
+                return@launch
+            }
+            val maxReferences = if (supportsMultiple) {
+                model.parameterSpec.maxReferenceImages.coerceAtLeast(1)
+            } else {
+                1
+            }
+            val currentCount = _generationConfig.value.referenceAttachments.size
+            if (currentCount >= maxReferences) {
+                _statusBannerMessage.value =
+                    "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; hiện đã có $currentCount ảnh. Hãy xóa một ảnh trước khi thêm."
+                return@launch
+            }
+
+            val isQwenReferenceModel = model.localDreamBackendType == "qwen21"
+            val referenceDecodeMaxDimension = if (isQwenReferenceModel) 8192 else 1280
             val cropRatio = _generationConfig.value.cropRatioOption
-            val result = workspaceRepository.importAndPrepareReferenceImage(uri, cropRatio)
+            val result = workspaceRepository.importAndPrepareReferenceImage(
+                uri = uri,
+                cropAspectRatio = cropRatio,
+                maxDimension = referenceDecodeMaxDimension
+            )
             result.onSuccess { attachment ->
-                val spec = ModelCatalogRegistry.findById(_activeModelId.value)
-                val supportsMulti = spec?.capabilities?.contains(ModelTaskCapability.MULTI_REFERENCE) == true
+                var rejectedAtLimit = false
                 _generationConfig.update { current ->
-                    val updatedList = if (supportsMulti) {
-                        (current.referenceAttachments + attachment).takeLast(4)
+                    if (current.referenceAttachments.size >= maxReferences) {
+                        rejectedAtLimit = true
+                        current
                     } else {
-                        listOf(attachment)
+                        val updatedList = current.referenceAttachments + attachment
+                        val nextEditMode = when {
+                            updatedList.size > 1 && supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
+                            current.editMode in model.capabilities -> current.editMode
+                            supportsSingle -> ModelTaskCapability.IMAGE_TO_IMAGE
+                            supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
+                            else -> current.editMode
+                        }
+                        current.copy(referenceAttachments = updatedList, editMode = nextEditMode)
                     }
-                    val nextEditMode = if (updatedList.size > 1 && supportsMulti) {
-                        ModelTaskCapability.MULTI_REFERENCE
-                    } else {
-                        current.editMode
-                    }
-                    current.copy(
-                        referenceAttachments = updatedList,
-                        editMode = nextEditMode
-                    )
+                }
+                if (rejectedAtLimit) {
+                    File(attachment.internalPath).delete()
+                    _statusBannerMessage.value =
+                        "${model.displayName} nhận tối đa $maxReferences ảnh đầu vào; không thể thêm ảnh thứ ${currentCount + 1}."
+                } else {
+                    _statusBannerMessage.value =
+                        "Đã thêm ảnh ${attachment.width}×${attachment.height}. Model nhận tối đa $maxReferences ảnh; giữ độ phân giải đầu vào (giới hạn cạnh dài 8192 px cho Qwen)."
                 }
             }.onFailure { err ->
                 _statusBannerMessage.value = err.message ?: "Lỗi khi xử lý ảnh tham chiếu."
@@ -1062,30 +1099,67 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val intake = RequestConstraintPolicy.inspect(original, cfg.referenceAttachments.size)
         val multilingualForm = MultilingualPromptFormParser.parse(original)
         val fallbackVisualPlan = MultilingualPromptFormParser.toFallbackVisualPlan(multilingualForm)
-        val modelSupportsImg2Img = model.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE)
-        val capabilityNotices = buildList {
-            addAll(intake.notices)
-            if (cfg.referenceAttachments.isNotEmpty() && !modelSupportsImg2Img) {
-                add(
-                    "Lưu ý: ${model.displayName} chỉ hỗ trợ tạo ảnh từ chữ (Text-to-Image), không nhận trực tiếp ảnh tham chiếu vào engine. " +
-                        "Nếu cần giữ nguyên vùng ảnh hoặc chữ, có thể dùng Precision Overlay. Model tạo ảnh không nhận trực tiếp ảnh này."
-                )
+        val supportsSingleReference = ModelTaskCapability.IMAGE_TO_IMAGE in model.capabilities
+        val supportsMultipleReferences = ModelTaskCapability.MULTI_REFERENCE in model.capabilities
+        val maxReferenceImages = when {
+            supportsMultipleReferences -> model.parameterSpec.maxReferenceImages.coerceAtLeast(1)
+            supportsSingleReference -> 1
+            else -> 0
+        }
+        if (cfg.referenceAttachments.isNotEmpty()) {
+            if (maxReferenceImages == 0) {
+                _statusBannerMessage.value =
+                    "${model.displayName} không hỗ trợ đọc ảnh đầu vào/ảnh tham chiếu. Hãy chọn model có Image-to-Image hoặc Multi-Reference."
+                return false
+            }
+            if (cfg.referenceAttachments.size > maxReferenceImages) {
+                _statusBannerMessage.value =
+                    "${model.displayName} chỉ nhận tối đa $maxReferenceImages ảnh đầu vào; hiện đang chọn ${cfg.referenceAttachments.size} ảnh."
+                return false
+            }
+            val previousEditMode = cfg.editMode
+            val resolvedEditMode = when {
+                cfg.editMode == ModelTaskCapability.INPAINT_MASK &&
+                    ModelTaskCapability.INPAINT_MASK in model.capabilities -> ModelTaskCapability.INPAINT_MASK
+                cfg.referenceAttachments.size > 1 && supportsMultipleReferences -> ModelTaskCapability.MULTI_REFERENCE
+                cfg.editMode == ModelTaskCapability.MULTI_REFERENCE && supportsMultipleReferences ->
+                    ModelTaskCapability.MULTI_REFERENCE
+                cfg.editMode == ModelTaskCapability.IMAGE_TO_IMAGE && supportsSingleReference ->
+                    ModelTaskCapability.IMAGE_TO_IMAGE
+                supportsSingleReference -> ModelTaskCapability.IMAGE_TO_IMAGE
+                supportsMultipleReferences -> ModelTaskCapability.MULTI_REFERENCE
+                else -> null
+            }
+            if (resolvedEditMode == null) {
+                _statusBannerMessage.value =
+                    "${model.displayName} không có chế độ chỉnh sửa ảnh đầu vào tương thích."
+                return false
+            }
+            if (resolvedEditMode != cfg.editMode) {
+                cfg = cfg.copy(editMode = resolvedEditMode)
+                _generationConfig.update { it.copy(editMode = resolvedEditMode) }
+                if (previousEditMode == ModelTaskCapability.INPAINT_MASK) {
+                    _statusBannerMessage.value =
+                        "${model.displayName} chưa hỗ trợ chỉnh sửa bằng mask; đã chuyển sang Image-to-Image để dùng ảnh tham chiếu."
+                }
             }
         }
-        // Ordinary reference editing can proceed without a repetitive form if the selected
-        // model explicitly supports the requested mode/attachment count. Otherwise review.
-        // Exact pixel preservation or literal tokens always require explicit consent.
-        val referencesSupported = cfg.referenceAttachments.isEmpty() ||
-            (model.capabilities.contains(cfg.editMode) &&
-                cfg.referenceAttachments.size <= model.parameterSpec.maxReferenceImages)
+        val modelSupportsReferenceInput = supportsSingleReference || supportsMultipleReferences
+        val capabilityNotices = buildList {
+            addAll(intake.notices)
+            if (cfg.referenceAttachments.isNotEmpty() && !modelSupportsReferenceInput) {
+                add("${model.displayName} không hỗ trợ ảnh đầu vào; ảnh tham chiếu sẽ không được gửi đến model.")
+            }
+        }
         val requestedWebQuery = intake.webSearchQuery
             ?: if (appSettings.value.autoResearchForImages) original.take(160) else null
         val defaultPrecisionOverlay = intake.preserveExact ||
             intake.literalTokens.isNotEmpty() ||
             fallbackVisualPlan.exactTexts.isNotEmpty() ||
             fallbackVisualPlan.preservedRegions.isNotEmpty()
-        val requiresReview = if (directMode) cfg.referenceAttachments.isNotEmpty()
-            else intake.preserveExact || intake.literalTokens.isNotEmpty() || !referencesSupported || parsed.hasParameters || requestedWebQuery != null || multilingualForm.isStructuredForm
+        // This direct-only build sends the exact prompt and selected references without
+        // an intermediate approval dialog. Structural input checks still run above.
+        val requiresReview = false
         val review = PromptPreflightUiState(
             originalPrompt = original,
             modelId = model.id,
@@ -1122,9 +1196,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             applyPrecisionOverlay = defaultPrecisionOverlay
         )
         _promptPreflight.value = review
-        // Direct-only edition: no analysis model is installed or invoked.
-        // Preserve explicit review and reference integrity checks when provided.
-        if (!requiresReview) approvePromptPreflight(original, review.negativePrompt, false, defaultPrecisionOverlay)
+        // Direct-only edition: no AI review form. Send the user's exact prompt and
+        // all selected, verified reference images directly into the chosen model.
+        approvePromptPreflight(
+            original,
+            review.negativePrompt,
+            useReferenceImages = cfg.referenceAttachments.isNotEmpty(),
+            applyPrecisionOverlay = defaultPrecisionOverlay
+        )
         return true
     }
 
@@ -1188,13 +1267,29 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 "Hãy kiểm tra các thư viện native của APK trước khi thử lại."
             return
         }
-        val modelSupportsSelectedEdit = selectedModel.capabilities.contains(cfg.editMode) &&
-            cfg.referenceAttachments.size <= selectedModel.parameterSpec.maxReferenceImages
-        if (useReferenceImages && cfg.referenceAttachments.isNotEmpty() &&
-            !modelSupportsSelectedEdit && !applyPrecisionOverlay
-        ) {
-            _statusBannerMessage.value = "Model này không hỗ trợ chế độ/số ảnh tham chiếu đã chọn."
-            return
+        val supportsSingleReference = ModelTaskCapability.IMAGE_TO_IMAGE in selectedModel.capabilities
+        val supportsMultipleReferences = ModelTaskCapability.MULTI_REFERENCE in selectedModel.capabilities
+        val maxReferenceImages = when {
+            supportsMultipleReferences -> selectedModel.parameterSpec.maxReferenceImages.coerceAtLeast(1)
+            supportsSingleReference -> 1
+            else -> 0
+        }
+        if (useReferenceImages && cfg.referenceAttachments.isNotEmpty()) {
+            if (maxReferenceImages == 0) {
+                _statusBannerMessage.value =
+                    "${selectedModel.displayName} không hỗ trợ đọc ảnh đầu vào/ảnh tham chiếu. Ảnh đã chọn không được gửi đến model."
+                return
+            }
+            if (cfg.referenceAttachments.size > maxReferenceImages) {
+                _statusBannerMessage.value =
+                    "${selectedModel.displayName} nhận tối đa $maxReferenceImages ảnh đầu vào; hiện đang chọn ${cfg.referenceAttachments.size} ảnh."
+                return
+            }
+            if (cfg.editMode !in selectedModel.capabilities) {
+                _statusBannerMessage.value =
+                    "${selectedModel.displayName} có hỗ trợ ảnh đầu vào nhưng không hỗ trợ chế độ ${cfg.editMode.label}. Hãy chọn Image-to-Image hoặc Multi-Reference."
+                return
+            }
         }
         _promptPreflight.value = null
         _generationConfig.update { current ->
@@ -1388,8 +1483,31 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val modelSupportsNativeEdit = spec.capabilities.contains(config.editMode) &&
-                refPaths.size <= spec.parameterSpec.maxReferenceImages
+            val supportsSingleReference = ModelTaskCapability.IMAGE_TO_IMAGE in spec.capabilities
+            val supportsMultipleReferences = ModelTaskCapability.MULTI_REFERENCE in spec.capabilities
+            val maxReferenceImages = when {
+                supportsMultipleReferences -> spec.parameterSpec.maxReferenceImages.coerceAtLeast(1)
+                supportsSingleReference -> 1
+                else -> 0
+            }
+            val modelSupportsNativeEdit = refPaths.isNotEmpty() &&
+                (supportsSingleReference || supportsMultipleReferences) &&
+                config.editMode in spec.capabilities &&
+                refPaths.size <= maxReferenceImages
+            if (refPaths.isNotEmpty() && !modelSupportsNativeEdit) {
+                val reason = when {
+                    maxReferenceImages == 0 ->
+                        "${spec.displayName} không hỗ trợ đọc ảnh đầu vào."
+                    refPaths.size > maxReferenceImages ->
+                        "${spec.displayName} nhận tối đa $maxReferenceImages ảnh đầu vào; đang có ${refPaths.size} ảnh."
+                    else ->
+                        "${spec.displayName} không hỗ trợ chế độ chỉnh sửa ${config.editMode.label}."
+                }
+                _statusBannerMessage.value = reason
+                _isGenerating.value = false
+                _generationProgress.value = null
+                return@launch
+            }
 
             var attempt = 0
             var currentSeed = resolvedSeed
