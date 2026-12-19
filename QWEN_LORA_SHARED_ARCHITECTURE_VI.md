@@ -22,6 +22,8 @@ filesDir/
 - `LocalDreamImageSynthesizer` chỉ gửi các adapter được bật cho model đang chạy.
 - `PipelineDit` giải quyết tên tệp trong cùng thư mục dùng chung và kiểm tra canonical path trước khi giao cho engine.
 - Các tệp LoRA cũ trong `<model>/loras` được sao chép sang kho chung theo cách không phá hủy; cấu hình cũ được chuyển sang vị trí per-model.
+- Tải/import mới luôn mặc định OFF; người dùng phải bật rõ ràng sau khi đọc trạng thái tương thích.
+- Mayradai Quality là adapter Base; trên Turbo chỉ là EXPERIMENTAL. Mayradai ID chỉ dành cho Turbo và yêu cầu Quality ở strength 1.0.
 
 ## Chính sách tương thích
 
