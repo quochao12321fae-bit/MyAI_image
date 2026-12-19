@@ -120,6 +120,9 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.datalocal.ChatMessageEntity
 import com.example.datalocal.GeneratedImageEntity
+import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.ManagedDitLora
+import com.example.datalocal.DitLoraCompatibilityStatus
 import com.example.engine.GenerationProgress
 import com.example.engine.LoadedModelSession
 import com.example.modelcatalog.ModelCatalogRegistry
@@ -148,8 +151,10 @@ import com.example.viewmodel.GenerationConfigUiState
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1851,7 +1856,7 @@ private fun AdvancedParametersSheetContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            DitLoraManagerCard(
+            DitLoraQuickControlsCard(
                 modelId = activeSpec.id,
                 modelName = activeSpec.displayName,
                 modelsRootDir = modelsRootDir
@@ -2269,4 +2274,206 @@ private fun PromptPreflightReviewDialog(
             }
         }
     )
+}
+
+
+@Composable
+private fun DitLoraQuickControlsCard(
+    modelId: String,
+    modelName: String,
+    modelsRootDir: File
+) {
+    val scope = rememberCoroutineScope()
+    val repository = remember(modelId, modelsRootDir) {
+        DitLoraRepository(File(modelsRootDir, modelId))
+    }
+    var adapters by remember(modelId) { mutableStateOf(emptyList<ManagedDitLora>()) }
+    var useLoras by remember(modelId) { mutableStateOf(false) }
+    var busy by remember(modelId) { mutableStateOf(false) }
+    var status by remember(modelId) { mutableStateOf<String?>(null) }
+    var refreshTick by remember(modelId) { mutableIntStateOf(0) }
+    val selectedCount = adapters.count { it.enabled }
+
+    LaunchedEffect(repository, refreshTick) {
+        val loaded = withContext(Dispatchers.IO) {
+            repository.list() to repository.isUseLoraEnabled()
+        }
+        adapters = loaded.first
+        useLoras = loaded.second
+    }
+
+    fun persist(updated: List<ManagedDitLora>) {
+        adapters = updated
+        scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) { repository.save(updated) }
+                status = "Đã lưu lựa chọn LoRA cho $modelName."
+            } catch (error: Exception) {
+                status = error.message ?: "Không lưu được cấu hình LoRA."
+                refreshTick++
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun setMaster(enabled: Boolean) {
+        scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) { repository.setUseLoraEnabled(enabled) }
+                useLoras = enabled
+                status = if (enabled) "Đã bật các LoRA được chọn." else "LoRA đã tạm tắt; model dùng trọng số gốc."
+            } catch (error: Exception) {
+                status = error.message ?: "Không đổi được trạng thái LoRA."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun toggleAdapter(adapter: ManagedDitLora, enabled: Boolean) {
+        if (adapter.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE) {
+            status = adapter.compatibilityMessage
+            return
+        }
+        val omniPair = setOf(
+            "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+            "chatrlabs-omni-turbo-8step-fp32.safetensors"
+        )
+        val qualityFile = "Q2.1_Quality_lora.safetensors"
+        val idFile = "Q2.1_id_lora.safetensors"
+        val fusalFamily = setOf(
+            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+            "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
+        )
+        val installedNames = adapters.map { it.fileName }.toSet()
+        val pair = when {
+            adapter.fileName in omniPair -> omniPair
+            adapter.fileName == idFile -> setOf(qualityFile, idFile)
+            else -> emptySet()
+        }
+        if (adapter.fileName in omniPair && enabled && !installedNames.containsAll(omniPair)) {
+            status = "Cần tải đủ Omni v0.1 và Turbo companion trong Quản lý LoRA trước khi bật."
+            return
+        }
+        if (adapter.fileName == idFile && enabled && qualityFile !in installedNames) {
+            status = "ID LoRA cần Quality LoRA đã tải trước."
+            return
+        }
+        val resultingCount = when {
+            adapter.fileName in fusalFamily -> adapters.count { it.enabled && it.fileName !in fusalFamily } + if (enabled) 1 else 0
+            pair.isNotEmpty() -> adapters.count { it.enabled && it.fileName !in pair } + if (enabled) pair.count { it in installedNames } else 0
+            else -> adapters.count { it.enabled && it.fileName != adapter.fileName } + if (enabled) 1 else 0
+        }
+        if (enabled && resultingCount > 8) {
+            status = "Đã đạt giới hạn 8 LoRA hoạt động."
+            return
+        }
+        val updated = adapters.map { item ->
+            when {
+                adapter.fileName in fusalFamily && item.fileName in fusalFamily ->
+                    item.copy(enabled = enabled && item.fileName == adapter.fileName)
+                adapter.fileName in omniPair && item.fileName in omniPair ->
+                    item.copy(enabled = enabled, strength = 1.0f)
+                adapter.fileName == idFile && item.fileName == qualityFile ->
+                    item.copy(enabled = enabled, strength = 1.0f)
+                adapter.fileName == idFile && item.fileName == idFile ->
+                    item.copy(enabled = enabled, strength = 0.6f)
+                adapter.fileName == qualityFile && !enabled && item.fileName == idFile ->
+                    item.copy(enabled = false)
+                item.fileName == adapter.fileName ->
+                    item.copy(enabled = enabled)
+                else -> item
+            }
+        }
+        persist(updated)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("LoRA đã tải", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("$modelName · $selectedCount/${adapters.size} đang chọn", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
+            }
+            if (adapters.isEmpty()) {
+                Text(
+                    "Chưa có LoRA trên thiết bị. Tải adapter trong Cài đặt → Quản lý LoRA.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                adapters.forEachIndexed { index, adapter ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(adapter.fileName, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                Text(
+                                    adapter.compatibilityMessage,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (adapter.compatibilityStatus) {
+                                        DitLoraCompatibilityStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                        DitLoraCompatibilityStatus.EXPERIMENTAL -> MaterialTheme.colorScheme.tertiary
+                                        DitLoraCompatibilityStatus.INCOMPATIBLE -> MaterialTheme.colorScheme.error
+                                        DitLoraCompatibilityStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            Switch(
+                                checked = adapter.enabled,
+                                onCheckedChange = { toggleAdapter(adapter, it) },
+                                enabled = !busy && adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Trọng số", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                            Text(String.format(java.util.Locale.ROOT, "%.2f", adapter.strength), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Slider(
+                            value = adapter.strength,
+                            onValueChange = { value ->
+                                adapters = adapters.map { item ->
+                                    if (item.fileName == adapter.fileName) item.copy(strength = value) else item
+                                }
+                            },
+                            onValueChangeFinished = {
+                                scope.launch {
+                                    runCatching { withContext(Dispatchers.IO) { repository.save(adapters) } }
+                                        .onFailure { status = it.message ?: "Không lưu được trọng số." }
+                                }
+                            },
+                            valueRange = 0f..2f,
+                            steps = 39,
+                            enabled = !busy && adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
+                        )
+                    }
+                }
+            }
+            status?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall,
+                    color = if (it.startsWith("Không") || it.contains("cần tải") || it.contains("giới hạn"))
+                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
 }
