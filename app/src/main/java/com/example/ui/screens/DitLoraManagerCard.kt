@@ -88,7 +88,7 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora/resolve/main/Q2.1_Quality_lora.safetensors?download=true",
         infoUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1_turbo")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -403,7 +403,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
                 status = buildString {
-                    if (completed.isNotEmpty()) append("Đã tải và xác minh ${completed.size} LoRA.")
+                    if (completed.isNotEmpty()) append("Đã tải và kiểm tra cấu trúc ${completed.size} LoRA; chưa xác nhận hiệu quả inference.")
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
                         append("Chưa tải được: ")
@@ -435,7 +435,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     }
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
-                status = "Đã tải và kiểm tra ${entry.fileName}. LoRA vẫn tắt cho đến khi bạn bật."
+                status = "Đã tải và kiểm tra cấu trúc ${entry.fileName}. LoRA đang tắt; cần xác minh tương thích và hiệu quả inference."
             } catch (error: Exception) {
                 status = error.message ?: "Không tải được LoRA."
             } finally {
@@ -813,6 +813,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             Text("Trọng số", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             Text(String.format(Locale.ROOT, "%.2f", adapter.strength), style = MaterialTheme.typography.labelMedium)
                         }
+                        val qualityLockedById = adapter.fileName == "Q2.1_Quality_lora.safetensors" &&
+                            adapters.any { it.fileName == "Q2.1_id_lora.safetensors" && it.enabled }
                         Slider(
                             value = adapter.strength,
                             onValueChange = { value ->
@@ -831,8 +833,15 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy
+                            enabled = !busy && !qualityLockedById
                         )
+                        if (qualityLockedById) {
+                            Text(
+                                "Quality được khóa ở strength 1.00 khi ID LoRA đang bật.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
                     }
                 }
             }
