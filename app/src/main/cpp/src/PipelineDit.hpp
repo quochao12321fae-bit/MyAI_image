@@ -30,7 +30,10 @@ class PipelineDit : public Pipeline {
               std::string params_backend, int n_threads, int vae_tile_size,
               bool img2img_enabled)
       : Pipeline(text_encoder, model_dir, /*sdxl=*/false, /*use_v_pred=*/false),
-        lora_dir_(std::filesystem::path(model_dir) / "loras"),
+        // Shared by Qwen Image 2.1 Base and Turbo. Kotlin's DitLoraRepository
+        // stores model-specific selection settings separately under model_dir.
+        lora_dir_(std::filesystem::path(model_dir).parent_path() /
+                  "shared_dit_loras" / "adapters"),
         engine_path_(std::move(engine_path)),
         diffusion_model_path_(std::move(diffusion_model_path)),
         llm_path_(std::move(llm_path)),
