@@ -635,7 +635,9 @@ class DitLoraRepository(
                     normalized.put("lora." + module + ".weight.alpha", alphaTensor)
                 }
             }
-            rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+            if (!hasSameTensorKeys(header, normalized)) {
+                rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+            }
             return
         }
 
@@ -654,7 +656,22 @@ class DitLoraRepository(
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
-        rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+        if (!hasSameTensorKeys(header, normalized)) {
+            rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+        }
+    }
+
+    private fun hasSameTensorKeys(source: JSONObject, normalized: JSONObject): Boolean {
+        fun tensorKeys(value: JSONObject): Set<String> {
+            val result = mutableSetOf<String>()
+            val iterator = value.keys()
+            while (iterator.hasNext()) {
+                val key = iterator.next()
+                if (key != "__metadata__") result += key
+            }
+            return result
+        }
+        return tensorKeys(source) == tensorKeys(normalized)
     }
 
     private fun normalizeQwenPeftModule(original: String): String {
