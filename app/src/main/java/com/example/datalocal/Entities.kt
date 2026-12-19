@@ -1,5 +1,6 @@
 package com.example.datalocal
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -10,7 +11,8 @@ data class ConversationEntity(
     val projectName: String = "Mặc định",
     val lastActiveModelId: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false
 )
 
 @Entity(tableName = "chat_messages")
