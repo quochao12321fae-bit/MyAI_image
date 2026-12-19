@@ -72,15 +72,30 @@ class DitLoraRepository(private val modelDir: File) {
         // Image 2.1 Base checkpoint. Applying only one half is an invalid
         // configuration, so fail closed before sending a generation request.
         if (modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_turbo")) {
+            val activeNames = active.map { it.fileName }.toSet()
             val omniFiles = setOf(
                 "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                 "chatrlabs-omni-turbo-8step-fp32.safetensors"
             )
-            val activeOmniFiles = active.map { it.fileName }.filter { it in omniFiles }.toSet()
+            val activeOmniFiles = activeNames.intersect(omniFiles)
             if (activeOmniFiles.isNotEmpty() && activeOmniFiles != omniFiles) {
                 throw IOException(
                     "ChatRLabs Omni Turbo cần bật đồng thời cả Omni v0.1 và Omni Turbo 8-step."
                 )
+            }
+            val qualityIdFiles = setOf(
+                "Q2.1_Quality_lora.safetensors",
+                "Q2.1_id_lora.safetensors"
+            )
+            if ("Q2.1_id_lora.safetensors" in activeNames &&
+                "Q2.1_Quality_lora.safetensors" !in activeNames) {
+                throw IOException(
+                    "Mayradai ID LoRA cần bật cùng Quality LoRA ở strength 1.0."
+                )
+            }
+            if ("Q2.1_id_lora.safetensors" in activeNames &&
+                activeNames.intersect(qualityIdFiles).size != 2) {
+                throw IOException("Cặp Mayradai Quality + ID chưa đầy đủ.")
             }
         }
         return active
