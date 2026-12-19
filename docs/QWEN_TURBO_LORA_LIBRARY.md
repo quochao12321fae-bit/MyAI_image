@@ -17,8 +17,7 @@ and passed through the same adapter-key normalization used by manual imports.
 
 ## Important behavior
 
-- Catalog download never switches on the master LoRA toggle automatically.
-- The downloaded adapter is enabled in the per-adapter list; users must separately enable the master switch.
+- Catalog download never enables the adapter or master LoRA switch automatically. Users must explicitly enable the reviewed adapter and then the model-level master switch.
 - Downloads are accepted only over HTTPS from `huggingface.co`, limited to 2 GiB, and are not moved into the active LoRA directory until Safetensors validation succeeds.
 - The current importer maps Qwen PEFT `lora_A` / `lora_B` tensors to the native `lora_down` / `lora_up` format. Matching PEFT `.alpha` scalars are retained so the native runtime can apply alpha/rank scaling.
 - Structural validation and successful APK compilation do not prove image-quality/runtime behavior on every device. Actual generation must still be tested on the target phone.
