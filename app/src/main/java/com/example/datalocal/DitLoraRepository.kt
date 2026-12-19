@@ -71,7 +71,7 @@ class DitLoraRepository(private val modelDir: File) {
         // ChatRLabs Omni Turbo is a two-adapter composition for the Qwen
         // Image 2.1 Base checkpoint. Applying only one half is an invalid
         // configuration, so fail closed before sending a generation request.
-        if (modelDir.name == "qwen_image_2_1") {
+        if (modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_turbo")) {
             val omniFiles = setOf(
                 "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                 "chatrlabs-omni-turbo-8step-fp32.safetensors"
