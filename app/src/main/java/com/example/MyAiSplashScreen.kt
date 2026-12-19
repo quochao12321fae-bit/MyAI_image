@@ -61,18 +61,12 @@ fun MyAiSplashScreen(state: MyAiStartupState, onRetry: () -> Unit) {
             .background(Brush.verticalGradient(listOf(Color(0xFF101114), Color(0xFF17191D), Color(0xFF08090B))))
             .testTag("myai_splash_wallpaper")
     ) {
-        Column(
-            modifier = Modifier.align(Alignment.Center).padding(bottom = 116.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Image(
-                painter = painterResource(id = com.example.R.drawable.myai_brand_artwork),
-                contentDescription = "MyAI brand artwork",
-                modifier = Modifier.width(184.dp).height(184.dp).clip(RoundedCornerShape(24.dp)),
-                contentScale = ContentScale.Fit
-            )
-        }
+        Image(
+            painter = painterResource(id = com.example.R.drawable.myai_splash_wallpaper),
+            contentDescription = "MyAI cherry blossom ink landscape splash background",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
         // All controls respect status/navigation bars; wallpaper remains edge-to-edge.
         Column(
             modifier = Modifier
