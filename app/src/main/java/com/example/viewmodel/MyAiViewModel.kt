@@ -1633,6 +1633,28 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Runs device scan and catalog audit sequentially to avoid racing two refresh jobs. */
+    fun refreshAndScanModels() {
+        viewModelScope.launch {
+            try {
+                _catalogLoadError.value = null
+                val count = downloadManager.autoDetectExistingModelsOnDisk()
+                _hardwareProfile.value = hardwareDetector.inspectDevice()
+                downloadManager.auditAndPurgeInvalidInstallations()
+                _catalogVersionTick.update { it + 1 }
+                EngineDiagnosticLogger.info(
+                    "ModelManager",
+                    "Quét và làm mới danh mục hoàn tất: phát hiện $count model hợp lệ."
+                )
+                refreshDiagnosticLogs()
+                _statusBannerMessage.value = "Đã quét và làm mới danh mục: $count model đã cài đặt."
+            } catch (error: Exception) {
+                _catalogLoadError.value = error.message ?: "Không thể quét và làm mới danh mục model."
+                _statusBannerMessage.value = _catalogLoadError.value
+            }
+        }
+    }
+
     suspend fun analyzeHuggingFaceRepository(
         repositoryUrl: String,
         architecture: HuggingFaceArchitecture,

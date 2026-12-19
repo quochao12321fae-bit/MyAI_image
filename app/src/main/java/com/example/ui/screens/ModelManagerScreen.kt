@@ -190,10 +190,7 @@ fun ModelManagerScreen(
                 }
                 if (selectedTab != ModelManagerTab.UPSCALERS) {
                     IconButton(
-                        onClick = {
-                            viewModel.autoScanModelsOnDevice()
-                            viewModel.reloadModelCatalog()
-                        },
+                        onClick = { viewModel.refreshAndScanModels() },
                         modifier = Modifier.size(40.dp).testTag("refresh_models_button")
                     ) {
                         Icon(
