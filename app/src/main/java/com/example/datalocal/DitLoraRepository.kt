@@ -13,6 +13,8 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class ManagedDitLora(
     val fileName: String,
@@ -145,6 +147,89 @@ class DitLoraRepository(private val modelDir: File) {
         }
     }
 
+    /**
+     * Downloads a catalog LoRA from Hugging Face into this model's private loras/ folder.
+     * Only HTTPS links hosted at huggingface.co are accepted; redirected CDN downloads
+     * are followed by HttpURLConnection. The same Safetensors/architecture validation
+     * as manual imports is always applied before the file becomes visible to the engine.
+     */
+    @Synchronized
+    fun downloadFromUrl(downloadUrl: String, suggestedFileName: String): String {
+        val parsed = runCatching { URL(downloadUrl) }
+            .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
+        if (!parsed.protocol.equals("https", ignoreCase = true) ||
+            !parsed.host.equals("huggingface.co", ignoreCase = true) ||
+            parsed.userInfo != null) {
+            throw IOException("Chỉ chấp nhận liên kết HTTPS trực tiếp từ Hugging Face.")
+        }
+        if (!suggestedFileName.endsWith(".safetensors", ignoreCase = true)) {
+            throw IOException("Thư viện chỉ cho phép tải LoRA .safetensors.")
+        }
+        if (!loraDir.exists() && !loraDir.mkdirs()) {
+            throw IOException("Không tạo được thư mục LoRA của model.")
+        }
+
+        val destination = uniqueDestination(sanitizeFileName(suggestedFileName))
+        val part = File(loraDir, destination.name + ".part")
+        var connection: HttpURLConnection? = null
+        try {
+            connection = parsed.openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = true
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 45_000
+            connection.setRequestProperty("User-Agent", "MyAI-Android/1.0 LoRA-Downloader")
+            connection.connect()
+
+            val response = connection.responseCode
+            if (response !in 200..299) {
+                throw IOException("Máy chủ Hugging Face trả về HTTP " + response + ".")
+            }
+            val expectedLength = connection.contentLengthLong
+            if (expectedLength > MAX_FILE_BYTES) {
+                throw IOException("LoRA vượt giới hạn 2 GB.")
+            }
+
+            var copied = 0L
+            connection.inputStream.use { input ->
+                BufferedInputStream(input).use { buffered ->
+                    BufferedOutputStream(FileOutputStream(part)).use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            val count = buffered.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            if (copied > MAX_FILE_BYTES) {
+                                throw IOException("LoRA vượt giới hạn 2 GB.")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
+                }
+            }
+            if (copied < MIN_FILE_BYTES) {
+                throw IOException("Tệp tải về quá nhỏ để là một LoRA hợp lệ.")
+            }
+            if (expectedLength >= 0L && copied != expectedLength) {
+                throw IOException("Tệp tải về chưa đầy đủ. Hãy thử tải lại.")
+            }
+
+            validateSafetensorsLoraHeader(part)
+            if (!part.renameTo(destination)) {
+                throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
+            }
+            val updated = list().toMutableList()
+            updated += ManagedDitLora(destination.name, true, 1.0f, destination.length())
+            save(updated)
+            return destination.name
+        } catch (error: Exception) {
+            part.delete()
+            throw error
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     @Synchronized
     fun delete(fileName: String) {
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
@@ -208,6 +293,7 @@ class DitLoraRepository(private val modelDir: File) {
         val metadata = header.optJSONObject("__metadata__")
         val peftA = linkedMapOf<String, JSONObject>()
         val peftB = linkedMapOf<String, JSONObject>()
+        val peftAlpha = linkedMapOf<String, JSONObject>()
         val nativeDown = linkedMapOf<String, JSONObject>()
         val nativeUp = linkedMapOf<String, JSONObject>()
         val auxiliary = linkedMapOf<String, JSONObject>()
@@ -220,6 +306,11 @@ class DitLoraRepository(private val modelDir: File) {
                 ?: throw IOException("Safetensors có tensor descriptor không hợp lệ.")
             if (!tensor.has("shape") || !tensor.has("data_offsets")) {
                 throw IOException("Tensor LoRA thiếu shape hoặc data_offsets.")
+            }
+
+            if (key.endsWith(".alpha")) {
+                peftAlpha[key.removeSuffix(".alpha")] = tensor
+                continue
             }
 
             val peftSuffix = when {
@@ -256,6 +347,9 @@ class DitLoraRepository(private val modelDir: File) {
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
             }
+            if (peftAlpha.keys.any { !peftA.containsKey(it) }) {
+                throw IOException("Tensor alpha không khớp với cặp lora_A/lora_B.")
+            }
             val normalized = JSONObject()
             if (metadata != null) normalized.put("__metadata__", metadata)
             peftA.forEach { (base, downTensor) ->
@@ -271,6 +365,11 @@ class DitLoraRepository(private val modelDir: File) {
                 }
                 normalized.put(downName, downTensor)
                 normalized.put(upName, upTensor)
+
+                peftAlpha[base]?.let { alphaTensor ->
+                    validatePeftAlphaShape(base, alphaTensor)
+                    normalized.put(module + ".weight.alpha", alphaTensor)
+                }
             }
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
             return
@@ -301,6 +400,18 @@ class DitLoraRepository(private val modelDir: File) {
             throw IOException("Tensor PEFT không thuộc transformer Qwen Image 2.1: " + original)
         }
         return "model.diffusion_model." + module
+    }
+
+    private fun validatePeftAlphaShape(base: String, alphaTensor: JSONObject) {
+        val shape = alphaTensor.optJSONArray("shape")
+        if (shape != null && (shape.length() > 1 ||
+                (shape.length() == 1 && shape.optInt(0, -1) != 1))) {
+            throw IOException("Alpha LoRA phải là một giá trị vô hướng: " + base)
+        }
+        val dtype = alphaTensor.optString("dtype", "")
+        if (dtype !in setOf("F32", "F16", "BF16", "F64")) {
+            throw IOException("Kiểu dữ liệu alpha LoRA không được hỗ trợ: " + base)
+        }
     }
 
     private fun validatePeftPairShapes(

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.ManagedDitLora
@@ -36,6 +37,66 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+
+private data class DitLoraCatalogEntry(
+    val category: String,
+    val title: String,
+    val fileName: String,
+    val fileInfo: String,
+    val description: String,
+    val downloadUrl: String? = null,
+    val infoUrl: String? = null
+)
+
+/**
+ * Catalog entries are curated for Qwen Image 2.1 / 2.1 Turbo. Entries without a
+ * verified runtime path are link-only and clearly explain why they cannot be installed.
+ */
+private val DIT_LORA_CATALOG = listOf(
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "ChatR Labs Uncensored Omni v0.1",
+        fileName = "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+        fileInfo = "671 MB · PEFT / BF16 · strength khởi điểm 0.8",
+        description = "Tạo ảnh và chỉnh ảnh. Huấn luyện trên Qwen Image 2.1 Base, không phải Turbo riêng; cùng kiến trúc Qwen 2.1 nên được đánh dấu thử nghiệm trên Turbo. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
+        downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors?download=true",
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1"
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "PhotoReal10 — Qwen Image 2.1",
+        fileName = "",
+        fileInfo = "80 MB · chỉ mở trang nguồn, không tự nạp",
+        description = "Adapter photorealistic được công bố cho Qwen Image 2.1 Base, chưa xác nhận Turbo và định dạng tensor chưa được kiểm chứng trong MyAI. Mình không bật cài tự động để tránh nhận nhầm file không tương thích.",
+        infoUrl = "https://huggingface.co/RunningHubAI/rh-pipi-qwen2.1-photoreal10-lora"
+    ),
+    DitLoraCatalogEntry(
+        category = "Anime",
+        title = "Anime FUSAL Turbo E6 Preview R128",
+        fileName = "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors",
+        fileInfo = "Khoảng 640 MiB · Turbo chuyên biệt · strength khởi điểm 0.7",
+        description = "Đúng base Qwen Image 2.1 Turbo. Bản preview thử nghiệm; tác giả cảnh báo chất lượng phong cách và kiến thức suy giảm so với bản Base. MyAI giữ lại 224 alpha để runtime scale đúng.",
+        downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors?download=true",
+        infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal"
+    ),
+    DitLoraCatalogEntry(
+        category = "3D",
+        title = "tiny.london v3 — 3D map to isometric",
+        fileName = "tiny-london-v3.safetensors",
+        fileInfo = "159 MB · Turbo-trained · strength 1.0",
+        description = "Đúng Qwen Image 2.1 Turbo nhưng rất chuyên biệt: chuyển ảnh đầu vào bản đồ 3D chụp xiên 1024×1024 thành bản đồ pixel-art isometric; cần viền đỏ 2 px và prompt riêng. Không phải LoRA tạo mọi loại vật thể 3D.",
+        downloadUrl = "https://huggingface.co/ktoyame/tiny-london-lora/resolve/main/tiny-london-v3.safetensors?download=true",
+        infoUrl = "https://huggingface.co/ktoyame/tiny-london-lora"
+    ),
+    DitLoraCatalogEntry(
+        category = "3D",
+        title = "Spellcast3D Albedo — texture / de-lighting",
+        fileName = "",
+        fileInfo = "LoRA 684 MB + VAE decoder 518 MB + condition embedding",
+        description = "Được huấn luyện trên Turbo, nhưng cần thay VAE decoder và dùng condition embedding / chế độ albedo riêng. MyAI hiện chỉ nạp LoRA Transformer thường, nên chưa thể cài hoặc chạy đúng bộ 3D này.",
+        infoUrl = "https://huggingface.co/IgorAherne/spellcast3d-marigold-albedo-qwen-image-2.1"
+    )
+)
 
 @Composable
 fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) {
@@ -152,6 +213,64 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            val uriHandler = LocalUriHandler.current
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Tải thẳng vào thư mục riêng của model. File luôn được kiểm tra Safetensors trước khi thêm vào danh sách.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                listOf("Không kiểm duyệt", "Chân thật", "Anime", "3D").forEach { category ->
+                    val categoryItems = DIT_LORA_CATALOG.filter { it.category == category }
+                    if (categoryItems.isNotEmpty()) {
+                        Text(category.uppercase(), style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        categoryItems.forEach { entry ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(entry.title, style = MaterialTheme.typography.bodyMedium)
+                                Text(entry.description, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(entry.fileInfo, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (entry.downloadUrl != null) {
+                                        Button(
+                                            onClick = {
+                                                scope.launch {
+                                                    busy = true
+                                                    status = null
+                                                    try {
+                                                        val importedName = withContext(Dispatchers.IO) {
+                                                            repository.downloadFromUrl(entry.downloadUrl, entry.fileName)
+                                                        }
+                                                        adapters = withContext(Dispatchers.IO) { repository.list() }
+                                                        status = "Đã tải và kiểm tra " + importedName +
+                                                            ". Bật công tắc tổng để sử dụng LoRA."
+                                                    } catch (error: Exception) {
+                                                        status = error.message ?: "Không tải được LoRA."
+                                                    } finally {
+                                                        busy = false
+                                                    }
+                                                }
+                                            },
+                                            enabled = !busy
+                                        ) { Text(if (busy) "Đang tải…" else "Tải và cài") }
+                                    }
+                                    if (entry.infoUrl != null) {
+                                        OutlinedButton(
+                                            onClick = { uriHandler.openUri(entry.infoUrl) },
+                                            enabled = !busy
+                                        ) { Text("Nguồn / chi tiết") }
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                    }
+                }
             }
 
             Row(
