@@ -973,27 +973,58 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun useGeneratedImageAsReference(imagePath: String, mode: ModelTaskCapability = ModelTaskCapability.IMAGE_TO_IMAGE) {
+        val spec = ModelCatalogRegistry.findById(_activeModelId.value)
+        if (spec == null) {
+            _statusBannerMessage.value = "Chưa chọn được model để đọc ảnh đầu vào."
+            return
+        }
+        val supportsSingle = ModelTaskCapability.IMAGE_TO_IMAGE in spec.capabilities
+        val supportsMultiple = ModelTaskCapability.MULTI_REFERENCE in spec.capabilities
+        if (!supportsSingle && !supportsMultiple) {
+            _statusBannerMessage.value =
+                "${spec.displayName} không hỗ trợ đọc ảnh đầu vào/ảnh tham chiếu. Hãy chọn model có Image-to-Image."
+            return
+        }
+        val maxReferences = if (supportsMultiple) spec.parameterSpec.maxReferenceImages.coerceAtLeast(1) else 1
+        if (maxReferences < 1) {
+            _statusBannerMessage.value = "${spec.displayName} không nhận ảnh đầu vào."
+            return
+        }
         val file = File(imagePath)
         if (!file.exists()) {
             _statusBannerMessage.value = "Tệp ảnh gốc không còn tồn tại."
             return
         }
+        val effectiveMode = when {
+            mode in spec.capabilities -> mode
+            supportsSingle -> ModelTaskCapability.IMAGE_TO_IMAGE
+            supportsMultiple -> ModelTaskCapability.MULTI_REFERENCE
+            else -> {
+                _statusBannerMessage.value = "${spec.displayName} không có chế độ chỉnh sửa ảnh đầu vào tương thích."
+                return
+            }
+        }
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val width = bounds.outWidth.takeIf { it > 0 } ?: _generationConfig.value.width
+        val height = bounds.outHeight.takeIf { it > 0 } ?: _generationConfig.value.height
         val attachment = ReferenceImageAttachment(
             internalPath = file.absolutePath,
             originalName = file.name,
-            width = _generationConfig.value.width,
-            height = _generationConfig.value.height,
+            width = width,
+            height = height,
             fileSizeKb = (file.length() / 1024L).coerceAtLeast(1L),
-            aspectRatioLabel = "1:1"
+            aspectRatioLabel = "${width}×${height}"
         )
         _generationConfig.update {
             it.copy(
                 referenceAttachments = listOf(attachment),
-                editMode = mode
+                editMode = effectiveMode
             )
         }
         _currentDestination.value = MainDestination.CHAT
-        _statusBannerMessage.value = "Đã chọn ảnh làm tham chiếu (${mode.label})."
+        _statusBannerMessage.value =
+            "Đã chọn ảnh ${width}×${height} làm tham chiếu. ${spec.displayName} nhận tối đa $maxReferences ảnh."
     }
 
     fun removeReferenceAttachment(path: String) {
