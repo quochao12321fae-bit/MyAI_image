@@ -612,11 +612,15 @@ class DitLoraRepository(
                 continue
             }
 
+            // Accept common PEFT/Diffusers spellings, including adapters whose
+            // module prefix is omitted (lora_A.weight / lora_B.weight).
             val peftSuffix = when {
-                key.endsWith(".lora_A.weight") -> ".lora_A.weight"
-                key.endsWith(".lora_B.weight") -> ".lora_B.weight"
                 key.endsWith(".lora_A.default.weight") -> ".lora_A.default.weight"
                 key.endsWith(".lora_B.default.weight") -> ".lora_B.default.weight"
+                key.endsWith(".lora_A.weight") -> ".lora_A.weight"
+                key.endsWith(".lora_B.weight") -> ".lora_B.weight"
+                key == "lora_A.weight" -> "lora_A.weight"
+                key == "lora_B.weight" -> "lora_B.weight"
                 else -> null
             }
             if (peftSuffix != null) {
@@ -625,16 +629,22 @@ class DitLoraRepository(
                 continue
             }
 
+            // Native stable-diffusion.cpp / Kohya variants. Pair by the exact
+            // module stem, never by tensor order or by another LoRA file.
             val nativeKey = key.removePrefix("lora.")
             when {
                 nativeKey.endsWith(".lora_down.weight") ->
                     nativeDown[nativeKey.removeSuffix(".lora_down.weight") + ".weight"] = tensor
+                nativeKey == "lora_down.weight" -> nativeDown["weight"] = tensor
                 nativeKey.endsWith(".lora_up.weight") ->
                     nativeUp[nativeKey.removeSuffix(".lora_up.weight") + ".weight"] = tensor
+                nativeKey == "lora_up.weight" -> nativeUp["weight"] = tensor
                 nativeKey.endsWith(".lora_down") ->
                     nativeDown[nativeKey.removeSuffix(".lora_down")] = tensor
+                nativeKey == "lora_down" -> nativeDown[""] = tensor
                 nativeKey.endsWith(".lora_up") ->
                     nativeUp[nativeKey.removeSuffix(".lora_up")] = tensor
+                nativeKey == "lora_up" -> nativeUp[""] = tensor
                 nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") ->
                     auxiliary[nativeKey] = tensor
                 else -> throw IOException("Định dạng LoRA chưa được hỗ trợ: " + key)
@@ -682,7 +692,17 @@ class DitLoraRepository(
         }
 
         if (nativeDown.isEmpty() || nativeDown.keys != nativeUp.keys) {
-            throw IOException("LoRA phải có đủ cặp tensor lora_down/lora_up hoặc lora_A/lora_B.")
+            val missingUp = nativeDown.keys - nativeUp.keys
+            val missingDown = nativeUp.keys - nativeDown.keys
+            val detail = buildString {
+                if (missingUp.isNotEmpty()) append(" thiếu lora_up: ").append(missingUp.take(4).joinToString())
+                if (missingDown.isNotEmpty()) append(" thiếu lora_down: ").append(missingDown.take(4).joinToString())
+                if (nativeDown.isEmpty() && nativeUp.isEmpty()) append(" không nhận diện được tên tensor adapter")
+            }
+            throw IOException(
+                "LoRA không có đủ cặp tensor trong chính tệp này (down=${nativeDown.size}, up=${nativeUp.size})." +
+                    detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
+            )
         }
         val normalized = JSONObject()
         if (metadata != null) normalized.put("__metadata__", metadata)
