@@ -302,6 +302,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     var useLoras by remember(modelId) { mutableStateOf(false) }
     var busy by remember(modelId) { mutableStateOf(false) }
     var status by remember(modelId) { mutableStateOf<String?>(null) }
+    var importAnalysis by remember(modelId) { mutableStateOf<List<com.example.datalocal.DitLoraModelAssessment>>(emptyList()) }
     val progressFlow = remember(modelId) { MutableStateFlow<DitLoraDownloadProgress?>(null) }
     val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
@@ -328,8 +329,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 val importedAdapter = adapters.firstOrNull { it.fileName == importedName }
-                status = "Đã nhập " + importedName + ". " +
-                    (importedAdapter?.compatibilityMessage ?: "Cần kiểm tra model đích.")
+                importAnalysis = withContext(Dispatchers.IO) {
+                    repository.analyzeModelTargets(importedName)
+                }
+                status = "Đã nhập " + importedName + ". Đã phân tích model đích; adapter vẫn tắt mặc định."
             } catch (error: Exception) {
                 status = error.message ?: "Không nhập được LoRA."
             } finally {
@@ -483,6 +486,44 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     enabled = !busy,
                     modifier = Modifier.padding(start = 12.dp)
                 )
+            }
+
+            importAnalysis.takeIf { it.isNotEmpty() }?.let { assessments ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "KẾT QUẢ PHÂN TÍCH LoRA VỪA NHẬP",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        "Phân tích dựa trên model card, metadata và quy tắc tương thích đã biết. Đây chưa phải xác nhận hiệu quả bằng ảnh thực tế.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    assessments.forEach { assessment ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                assessment.modelLabel + " · " + when (assessment.status) {
+                                    com.example.datalocal.DitLoraCompatibilityStatus.VERIFIED -> "Đã xác minh nguồn/model đích"
+                                    com.example.datalocal.DitLoraCompatibilityStatus.EXPERIMENTAL -> "Có thể thử nghiệm có kiểm soát"
+                                    com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE -> "Không tương thích"
+                                    com.example.datalocal.DitLoraCompatibilityStatus.UNKNOWN -> "Chưa đủ dữ liệu"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = when (assessment.status) {
+                                    com.example.datalocal.DitLoraCompatibilityStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                    com.example.datalocal.DitLoraCompatibilityStatus.EXPERIMENTAL -> MaterialTheme.colorScheme.tertiary
+                                    com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE -> MaterialTheme.colorScheme.error
+                                    com.example.datalocal.DitLoraCompatibilityStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Text(
+                                assessment.explanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
