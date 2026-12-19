@@ -124,7 +124,16 @@ class DitLoraRepository(
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
-        val active = list().filter { it.enabled }
+        // The native DiT ABI and upstream engine accept at most eight adapters.
+        // Enforce the same limit here so users get an actionable error before
+        // the request reaches native generation.
+        val active = list().filter { it.enabled && it.strength > 0.0f }
+        if (active.size > MAX_ACTIVE_LORAS) {
+            throw IOException(
+                "Qwen Image chỉ nhận tối đa $MAX_ACTIVE_LORAS LoRA cùng lúc; hiện đang bật ${active.size}. " +
+                    "Hãy tắt bớt adapter hoặc đặt strength về 0."
+            )
+        }
         active.firstOrNull {
             it.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE
         }?.let {
@@ -854,6 +863,7 @@ class DitLoraRepository(
         private const val MIN_FILE_BYTES = 256L
         private const val MAX_FILE_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HEADER_BYTES = 16L * 1024L * 1024L
+        private const val MAX_ACTIVE_LORAS = 8
         private const val MIN_STRENGTH = 0.0f
         private const val MAX_STRENGTH = 2.0f
     }
