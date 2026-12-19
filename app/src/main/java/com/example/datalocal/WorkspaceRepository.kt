@@ -312,7 +312,8 @@ class WorkspaceRepository(
      */
     suspend fun importAndPrepareReferenceImage(
         uri: Uri,
-        cropAspectRatio: Pair<Int, Int>? = null
+        cropAspectRatio: Pair<Int, Int>? = null,
+        maxDimension: Int = 1280
     ): Result<ReferenceImageAttachment> = withContext(Dispatchers.IO) {
         try {
             val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -320,7 +321,11 @@ class WorkspaceRepository(
 
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
-            val maxDim = 1280
+            // Qwen Image 2.1 accepts independent reference-image latents and
+            // keeps their original aspect ratio. Its caller can request a larger
+            // decode limit so ordinary phone photos are not silently reduced to
+            // 1280px before they reach the native image encoder.
+            val maxDim = maxDimension.coerceIn(1280, 8192)
             var sampleSize = 1
             while ((boundsOpts.outWidth / sampleSize) > maxDim || (boundsOpts.outHeight / sampleSize) > maxDim) {
                 sampleSize *= 2
