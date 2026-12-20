@@ -834,7 +834,7 @@ fun FullScreenImageDialog(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold
                                             )
-                                            ImageInfoLine("Strength", String.format(Locale.US, "%.2f", lora.strength))
+                                            LoraStrengthIndicator(lora.strength)
                                             ImageInfoLine("Tương thích", lora.compatibilityStatus)
                                             ImageInfoLine(
                                                 "Native tensor",
@@ -875,8 +875,8 @@ fun FullScreenImageDialog(
                                                 }
                                             }
                                             ImageInfoLine(
-                                                "Kiểm chứng hình ảnh",
-                                                if (lora.verified) "Đã kiểm chứng A/B" else "Chưa kiểm chứng bằng A/B"
+                                                "Tác động thực tế lên ảnh",
+                                                if (lora.verified) "Đã kiểm chứng bằng A/B" else "Chưa định lượng — cần so sánh A/B cùng seed"
                                             )
                                         }
                                     }
@@ -904,6 +904,54 @@ fun FullScreenImageDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LoraStrengthIndicator(strength: Double) {
+    // The repository/runtime accepts strength in the 0.0..2.0 range.
+    // This bar visualizes the configured multiplier only, never a measured image-effect percentage.
+    val boundedStrength = strength.coerceIn(0.0, 2.0)
+    val scaleFraction = (boundedStrength / 2.0).toFloat()
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Cường độ LoRA đã đặt",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                String.format(Locale.US, "%.2f× / 2.00×", boundedStrength),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(scaleFraction)
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+        Text(
+            "Thanh biểu thị hệ số strength (thang 0–2), không phải % thay đổi của hình ảnh.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }
 
