@@ -305,13 +305,29 @@ private val DIT_LORA_CATALOG = listOf(
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
-        title = "NSFW Qwen Image 2.1 — TheseAlpacas",
-        moderationLabel = "Thử nghiệm · không bật mặc định",
+        title = "Qwen Image 2.1 Uncensored LoRA — abenzerps",
+        moderationLabel = "Base PEFT đã xác nhận nguồn · Turbo thử nghiệm · Qwen Research license",
+        fileName = "qwen-image-2.1-uncensored-lora.safetensors",
+        fileInfo = "33,6 MB · rank 16 · 256 tensor · BF16 · attention projections",
+        description = "Uncensored PEFT LoRA từ abenzerps, được mirror nguyên trạng bởi JoyFusionAI. Đích nguồn là Qwen/Qwen-Image-2.1 7B single-stream DiT; các tensor nằm ở transformer_blocks.N.attn.{to_q,to_k,to_v,to_out.0} với cặp lora_A/lora_B.default.weight. Không có trigger word riêng được công bố; dùng prompt tự nhiên. MyAI chuẩn hóa các cặp PEFT default sang native lora_down/lora_up, kiểm tra rank/shape và SHA-256 trước khi cài. Qwen Image 2.1 Base được xác nhận theo model card; Turbo chỉ EXPERIMENTAL vì tác giả chưa công bố kiểm thử với checkpoint Turbo. Strength 1.0 là mức lệnh mẫu của mirror, không phải tối ưu đã đo trên MyAI. Qwen Research License: phi thương mại; không đóng gói, bán hoặc phân phối lại trọng số.",
+        downloadUrl = "https://huggingface.co/JoyFusionAI/Qwen-Image-2.1-Uncensored-LoRA/resolve/main/qwen-image-2.1-uncensored-lora.safetensors",
+        infoUrl = "https://huggingface.co/JoyFusionAI/Qwen-Image-2.1-Uncensored-LoRA",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
+        sha256 = "00ee2cb7f00a37b097640c1880ed0d17e368e30599f34bb348fee0e8c2cc4ca1"
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "NSFW Qwen Image 2.1 — f23gg / TheseAlpacas mirror",
+        moderationLabel = "Cùng trọng số với TheseAlpacas · Turbo thử nghiệm",
         fileName = "nsfw_qwen_21.safetensors",
-        fileInfo = "159,4 MB · rank 32 · 192 mục tiêu Diffusion Transformer · BF16 · Base/Turbo thử nghiệm",
-        description = "LoRA NSFW tổng quát cho Qwen Image 2.1, không phải LoRA sửa giải phẫu chuyên biệt; nguồn không công bố trigger word. Bản mirror TheseAlpacas ghi 159.436.456 byte, rank 32, 192 mục tiêu transformer, BF16 và SHA-256 c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea. Tác giả gốc khuyến nghị tối thiểu 25 steps, sampler er_sde, scheduler beta và checkpoint/text encoder Qwen 2.1 INT8 ConvRot. MyAI hiện chưa hỗ trợ trọn cấu hình sampler/scheduler này; nếu dùng cấu hình hiện tại kết quả không tương đương recipe gốc. MyAI mở thử trên Qwen Image 2.1 Base và Turbo ở trạng thái EXPERIMENTAL; chưa xác minh native tensor matching trên từng checkpoint hoặc chất lượng A/B. Giấy phép mirror ghi Qwen Research; kiểm tra điều khoản trước khi dùng thương mại.",
-        downloadUrl = "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA/resolve/main/nsfw_qwen_21.safetensors",
-        infoUrl = "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA",
+        fileInfo = "159 MB · SHA-256 trùng TheseAlpacas · Diffusers LoRA",
+        description = "f23gg công bố adapter Qwen Image 2.1 qua Diffusers. Tệp NSFW Qwen Lora.safetensors có SHA-256 c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea, TRÙNG KHỚP hoàn toàn với adapter TheseAlpacas đã có trong thư viện MyAI. Vì vậy MyAI dùng chung một mục và một bản cài, không tạo bản sao gây nạp hai lần; f23gg là máy chủ tải thay thế, TheseAlpacas là mirror dự phòng với cùng SHA. Model card khai báo Qwen/Qwen-Image-2.1 Base và không công bố recipe Turbo riêng. Turbo chỉ thử nghiệm; adapter hiện có được khuyến nghị 25 bước, er_sde/beta và INT8 ConvRot, khác cấu hình Turbo 8 bước của MyAI. Không có trigger word riêng được công bố. Giấy phép nguồn/mirror cần được tôn trọng; không suy ra quyền thương mại từ việc tải được tệp.",
+        downloadUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1/resolve/main/NSFW%20Qwen%20Lora.safetensors",
+        fallbackDownloadUrls = listOf(
+            "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA/resolve/main/nsfw_qwen_21.safetensors"
+        ),
+        infoUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1",
         initialStrength = 0.8f,
         modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
         sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
