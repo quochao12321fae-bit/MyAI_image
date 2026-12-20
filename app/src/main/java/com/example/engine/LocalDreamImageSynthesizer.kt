@@ -107,7 +107,8 @@ internal data class NativeLoraTensorStats(
     val appliedTensorCount: Int,
     val compatibleTensorCount: Int,
     val skippedTensorCount: Int,
-    val totalTensorCount: Int
+    val totalTensorCount: Int,
+    val unmatchedTensorNames: List<String> = emptyList()
 ) {
     val unmatchedTensorCount: Int
         get() = (compatibleTensorCount - appliedTensorCount).coerceAtLeast(0)
@@ -147,6 +148,26 @@ internal fun parseNativeLoraTensorStats(
         RegexOption.IGNORE_CASE
     )
 
+    val unmatchedNamesPattern = Regex(
+        """\[MyAI-LoRA\] unmatched tensor keys=\d+; samples=(.*); lora_file_path\s*=\s*(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun matchingUnmatchedNames(): List<String> =
+        entries.asSequence()
+            .filter { it.tag == "sd_core" }
+            .mapNotNull { entry ->
+                val match = unmatchedNamesPattern.find(entry.message) ?: return@mapNotNull null
+                val path = match.groupValues[2].trim().trim('"')
+                val leaf = path.substringAfterLast('/').substringAfterLast('\\')
+                if (leaf != fileName) return@mapNotNull null
+                val names = match.groupValues[1].split(" | ").map { it.trim() }.filter { it.isNotEmpty() }
+                entry.timestampMs to names
+            }
+            .maxByOrNull { it.first }
+            ?.second
+            .orEmpty()
+
     fun matchingStats(pattern: Regex): Pair<Int, Int>? =
         entries.asSequence()
             .filter { it.tag == "sd_core" }
@@ -169,7 +190,8 @@ internal fun parseNativeLoraTensorStats(
         appliedTensorCount = applied.first,
         compatibleTensorCount = applied.second,
         skippedTensorCount = skipped?.first ?: 0,
-        totalTensorCount = skipped?.second ?: applied.second
+        totalTensorCount = skipped?.second ?: applied.second,
+        unmatchedTensorNames = matchingUnmatchedNames()
     )
 }
 
@@ -1188,6 +1210,9 @@ class LocalDreamImageSynthesizer(
                                         put("total", stats.totalTensorCount)
                                     }
                                 } ?: JSONObject.NULL)
+                                put("unmatched_tensor_names", org.json.JSONArray().apply {
+                                    tensorStats?.unmatchedTensorNames?.forEach { put(it) }
+                                })
                                 // Human-reviewed fixed-seed A/B validation is still required.
                                 put("verified", false)
                             })
