@@ -24,6 +24,11 @@ ABI_VERSION=$(sed -n 's/^#define DIT_ENGINE_ABI_VERSION \([0-9]*\).*/\1/p' ../in
 : "${ABI_VERSION:?could not read DIT_ENGINE_ABI_VERSION}"
 
 BUILD_DIR=build/android
+# Never reuse generated CMake/ExternalProject state for Hexagon HTP sub-builds.
+# Restored Ninja metadata can be truncated/corrupt (e.g. build.ninja containing
+# only "0"), causing htp-v73/v75 to fail before compilation. Keep compiler,
+# Rust and SDK caches, but regenerate this complete CMake build tree each run.
+rm -rf "$BUILD_DIR"
 # armv8.7a and API 28 are the engine's alone: the core still builds for every
 # device the app supports, and the two only meet across the DitEngine ABI.
 CCACHE_LAUNCHER_ARGS=()

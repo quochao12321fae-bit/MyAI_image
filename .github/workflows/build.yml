@@ -92,7 +92,6 @@ jobs:
             ${{ runner.temp }}/myai-native-cache
             ${{ runner.temp }}/qnn-sdk
             app/src/main/cpp/build
-            app/src/main/cpp/dit/build
             app/src/main/jniLibs/arm64-v8a
             app/src/main/assets/ditlibs
             app/src/main/assets/qnnlibs
@@ -167,7 +166,6 @@ jobs:
             ${{ runner.temp }}/myai-native-cache
             ${{ runner.temp }}/qnn-sdk
             app/src/main/cpp/build
-            app/src/main/cpp/dit/build
             app/src/main/jniLibs/arm64-v8a
             app/src/main/assets/ditlibs
             app/src/main/assets/qnnlibs
