@@ -120,7 +120,9 @@ class DitLoraRepository(
     @Synchronized
     fun setUseLoraEnabled(enabled: Boolean) {
         val payload = readSavedSettings()
-        payload.put(MANAGER_SETTINGS_KEY, JSONObject().put("enabled", enabled))
+        val manager = payload.optJSONObject(MANAGER_SETTINGS_KEY) ?: JSONObject()
+        manager.put("enabled", enabled)
+        payload.put(MANAGER_SETTINGS_KEY, manager)
         writeSettingsAtomically(payload)
     }
 
