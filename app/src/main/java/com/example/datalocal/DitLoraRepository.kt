@@ -850,7 +850,7 @@ class DitLoraRepository(
 
         // Some exporters retain a fully-qualified native model prefix. Keep
         // only a recognized Qwen transformer block after validating the wrapper.
-        val blockMarkers = listOf("transformer_blocks.", "single_transformer_blocks.")
+        val blockMarkers = listOf("transformer_blocks.")
         val marker = blockMarkers
             .mapNotNull { candidate ->
                 val index = module.indexOf(candidate)
@@ -875,7 +875,7 @@ class DitLoraRepository(
 
         module = module.substring(index)
         val blockPattern = Regex(
-            """^(?:transformer_blocks|single_transformer_blocks)\.\d+\..+$"""
+            """^transformer_blocks\.\d+\..+$"""
         )
         if (!blockPattern.matches(module) ||
             !module.startsWith(blockPrefix) ||
