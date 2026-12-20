@@ -115,6 +115,7 @@ import java.util.Locale
 private data class ImageLoraProvenanceUi(
     val fileName: String,
     val strength: Double,
+    val submissionStatus: String,
     val compatibilityStatus: String,
     val nativeTensorStatus: String,
     val applied: Boolean?,
@@ -155,6 +156,7 @@ private fun readImageProvenance(imagePath: String): ImageProvenanceUi? = runCatc
                     ImageLoraProvenanceUi(
                         fileName = entry.optString("file"),
                         strength = entry.optDouble("strength", 1.0),
+                        submissionStatus = entry.optString("submission_status", "unknown"),
                         compatibilityStatus = entry.optString("compatibility_status", "UNKNOWN"),
                         nativeTensorStatus = entry.optString("native_tensor_status", "not_reported"),
                         applied = appliedValue as? Boolean,
@@ -828,55 +830,22 @@ fun FullScreenImageDialog(
                                         if (imageProvenance!!.loraMasterEnabled) "Bật" else "Tắt"
                                     )
                                     imageProvenance!!.loras.forEach { lora ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(
                                                 lora.fileName,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold
                                             )
-                                            LoraStrengthIndicator(lora.strength)
-                                            ImageInfoLine("Tương thích", lora.compatibilityStatus)
                                             ImageInfoLine(
-                                                "Native tensor",
-                                                when (lora.nativeTensorStatus) {
-                                                    "all_compatible_tensors_applied" -> "Đã áp dụng đủ tensor tương thích"
-                                                    "partially_applied" -> "Chỉ áp dụng một phần"
-                                                    "no_tensors_applied" -> "Không có tensor nào được áp dụng"
-                                                    else -> "Chưa xác định (backend chưa cung cấp số liệu native)"
-                                                }
+                                                "File LoRA gửi tới backend",
+                                                if (lora.submissionStatus == "sent_to_backend") "Đã gửi" else lora.submissionStatus
                                             )
-                                            if (lora.appliedTensorCount != null && lora.compatibleTensorCount != null) {
-                                                val appliedPercent = if (lora.compatibleTensorCount > 0) {
-                                                    lora.appliedTensorCount.toDouble() * 100.0 / lora.compatibleTensorCount.toDouble()
-                                                } else 0.0
-                                                ImageInfoLine(
-                                                    "Tensor áp dụng",
-                                                    "${lora.appliedTensorCount}/${lora.compatibleTensorCount} tương thích"
-                                                )
-                                                ImageInfoLine(
-                                                    "Tỷ lệ áp dụng",
-                                                    String.format(Locale.US, "%.1f%%", appliedPercent)
-                                                )
-                                                if (lora.unmatchedTensorCount != null) {
-                                                    ImageInfoLine("Tensor chưa áp dụng", lora.unmatchedTensorCount.toString())
-                                                }
-                                                if (lora.unmatchedTensorNames.isNotEmpty()) {
-                                                    Text(
-                                                        "Ví dụ tensor chưa khớp: " + lora.unmatchedTensorNames.joinToString(" • "),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                if (lora.skippedTensorCount != null && lora.totalTensorCount != null) {
-                                                    ImageInfoLine(
-                                                        "Tensor bị bỏ qua",
-                                                        "${lora.skippedTensorCount}/${lora.totalTensorCount}"
-                                                    )
-                                                }
-                                            }
+                                            LoraStrengthIndicator(lora.strength)
+                                            ImageInfoLine("Tương thích model", lora.compatibilityStatus)
+                                            LoraApplicationSummary(lora)
                                             ImageInfoLine(
-                                                "Tác động thực tế lên ảnh",
-                                                if (lora.verified) "Đã kiểm chứng bằng A/B" else "Chưa định lượng — cần so sánh A/B cùng seed"
+                                                "Ảnh có khác biệt nhìn thấy được?",
+                                                if (lora.verified) "Đã có kiểm chứng A/B" else "Chưa đo — chưa có ảnh đối chứng"
                                             )
                                         }
                                     }
@@ -904,6 +873,97 @@ fun FullScreenImageDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
+    val applied = lora.appliedTensorCount
+    val compatible = lora.compatibleTensorCount
+    val total = lora.totalTensorCount
+    val skipped = lora.skippedTensorCount ?: 0
+    val unmatched = lora.unmatchedTensorCount
+        ?: if (applied != null && compatible != null) (compatible - applied).coerceAtLeast(0) else null
+    val hasNativeCounts = applied != null && compatible != null && total != null
+
+    val statusLabel = when {
+        !hasNativeCounts -> "ĐÃ GỬI FILE — CHƯA CÓ XÁC NHẬN NATIVE"
+        applied == 0 -> "NATIVE CHƯA GHÉP ĐƯỢC TENSOR"
+        applied == compatible && skipped == 0 -> "NATIVE GHÉP ĐỦ TENSOR TƯƠNG THÍCH"
+        else -> "NATIVE CHỈ GHÉP ĐƯỢC MỘT PHẦN"
+    }
+    val statusColor = when {
+        !hasNativeCounts || applied == 0 -> MaterialTheme.colorScheme.errorContainer
+        applied == compatible && skipped == 0 -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.tertiaryContainer
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Surface(color = statusColor, shape = RoundedCornerShape(8.dp)) {
+            Text(
+                statusLabel,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        if (hasNativeCounts) {
+            val totalCount = total!!.coerceAtLeast(0)
+            val appliedCount = applied!!.coerceAtLeast(0)
+            val compatibleCount = compatible!!.coerceAtLeast(0)
+            val overallPercent = if (totalCount > 0) appliedCount * 100.0 / totalCount else 0.0
+            val compatiblePercent = if (compatibleCount > 0) appliedCount * 100.0 / compatibleCount else 0.0
+            val unmatchedCount = unmatched ?: 0
+
+            Text(
+                "Đã ghép vào graph native: $appliedCount / $totalCount tensor nguồn " +
+                    "(${String.format(Locale.US, "%.1f", overallPercent)}% tổng số tensor).",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(9.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (totalCount > 0) (appliedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f)
+                        .height(9.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            ImageInfoLine(
+                "Trong nhóm tensor tương thích",
+                "$appliedCount / $compatibleCount (${String.format(Locale.US, "%.1f", compatiblePercent)}%)"
+            )
+            ImageInfoLine("Tensor tương thích nhưng chưa ghép", unmatchedCount.toString())
+            ImageInfoLine("Tensor bị loại do không tương thích", "$skipped / $totalCount")
+            if (lora.unmatchedTensorNames.isNotEmpty()) {
+                Text(
+                    "Ví dụ tên tensor chưa khớp: " + lora.unmatchedTensorNames.joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            Text(
+                "MyAI đã gửi file LoRA tới backend, nhưng chưa đọc được bộ đếm tensor native. " +
+                    "Không thể kết luận LoRA đã được ghép vào model chỉ từ việc gửi file.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            "Tỷ lệ trên là độ phủ tensor native, không phải phần trăm hình ảnh thay đổi hay điểm chất lượng ảnh.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
