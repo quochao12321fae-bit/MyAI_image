@@ -40,7 +40,7 @@ index d05f88b..ea99966 100644
 +        const int64_t W = x->ne[0];
 +        const int64_t H = x->ne[1];
 +        if (!bias || !ctx->conv2d_direct_enabled || ctx->backend == nullptr ||
-+            ctx->weight_adapter || ctx->circular_x_enabled ||
++            (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) || ctx->circular_x_enabled ||
 +            ctx->circular_y_enabled || scale != 1.f ||
 +            kernel_size != std::make_pair(3, 3) || stride != std::make_pair(2, 2) ||
 +            padding != std::make_pair(0, 0) || dilation != std::make_pair(1, 1) ||
@@ -100,3 +100,63 @@ index d05f88b..ea99966 100644
      ggml_tensor* try_forward_upscale(GGMLRunnerContext* ctx,
                                       ggml_tensor* x,
                                       int upscale_factor,
+
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -46,6 +46,10 @@ struct WeightAdapter {
+         } conv2d;
+     };
++    // True only when this adapter contains parameters targeting this exact weight.
++    // A global adapter pointer must not disable optimized kernels for unrelated
++    // VAE convolutions (Qwen LoRA adapters target the DiT, not the VAE).
++    virtual bool has_weight(const std::string& weight_name) const { (void)weight_name; return true; }
+     virtual ggml_tensor* patch_weight(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* weight, const std::string& weight_name) = 0;
+     virtual ggml_tensor* forward_with_lora(ggml_context* ctx,
+                                            ggml_backend_t backend,
+                                            ggml_tensor* x,
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -1000,6 +1000,17 @@ public:
+     explicit MultiLoraAdapter(const std::vector<std::shared_ptr<LoraModel>>& lora_models)
+         : lora_models(lora_models) {
+     }
+ 
++    bool has_weight(const std::string& weight_name) const override {
++        const std::string target_prefix = "lora." + weight_name + ".";
++        for (const auto& lora_model : lora_models) {
++            for (const auto& entry : lora_model->lora_tensors) {
++                if (starts_with(entry.first, target_prefix)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
+     ggml_tensor* patch_weight(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* weight, const std::string& weight_name, bool with_lora_and_lokr) {
+         for (auto& lora_model : lora_models) {
+             ggml_tensor* diff = lora_model->get_weight_diff(weight_name, backend, ctx, weight, with_lora_and_lokr);
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -451,7 +451,7 @@ public:
+         if (bias) {
+             b = params["bias"];
+         }
+-        if (ctx->weight_adapter) {
++        if (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) {
+             WeightAdapter::ForwardParams forward_params;
+             forward_params.op_type           = WeightAdapter::ForwardParams::op_type_t::OP_CONV2D;
+             forward_params.conv2d.s0         = stride.second;
+@@ -526,7 +526,7 @@ private:
+                                      int upscale_factor,
+                                      ggml_tensor* residual = nullptr,
+                                      int residual_factor_t = 0) {
+         if (ctx->backend == nullptr ||
+-            ctx->weight_adapter || ctx->circular_x_enabled ||
++            (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) || ctx->circular_x_enabled ||
+             ctx->circular_y_enabled || scale != 1.f) {
+             return nullptr;
+         }
