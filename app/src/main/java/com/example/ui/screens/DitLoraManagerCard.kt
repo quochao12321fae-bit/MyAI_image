@@ -71,6 +71,7 @@ private data class DitLoraCatalogEntry(
     val infoUrl: String? = null,
     val initialStrength: Float = 1.0f,
     val modelIds: Set<String> = emptySet(),
+    val sha256: String? = null,
     val moderationLabel: String = "Chưa xác minh · phụ thuộc model và ứng dụng"
 )
 
@@ -236,6 +237,29 @@ private val DIT_LORA_CATALOG = listOf(
         modelIds = setOf("qwen_image_2_1")
     ),
     DitLoraCatalogEntry(
+        category = "Giải phẫu",
+        title = "Adult Anatomy Fix v1 — perpetual3x",
+        fileName = "Genitalia-Anatomy-2.1-v1.safetensors",
+        fileInfo = "319 MB · rank 64 · 3.689 ảnh · Base target / Turbo thử nghiệm",
+        description = "LoRA giải phẫu người trưởng thành cho Qwen Image 2.1, tác giả công bố T2I và image-conditioned editing. Base: model card xác nhận đích huấn luyện. Turbo: cho phép thử nghiệm riêng, chưa được tác giả xác minh. SHA-256 được kiểm tra sau tải. License phi thương mại; không được đóng gói, mirror hoặc phân phối lại weights. Tệp được tải trực tiếp từ Hugging Face về thiết bị người dùng.",
+        downloadUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1/resolve/main/Genitalia-Anatomy-2.1-v1.safetensors",
+        infoUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
+        sha256 = "02fa9cd2ddd145b4348e90d360f3749507f4c52306166e35365f84ea08b44f67"
+    ),
+    DitLoraCatalogEntry(
+        category = "Giải phẫu",
+        title = "Full Body v1 — PromptPotamus",
+        fileName = "qwen21_fullbody_pass2_fp16.safetensors",
+        fileInfo = "76.05 MB · rank 16 / alpha 16 · thử nghiệm · strength mẫu 0.8",
+        description = "LoRA toàn thân có mục tiêu cải thiện vùng chậu theo model card. Tác giả mô tả 999 ảnh người trưởng thành; ví dụ nguồn dùng strength 0.8. Phản hồi cộng đồng về chất lượng còn trái chiều. Turbo chưa được xác minh. Hiện chỉ mở trang nguồn vì chưa xác nhận quyền phân phối của mirror tải tự động; có thể tải thủ công rồi nhập .safetensors.",
+        infoUrl = "https://civarchive.com/models/2983070?modelVersionId=3381816",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
+        sha256 = "bb55a602925b623e533408a6081e9725d909a29890f8b9da2139373cb8fbd445"
+    ),
+    DitLoraCatalogEntry(
         category = "Chân thật",
         title = "PhotoReal10 — Qwen Image 2.1",
         fileName = "",
@@ -393,7 +417,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             repository.downloadFromUrl(
                                 entry.downloadUrl!!,
                                 entry.fileName,
-                                entry.initialStrength
+                                entry.initialStrength,
+                                expectedSha256 = entry.sha256
                             ) { downloaded, total ->
                                 progressFlow.value = DitLoraDownloadProgress(entry.fileName, downloaded, total)
                             }
@@ -433,7 +458,12 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
             try {
                 progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
                 withContext(Dispatchers.IO) {
-                    repository.downloadFromUrl(entry.downloadUrl, entry.fileName, entry.initialStrength) { downloaded, total ->
+                    repository.downloadFromUrl(
+                        entry.downloadUrl,
+                        entry.fileName,
+                        entry.initialStrength,
+                        expectedSha256 = entry.sha256
+                    ) { downloaded, total ->
                         progressFlow.value = DitLoraDownloadProgress(entry.fileName, downloaded, total)
                     }
                 }
@@ -579,7 +609,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Tất cả", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                        listOf("Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
                             FilterChip(
                                 selected = selectedCatalogCategory == category,
                                 onClick = { selectedCatalogCategory = category },
@@ -623,7 +653,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
                         }
                     }
-                    listOf("Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                    listOf("Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
                         val query = catalogSearch.trim()
                         val categoryItems = catalogForModel.filter {
                             it.category == category &&
