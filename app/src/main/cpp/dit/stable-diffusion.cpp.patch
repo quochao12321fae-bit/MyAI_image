@@ -118,7 +118,7 @@ diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
 diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@ -1000,6 +1000,17 @@ public:
+@@ -1000,7 +1000,19 @@ public:
      explicit MultiLoraAdapter(const std::vector<std::shared_ptr<LoraModel>>& lora_models)
          : lora_models(lora_models) {
      }
@@ -150,7 +150,7 @@ diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
              WeightAdapter::ForwardParams forward_params;
              forward_params.op_type           = WeightAdapter::ForwardParams::op_type_t::OP_CONV2D;
              forward_params.conv2d.s0         = stride.second;
-@@ -526,7 +526,7 @@ private:
+@@ -526,8 +526,8 @@ private:
                                       int upscale_factor,
                                       ggml_tensor* residual = nullptr,
                                       int residual_factor_t = 0) {
