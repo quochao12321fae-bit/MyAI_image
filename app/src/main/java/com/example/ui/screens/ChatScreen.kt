@@ -120,6 +120,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.datalocal.ChatMessageEntity
 import com.example.datalocal.GeneratedImageEntity
+import com.example.datalocal.GenerationSkillEntity
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.ManagedDitLora
 import com.example.datalocal.DitLoraCompatibilityStatus
@@ -175,6 +176,7 @@ fun ChatScreen(
     val preflight by viewModel.promptPreflight.collectAsState()
     val userSettings by viewModel.appSettings.collectAsState()
     val feedbackTick by viewModel.feedbackTick.collectAsState()
+    val generationSkills by viewModel.generationSkills.collectAsState(initial = emptyList())
     val isUpscaling by viewModel.isUpscaling.collectAsState()
     val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsState()
     val context = LocalContext.current
@@ -939,6 +941,23 @@ fun ChatScreen(
                 activeSpec = activeSpec,
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 config = generationConfig,
+                skills = generationSkills,
+                currentPrompt = draftPrompt,
+                onApplySkill = { skill ->
+                    if (viewModel.applyGenerationSkill(skill)) {
+                        draftPrompt = skill.prompt
+                        viewModel.updatePrompt(skill.prompt)
+                    }
+                },
+                onSaveSkill = { name, existingId ->
+                    viewModel.saveGenerationSkill(
+                        name = name,
+                        modelId = activeSpec.id,
+                        config = generationConfig.copy(prompt = draftPrompt),
+                        existingId = existingId
+                    )
+                },
+                onDeleteSkill = viewModel::deleteGenerationSkill,
                 onResolutionSelect = { w, h -> viewModel.updateResolution(w, h) },
                 onStepsChange = { viewModel.updateSteps(it) },
                 onCfgChange = { viewModel.updateGuidanceScale(it) },
@@ -1797,10 +1816,148 @@ private fun ReferenceAttachmentsStrip(
 }
 
 @Composable
+private fun GenerationSkillSection(
+    skills: List<GenerationSkillEntity>,
+    activeModelId: String,
+    onApply: (GenerationSkillEntity) -> Unit,
+    onSave: (String, String?) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var skillName by remember { mutableStateOf("") }
+    var overwriteTarget by remember { mutableStateOf<GenerationSkillEntity?>(null) }
+    val compatibleSkills = skills.filter { it.modelId == activeModelId }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Skill tạo ảnh", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Nạp cấu hình vào form hoặc lưu cấu hình hiện tại thành Skill.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = { skillName = ""; showSaveDialog = true },
+                colors = myAiPrimaryButtonColors(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) { Text("Lưu Skill mới") }
+        }
+
+        if (skills.isEmpty()) {
+            Text(
+                "Chưa có Skill. Thiết lập prompt và tham số, sau đó chọn “Lưu Skill mới”.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            skills.forEach { skill ->
+                val compatible = skill.modelId == activeModelId
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(skill.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${skill.width}×${skill.height} · ${skill.steps} steps · CFG ${String.format("%.1f", skill.guidanceScale)} · ${skill.sampler}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!compatible) {
+                            Text(
+                                "Không tương thích với model hiện tại · Model lưu: ${skill.modelId}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { onApply(skill) },
+                                enabled = compatible,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                colors = myAiPrimaryButtonColors()
+                            ) { Text("Áp dụng") }
+                            TextButton(
+                                onClick = { overwriteTarget = skill },
+                                enabled = compatible
+                            ) { Text("Lưu đè") }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { onDelete(skill.id) }) {
+                                Text("Xóa", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("Lưu Skill mới") },
+            text = {
+                OutlinedTextField(
+                    value = skillName,
+                    onValueChange = { skillName = it },
+                    label = { Text("Tên Skill") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSave(skillName, null)
+                        showSaveDialog = false
+                    },
+                    enabled = skillName.isNotBlank()
+                ) { Text("Lưu") }
+            },
+            dismissButton = { TextButton(onClick = { showSaveDialog = false }) { Text("Hủy") } }
+        )
+    }
+
+    overwriteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { overwriteTarget = null },
+            title = { Text("Lưu đè Skill?") },
+            text = {
+                Text("Cấu hình hiện tại sẽ thay thế nội dung Skill “${target.name}”. Bạn cũng có thể chỉ áp dụng Skill mà không thay đổi bản đã lưu.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSave(target.name, target.id)
+                        overwriteTarget = null
+                    }
+                ) { Text("Xác nhận lưu đè") }
+            },
+            dismissButton = { TextButton(onClick = { overwriteTarget = null }) { Text("Hủy") } }
+        )
+    }
+}
+
+@Composable
 private fun AdvancedParametersSheetContent(
     activeSpec: com.example.modelcatalog.AiModelSpec,
     modelsRootDir: File,
     config: GenerationConfigUiState,
+    skills: List<GenerationSkillEntity>,
+    currentPrompt: String,
+    onApplySkill: (GenerationSkillEntity) -> Unit,
+    onSaveSkill: (String, String?) -> Unit,
+    onDeleteSkill: (String) -> Unit,
     onResolutionSelect: (Int, Int) -> Unit,
     onStepsChange: (Int) -> Unit,
     onCfgChange: (Float) -> Unit,
@@ -1818,6 +1975,14 @@ private fun AdvancedParametersSheetContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
+        GenerationSkillSection(
+            skills = skills,
+            activeModelId = activeSpec.id,
+            onApply = onApplySkill,
+            onSave = onSaveSkill,
+            onDelete = onDeleteSkill
+        )
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
