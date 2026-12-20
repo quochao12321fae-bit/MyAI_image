@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ResearchRecordEntity::class,
         MemoryFactEntity::class,
         ConversationSummaryEntity::class,
-        ImageGenerationExperienceEntity::class
+        ImageGenerationExperienceEntity::class,
+        GenerationSkillEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class MyAiDatabase : RoomDatabase() {
@@ -115,6 +116,38 @@ abstract class MyAiDatabase : RoomDatabase() {
             }
         }
 
+        /** Non-destructive v4 -> v5 migration for saved generation skills. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `generation_skills` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `modelId` TEXT NOT NULL,
+                        `prompt` TEXT NOT NULL,
+                        `negativePrompt` TEXT NOT NULL,
+                        `width` INTEGER NOT NULL,
+                        `height` INTEGER NOT NULL,
+                        `steps` INTEGER NOT NULL,
+                        `guidanceScale` REAL NOT NULL,
+                        `seedText` TEXT NOT NULL,
+                        `useRandomSeed` INTEGER NOT NULL,
+                        `sampler` TEXT NOT NULL,
+                        `qualityMode` TEXT NOT NULL,
+                        `editMode` TEXT NOT NULL,
+                        `editStrength` REAL NOT NULL,
+                        `cropRatioWidth` INTEGER,
+                        `cropRatioHeight` INTEGER,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: MyAiDatabase? = null
 
@@ -127,7 +160,7 @@ abstract class MyAiDatabase : RoomDatabase() {
                 )
                     // IMPORTANT: database migrations must be explicit to preserve user memories.
                     // Without one, Room fails safely rather than destroying stored conversations.
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                 INSTANCE = instance
                 instance
