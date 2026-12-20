@@ -419,6 +419,37 @@ class DitLoraSharedStorageTest {
         }
     }
 
+
+    @Test
+    fun fusedQwenMlpPeftAdapterIsNormalizedWithoutChangingItsTargetName() {
+        val root = createTempDir(prefix = "myai-qwen-fused-mlp-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "fused-mlp.safetensors")
+            writeMinimalPeftAdapter(
+                file,
+                "base_model.model.transformer_blocks.0.img_mlp.gate_up"
+            )
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true) })
+            repository.setUseLoraEnabled(true)
+
+            assertEquals(1, repository.loadActive().size)
+            val keys = readSafetensorsKeys(file)
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight.lora_up"
+            ))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun writeMinimalPeftDefaultAdapter(file: File) {
         // Mirrors abenzerps: transformer_blocks.N.attn.{to_q,...}.lora_{A,B}.default.weight
         val prefix = "transformer_blocks.0.attn.to_q"
@@ -457,8 +488,10 @@ class DitLoraSharedStorageTest {
         return keys
     }
 
-    private fun writeMinimalPeftAdapter(file: File) {
-        val prefix = "base_model.model.transformer.transformer_blocks.0.attn.to_q"
+    private fun writeMinimalPeftAdapter(
+        file: File,
+        prefix: String = "base_model.model.transformer.transformer_blocks.0.attn.to_q"
+    ) {
         val header = JSONObject().apply {
             put("$prefix.lora_A.weight", JSONObject()
                 .put("dtype", "F32")
