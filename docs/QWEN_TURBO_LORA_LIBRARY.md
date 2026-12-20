@@ -15,6 +15,16 @@ and passed through the same adapter-key normalization used by manual imports.
 | 3D | tiny.london v3 | Direct download and install | Turbo-trained, but narrowly specialized for converting oblique aerial 3D map renders into isometric pixel art. It is not a general-purpose 3D object LoRA. |
 | 3D | Spellcast3D Albedo | Source page only | Requires a custom VAE decoder, condition embedding and albedo inference path; normal Transformer-LoRA loading in MyAI is insufficient. |
 
+## Adult anatomy adapters
+
+| Adapter | Publisher guidance | MyAI Qwen Turbo behavior |
+|---|---|---|
+| FemaleNudityHelper — Danrom | Requires the matching trigger token(s): `nipples` and/or `pussy`; the author says to use only the token for the visible target region. The optional `hairy pussy` variant is a separate trigger. The author explicitly warns about poor rear-view results and occasional edit failures. | Turbo-only catalog item. Fixed 8 steps, Euler, CFG 1.0, and the author's nine official sigma boundaries are passed through the native ABI. Initial strength 0.8 is a conservative MyAI trial value, not an author-validated setting. Experimental until native tensor counts and visual A/B are reviewed. |
+| Genitalia Anatomy 2.1 v1 — perpetual3x | 3,689 training images, rank 64; shared trigger `zl_private_v1` plus optional one category token. Natural language is recommended first. Non-commercial license; no redistribution or commercial use without written permission. | Base is source-verified; Turbo is experimental. The native Turbo preset still runs because it belongs to the checkpoint, but the author has not published a Turbo-specific result. |
+| Qwen Image 2.1 Full Body v1 — PromptPotamus | 999 full-body adult photographs, rank 16 / alpha 16, no trigger. Publisher examples use strength 0.8, 25 steps, CFG 4, ER-SDE, beta scheduler and 1792x2400 on Base. Community feedback is mixed. | Base is source-verified; Turbo is experimental. Do not copy the 25-step Base recipe into Turbo; the Turbo checkpoint stays on its own 8-step Euler/CFG1/manual-sigma schedule. |
+
+All three adapters remain OFF until explicitly enabled. Do not stack them by default: test each alone with identical prompt, seed, size and input reference. A reported native tensor match is not a visual-quality guarantee. MyAI writes per-image provenance with each adapter's strength, native applied/compatible/skipped tensor counters when the native log reports them, and an explicit unverified state when it does not.
+
 ## Important behavior
 
 - Catalog download never enables the adapter or master LoRA switch automatically. Users must explicitly enable the reviewed adapter and then the model-level master switch.
