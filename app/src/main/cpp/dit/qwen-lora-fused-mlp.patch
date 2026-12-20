@@ -126,7 +126,7 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
      }
  
      ggml_tensor* get_lora_weight_diff(const std::string& model_tensor_name, ggml_context* ctx, ggml_backend_t backend) {
-@@ -954,27 +1040,43 @@
+@@ -954,27 +1040,45 @@
      }
  
      void stat(bool at_runntime = false) {
