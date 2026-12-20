@@ -99,7 +99,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `TheseAlpacas and Tumblr NudeShot stay experimental on Base and incompatible on Turbo`() {
+    fun `TheseAlpacas and Tumblr NudeShot are experimental and disabled on Base and Turbo`() {
         val root = createTempDir(prefix = "myai-nsfw-qwen21-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -118,16 +118,14 @@ class DitLoraSharedStorageTest {
             val baseItems = base.list().associateBy { it.fileName }
             val turboItems = turbo.list().associateBy { it.fileName }
 
-            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
-                baseItems.getValue("nsfw_qwen_21.safetensors").compatibilityStatus)
-            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
-                baseItems.getValue("tumblr_2.1_v3.safetensors").compatibilityStatus)
-            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE,
-                turboItems.getValue("nsfw_qwen_21.safetensors").compatibilityStatus)
-            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE,
-                turboItems.getValue("tumblr_2.1_v3.safetensors").compatibilityStatus)
-            assertFalse(baseItems.getValue("nsfw_qwen_21.safetensors").enabled)
-            assertFalse(baseItems.getValue("tumblr_2.1_v3.safetensors").enabled)
+            for (name in listOf("nsfw_qwen_21.safetensors", "tumblr_2.1_v3.safetensors")) {
+                assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    baseItems.getValue(name).compatibilityStatus)
+                assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    turboItems.getValue(name).compatibilityStatus)
+                assertFalse(baseItems.getValue(name).enabled)
+                assertFalse(turboItems.getValue(name).enabled)
+            }
         } finally {
             root.deleteRecursively()
         }
