@@ -1,31 +1,195 @@
 diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@ -163,6 +163,27 @@
+@@ -2,6 +2,7 @@
+ #define __SD_MODEL_ADAPTER_LORA_HPP__
+ 
+ #include <mutex>
++#include <vector>
+ #include "core/ggml_extend.h"
+ #include "core/ggml_extend_backend.h"
+ #include "core/ggml_runner.h"
+@@ -18,6 +19,9 @@
+     std::string lora_id;
+     float multiplier = 1.0f;
+     std::unordered_map<std::string, ggml_tensor*> lora_tensors;
++    // Maps original adapter keys to one or more runtime keys after architecture conversion.
++    // This keeps per-file coverage statistics stable when one fused factor becomes two views.
++    std::unordered_map<std::string, std::vector<std::string>> lora_source_tensor_aliases;
+     std::map<ggml_tensor*, ggml_tensor*> original_tensor_to_final_tensor;
+     std::set<std::string> applied_lora_tensors;
+     std::set<std::string> skipped_incompatible_lora_tensors;
+@@ -113,6 +117,7 @@
+         free_params_ctx();
+         alloc_params_ctx();
+         lora_tensors.clear();
++        lora_source_tensor_aliases.clear();
+         scalar_values.clear();
+         original_tensor_to_final_tensor.clear();
+         applied_lora_tensors.clear();
+@@ -135,6 +140,11 @@
+             return;
+         }
+         tensor_preprocessed = true;
++        if (lora_source_tensor_aliases.empty()) {
++            for (const auto& [name, tensor] : lora_tensors) {
++                lora_source_tensor_aliases[name] = {name};
++            }
++        }
+         // I really hate these hardcoded processes.
+         if (model_tensor_names.find("cond_stage_model.1.transformer.text_model.encoder.layers.0.self_attn.in_proj.weight") != model_tensor_names.end()) {
+             std::unordered_map<std::string, ggml_tensor*> new_lora_tensors;
+@@ -159,10 +169,86 @@
+                 }
+ 
+                 new_lora_tensors[new_name] = tensor;
++                if (new_name != old_name) {
++                    lora_source_tensor_aliases[old_name] = {new_name};
++                }
+             }
  
              lora_tensors = std::move(new_lora_tensors);
          }
 +
-+        std::unordered_map<std::string, ggml_tensor*> new_lora_tensors;
-+        for (const auto& [old_name, tensor] : lora_tensors) {
-+            std::string new_name = old_name;
-+            if (starts_with(old_name, "lora.model.diffusion_model.transformer_blocks.")) {
-+                // Qwen Image 2.1 stores the gate before the projection in fused MLP weights.
-+                for (const auto& suffix : {std::string(".img_mlp.gate_layer.weight."), std::string(".img_mlp.proj.weight.")}) {
-+                    size_t pos = old_name.find(suffix);
-+                    if (pos == std::string::npos) {
++        // Qwen Image 2.1: convert split adapter targets to a fused checkpoint target.
++        {
++            std::unordered_map<std::string, ggml_tensor*> new_lora_tensors;
++            for (const auto& [old_name, tensor] : lora_tensors) {
++                std::string new_name = old_name;
++                if (starts_with(old_name, "lora.model.diffusion_model.transformer_blocks.")) {
++                    for (const auto& suffix : {std::string(".img_mlp.gate_layer.weight."), std::string(".img_mlp.proj.weight.")}) {
++                        const size_t pos = old_name.find(suffix);
++                        if (pos == std::string::npos) continue;
++                        const std::string fused_name = old_name.substr(5, pos - 5) + ".img_mlp.gate_up.weight";
++                        if (model_tensor_names.find(fused_name) != model_tensor_names.end()) {
++                            new_name = "lora." + fused_name +
++                                       (suffix == ".img_mlp.proj.weight." ? ".1." : ".") +
++                                       old_name.substr(pos + suffix.size());
++                        }
++                        break;
++                    }
++                }
++                new_lora_tensors[new_name] = tensor;
++                if (new_name != old_name) lora_source_tensor_aliases[old_name] = {new_name};
++            }
++            lora_tensors = std::move(new_lora_tensors);
++        }
++
++        // Reverse direction: split a fused Qwen gate_up LoRA for a split checkpoint.
++        // gate_up is stored as [rank, 2 * intermediate]; Qwen forward chunks gate first, proj second.
++        if (model_tensor_names.find("model.diffusion_model.transformer_blocks.0.img_mlp.gate_layer.weight") != model_tensor_names.end() &&
++            model_tensor_names.find("model.diffusion_model.transformer_blocks.0.img_mlp.proj.weight") != model_tensor_names.end()) {
++            std::unordered_map<std::string, ggml_tensor*> new_lora_tensors;
++            for (const auto& [old_name, tensor] : lora_tensors) {
++                const std::string marker = ".img_mlp.gate_up.weight.";
++                const size_t pos = old_name.find(marker);
++                if (pos == std::string::npos ||
++                    !starts_with(old_name, "lora.model.diffusion_model.transformer_blocks.")) {
++                    new_lora_tensors[old_name] = tensor;
++                    continue;
++                }
++                const std::string block_prefix = old_name.substr(5, pos - 5);
++                const std::string gate_model = block_prefix + ".img_mlp.gate_layer.weight";
++                const std::string proj_model = block_prefix + ".img_mlp.proj.weight";
++                if (model_tensor_names.find(gate_model) == model_tensor_names.end() ||
++                    model_tensor_names.find(proj_model) == model_tensor_names.end()) {
++                    new_lora_tensors[old_name] = tensor;
++                    continue;
++                }
++                const std::string factor = old_name.substr(pos + marker.size());
++                const std::string gate_key = "lora." + gate_model + "." + factor;
++                const std::string proj_key = "lora." + proj_model + "." + factor;
++                if (factor == "lora_up") {
++                    if (ggml_n_dims(tensor) != 2 || tensor->ne[1] <= 0 || tensor->ne[1] % 2 != 0) {
++                        LOG_WARN("[MyAI-LoRA] cannot split fused Qwen lora_up tensor |%s|: expected 2D with even output width", old_name.c_str());
++                        new_lora_tensors[old_name] = tensor;
 +                        continue;
 +                    }
-+                    std::string fused_name = old_name.substr(5, pos - 5) + ".img_mlp.gate_up.weight";
-+                    if (model_tensor_names.find(fused_name) != model_tensor_names.end()) {
-+                        new_name = "lora." + fused_name + (suffix == ".img_mlp.proj.weight." ? ".1." : ".") + old_name.substr(pos + suffix.size());
-+                    }
-+                    break;
++                    const int64_t half_output = tensor->ne[1] / 2;
++                    // Keep the original stride; the two views share the registered source tensor buffer.
++                    ggml_tensor* gate_up = ggml_view_2d(params_ctx, tensor, tensor->ne[0], half_output, tensor->nb[1], 0);
++                    ggml_tensor* proj_up = ggml_view_2d(params_ctx, tensor, tensor->ne[0], half_output, tensor->nb[1], half_output * tensor->nb[1]);
++                    new_lora_tensors[gate_key] = gate_up;
++                    new_lora_tensors[proj_key] = proj_up;
++                } else if (factor == "lora_down" || factor == "alpha" || factor == "scale" || factor == "lora_mid") {
++                    // Both projections use the same input factor and scaling metadata.
++                    new_lora_tensors[gate_key] = tensor;
++                    new_lora_tensors[proj_key] = tensor;
++                } else {
++                    new_lora_tensors[old_name] = tensor;
++                    continue;
 +                }
++                lora_source_tensor_aliases[old_name] = {gate_key, proj_key};
 +            }
-+            new_lora_tensors[new_name] = tensor;
++            lora_tensors = std::move(new_lora_tensors);
 +        }
-+        lora_tensors = std::move(new_lora_tensors);
      }
  
      ggml_tensor* get_lora_weight_diff(const std::string& model_tensor_name, ggml_context* ctx, ggml_backend_t backend) {
+@@ -954,27 +1040,43 @@
+     }
+ 
+     void stat(bool at_runntime = false) {
++        size_t total_lora_tensors_count = 0;
+-        size_t total_lora_tensors_count   = 0;
+         size_t applied_lora_tensors_count = 0;
+         size_t skipped_lora_tensors_count = 0;
++        size_t unmatched_lora_tensors_count = 0;
++        std::string unmatched_samples;
+ 
++        // Count original Safetensors keys. A fused up/down factor may map to two
++        // runtime aliases, but it remains one source tensor in the user-facing ratio.
++        for (const auto& source : lora_source_tensor_aliases) {
+-        for (auto& kv : lora_tensors) {
+             total_lora_tensors_count++;
++            bool is_skipped = false;
++            bool all_applied = !source.second.empty();
++            for (const auto& runtime_name : source.second) {
++                if (skipped_incompatible_lora_tensors.find(runtime_name) != skipped_incompatible_lora_tensors.end()) {
++                    is_skipped = true;
++                }
++                if (applied_lora_tensors.find(runtime_name) == applied_lora_tensors.end()) {
++                    all_applied = false;
++                }
++            }
++            if (is_skipped) {
+-            if (skipped_incompatible_lora_tensors.find(kv.first) != skipped_incompatible_lora_tensors.end()) {
+                 skipped_lora_tensors_count++;
++            } else if (all_applied) {
++                applied_lora_tensors_count++;
++            } else {
++                unmatched_lora_tensors_count++;
+-            } else if (applied_lora_tensors.find(kv.first) == applied_lora_tensors.end()) {
+                 if (!at_runntime) {
++                    LOG_WARN("unused lora tensor |%s|", source.first.c_str());
++                } else if (unmatched_samples.empty() || unmatched_samples.find(source.first) == std::string::npos) {
++                    if (unmatched_samples.size() < 260) {
++                        if (!unmatched_samples.empty()) unmatched_samples += " | ";
++                        unmatched_samples += source.first;
++                    }
+-                    LOG_WARN("unused lora tensor |%s|", kv.first.c_str());
+-                    print_ggml_tensor(kv.second, true);
+                 }
+-            } else {
+-                applied_lora_tensors_count++;
+             }
+         }
++        const size_t compatible_lora_tensors_count = total_lora_tensors_count - skipped_lora_tensors_count;
+-        /* Don't worry if this message shows up twice in the logs per LoRA,
+-         * this function is called once to calculate the required buffer size
+-         * and then again to actually generate a graph to be used */
+-        size_t compatible_lora_tensors_count = total_lora_tensors_count - skipped_lora_tensors_count;
+         if (!at_runntime && applied_lora_tensors_count != compatible_lora_tensors_count) {
+             LOG_WARN("Only (%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
+                      applied_lora_tensors_count, compatible_lora_tensors_count, file_path.c_str());
+@@ -986,6 +1088,10 @@
+             LOG_WARN("(%lu / %lu) incompatible LoRA tensors have been skipped, lora_file_path = %s",
+                      skipped_lora_tensors_count, total_lora_tensors_count, file_path.c_str());
+         }
++        if (at_runntime && unmatched_lora_tensors_count > 0) {
++            LOG_WARN("[MyAI-LoRA] unmatched tensor keys=%lu; samples=%s; lora_file_path = %s",
++                     unmatched_lora_tensors_count, unmatched_samples.c_str(), file_path.c_str());
++        }
+     }
+ };
+ 
