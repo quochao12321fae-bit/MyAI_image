@@ -165,24 +165,6 @@ class DitLoraRepository(
             throw IOException("Không thể áp dụng ${it.fileName}: ${it.compatibilityMessage}")
         }
         val activeNames = active.map { it.fileName }.toSet()
-        val anatomyFamily = setOf(
-            "genitalia-anatomy-2.1-v1.safetensors",
-            "femalenudityhelper_-_qwen_2.1.safetensors",
-            "qwen21_fullbody_pass2_fp16.safetensors",
-            "fullbody_pass2_fp16.safetensors",
-            "qwen21_fullbody.safetensors",
-            "qwen21_fullbody_pass2.safetensors",
-            "pussy_concepts_qwen_image_2.1.safetensors"
-        )
-        val activeAnatomyCount = active.count {
-            canonicalAnatomyFileName(it.fileName) in anatomyFamily
-        }
-        if (activeAnatomyCount > 1) {
-            throw IOException(
-                "Chỉ bật một LoRA giải phẫu tại một thời điểm (FemaleNudityHelper, Genitalia Anatomy, Full Body hoặc Pussy Concepts). " +
-                    "Hãy thử riêng từng adapter để tránh các hiệu ứng giải phẫu chồng lấn."
-            )
-        }
         val fusalFamily = setOf(
             "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
             "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
