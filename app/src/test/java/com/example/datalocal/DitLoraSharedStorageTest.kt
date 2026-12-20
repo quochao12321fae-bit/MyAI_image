@@ -122,7 +122,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `FemaleNudityHelper is Turbo-only experimental and remains disabled by default`() {
+    fun `FemaleNudityHelper is Base source verified, Turbo experimental, and remains disabled by default`() {
         val root = createTempDir(prefix = "myai-female-nudity-helper-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
