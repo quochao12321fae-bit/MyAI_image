@@ -67,29 +67,53 @@ data class DiagnosticLogEntry(
 object EngineDiagnosticLogger {
     private val logs = CopyOnWriteArrayList<DiagnosticLogEntry>()
 
+    // Keep LoRA evidence in its own bounded ring. General diagnostics are capped at
+    // 150 entries, which is too small for a long denoising/VAE log stream.
+    private val nativeLoraEvidence = CopyOnWriteArrayList<DiagnosticLogEntry>()
+    private const val MAX_NATIVE_LORA_EVIDENCE = 512
+
     fun info(tag: String, message: String) {
-        logs.add(0, DiagnosticLogEntry(level = "INFO", tag = tag, message = message))
+        append(DiagnosticLogEntry(level = "INFO", tag = tag, message = message))
         Log.i("MyAI-$tag", message.take(3000))
-        trim()
     }
 
     fun warn(tag: String, message: String) {
-        logs.add(0, DiagnosticLogEntry(level = "WARN", tag = tag, message = message))
+        append(DiagnosticLogEntry(level = "WARN", tag = tag, message = message))
         Log.w("MyAI-$tag", message.take(3000))
-        trim()
     }
 
     fun error(tag: String, message: String) {
-        logs.add(0, DiagnosticLogEntry(level = "ERROR", tag = tag, message = message))
+        append(DiagnosticLogEntry(level = "ERROR", tag = tag, message = message))
         Log.e("MyAI-$tag", message.take(3000))
-        trim()
     }
 
     fun getRecentLogs(limit: Int = 60): List<DiagnosticLogEntry> = logs.take(limit)
 
+    fun getNativeLoraEvidenceSince(timestampMs: Long): List<DiagnosticLogEntry> =
+        nativeLoraEvidence.asSequence()
+            .filter { it.timestampMs >= timestampMs }
+            .toList()
+
     fun clear() {
         logs.clear()
+        nativeLoraEvidence.clear()
     }
+
+    private fun append(entry: DiagnosticLogEntry) {
+        logs.add(0, entry)
+        if (entry.tag == "sd_core" && isNativeLoraEvidence(entry.message)) {
+            nativeLoraEvidence.add(0, entry)
+            while (nativeLoraEvidence.size > MAX_NATIVE_LORA_EVIDENCE) {
+                nativeLoraEvidence.removeAt(nativeLoraEvidence.lastIndex)
+            }
+        }
+        trim()
+    }
+
+    private fun isNativeLoraEvidence(message: String): Boolean =
+        message.contains("LoRA tensors have been applied", ignoreCase = true) ||
+            message.contains("incompatible LoRA tensors have been skipped", ignoreCase = true) ||
+            message.contains("[MyAI-LoRA] unmatched tensor keys=", ignoreCase = true)
 
     private fun trim() {
         while (logs.size > 150) {
@@ -1154,8 +1178,7 @@ class LocalDreamImageSynthesizer(
 
             // Parse native per-adapter counters only from this generation's log window.
             // If the backend does not report them, retain an explicit UNKNOWN state.
-            val generationNativeLogs = EngineDiagnosticLogger.getRecentLogs(150)
-                .filter { it.timestampMs >= diagnosticWindowStartMs && it.tag == "sd_core" }
+            val generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
             val nativeLoraReports = loraSnapshot.associate { lora ->
                 lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
             }
