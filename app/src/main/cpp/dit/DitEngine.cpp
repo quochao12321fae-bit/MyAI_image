@@ -202,6 +202,44 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   gen.sample_params.guidance.txt_cfg = params->cfg_scale;
   gen.sample_params.guidance.distilled_guidance = params->guidance;
 
+  std::vector<float> custom_sigmas;
+  if (params->custom_sigma_count < 0 || params->custom_sigma_count > 64 ||
+      (params->custom_sigma_count > 0 && !params->custom_sigmas) ||
+      (params->custom_sigma_count == 0 && params->custom_sigmas)) {
+    ctx->last_error = "invalid custom sigma schedule";
+    return false;
+  }
+  if (params->custom_sigma_count > 0) {
+    if (params->custom_sigma_count != params->steps + 1) {
+      ctx->last_error = "custom sigma count must equal sampling steps + 1";
+      return false;
+    }
+    custom_sigmas.assign(params->custom_sigmas,
+                         params->custom_sigmas + params->custom_sigma_count);
+    if (custom_sigmas.front() != 1.0f || custom_sigmas.back() != 0.0f) {
+      ctx->last_error = "custom sigma schedule must start at 1 and end at 0";
+      return false;
+    }
+    for (size_t i = 0; i < custom_sigmas.size(); ++i) {
+      if (!std::isfinite(custom_sigmas[i]) || custom_sigmas[i] < 0.0f ||
+          custom_sigmas[i] > 1.0f ||
+          (i > 0 && custom_sigmas[i] > custom_sigmas[i - 1])) {
+        ctx->last_error = "custom sigma schedule must be finite and descending";
+        return false;
+      }
+    }
+    gen.sample_params.custom_sigmas = custom_sigmas.data();
+    gen.sample_params.custom_sigmas_count =
+        static_cast<int>(custom_sigmas.size());
+    if (g_log_cb) {
+      const std::string sigma_log =
+          "[MyAI-Sigma] custom schedule active; steps=" +
+          std::to_string(custom_sigmas.size() - 1) + "; boundaries=" +
+          std::to_string(custom_sigmas.size());
+      g_log_cb(SD_LOG_INFO, sigma_log.c_str(), g_log_user_data);
+    }
+  }
+
   std::vector<sd_lora_t> request_loras;
   if (params->lora_count < 0 || params->lora_count > 8 ||
       (params->lora_count > 0 && (!params->lora_paths || !params->lora_weights))) {
