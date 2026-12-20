@@ -138,6 +138,47 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `f23gg NSFW adapter is recognized as experimental on Base and Turbo and stays opt in`() {
+        val root = createTempDir(prefix = "myai-f23gg-nsfw-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "nsfw_qwen_21.safetensors")
+            writeMinimalPeftDefaultAdapter(file)
+
+            val base = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val turbo = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, base.list().single().compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turbo.list().single().compatibilityStatus)
+            assertFalse(base.list().single().enabled)
+            assertFalse(turbo.list().single().enabled)
+            assertFalse(base.isUseLoraEnabled())
+            assertFalse(turbo.isUseLoraEnabled())
+
+            base.save(base.list().map { it.copy(enabled = true, strength = 0.8f) })
+            base.setUseLoraEnabled(true)
+            assertEquals(1, base.loadActive().size)
+            assertFalse(turbo.isUseLoraEnabled())
+
+            val keys = readSafetensorsKeys(file)
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_up"
+            ))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `Pussy Concepts stays experimental and disabled on Base and Turbo until native verification`() {
         val root = createTempDir(prefix = "myai-pussy-concepts-")
         try {
