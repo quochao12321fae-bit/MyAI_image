@@ -358,9 +358,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     repository.analyzeModelTargets(importedName)
                 }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
-                val importedActive = adapters.firstOrNull { it.fileName == importedName }?.enabled == true && useLoras
+                val activeFiles = withContext(Dispatchers.IO) { repository.loadActive().map { it.fileName }.toSet() }
+                val importedActive = importedName in activeFiles
                 status = if (importedActive) {
-                    "Đã nhập và bật " + importedName + " cho " + modelName + ". LoRA sẽ được gửi vào lần tạo ảnh tiếp theo."
+                    "Đã nhập và bật " + importedName + " cho " + modelName + ". MyAI sẽ gửi adapter trong request tạo ảnh kế tiếp; native tensor matching vẫn cần được xác nhận qua log."
                 } else {
                     "Đã nhập " + importedName + " nhưng adapter đang tắt. Hãy kiểm tra trạng thái tương thích trước khi bật."
                 }
@@ -480,9 +481,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
-                val selectedAndActive = adapters.firstOrNull { it.fileName == entry.fileName }?.enabled == true && useLoras
+                val activeFiles = withContext(Dispatchers.IO) { repository.loadActive().map { it.fileName }.toSet() }
+                val selectedAndActive = entry.fileName in activeFiles
                 status = if (selectedAndActive) {
-                    "Đã tải, kiểm tra và bật " + entry.fileName + " cho " + modelName + ". Sẽ áp dụng ở lần tạo ảnh tiếp theo."
+                    "Đã tải, kiểm tra và bật " + entry.fileName + " cho " + modelName + ". MyAI sẽ gửi adapter trong request tạo ảnh kế tiếp; native tensor matching vẫn cần được xác nhận qua log."
                 } else {
                     "Đã tải " + entry.fileName + ", nhưng adapter chưa được bật cho model này."
                 }
