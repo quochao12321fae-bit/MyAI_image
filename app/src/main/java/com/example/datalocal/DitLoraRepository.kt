@@ -222,6 +222,21 @@ class DitLoraRepository(
         }
     }
 
+    private fun isKnownAnatomyAdapter(fileName: String): Boolean {
+        return fileName.lowercase() in setOf(
+            "genitalia-anatomy-2.1-v1.safetensors",
+            "qwen21_fullbody_pass2_fp16.safetensors",
+            "fullbody_pass2_fp16.safetensors",
+            "qwen21_fullbody.safetensors",
+            "qwen21_fullbody_pass2_3270469.safetensors"
+        )
+    }
+
+    private fun shouldActivateAfterExplicitInstall(fileName: String): Boolean {
+        if (!isKnownAnatomyAdapter(fileName)) return false
+        return compatibilityFor(File(loraDir, fileName)).first != DitLoraCompatibilityStatus.INCOMPATIBLE
+    }
+
     @Synchronized
     fun importFromUri(context: Context, uri: Uri): String {
         if (!loraDir.exists() && !loraDir.mkdirs()) throw IOException("Không tạo được thư mục LoRA của model.")
@@ -231,6 +246,7 @@ class DitLoraRepository(
         }
         val destination = uniqueDestination(sanitizeFileName(pickedName))
         val part = File(loraDir, destination.name + ".part")
+        var published = false
         try {
             val source = context.contentResolver.openInputStream(uri)
                 ?: throw IOException("Không mở được tệp đã chọn.")
@@ -251,14 +267,21 @@ class DitLoraRepository(
             if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
+            published = true
+            val activate = shouldActivateAfterExplicitInstall(destination.name)
             val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
-            // Imported adapters always start OFF, even when the curated source
-            // registry recognizes the target model. Importing is not consent to apply.
-            updated += ManagedDitLora(destination.name, false, 1.0f, destination.length())
+            updated += ManagedDitLora(
+                destination.name,
+                enabled = activate,
+                strength = 1.0f,
+                sizeBytes = destination.length()
+            )
             save(updated)
+            if (activate) setUseLoraEnabled(true)
             return destination.name
         } catch (error: Exception) {
             part.delete()
+            if (published) destination.delete()
             throw error
         }
     }
@@ -293,6 +316,7 @@ class DitLoraRepository(
 
         val destination = uniqueDestination(sanitizeFileName(suggestedFileName))
         val part = File(loraDir, destination.name + ".part")
+        var published = false
         var connection: HttpURLConnection? = null
         try {
             connection = parsed.openConnection() as HttpURLConnection
@@ -305,6 +329,10 @@ class DitLoraRepository(
             val response = connection.responseCode
             if (response !in 200..299) {
                 throw IOException("Máy chủ Hugging Face trả về HTTP " + response + ".")
+            }
+            val contentType = connection.contentType.orEmpty().lowercase()
+            if (contentType.contains("text/html")) {
+                throw IOException("Nguồn trả về trang HTML thay vì tệp Safetensors. Hãy kiểm tra lại mirror tải.")
             }
             val expectedLength = connection.contentLengthLong
             if (expectedLength > MAX_FILE_BYTES) {
@@ -370,14 +398,21 @@ class DitLoraRepository(
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
+            published = true
+            val activate = shouldActivateAfterExplicitInstall(destination.name)
             val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
-            // Downloads are staged but never activated implicitly. The user must
-            // review the target-model compatibility and explicitly enable the adapter.
-            updated += ManagedDitLora(destination.name, false, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
+            updated += ManagedDitLora(
+                destination.name,
+                enabled = activate,
+                strength = initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH),
+                sizeBytes = destination.length()
+            )
             save(updated)
+            if (activate) setUseLoraEnabled(true)
             return destination.name
         } catch (error: Exception) {
             part.delete()
+            if (published) destination.delete()
             throw error
         } finally {
             connection?.disconnect()
