@@ -124,6 +124,40 @@ class DitLoraRepository(
         writeSettingsAtomically(payload)
     }
 
+    /**
+     * One-time migration for anatomy adapters installed by earlier MyAI builds.
+     * Those builds stored the files but left both the adapter and master switch OFF,
+     * which made a successful download appear unusable. Only known anatomy files
+     * that still pass the Safetensors validator are activated.
+     */
+    @Synchronized
+    fun activatePreviouslyInstalledAnatomyAdapters(): List<String> {
+        val payload = readSavedSettings()
+        val manager = payload.optJSONObject(MANAGER_SETTINGS_KEY) ?: JSONObject()
+        if (manager.optBoolean(ANATOMY_ACTIVATION_MIGRATION_KEY, false)) {
+            return emptyList()
+        }
+
+        val activated = mutableListOf<String>()
+        list().filter { isKnownAnatomyAdapter(it.fileName) }.forEach { adapter ->
+            val file = File(loraDir, adapter.fileName)
+            if (adapter.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE) return@forEach
+            runCatching { validateSafetensorsLoraHeader(file) }.onSuccess {
+                val itemSettings = payload.optJSONObject(adapter.fileName) ?: JSONObject()
+                itemSettings.put("enabled", true)
+                itemSettings.put("strength", adapter.strength.toDouble())
+                payload.put(adapter.fileName, itemSettings)
+                activated += adapter.fileName
+            }
+        }
+
+        manager.put("enabled", activated.isNotEmpty() || manager.optBoolean("enabled", false))
+        manager.put(ANATOMY_ACTIVATION_MIGRATION_KEY, true)
+        payload.put(MANAGER_SETTINGS_KEY, manager)
+        writeSettingsAtomically(payload)
+        return activated
+    }
+
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
@@ -961,6 +995,7 @@ class DitLoraRepository(
     companion object {
         private const val CONFIG_FILE_NAME = "myai_lora_selection.json"
         private const val MANAGER_SETTINGS_KEY = "__manager"
+        private const val ANATOMY_ACTIVATION_MIGRATION_KEY = "anatomy_activation_migration_v1"
         private const val MIN_FILE_BYTES = 256L
         private const val MAX_FILE_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HEADER_BYTES = 16L * 1024L * 1024L
