@@ -161,7 +161,6 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +                unmatched_lora_tensors_count++;
 -            } else if (applied_lora_tensors.find(kv.first) == applied_lora_tensors.end()) {
                  if (!at_runntime) {
-+        if (!at_runntime) {
 +                    LOG_WARN("unused lora tensor |%s|", source.first.c_str());
 +                } else if (unmatched_samples.empty() || unmatched_samples.find(source.first) == std::string::npos) {
 +                    if (unmatched_samples.size() < 150) {
