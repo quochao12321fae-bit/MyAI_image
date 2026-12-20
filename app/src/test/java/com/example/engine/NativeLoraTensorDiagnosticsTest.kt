@@ -1,0 +1,89 @@
+package com.example.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NativeLoraTensorDiagnosticsTest {
+    @Test
+    fun `reports fully applied adapter when native counters show complete coverage`() {
+        val report = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(64 / 64) LoRA tensors have been applied, lora_file_path = /models/FemaleNudityHelper_-_Qwen_2.1.safetensors"
+                )
+            ),
+            "FemaleNudityHelper_-_Qwen_2.1.safetensors"
+        )
+
+        assertTrue(report != null)
+        assertEquals(64, report?.appliedTensorCount)
+        assertEquals(64, report?.compatibleTensorCount)
+        assertEquals("all_compatible_tensors_applied", report?.status)
+        assertTrue(report?.fullyApplied == true)
+    }
+
+    @Test
+    fun `reports partial application and incompatible skips by exact file name`() {
+        val report = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "Only (6 / 8) LoRA tensors have been applied, lora_file_path = /models/qwen21_fullbody_pass2_fp16.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 110L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "(2 / 10) incompatible LoRA tensors have been skipped, lora_file_path = /models/qwen21_fullbody_pass2_fp16.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 120L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(100 / 100) LoRA tensors have been applied, lora_file_path = /models/another.safetensors"
+                )
+            ),
+            "qwen21_fullbody_pass2_fp16.safetensors"
+        )
+
+        assertTrue(report != null)
+        assertEquals(6, report?.appliedTensorCount)
+        assertEquals(8, report?.compatibleTensorCount)
+        assertEquals(2, report?.unmatchedTensorCount)
+        assertEquals(2, report?.skippedTensorCount)
+        assertEquals(10, report?.totalTensorCount)
+        assertFalse(report?.fullyApplied == true)
+        assertEquals("partially_applied", report?.status)
+    }
+
+    @Test
+    fun `does not infer tensor application from request handoff or unrelated logs`() {
+        val report = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "[MyAI-LoRA] runtime handoff count=1; Genitalia-Anatomy-2.1-v1.safetensors@1.0"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 110L,
+                    level = "INFO",
+                    tag = "LocalDreamHTTP",
+                    message = "(24 / 24) LoRA tensors have been applied, lora_file_path = /models/Genitalia-Anatomy-2.1-v1.safetensors"
+                )
+            ),
+            "Genitalia-Anatomy-2.1-v1.safetensors"
+        )
+
+        assertNull(report)
+    }
+}
