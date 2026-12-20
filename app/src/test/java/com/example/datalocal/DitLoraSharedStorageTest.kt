@@ -71,6 +71,29 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `source verified adapter is still opt in and legacy migration never activates it`() {
+        val root = createTempDir(prefix = "myai-lora-explicit-opt-in-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            File(shared, "Q2.1_Quality_lora.safetensors").writeBytes(ByteArray(512) { 9 })
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+
+            assertEquals(DitLoraCompatibilityStatus.VERIFIED,
+                repository.list().single().compatibilityStatus)
+            assertFalse(repository.list().single().enabled)
+            assertFalse(repository.isUseLoraEnabled())
+            assertTrue(repository.activatePreviouslyInstalledAnatomyAdapters().isEmpty())
+            assertFalse(repository.list().single().enabled)
+            assertFalse(repository.isUseLoraEnabled())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `Pussy Concepts stays experimental and disabled on Base and Turbo until native verification`() {
         val root = createTempDir(prefix = "myai-pussy-concepts-")
         try {
