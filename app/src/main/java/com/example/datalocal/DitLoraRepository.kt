@@ -525,10 +525,12 @@ class DitLoraRepository(
                     "Adapter này được công bố cho Qwen Image 2.1 Base/Turbo, không phải model hiện tại."
             }
             "femalenudityhelper_-_qwen_2.1.safetensors" -> return when (modelId) {
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
+                    "Danrom công bố FemaleNudityHelper cho Qwen 2.1 T2I và image editing. Xác minh nguồn/model đích chưa phải xác minh hiệu quả ảnh trên MyAI."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "Danrom công bố adapter cho Qwen 2.1 và yêu cầu đúng sigma preset Turbo 8 bước. MyAI đã cấu hình Euler, CFG 1.0 và toàn bộ 9 sigma boundary chính thức cho model Turbo. Tuy nhiên vẫn cần kiểm tra header/tensor matching sau tải và A/B trên thiết bị; chưa xác minh chất lượng ảnh."
+                    "Danrom yêu cầu sigma preset Turbo 8 bước chính thức. MyAI truyền Euler, CFG 1.0 và đủ 9 sigma boundary qua native ABI; vẫn cần kiểm tra tensor matching và A/B trên thiết bị."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "FemaleNudityHelper trong MyAI chỉ được mở thử trên Qwen Image 2.1 Turbo với lịch sigma 8 bước riêng."
+                    "FemaleNudityHelper chỉ dành cho họ Qwen Image 2.1."
             }
             "genitalia-anatomy-2.1-v1.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
