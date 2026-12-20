@@ -126,7 +126,7 @@ class DitLoraSharedStorageTest {
         val root = createTempDir(prefix = "myai-female-nudity-helper-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
-            File(shared, "FemaleNudityHelper - Qwen 2.1.safetensors")
+            File(shared, "FemaleNudityHelper_-_Qwen_2.1.safetensors")
                 .writeBytes(ByteArray(512) { 17 })
 
             val base = DitLoraRepository(
@@ -148,6 +148,52 @@ class DitLoraSharedStorageTest {
                 turboAdapter.compatibilityStatus
             )
             assertFalse(turboAdapter.enabled)
+            assertFalse(turbo.isUseLoraEnabled())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `Genitalia Anatomy and Full Body are Base source verified but Turbo experimental and opt in`() {
+        val root = createTempDir(prefix = "myai-anatomy-adapters-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            File(shared, "Genitalia-Anatomy-2.1-v1.safetensors")
+                .writeBytes(ByteArray(512) { 21 })
+            File(shared, "qwen21_fullbody_pass2_fp16.safetensors")
+                .writeBytes(ByteArray(512) { 22 })
+
+            val base = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val turbo = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+
+            val baseItems = base.list().associateBy { it.fileName }
+            val turboItems = turbo.list().associateBy { it.fileName }
+
+            assertEquals(
+                DitLoraCompatibilityStatus.VERIFIED,
+                baseItems.getValue("Genitalia-Anatomy-2.1-v1.safetensors").compatibilityStatus
+            )
+            assertEquals(
+                DitLoraCompatibilityStatus.VERIFIED,
+                baseItems.getValue("qwen21_fullbody_pass2_fp16.safetensors").compatibilityStatus
+            )
+            for (name in listOf(
+                "Genitalia-Anatomy-2.1-v1.safetensors",
+                "qwen21_fullbody_pass2_fp16.safetensors"
+            )) {
+                assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    turboItems.getValue(name).compatibilityStatus)
+                assertFalse(baseItems.getValue(name).enabled)
+                assertFalse(turboItems.getValue(name).enabled)
+            }
+            assertFalse(base.isUseLoraEnabled())
             assertFalse(turbo.isUseLoraEnabled())
         } finally {
             root.deleteRecursively()
