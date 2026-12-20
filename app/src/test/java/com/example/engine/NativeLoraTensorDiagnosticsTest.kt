@@ -8,6 +8,50 @@ import org.junit.Test
 
 class NativeLoraTensorDiagnosticsTest {
     @Test
+    fun `preserves full and partial LoRA reports after the general log ring rolls over`() {
+        EngineDiagnosticLogger.clear()
+        try {
+            val since = System.currentTimeMillis() - 1L
+            EngineDiagnosticLogger.info(
+                "sd_core",
+                "(48 / 48) LoRA tensors have been applied, lora_file_path = /models/fully_matched.safetensors"
+            )
+            EngineDiagnosticLogger.info(
+                "sd_core",
+                "(320 / 384) LoRA tensors have been applied, lora_file_path = /models/pussy_concepts_qwen_image_2.1.safetensors"
+            )
+            EngineDiagnosticLogger.warn(
+                "sd_core",
+                "[MyAI-LoRA] unmatched tensor keys=64; samples=img_mlp.gate_up.weight.lora_up; lora_file_path = /models/pussy_concepts_qwen_image_2.1.safetensors"
+            )
+
+            // Simulate verbose denoising/VAE logs evicting the general 150-entry ring.
+            repeat(180) { index ->
+                EngineDiagnosticLogger.info("sd_core", "denoising diagnostic $index")
+            }
+
+            val retained = EngineDiagnosticLogger.getNativeLoraEvidenceSince(since)
+            val complete = parseNativeLoraTensorStats(retained, "fully_matched.safetensors")
+            val pussy = parseNativeLoraTensorStats(retained, "pussy_concepts_qwen_image_2.1.safetensors")
+
+            assertEquals(48, complete?.appliedTensorCount)
+            assertEquals(48, complete?.compatibleTensorCount)
+            assertTrue(complete?.fullyApplied == true)
+
+            assertEquals(320, pussy?.appliedTensorCount)
+            assertEquals(384, pussy?.compatibleTensorCount)
+            assertEquals(64, pussy?.unmatchedTensorCount)
+            assertEquals("partially_applied", pussy?.status)
+            assertEquals(
+                listOf("img_mlp.gate_up.weight.lora_up"),
+                pussy?.unmatchedTensorNames
+            )
+        } finally {
+            EngineDiagnosticLogger.clear()
+        }
+    }
+
+    @Test
     fun `reports fully applied adapter when native counters show complete coverage`() {
         val report = parseNativeLoraTensorStats(
             listOf(
