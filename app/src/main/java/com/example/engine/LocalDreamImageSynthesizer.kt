@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.ManagedDitLora
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
@@ -768,6 +769,10 @@ class LocalDreamImageSynthesizer(
             }
         }
 
+        // Immutable per-generation LoRA snapshot; never reconstruct history from current settings.
+        var loraSnapshot = emptyList<ManagedDitLora>()
+        var loraMasterEnabled = false
+
         val payload = JSONObject().apply {
             put("prompt", request.prompt)
             put("negative_prompt", request.negativePrompt)
@@ -795,6 +800,8 @@ class LocalDreamImageSynthesizer(
                 )
                 val masterEnabled = loraRepository.isUseLoraEnabled()
                 val activeLoras = loraRepository.loadActive()
+                loraMasterEnabled = masterEnabled
+                loraSnapshot = activeLoras.toList()
                 EngineDiagnosticLogger.info(
                     "DitLoRA",
                     "model=${request.model.id}; master=${if (masterEnabled) "ON" else "OFF"}; " +
@@ -1074,6 +1081,21 @@ class LocalDreamImageSynthesizer(
                     put("width", outWidth)
                     put("height", outHeight)
                     put("image_sha256", imageHash)
+                    put("lora_master_enabled", loraMasterEnabled)
+                    put("loras", org.json.JSONArray().apply {
+                        loraSnapshot.forEach { lora ->
+                            put(JSONObject().apply {
+                                put("file", lora.fileName)
+                                put("strength", lora.strength.toDouble())
+                                put("compatibility_status", lora.compatibilityStatus.name)
+                                put("submission_status", "sent_to_backend")
+                                // The current native ABI does not return per-adapter tensor-match/apply counts.
+                                put("native_tensor_status", "not_reported")
+                                put("applied", JSONObject.NULL)
+                                put("verified", false)
+                            })
+                        }
+                    })
                     put("references", org.json.JSONArray().apply {
                         editRequest?.referenceImagePaths?.let { paths ->
                             ReferenceSourceGuard.snapshot(paths).forEach {
