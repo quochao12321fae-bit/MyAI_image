@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-#define DIT_ENGINE_ABI_VERSION 6
+#define DIT_ENGINE_ABI_VERSION 7
 
 // Name of the single symbol the core resolves after dlopen.
 #define DIT_ENGINE_ENTRY_SYMBOL "dit_engine_get_api"
@@ -89,6 +89,10 @@ typedef struct {
   const char *const *lora_paths;
   const float *lora_weights;
   int lora_count;
+  // Optional explicit sigma schedule. The pointed-to values must remain alive
+  // for the duration of generate(); count is the number of sigma boundaries.
+  const float *custom_sigmas;
+  int custom_sigma_count;
 } dit_gen_params;
 
 // Called for sampling and for long auxiliary work so callers can still cancel
