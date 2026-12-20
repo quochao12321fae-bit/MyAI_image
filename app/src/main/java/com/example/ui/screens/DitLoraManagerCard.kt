@@ -261,7 +261,7 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/Sentinel7/qwen-image-2.1/resolve/main/3077333/3507454/FemaleNudityHelper%20-%20Qwen%202.1.safetensors",
         infoUrl = "https://civarchive.com/models/3077333?modelVersionId=3507454",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1_turbo"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
         sha256 = "682255a5dda480a0db4d3ee1c16070b68d8e6f229820e9b9c3f85eba31d77d71"
     ),
     DitLoraCatalogEntry(
