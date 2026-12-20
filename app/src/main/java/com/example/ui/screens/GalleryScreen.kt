@@ -842,7 +842,7 @@ fun FullScreenImageDialog(
                                                     "all_compatible_tensors_applied" -> "Đã áp dụng đủ tensor tương thích"
                                                     "partially_applied" -> "Chỉ áp dụng một phần"
                                                     "no_tensors_applied" -> "Không có tensor nào được áp dụng"
-                                                    else -> "Chưa có báo cáo"
+                                                    else -> "Chưa xác định (backend chưa cung cấp số liệu native)"
                                                 }
                                             )
                                             if (lora.appliedTensorCount != null && lora.compatibleTensorCount != null) {
