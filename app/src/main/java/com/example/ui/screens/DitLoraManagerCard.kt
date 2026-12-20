@@ -69,6 +69,7 @@ private data class DitLoraCatalogEntry(
     val fileInfo: String,
     val description: String,
     val downloadUrl: String? = null,
+    val fallbackDownloadUrls: List<String> = emptyList(),
     val infoUrl: String? = null,
     val initialStrength: Float = 1.0f,
     val modelIds: Set<String> = emptySet(),
@@ -256,6 +257,9 @@ private val DIT_LORA_CATALOG = listOf(
         fileInfo = "76.05 MB · rank 16 / alpha 16 · thử nghiệm · strength mẫu 0.8",
         description = "LoRA Qwen Image 2.1 Full Body, model card mô tả cải thiện độ rõ vùng chậu trong ảnh toàn thân; huấn luyện trên 999 ảnh người trưởng thành. Tác giả đưa ví dụ strength 0.8, 25 steps, CFG 4. Base: mục tiêu được công bố cho Qwen 2.1. Turbo: chưa có xác nhận riêng, chỉ bật thử nghiệm. File tải từ mirror Hugging Face được CivArchive liệt kê; SHA-256 bắt buộc khớp trước khi cài. Chất lượng cộng đồng đánh giá còn trái chiều.",
         downloadUrl = "https://huggingface.co/Quantumbraid/lottalora/resolve/main/qwen21/FullBody_pass2_fp16.safetensors",
+        fallbackDownloadUrls = listOf(
+            "https://huggingface.co/HuggingbaseHuggingbase/FlixTest/resolve/main/Qwen_PullBack_S_Edit/models/loras/qwen21_fullbody.safetensors"
+        ),
         infoUrl = "https://civarchive.com/models/2983070?modelVersionId=3381816",
         initialStrength = 0.8f,
         modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
@@ -421,22 +425,31 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
             val failures = mutableListOf<String>()
             try {
                 selectedEntries.forEach { entry ->
-                    try {
-                        withContext(Dispatchers.IO) {
-                            progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
-                            repository.downloadFromUrl(
-                                entry.downloadUrl!!,
-                                entry.fileName,
-                                entry.initialStrength,
-                                expectedSha256 = entry.sha256
-                            ) { downloaded, total ->
-                                progressFlow.value = DitLoraDownloadProgress(entry.fileName, downloaded, total)
+                    val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
+                    var lastFailure: Exception? = null
+                    var downloaded = false
+                    candidateUrls.forEach { url ->
+                        if (!downloaded) {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
+                                    repository.downloadFromUrl(
+                                        url,
+                                        entry.fileName,
+                                        entry.initialStrength,
+                                        expectedSha256 = entry.sha256
+                                    ) { bytes, total ->
+                                        progressFlow.value = DitLoraDownloadProgress(entry.fileName, bytes, total)
+                                    }
+                                }
+                                downloaded = true
+                            } catch (error: Exception) {
+                                lastFailure = error
                             }
                         }
-                        completed += entry.fileName
-                    } catch (error: Exception) {
-                        failures += "${entry.title}: ${error.message ?: "Lỗi tải"}"
                     }
+                    if (downloaded) completed += entry.fileName
+                    else failures += "${entry.title}: ${lastFailure?.message ?: "Tất cả mirror đều lỗi"}"
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
@@ -469,15 +482,29 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
             status = "Đang tải ${entry.title}…"
             try {
                 progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
-                withContext(Dispatchers.IO) {
-                    repository.downloadFromUrl(
-                        entry.downloadUrl,
-                        entry.fileName,
-                        entry.initialStrength,
-                        expectedSha256 = entry.sha256
-                    ) { downloaded, total ->
-                        progressFlow.value = DitLoraDownloadProgress(entry.fileName, downloaded, total)
+                val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
+                var downloadedName: String? = null
+                var lastFailure: Exception? = null
+                candidateUrls.forEach { url ->
+                    if (downloadedName == null) {
+                        try {
+                            downloadedName = withContext(Dispatchers.IO) {
+                                repository.downloadFromUrl(
+                                    url,
+                                    entry.fileName,
+                                    entry.initialStrength,
+                                    expectedSha256 = entry.sha256
+                                ) { bytes, total ->
+                                    progressFlow.value = DitLoraDownloadProgress(entry.fileName, bytes, total)
+                                }
+                            }
+                        } catch (error: Exception) {
+                            lastFailure = error
+                        }
                     }
+                }
+                if (downloadedName == null) {
+                    throw IllegalStateException(lastFailure?.message ?: "Không tải được từ các mirror.")
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
