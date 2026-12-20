@@ -253,6 +253,19 @@ private val DIT_LORA_CATALOG = listOf(
     ),
     DitLoraCatalogEntry(
         category = "Giải phẫu",
+        title = "FemaleNudityHelper — Qwen 2.1 (Danrom)",
+        moderationLabel = "Chỉ dùng với người trưởng thành · Turbo 8 bước · thử nghiệm",
+        fileName = "FemaleNudityHelper - Qwen 2.1.safetensors",
+        fileInfo = "160.11 MB · T2I + Edit · Turbo-specific sigma preset",
+        description = "LoRA hỗ trợ mô hình Qwen 2.1 tập trung vào tính nhất quán giải phẫu nữ và texture da; không được huấn luyện để thay đổi gương mặt tham chiếu. Trigger theo tác giả: nipples và pussy; dùng riêng từng trigger theo vùng nhìn thấy, chỉ dùng cả hai khi thực sự cần cả hai vùng. Biến thể hairy pussy tạo lông mềm. Tác giả cảnh báo chất lượng góc nhìn phía sau yếu và Edit đôi lúc cần đổi seed. Với Qwen Turbo, MyAI cố định đúng 8 bước, Euler, CFG 1.0 và sigma schedule chính thức của tác giả. Strength 0.8 là mức thử thận trọng do MyAI chọn, không phải khuyến nghị của tác giả. Chưa xác minh native tensor matching hoặc chất lượng A/B trên thiết bị MyAI. Tệp tải từ mirror cộng đồng Hugging Face; SHA-256 được ghim theo bản lưu trữ model card. Tóm tắt nguồn chưa thể hiện điều khoản license rõ ràng: hãy kiểm tra license gốc trước khi dùng thương mại hoặc phân phối lại. Chỉ sử dụng với chủ thể trưởng thành có sự đồng thuận.",
+        downloadUrl = "https://huggingface.co/Sentinel7/qwen-image-2.1/resolve/main/3077333/3507454/FemaleNudityHelper%20-%20Qwen%202.1.safetensors",
+        infoUrl = "https://civarchive.com/models/3077333?modelVersionId=3507454",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1_turbo"),
+        sha256 = "682255a5dda480a0db4d3ee1c16070b68d8e6f229820e9b9c3f85eba31d77d71"
+    ),
+    DitLoraCatalogEntry(
+        category = "Giải phẫu",
         title = "Pussy Concepts v1 — Snelow",
         fileName = "pussy_concepts_qwen_image_2.1.safetensors",
         fileInfo = "159 MB · rank 32 / alpha 32 · 111 ảnh · Base/Turbo theo tác giả · thử nghiệm MyAI",
@@ -835,6 +848,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                 when {
                                                     isAlreadyInstalled -> "Đã tải"
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
+                                                    entry.fileName == "FemaleNudityHelper - Qwen 2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
