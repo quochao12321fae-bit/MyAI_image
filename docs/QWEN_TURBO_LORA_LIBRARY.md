@@ -10,6 +10,8 @@ and passed through the same adapter-key normalization used by manual imports.
 | Group | Adapter | MyAI behavior | Compatibility notes |
 |---|---|---|---|
 | Uncensored | ChatR Labs Uncensored Omni v0.1 | Direct download and install | PEFT Qwen Image 2.1 Base adapter; same Qwen 2.1 architecture, but not a Turbo-specific release. Experimental on Turbo. Qwen Research license. |
+| Uncensored | abenzerps Qwen Image 2.1 Uncensored LoRA | Direct download and install | 33.6 MB, rank 16, 256 BF16 tensors. PEFT default-named attention A/B tensors. Qwen Image 2.1 Base source-verified; Turbo experimental. Qwen Research license (non-commercial). SHA-256 pinned. |
+| Uncensored | f23gg NSFW Qwen Image 2.1 | Alternate source for existing TheseAlpacas adapter | Its 159 MB file has the exact same SHA-256 as the TheseAlpacas file already catalogued in MyAI. It is one adapter with two download mirrors, not a second distinct LoRA; the f23gg URL is primary and TheseAlpacas mirror is fallback. Turbo remains experimental. |
 | Realistic | RunningHub PhotoReal10 | Source page only | Declared for Qwen Image 2.1 Base. Turbo compatibility and exact tensor naming have not been verified, so automatic installation is disabled. |
 | Anime | FUSAL Turbo E6 Preview R128 | Direct download and install | Explicitly for Qwen Image 2.1 Turbo. Experimental preview; documented style/knowledge degradation. Alpha tensors are preserved during normalization. Recommended starting strength 0.7. |
 | 3D | tiny.london v3 | Direct download and install | Turbo-trained, but narrowly specialized for converting oblique aerial 3D map renders into isometric pixel art. It is not a general-purpose 3D object LoRA. |
@@ -35,6 +37,8 @@ All three adapters remain OFF until explicitly enabled. Anatomy LoRAs have indep
 ## Sources
 
 - ChatR Labs Uncensored Omni: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1
+- abenzerps Uncensored LoRA mirror and format details: https://huggingface.co/JoyFusionAI/Qwen-Image-2.1-Uncensored-LoRA (PEFT rank 16, 256 BF16 tensors, SHA-256 `00ee2cb7f00a37b097640c1880ed0d17e368e30599f34bb348fee0e8c2cc4ca1`, Qwen Research license).
+- f23gg NSFW Qwen Image 2.1: https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1 (same file SHA-256 as the existing TheseAlpacas adapter).
 - Anime FUSAL Turbo: https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal
 - tiny.london: https://huggingface.co/ktoyame/tiny-london-lora
 - PhotoReal10: https://huggingface.co/RunningHubAI/rh-pipi-qwen2.1-photoreal10-lora
