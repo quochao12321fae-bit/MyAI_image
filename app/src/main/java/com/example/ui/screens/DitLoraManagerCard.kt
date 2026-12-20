@@ -249,7 +249,7 @@ private val DIT_LORA_CATALOG = listOf(
         infoUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1",
         initialStrength = 1.0f,
         modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
-        sha256 = "02fa9cd2ddd145b4348e90ea08b44f67"
+        sha256 = "02fa9cd2ddd145b4348e90d360f3749507f4c52306166e35365f84ea08b44f67"
     ),
     DitLoraCatalogEntry(
         category = "Giải phẫu",
