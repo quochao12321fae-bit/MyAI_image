@@ -244,10 +244,10 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Chỉ dành cho người trưởng thành · phi thương mại · Turbo thử nghiệm",
         fileName = "Genitalia-Anatomy-2.1-v1.safetensors",
         fileInfo = "319 MB · rank 64 · 3.689 ảnh · Base-trained / Turbo experimental",
-        description = "LoRA giải phẫu người trưởng thành cho Qwen Image 2.1 T2I và image-conditioned editing. Model card công bố Base là đích huấn luyện; chưa có benchmark riêng cho Qwen Turbo nên MyAI chỉ cho tải thử nghiệm, không xác nhận hiệu quả. Bắt đầu bằng prompt tự nhiên; nếu cần kiểm tra trigger, dùng zl_private_v1 và tối đa một token nhóm phù hợp. Trigger không bảo đảm chi tiết hoặc độ chính xác giải phẫu. Chỉ sử dụng với chủ thể rõ ràng là người trưởng thành, có sự đồng thuận; không dùng cho người vị thành niên, người có vẻ ngoài vị thành niên hoặc người thật có thể nhận dạng khi chưa được phép. Giấy phép phi thương mại: không được đóng gói vào sản phẩm trả phí, bán, mirror hoặc phân phối lại weights. MyAI tải trực tiếp từ Hugging Face; người dùng tự chịu trách nhiệm tuân thủ giấy phép. SHA-256 được kiểm tra sau tải.",
+        description = "LoRA giải phẫu người trưởng thành cho Qwen Image 2.1 T2I và image-conditioned editing. Model card công bố Base là đích huấn luyện; chưa có benchmark riêng cho Qwen Turbo nên MyAI chỉ cho tải thử nghiệm, không xác nhận hiệu quả. Bắt đầu bằng prompt tự nhiên; nếu cần kiểm tra trigger, dùng zl_private_v1 và tối đa một token nhóm phù hợp. Trigger không bảo đảm chi tiết hoặc độ chính xác giải phẫu. Chỉ sử dụng với chủ thể rõ ràng là người trưởng thành, có sự đồng thuận; không dùng cho người vị thành niên, người có vẻ ngoài vị thành niên hoặc người thật có thể nhận dạng khi chưa được phép. MyAI đặt strength khởi điểm 0.8 để thử thận trọng; đây không phải kết quả tối ưu đã được đo. Giấy phép phi thương mại: không được đóng gói vào sản phẩm trả phí, bán, mirror hoặc phân phối lại weights. MyAI tải trực tiếp từ Hugging Face; người dùng tự chịu trách nhiệm tuân thủ giấy phép. SHA-256 được kiểm tra sau tải.",
         downloadUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1/resolve/main/Genitalia-Anatomy-2.1-v1.safetensors",
         infoUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1",
-        initialStrength = 1.0f,
+        initialStrength = 0.8f,
         modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
         sha256 = "02fa9cd2ddd145b4348e90d360f3749507f4c52306166e35365f84ea08b44f67"
     ),
