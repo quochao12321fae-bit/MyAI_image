@@ -252,6 +252,17 @@ private val DIT_LORA_CATALOG = listOf(
     ),
     DitLoraCatalogEntry(
         category = "Giải phẫu",
+        title = "Pussy Concepts v1 — Snelow",
+        fileName = "pussy_concepts_qwen_image_2.1.safetensors",
+        fileInfo = "159 MB · rank 32 / alpha 32 · 111 ảnh · Base/Turbo theo tác giả · thử nghiệm MyAI",
+        description = "LoRA hai concept giải phẫu cho Qwen Image 2.1: trigger hrybush cho lông mu dày, xoăn tự nhiên; trigger inniepussy cho concept innie đã cạo. Đặt trigger gần đầu prompt; strength khởi điểm 0.8–1.0; độ phân giải huấn luyện 1024. Tác giả nói hỗ trợ Qwen Image 2.1 Base, Turbo và UC, nhưng MyAI chưa xác minh native tensor matching hoặc chất lượng A/B trên các checkpoint này. License trên Hugging Face ghi 'other', chưa có điều khoản đủ rõ; MyAI chỉ cung cấp tải trực tiếp từ nguồn, không đóng gói hoặc phân phối lại weights.",
+        downloadUrl = "https://huggingface.co/snelow/pussy-concepts-qwen-image-2.1/resolve/main/v1/pussy_concepts_qwen_image_2.1.safetensors",
+        infoUrl = "https://huggingface.co/snelow/pussy-concepts-qwen-image-2.1",
+        initialStrength = 0.9f,
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
+    ),
+    DitLoraCatalogEntry(
+        category = "Giải phẫu",
         title = "Full Body v1 — PromptPotamus",
         fileName = "qwen21_fullbody_pass2_fp16.safetensors",
         fileInfo = "76.05 MB · rank 16 / alpha 16 · thử nghiệm · strength mẫu 0.8",
@@ -461,7 +472,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
                 selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
                 status = buildString {
-                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Adapter giải phẫu phù hợp với model đang mở đã được chọn và bật; các adapter khác giữ trạng thái riêng.")
+                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Adapter đã được xác minh có thể tự bật; adapter giải phẫu đang thử nghiệm như Pussy Concepts vẫn tắt cho đến khi bạn kiểm tra và chủ động bật.")
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
                         append("Tải thất bại: ")
@@ -797,6 +808,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             Text(
                                                 when {
                                                     isAlreadyInstalled -> "Đã tải"
+                                                    entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
                                                     entry.category == "Giải phẫu" -> "Tải và bật"
                                                     else -> "Tải trực tiếp"
                                                 }
