@@ -818,8 +818,9 @@ class LocalDreamImageSynthesizer(
         val cfgScale = if (isQwenTurbo) 1.0f else request.guidanceScale.coerceIn(1.0f, 20.0f)
         val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
 
-        // Map UI sampler labels to the exact Local Dream HTTP scheduler identifiers.
-        val schedulerId = when (request.sampler.trim().lowercase()) {
+        // Qwen Turbo requires Euler with its fixed custom sigma schedule.
+        // Ignore stale persisted sampler selections so provenance reflects the effective sampler.
+        val schedulerId = if (isQwenTurbo) "euler" else when (request.sampler.trim().lowercase()) {
             "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
             "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
             "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
@@ -1218,7 +1219,7 @@ class LocalDreamImageSynthesizer(
             val diagLog = "SOURCE=LOCAL_DREAM_BACKEND | Mode=${session.connectionMode.name} | " +
                 "Model=${request.model.id} (--type ${session.backendTypeFlag}) | " +
                 "Backend=${session.activeBackend.displayName} | Res=${outWidth}x${outHeight} | " +
-                "Steps=$finalStepsExecuted | CFG=$cfgScale | Seed=$finalSeed | MeasuredWallClockMs=$actualElapsedMs"
+                "Sampler=$schedulerId | Steps=$finalStepsExecuted | CFG=$cfgScale | Seed=$finalSeed | MeasuredWallClockMs=$actualElapsedMs"
 
             EngineDiagnosticLogger.info("LocalDreamHTTP", diagLog)
             hasPassedGenerationSmokeTest = true
@@ -1231,7 +1232,7 @@ class LocalDreamImageSynthesizer(
                 seed = finalSeed,
                 stepsExecuted = finalStepsExecuted,
                 guidanceScale = cfgScale,
-                sampler = request.sampler,
+                sampler = if (isQwenTurbo) "euler" else request.sampler,
                 backendUsed = session.activeBackend,
                 durationMs = actualElapsedMs,
                 memoryPeakMb = request.model.minRamMb,
