@@ -707,19 +707,18 @@ class DitLoraRepository(
 
             // Accept common PEFT/Diffusers spellings, including adapters whose
             // module prefix is omitted (lora_A.weight / lora_B.weight).
-            val peftSuffix = when {
-                key.endsWith(".lora_A.default.weight") -> ".lora_A.default.weight"
-                key.endsWith(".lora_B.default.weight") -> ".lora_B.default.weight"
-                key.endsWith(".lora_A.weight") -> ".lora_A.weight"
-                key.endsWith(".lora_B.weight") -> ".lora_B.weight"
-                key == "lora_A.weight" -> "lora_A.weight"
-                key == "lora_B.weight" -> "lora_B.weight"
-                else -> null
-            }
-            if (peftSuffix != null) {
-                val base = key.removeSuffix(peftSuffix)
-                if (peftSuffix.contains("lora_A")) peftA[base] = tensor else peftB[base] = tensor
+            // PEFT permits adapter names between lora_A/lora_B and .weight.
+            // Accept the default adapter and named adapters without assuming a
+            // specific adapter name; the matching A/B module stem is still exact.
+            val peftMatch = Regex("""^(.*)\.(lora_A|lora_B)(?:\.[A-Za-z0-9_-]+)?\.weight$""")
+                .matchEntire(key)
+            if (peftMatch != null) {
+                val base = peftMatch.groupValues[1]
+                if (peftMatch.groupValues[2] == "lora_A") peftA[base] = tensor else peftB[base] = tensor
                 continue
+            }
+            if (key == "lora_A.weight" || key == "lora_B.weight") {
+                throw IOException("Tensor PEFT không có tên module Qwen: " + key)
             }
 
             // Native stable-diffusion.cpp / Kohya variants. Pair by the exact
@@ -828,11 +827,64 @@ class DitLoraRepository(
     }
 
     private fun normalizeQwenPeftModule(original: String): String {
-        var module = original.removePrefix("base_model.model.")
-        if (module.startsWith("transformer.")) module = module.removePrefix("transformer.")
-        if (!module.startsWith("transformer_blocks.") || module.contains('/') || module.contains("..")) {
-            throw IOException("Tensor PEFT không thuộc transformer Qwen Image 2.1: " + original)
+        var module = original.trim('.')
+
+        // Safetensors exported by Diffusers, PEFT, ai-toolkit and ComfyUI
+        // may prepend different wrappers around the same Qwen transformer path.
+        // Remove only known wrappers; never translate text-encoder/VAE modules.
+        val wrappers = listOf(
+            "base_model.model.",
+            "base_model.",
+            "model.",
+            "transformer.",
+            "diffusion_model."
+        )
+        var changed = true
+        while (changed) {
+            changed = false
+            wrappers.firstOrNull { module.startsWith(it) }?.let { prefix ->
+                module = module.removePrefix(prefix)
+                changed = true
+            }
         }
+
+        // Some exporters retain a fully-qualified native model prefix. Keep
+        // only a recognized Qwen transformer block after validating the wrapper.
+        val blockMarkers = listOf("transformer_blocks.", "single_transformer_blocks.")
+        val marker = blockMarkers
+            .mapNotNull { candidate ->
+                val index = module.indexOf(candidate)
+                if (index >= 0) Triple(index, candidate, module.substring(0, index)) else null
+            }
+            .minByOrNull { it.first }
+
+        if (marker == null) {
+            throw IOException(
+                "Tensor PEFT không thuộc block Transformer Qwen Image 2.1 (không tìm thấy transformer_blocks): " +
+                    original
+            )
+        }
+
+        val (index, blockPrefix, wrapperPrefix) = marker
+        val wrapperParts = wrapperPrefix.removeSuffix(".")
+            .split('.').filter { it.isNotBlank() }
+        val allowedWrappers = setOf("model", "diffusion_model", "transformer", "base_model")
+        if (wrapperParts.any { it !in allowedWrappers }) {
+            throw IOException("Tensor PEFT có tiền tố module không được hỗ trợ: " + original)
+        }
+
+        module = module.substring(index)
+        val blockPattern = Regex(
+            """^(?:transformer_blocks|single_transformer_blocks)\.\d+\..+$"""
+        )
+        if (!blockPattern.matches(module) ||
+            !module.startsWith(blockPrefix) ||
+            module.contains('/') ||
+            module.contains("..")
+        ) {
+            throw IOException("Đường dẫn tensor không đúng cấu trúc block Qwen: " + original)
+        }
+
         return "model.diffusion_model." + module
     }
 
