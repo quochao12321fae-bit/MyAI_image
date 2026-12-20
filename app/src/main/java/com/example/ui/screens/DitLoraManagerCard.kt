@@ -255,9 +255,9 @@ private val DIT_LORA_CATALOG = listOf(
         category = "Giải phẫu",
         title = "FemaleNudityHelper — Qwen 2.1 (Danrom)",
         moderationLabel = "Chỉ dùng với người trưởng thành · Turbo 8 bước · thử nghiệm",
-        fileName = "FemaleNudityHelper - Qwen 2.1.safetensors",
+        fileName = "FemaleNudityHelper_-_Qwen_2.1.safetensors",
         fileInfo = "160.11 MB · T2I + Edit · Turbo-specific sigma preset",
-        description = "LoRA hỗ trợ mô hình Qwen 2.1 tập trung vào tính nhất quán giải phẫu nữ và texture da; không được huấn luyện để thay đổi gương mặt tham chiếu. Trigger theo tác giả: nipples và pussy; dùng riêng từng trigger theo vùng nhìn thấy, chỉ dùng cả hai khi thực sự cần cả hai vùng. Biến thể hairy pussy tạo lông mềm. Tác giả cảnh báo chất lượng góc nhìn phía sau yếu và Edit đôi lúc cần đổi seed. Với Qwen Turbo, MyAI cố định đúng 8 bước, Euler, CFG 1.0 và sigma schedule chính thức của tác giả. Strength 0.8 là mức thử thận trọng do MyAI chọn, không phải khuyến nghị của tác giả. Chưa xác minh native tensor matching hoặc chất lượng A/B trên thiết bị MyAI. Tệp tải từ mirror cộng đồng Hugging Face; SHA-256 được ghim theo bản lưu trữ model card. Tóm tắt nguồn chưa thể hiện điều khoản license rõ ràng: hãy kiểm tra license gốc trước khi dùng thương mại hoặc phân phối lại. Chỉ sử dụng với chủ thể trưởng thành có sự đồng thuận.",
+        description = "FemaleNudityHelper cải thiện độ ổn định giải phẫu nữ và texture da trong Qwen 2.1 T2I/Edit; dữ liệu không có mặt nên không nhằm thay đổi khuôn mặt tham chiếu. Tác giả yêu cầu trigger đúng vùng: nipples hoặc pussy; chỉ dùng cả hai khi cả hai vùng thực sự hiện diện. Biến thể hairy pussy là lựa chọn riêng. Tác giả cảnh báo góc nhìn phía sau yếu và Edit đôi khi cần đổi seed. Với Turbo, MyAI dùng 8 bước, Euler, CFG 1.0 và 9 sigma chính thức. Strength mặc định 0.8 do MyAI chọn để thử, không phải thiết lập tác giả xác nhận. Chưa xác minh tensor matching và A/B trên thiết bị. Mirror Hugging Face do cộng đồng lưu trữ; điều khoản license của tác giả chưa được xác minh rõ, vì vậy không dùng thương mại hoặc phân phối lại khi chưa có quyền. Chỉ dùng cho chủ thể trưởng thành có sự đồng thuận.",
         downloadUrl = "https://huggingface.co/Sentinel7/qwen-image-2.1/resolve/main/3077333/3507454/FemaleNudityHelper%20-%20Qwen%202.1.safetensors",
         infoUrl = "https://civarchive.com/models/3077333?modelVersionId=3507454",
         initialStrength = 0.8f,
@@ -280,7 +280,7 @@ private val DIT_LORA_CATALOG = listOf(
         title = "Full Body v1 — PromptPotamus",
         fileName = "qwen21_fullbody_pass2_fp16.safetensors",
         fileInfo = "76.05 MB · rank 16 / alpha 16 · thử nghiệm · strength mẫu 0.8",
-        description = "LoRA Qwen Image 2.1 Full Body, huấn luyện trên 999 ảnh người trưởng thành; không có trigger word. Hiệu ứng chủ yếu xuất hiện khi bố cục toàn thân và vùng cần cải thiện thực sự nhìn thấy, không bị che hoặc crop. Ví dụ nguồn: strength 0.8, 25 steps, CFG 4, ảnh dọc 1792x2400; cặp mẫu dùng cùng prompt và seed. Base là đích công bố; Turbo chưa được xác minh nên chỉ thử nghiệm. Hãy A/B cùng prompt, seed và kích thước. SHA-256 bắt buộc khớp trước khi cài; phản hồi cộng đồng về chất lượng còn trái chiều.",
+        description = "LoRA Full Body v1 không có trigger word; tác giả hướng dẫn mô tả tư thế tự nhiên và yêu cầu vùng giải phẫu nhìn thấy trong khung hình. Mẫu tác giả dùng strength 0.8, 25 bước, CFG 4, sampler er_sde, scheduler beta và 1792x2400 trên Qwen 2.1 Base. Turbo của MyAI chỉ có 8 bước với sigma Turbo chính thức; đây không phải recipe huấn luyện gốc nên trạng thái Turbo chỉ EXPERIMENTAL. LoRA này cũng cần toàn thân và vùng đích không bị crop/che khuất. Kết quả cộng đồng còn trái chiều; cần A/B cùng seed. Kiểm tra SHA-256 trước khi cài; chưa có license đủ rõ trên trang lưu trữ nên không được suy ra quyền thương mại hoặc phân phối lại.",
         downloadUrl = "https://huggingface.co/Quantumbraid/lottalora/resolve/main/qwen21/FullBody_pass2_fp16.safetensors",
         fallbackDownloadUrls = listOf(
             "https://huggingface.co/HuggingbaseHuggingbase/FlixTest/resolve/main/Qwen_PullBack_S_Edit/models/loras/qwen21_fullbody.safetensors"
@@ -511,7 +511,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
                 selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
                 status = buildString {
-                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Adapter đã VERIFIED có thể tự bật; mọi adapter EXPERIMENTAL (bao gồm TheseAlpacas, Tumblr NudeShot và Pussy Concepts) vẫn tắt mặc định cho đến khi bạn kiểm tra và chủ động bật.")
+                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Mọi adapter mới vẫn OFF mặc định; kiểm tra tương thích và bật từng adapter thủ công sau khi xem hướng dẫn của nó.")
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
                         append("Tải thất bại: ")
@@ -848,7 +848,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                 when {
                                                     isAlreadyInstalled -> "Đã tải"
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
-                                                    entry.fileName == "FemaleNudityHelper - Qwen 2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
+                                                    entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
