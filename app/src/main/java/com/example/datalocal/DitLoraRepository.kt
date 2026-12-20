@@ -83,24 +83,7 @@ class DitLoraRepository(
                     .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
                     .map { it.name }.toSet()
                 val omniPair = setOf(
-                    "qwen-image-2.1-uncensored-lora.safetensors" -> when (modelId) {
-                "qwen_image_2_1" -> Triple(
-                    setOf("qwen_image_2_1"),
-                    DitLoraCompatibilityStatus.VERIFIED,
-                    "abenzerps/JoyFusion mirror declares Qwen Image 2.1 7B single-stream DiT PEFT LoRA: rank 16, 256 BF16 attention tensors. Source/format verification is not proof of native application or visual quality; check tensor apply counters and A/B."
-                )
-                "qwen_image_2_1_turbo" -> Triple(
-                    setOf("qwen_image_2_1_turbo"),
-                    DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Adapter was published for Qwen Image 2.1 Base, not specifically Turbo. Same Qwen 2.1 architecture makes a controlled test reasonable, but Turbo tensor matching and visual quality are not confirmed."
-                )
-                else -> Triple(
-                    emptySet(),
-                    DitLoraCompatibilityStatus.INCOMPATIBLE,
-                    "Adapter only targets Qwen Image 2.1 Base; Turbo is separately marked experimental."
-                )
-            }
-            "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+                    "chatrlabs-omni-lora-v0.1-bf16.safetensors",
                     "chatrlabs-omni-turbo-8step-fp32.safetensors"
                 )
                 val hasBrokenPair = file.name in omniPair && !installedNames.containsAll(omniPair)
@@ -583,6 +566,23 @@ class DitLoraRepository(
             "Q2.1_id_lora.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
                     "Được huấn luyện cho Qwen Image 2.1 Turbo. Có thể bật độc lập; tác giả khuyến nghị phối hợp Quality LoRA cho quy trình ID cụ thể.")
+            "qwen-image-2.1-uncensored-lora.safetensors" -> when (modelId) {
+                "qwen_image_2_1" -> Triple(
+                    setOf("qwen_image_2_1"),
+                    DitLoraCompatibilityStatus.VERIFIED,
+                    "abenzerps/JoyFusion mirror declares Qwen Image 2.1 7B single-stream DiT PEFT LoRA: rank 16, 256 BF16 attention tensors. Source/format verification is not proof of native application or visual quality; check tensor apply counters and A/B."
+                )
+                "qwen_image_2_1_turbo" -> Triple(
+                    setOf("qwen_image_2_1_turbo"),
+                    DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    "Adapter was published for Qwen Image 2.1 Base, not specifically Turbo. Same Qwen 2.1 architecture makes a controlled test reasonable, but Turbo tensor matching and visual quality are not confirmed."
+                )
+                else -> Triple(
+                    emptySet(),
+                    DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    "Adapter only targets Qwen Image 2.1 Base; Turbo is separately marked experimental."
+                )
+            }
             "chatrlabs-omni-lora-v0.1-bf16.safetensors",
             "chatrlabs-omni-turbo-8step-fp32.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.INCOMPATIBLE,
