@@ -277,6 +277,31 @@ private val DIT_LORA_CATALOG = listOf(
         sha256 = "bb55a602925b623e533408a6081e9725d909a29890f8b9da2139373cb8fbd445"
     ),
     DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "NSFW Qwen Image 2.1 — TheseAlpacas",
+        moderationLabel = "Thử nghiệm · không bật mặc định",
+        fileName = "nsfw_qwen_21.safetensors",
+        fileInfo = "159,4 MB · rank 32 · 192 mục tiêu Diffusion Transformer · BF16 · Base thử nghiệm",
+        description = "LoRA NSFW tổng quát cho Qwen Image 2.1, không phải LoRA sửa giải phẫu chuyên biệt; nguồn không công bố trigger word. Bản mirror TheseAlpacas ghi 159.436.456 byte, rank 32, 192 mục tiêu transformer, BF16 và SHA-256 c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea. Tác giả gốc khuyến nghị tối thiểu 25 steps, sampler er_sde, scheduler beta và checkpoint/text encoder Qwen 2.1 INT8 ConvRot. MyAI hiện chưa hỗ trợ trọn cấu hình sampler/scheduler này; nếu dùng cấu hình hiện tại kết quả không tương đương recipe gốc. Chỉ thử trên Qwen Image 2.1 Base; chưa xác minh Turbo, native tensor matching hay chất lượng A/B. Giấy phép mirror ghi Qwen Research; kiểm tra điều khoản trước khi dùng thương mại.",
+        downloadUrl = "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA/resolve/main/nsfw_qwen_21.safetensors",
+        infoUrl = "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1"),
+        sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "Tumblr NudeShot v3 — perpetual3x",
+        moderationLabel = "Thử nghiệm · phi thương mại",
+        fileName = "tumblr_2.1_v3.safetensors",
+        fileInfo = "319 MB · rank 64 · 12.115 ảnh · 20.000 steps · Base thử nghiệm",
+        description = "LoRA photorealistic NSFW dựa trên bộ ảnh người trưởng thành, huấn luyện trực tiếp cho Qwen Image 2.1; không phải adapter sửa giải phẫu. Tác giả ghi nhận bản 2.1 cho kết quả không ổn định ngay cả sau 20.000 steps và khuyến nghị bản Qwen Image 2512 nếu cần độ tin cậy cao hơn. Ảnh mẫu được tuyển chọn; nhiều người, pose khó, che khuất hoặc góc máy lạ dễ lộ lỗi cấu trúc. Không có trigger bắt buộc được công bố cho bản v3. MyAI chỉ cho thử trên Qwen Image 2.1 Base; chưa xác minh native tensor matching hoặc chất lượng A/B, không bật mặc định và không hỗ trợ Turbo. License phi thương mại; không phân phối lại weights.",
+        downloadUrl = "https://huggingface.co/perpetual3x/Tumblr-NudeShot-NSFW-LoRA-2.1-v3/resolve/main/tumblr_2.1_v3.safetensors",
+        infoUrl = "https://huggingface.co/perpetual3x/Tumblr-NudeShot-NSFW-LoRA-2.1-v3",
+        initialStrength = 0.8f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
         category = "Chân thật",
         title = "PhotoReal10 — Qwen Image 2.1",
         fileName = "",
