@@ -513,6 +513,18 @@ class DitLoraRepository(
         // Turbo shares the native Qwen architecture, but an adapter trained/tested
         // on Base is never upgraded to VERIFIED for Turbo without visual evidence.
         when (canonicalAnatomyFileName(file.name)) {
+            "nsfw_qwen_21.safetensors" -> return when (modelId) {
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "TheseAlpacas công bố adapter cho Qwen Image 2.1 nhưng khuyến nghị checkpoint và text encoder INT8 ConvRot cùng sampler er_sde/scheduler beta. MyAI chưa tái tạo recipe này hoặc xác minh native tensor matching; chỉ thử trên Base, kiểm tra log số tensor thực áp dụng và A/B cùng prompt/seed."
+                else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "TheseAlpacas chỉ được MyAI mở thử trên Qwen Image 2.1 Base; không áp dụng lên Turbo hoặc model khác."
+            }
+            "tumblr_2.1_v3.safetensors" -> return when (modelId) {
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Tác giả xác nhận base Qwen Image 2.1 nhưng tự báo kết quả 2.1 thiếu ổn định; đây không phải bảo đảm tương thích native hay chất lượng. Chỉ thử Base, kiểm tra tensor apply ratio và A/B cùng prompt/seed."
+                else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Tumblr NudeShot v3 được mở thử riêng cho Qwen Image 2.1 Base; không áp dụng lên Turbo hoặc model khác."
+            }
             "pussy_concepts_qwen_image_2.1.safetensors" -> return when (modelId) {
                 "qwen_image_2_1", "qwen_image_2_1_turbo" ->
                     DitLoraCompatibilityStatus.EXPERIMENTAL to
