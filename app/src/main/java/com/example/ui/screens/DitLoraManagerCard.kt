@@ -53,6 +53,19 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+private val ANATOMY_LORA_FILE_NAMES = setOf(
+    "genitalia-anatomy-2.1-v1.safetensors",
+    "femalenudityhelper_-_qwen_2.1.safetensors",
+    "qwen21_fullbody_pass2_fp16.safetensors",
+    "fullbody_pass2_fp16.safetensors",
+    "qwen21_fullbody.safetensors",
+    "qwen21_fullbody_pass2.safetensors",
+    "pussy_concepts_qwen_image_2.1.safetensors"
+)
+
+private fun isAnatomyLoraFile(fileName: String): Boolean =
+    fileName.lowercase().replace(Regex("_\\d+\\.safetensors$"), ".safetensors") in ANATOMY_LORA_FILE_NAMES
+
 private data class DitLoraDownloadProgress(
     val fileName: String,
     val downloadedBytes: Long,
@@ -387,6 +400,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
     val selectedCount = adapters.count { it.enabled }
+    val enabledAnatomyCount = adapters.count { it.enabled && isAnatomyLoraFile(it.fileName) }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
@@ -892,6 +906,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     Spacer(Modifier.width(6.dp))
                     Text(if (busy) "Đang xử lý…" else "Chọn tệp .safetensors")
                 }
+            }
+
+            if (enabledAnatomyCount > 1) {
+                Text(
+                    "Đang bật $enabledAnatomyCount LoRA giải phẫu cùng lúc. MyAI sẽ gửi tất cả adapter đã chọn; hiệu ứng kết hợp chưa được xác minh trên Qwen Turbo. Bạn có thể tự tắt từng LoRA bất cứ lúc nào.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
             }
 
             if (adapters.isEmpty()) {
