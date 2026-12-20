@@ -243,7 +243,7 @@ private val DIT_LORA_CATALOG = listOf(
         title = "Adult Anatomy Fix v1 — perpetual3x",
         fileName = "Genitalia-Anatomy-2.1-v1.safetensors",
         fileInfo = "319 MB · rank 64 · 3.689 ảnh · Base target / Turbo thử nghiệm",
-        description = "LoRA giải phẫu người trưởng thành cho Qwen Image 2.1, tác giả công bố T2I và image-conditioned editing. Base: model card xác nhận đích huấn luyện. Turbo: cho phép thử nghiệm riêng, chưa được tác giả xác minh. SHA-256 được kiểm tra sau tải. License phi thương mại; không được đóng gói, mirror hoặc phân phối lại weights. Tệp được tải trực tiếp từ Hugging Face về thiết bị người dùng.",
+        description = "LoRA giải phẫu người trưởng thành cho Qwen Image 2.1 T2I và image-conditioned editing. Đích huấn luyện là Base; Turbo chỉ thử nghiệm nên hiệu ứng có thể yếu. Cách thử: dùng prompt tự nhiên trước; nếu khó thấy tác động, thêm trigger chính zl_private_v1 và tối đa một token nhóm phù hợp: zl_uniprivate_v1, zl_cnprivate_v1, zl_jpprivate_v1, zl_krprivate_v1 hoặc zl_maleprivate_v1. Token không bảo đảm kết quả; hãy so sánh cùng prompt, seed và kích thước khi bật/tắt. SHA-256 được kiểm tra sau tải. License phi thương mại; không được phân phối lại weights.",
         downloadUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1/resolve/main/Genitalia-Anatomy-2.1-v1.safetensors",
         infoUrl = "https://huggingface.co/perpetual3x/Qwen-Image-Genitalia-Anatomy-Fix-NSFW-LoRA-v1",
         initialStrength = 1.0f,
@@ -255,7 +255,7 @@ private val DIT_LORA_CATALOG = listOf(
         title = "Full Body v1 — PromptPotamus",
         fileName = "qwen21_fullbody_pass2_fp16.safetensors",
         fileInfo = "76.05 MB · rank 16 / alpha 16 · thử nghiệm · strength mẫu 0.8",
-        description = "LoRA Qwen Image 2.1 Full Body, model card mô tả cải thiện độ rõ vùng chậu trong ảnh toàn thân; huấn luyện trên 999 ảnh người trưởng thành. Tác giả đưa ví dụ strength 0.8, 25 steps, CFG 4. Base: mục tiêu được công bố cho Qwen 2.1. Turbo: chưa có xác nhận riêng, chỉ bật thử nghiệm. File tải từ mirror Hugging Face được CivArchive liệt kê; SHA-256 bắt buộc khớp trước khi cài. Chất lượng cộng đồng đánh giá còn trái chiều.",
+        description = "LoRA Qwen Image 2.1 Full Body, huấn luyện trên 999 ảnh người trưởng thành; không có trigger word. Hiệu ứng chủ yếu xuất hiện khi bố cục toàn thân và vùng cần cải thiện thực sự nhìn thấy, không bị che hoặc crop. Ví dụ nguồn: strength 0.8, 25 steps, CFG 4, ảnh dọc 1792x2400; cặp mẫu dùng cùng prompt và seed. Base là đích công bố; Turbo chưa được xác minh nên chỉ thử nghiệm. Hãy A/B cùng prompt, seed và kích thước. SHA-256 bắt buộc khớp trước khi cài; phản hồi cộng đồng về chất lượng còn trái chiều.",
         downloadUrl = "https://huggingface.co/Quantumbraid/lottalora/resolve/main/qwen21/FullBody_pass2_fp16.safetensors",
         fallbackDownloadUrls = listOf(
             "https://huggingface.co/HuggingbaseHuggingbase/FlixTest/resolve/main/Qwen_PullBack_S_Edit/models/loras/qwen21_fullbody.safetensors"
