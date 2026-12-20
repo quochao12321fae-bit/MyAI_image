@@ -44,7 +44,8 @@ class PipelineDit : public Pipeline {
         params_backend_(std::move(params_backend)),
         n_threads_(n_threads),
         vae_tile_size_(vae_tile_size),
-        img2img_enabled_(img2img_enabled) {}
+        img2img_enabled_(img2img_enabled),
+        qwen_turbo_(std::filesystem::path(model_dir).filename() == "qwen_image_2_1_turbo") {}
 
   ~PipelineDit() override {
     if (ctx_ && api_) api_->destroy(ctx_);
@@ -206,11 +207,22 @@ class PipelineDit : public Pipeline {
     params.negative_prompt = req.negative_prompt.c_str();
     params.width = req.width;
     params.height = req.height;
-    params.steps = req.steps;
-    params.cfg_scale = req.cfg;
+    params.steps = qwen_turbo_ ? 8 : req.steps;
+    params.cfg_scale = qwen_turbo_ ? 1.0f : req.cfg;
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
     params.sample_method = "euler";
+    if (qwen_turbo_) {
+      // FemaleNudityHelper explicitly requires the official Qwen Image 2.1
+      // Turbo schedule. Keep this tied to the Turbo model directory, not all
+      // Qwen Base requests that share the same native model kind.
+      static constexpr float kQwenTurboSigmas[] = {
+          1.0f, 0.978453f, 0.95418f, 0.926626f, 0.89508f,
+          0.845148f, 0.704534f, 0.414568f, 0.0f};
+      params.custom_sigmas = kQwenTurboSigmas;
+      params.custom_sigma_count =
+          static_cast<int>(sizeof(kQwenTurboSigmas) / sizeof(kQwenTurboSigmas[0]));
+    }
     params.denoise_strength = req.denoise_strength;
     if ((!native_edit || edit_from_base) && !init_rgb.empty()) {
       params.init_image_rgb = init_rgb.data();
@@ -500,6 +512,7 @@ class PipelineDit : public Pipeline {
   const int n_threads_;
   const int vae_tile_size_;
   const bool img2img_enabled_;
+  const bool qwen_turbo_;
 
   void *handle_ = nullptr;
   const dit_engine_api *api_ = nullptr;
