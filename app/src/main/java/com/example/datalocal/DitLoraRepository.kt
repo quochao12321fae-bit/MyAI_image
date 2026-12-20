@@ -87,7 +87,8 @@ class DitLoraRepository(
                     "chatrlabs-omni-turbo-8step-fp32.safetensors"
                 )
                 val hasBrokenPair = file.name in omniPair && !installedNames.containsAll(omniPair)
-                val defaultEnabled = compatibility.first == DitLoraCompatibilityStatus.VERIFIED
+                // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
+                val defaultEnabled = false
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
                 ManagedDitLora(
                     fileName = file.name,
@@ -127,10 +128,9 @@ class DitLoraRepository(
     }
 
     /**
-     * One-time migration for anatomy adapters installed by earlier MyAI builds.
-     * Those builds stored the files but left both the adapter and master switch OFF,
-     * which made a successful download appear unusable. Only known anatomy files
-     * that still pass the Safetensors validator are activated.
+     * Legacy migration hook retained for callers from older builds.
+     * Importing or recognizing an adapter must never silently activate it:
+     * the user must explicitly enable both the adapter and the model-level switch.
      */
     @Synchronized
     fun activatePreviouslyInstalledAnatomyAdapters(): List<String> {
@@ -140,24 +140,10 @@ class DitLoraRepository(
             return emptyList()
         }
 
-        val activated = mutableListOf<String>()
-        list().filter { isKnownAnatomyAdapter(it.fileName) }.forEach { adapter ->
-            val file = File(loraDir, adapter.fileName)
-            if (adapter.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE) return@forEach
-            runCatching { validateSafetensorsLoraHeader(file) }.onSuccess {
-                val itemSettings = payload.optJSONObject(adapter.fileName) ?: JSONObject()
-                itemSettings.put("enabled", true)
-                itemSettings.put("strength", adapter.strength.toDouble())
-                payload.put(adapter.fileName, itemSettings)
-                activated += adapter.fileName
-            }
-        }
-
-        manager.put("enabled", activated.isNotEmpty() || manager.optBoolean("enabled", false))
         manager.put(ANATOMY_ACTIVATION_MIGRATION_KEY, true)
         payload.put(MANAGER_SETTINGS_KEY, manager)
         writeSettingsAtomically(payload)
-        return activated
+        return emptyList()
     }
 
     @Synchronized
@@ -272,8 +258,9 @@ class DitLoraRepository(
     }
 
     private fun shouldActivateAfterExplicitInstall(fileName: String): Boolean {
-        if (!isKnownAnatomyAdapter(fileName)) return false
-        return compatibilityFor(File(loraDir, fileName)).first != DitLoraCompatibilityStatus.INCOMPATIBLE
+        // Installation is not consent to change inference behavior.
+        // Compatibility status only controls whether the user may opt in.
+        return false
     }
 
     @Synchronized
@@ -307,7 +294,7 @@ class DitLoraRepository(
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             published = true
-            val activate = shouldActivateAfterExplicitInstall(destination.name)
+            val activate = false
             val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
             updated += ManagedDitLora(
                 destination.name,
