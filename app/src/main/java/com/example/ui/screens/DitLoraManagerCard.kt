@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
@@ -353,13 +354,20 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     repository.importFromUri(context, uri)
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
-                val importedAdapter = adapters.firstOrNull { it.fileName == importedName }
                 importAnalysis = withContext(Dispatchers.IO) {
                     repository.analyzeModelTargets(importedName)
                 }
-                status = "Đã nhập " + importedName + ". Đã phân tích model đích; adapter vẫn tắt mặc định."
+                useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
+                val importedActive = adapters.firstOrNull { it.fileName == importedName }?.enabled == true && useLoras
+                status = if (importedActive) {
+                    "Đã nhập và bật " + importedName + " cho " + modelName + ". LoRA sẽ được gửi vào lần tạo ảnh tiếp theo."
+                } else {
+                    "Đã nhập " + importedName + " nhưng adapter đang tắt. Hãy kiểm tra trạng thái tương thích trước khi bật."
+                }
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 status = error.message ?: "Không nhập được LoRA."
+                Toast.makeText(context, "Nhập LoRA thất bại: " + status, Toast.LENGTH_LONG).show()
             } finally {
                 busy = false
             }
@@ -430,16 +438,18 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     }
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
+                useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
                 selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
                 status = buildString {
-                    if (completed.isNotEmpty()) append("Đã tải và kiểm tra cấu trúc ${completed.size} LoRA; chưa xác nhận hiệu quả inference.")
+                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Adapter giải phẫu phù hợp với model đang mở đã được chọn và bật; các adapter khác giữ trạng thái riêng.")
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
-                        append("Chưa tải được: ")
+                        append("Tải thất bại: ")
                         append(failures.joinToString(" · "))
                     }
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } finally {
                 progressFlow.value = null
                 busy = false
@@ -469,9 +479,17 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     }
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
-                status = "Đã tải và kiểm tra cấu trúc ${entry.fileName}. LoRA đang tắt; cần xác minh tương thích và hiệu quả inference."
+                useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
+                val selectedAndActive = adapters.firstOrNull { it.fileName == entry.fileName }?.enabled == true && useLoras
+                status = if (selectedAndActive) {
+                    "Đã tải, kiểm tra và bật " + entry.fileName + " cho " + modelName + ". Sẽ áp dụng ở lần tạo ảnh tiếp theo."
+                } else {
+                    "Đã tải " + entry.fileName + ", nhưng adapter chưa được bật cho model này."
+                }
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 status = error.message ?: "Không tải được LoRA."
+                Toast.makeText(context, "Tải LoRA thất bại: " + status, Toast.LENGTH_LONG).show()
             } finally {
                 progressFlow.value = null
                 busy = false
@@ -493,6 +511,16 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     modelName,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            status?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (message.contains("thất bại", ignoreCase = true) ||
+                        message.startsWith("Không") || message.startsWith("Lỗi"))
+                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -730,7 +758,15 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             onClick = { downloadOneCatalogEntry(entry) },
                                             enabled = !busy && !isAlreadyInstalled,
                                             modifier = Modifier.align(Alignment.End)
-                                        ) { Text(if (isAlreadyInstalled) "Đã tải" else "Tải trực tiếp") }
+                                        ) {
+                                            Text(
+                                                when {
+                                                    isAlreadyInstalled -> "Đã tải"
+                                                    entry.category == "Giải phẫu" -> "Tải và bật"
+                                                    else -> "Tải trực tiếp"
+                                                }
+                                            )
+                                        }
                                     }
                                     if (entry.downloadUrl == null && entry.infoUrl != null) {
                                         OutlinedButton(
@@ -886,14 +922,6 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 }
             }
 
-            status?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (it.startsWith("Không")) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
-                )
-            }
         }
     }
 }
