@@ -201,8 +201,8 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `loadActive rejects stacking more than one anatomy adapter`() {
-        val root = createTempDir(prefix = "myai-anatomy-exclusive-")
+    fun `loadActive allows multiple anatomy adapters when user enables them`() {
+        val root = createTempDir(prefix = "myai-anatomy-multi-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             writeMinimalPeftAdapter(
@@ -218,9 +218,15 @@ class DitLoraSharedStorageTest {
             repository.save(repository.list().map { it.copy(enabled = true) })
             repository.setUseLoraEnabled(true)
 
-            val error = runCatching { repository.loadActive() }.exceptionOrNull()
-            assertTrue(error is java.io.IOException)
-            assertTrue(error?.message.orEmpty().contains("Chỉ bật một LoRA giải phẫu"))
+            val active = repository.loadActive()
+            assertEquals(2, active.size)
+            assertEquals(
+                setOf(
+                    "FemaleNudityHelper_-_Qwen_2.1.safetensors",
+                    "Genitalia-Anatomy-2.1-v1.safetensors"
+                ),
+                active.map { it.fileName }.toSet()
+            )
         } finally {
             root.deleteRecursively()
         }
