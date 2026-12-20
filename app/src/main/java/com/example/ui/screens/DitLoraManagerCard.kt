@@ -343,10 +343,16 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
     LaunchedEffect(repository) {
         val loaded = withContext(Dispatchers.IO) {
-            repository.list() to repository.isUseLoraEnabled()
+            val migrated = repository.activatePreviouslyInstalledAnatomyAdapters()
+            Triple(repository.list(), repository.isUseLoraEnabled(), migrated)
         }
         adapters = loaded.first
         useLoras = loaded.second
+        if (loaded.third.isNotEmpty()) {
+            status = "Đã kiểm tra và kích hoạt lại LoRA giải phẫu đã cài từ phiên bản MyAI trước: " +
+                loaded.third.joinToString()
+            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
