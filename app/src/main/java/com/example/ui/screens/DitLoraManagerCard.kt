@@ -497,7 +497,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
                 selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
                 status = buildString {
-                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Adapter đã được xác minh có thể tự bật; adapter giải phẫu đang thử nghiệm như Pussy Concepts vẫn tắt cho đến khi bạn kiểm tra và chủ động bật.")
+                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Adapter đã VERIFIED có thể tự bật; mọi adapter EXPERIMENTAL (bao gồm TheseAlpacas, Tumblr NudeShot và Pussy Concepts) vẫn tắt mặc định cho đến khi bạn kiểm tra và chủ động bật.")
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
                         append("Tải thất bại: ")
