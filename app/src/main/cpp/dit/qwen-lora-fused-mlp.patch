@@ -142,17 +142,17 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +        for (const auto& source : lora_source_tensor_aliases) {
 -        for (auto& kv : lora_tensors) {
              total_lora_tensors_count++;
-+            bool is_skipped = false;
++            bool all_skipped = !source.second.empty();
 +            bool all_applied = !source.second.empty();
 +            for (const auto& runtime_name : source.second) {
-+                if (skipped_incompatible_lora_tensors.find(runtime_name) != skipped_incompatible_lora_tensors.end()) {
-+                    is_skipped = true;
++                if (skipped_incompatible_lora_tensors.find(runtime_name) == skipped_incompatible_lora_tensors.end()) {
++                    all_skipped = false;
 +                }
 +                if (applied_lora_tensors.find(runtime_name) == applied_lora_tensors.end()) {
 +                    all_applied = false;
 +                }
 +            }
-+            if (is_skipped) {
++            if (all_skipped) {
 -            if (skipped_incompatible_lora_tensors.find(kv.first) != skipped_incompatible_lora_tensors.end()) {
                  skipped_lora_tensors_count++;
 +            } else if (all_applied) {
