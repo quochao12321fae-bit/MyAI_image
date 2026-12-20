@@ -10,6 +10,17 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MyAiDao {
 
+    // Reusable image-generation skills
+    @Query("SELECT * FROM generation_skills ORDER BY updatedAt DESC")
+    fun observeGenerationSkills(): Flow<List<GenerationSkillEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGenerationSkill(skill: GenerationSkillEntity)
+
+    @Query("DELETE FROM generation_skills WHERE id = :skillId")
+    suspend fun deleteGenerationSkill(skillId: String)
+
+
     // Conversations
     @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAt DESC")
     fun observeConversations(): Flow<List<ConversationEntity>>
