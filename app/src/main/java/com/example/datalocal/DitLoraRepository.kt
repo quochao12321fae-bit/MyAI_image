@@ -251,9 +251,9 @@ class DitLoraRepository(
             if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
-            val updated = list().toMutableList()
-            // User-imported adapters without an authoritative model target stay OFF
-            // until the user reviews the compatibility warning and enables them.
+            val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
+            // Imported adapters always start OFF, even when the curated source
+            // registry recognizes the target model. Importing is not consent to apply.
             updated += ManagedDitLora(destination.name, false, 1.0f, destination.length())
             save(updated)
             return destination.name
