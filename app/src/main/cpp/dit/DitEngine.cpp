@@ -220,6 +220,21 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   }
   gen.loras = request_loras.empty() ? nullptr : request_loras.data();
   gen.lora_count = static_cast<uint32_t>(request_loras.size());
+  // Explicitly record the request-to-upstream handoff. The upstream loader's
+  // own tensor-match diagnostics are forwarded through forward_log(); this
+  // message only proves that MyAI supplied runtime adapters, not that every
+  // tensor matched or visibly changed the generated image.
+  if (!request_loras.empty() && g_log_cb) {
+    std::string handoff = "[MyAI-LoRA] runtime handoff count=" +
+                          std::to_string(request_loras.size());
+    for (size_t i = 0; i < request_loras.size(); ++i) {
+      const auto &lora = request_loras[i];
+      const char *leaf = std::strrchr(lora.path, '/');
+      handoff += "; " + std::string(leaf ? leaf + 1 : lora.path) +
+                 "@" + std::to_string(lora.multiplier);
+    }
+    g_log_cb(SD_LOG_INFO, handoff.c_str(), g_log_user_data);
+  }
 
   if (params->sample_method && params->sample_method[0])
     gen.sample_params.sample_method = str_to_sample_method(params->sample_method);
