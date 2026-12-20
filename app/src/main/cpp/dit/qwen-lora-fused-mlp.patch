@@ -182,7 +182,7 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 -        if (!at_runntime && applied_lora_tensors_count != compatible_lora_tensors_count) {
 +        // Emit exact adapter coverage during the actual runtime graph as well as
 +        // the preflight sizing pass. MyAI reads the runtime window per generation.
-+        {
++        if (!at_runntime && applied_lora_tensors_count != compatible_lora_tensors_count) {
 -            LOG_WARN("Only (%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
 +            LOG_INFO("(%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
                       applied_lora_tensors_count, compatible_lora_tensors_count, file_path.c_str());
