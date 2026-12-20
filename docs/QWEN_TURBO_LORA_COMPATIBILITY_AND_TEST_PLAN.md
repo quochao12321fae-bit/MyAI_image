@@ -21,6 +21,12 @@ Do not treat shared Transformer module names as proof of equivalent training beh
 | 3D | tiny.london v3 | Qwen Image 2.1 Turbo | Downloadable only as a narrow specialist: aerial London 3D tiles to isometric pixel-art map. Not a general-purpose 3D adapter. |
 | 3D general-purpose | No verified candidate found | Qwen Image 2.1 Turbo | Do not provide a fake download entry. Keep unavailable until a Turbo-trained general 3D adapter is found and tested. |
 
+| Adult anatomy | FemaleNudityHelper | Qwen Image 2.1 Turbo | Turbo-specific instructions call for the exact official 8-step sigmas, Euler and CFG 1.0; experimental in MyAI until the actual tensor counters and fixed-seed visual A/B are reviewed. Trigger tokens are required by the author. |
+| Adult anatomy | Genitalia Anatomy 2.1 v1 | Qwen Image 2.1 Base | Base-targeted source-verified, non-commercial only. Rank 64 / 3,689 training images. |
+| Adult anatomy | Genitalia Anatomy 2.1 v1 | Qwen Image 2.1 Turbo | Experimental; use the checkpoint's official Turbo schedule, but do not claim the Base-trained adapter is visually verified on Turbo. |
+| Adult anatomy | Qwen Image 2.1 Full Body v1 | Qwen Image 2.1 Base | Base-targeted source-verified; rank 16 / alpha 16. Author's 25-step ER-SDE / beta recipe is Base-only. |
+| Adult anatomy | Qwen Image 2.1 Full Body v1 | Qwen Image 2.1 Turbo | Experimental only. Do not transfer the Base 25-step recipe to Turbo; keep Turbo's native 8-step Euler / CFG 1 / official sigma preset. |
+
 ## Required pre-download validation
 
 1. Request only the Safetensors header using an HTTP byte-range request. If the host does not support a safe partial-header request, explain that preflight is unavailable and do not claim pre-download verification.
@@ -40,7 +46,7 @@ For each catalog adapter and target device:
 - Generate a third time with the adapter enabled at strength 0.0.
 - Confirm the strength-0 result matches the baseline deterministically (or within the backend's documented nondeterminism tolerance).
 - Confirm the nonzero-strength result differs from baseline, and inspect a category-specific expected effect. A changed image alone is not sufficient proof of correct effect.
-- Record native logs showing how many adapter tensors/modules were actually matched and applied. Fail the test if the runtime accepts the file but matches zero tensors.
+- Record native per-file logs for applied / compatible and incompatible-skipped tensor counts. MyAI stores these counters in the image provenance when reported; no report remains UNKNOWN. Fail the test if the runtime accepts the file but matches zero tensors.
 - Test both text-to-image and image editing when the adapter claims to support both.
 
 ## Release gate
