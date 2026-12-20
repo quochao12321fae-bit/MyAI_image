@@ -98,6 +98,81 @@ object EngineDiagnosticLogger {
     }
 }
 
+
+/**
+ * Per-file counters emitted by stable-diffusion.cpp's LoRA runtime.
+ * They prove tensor attachment, not semantic correctness of the output image.
+ */
+internal data class NativeLoraTensorStats(
+    val appliedTensorCount: Int,
+    val compatibleTensorCount: Int,
+    val skippedTensorCount: Int,
+    val totalTensorCount: Int
+) {
+    val unmatchedTensorCount: Int
+        get() = (compatibleTensorCount - appliedTensorCount).coerceAtLeast(0)
+    val hasAnyAppliedTensor: Boolean
+        get() = appliedTensorCount > 0
+    val fullyApplied: Boolean
+        get() = appliedTensorCount > 0 &&
+            appliedTensorCount == compatibleTensorCount &&
+            skippedTensorCount == 0
+    val status: String
+        get() = when {
+            appliedTensorCount <= 0 -> "no_tensors_applied"
+            fullyApplied -> "all_compatible_tensors_applied"
+            else -> "partially_applied"
+        }
+}
+
+/**
+ * Parse upstream messages for a specific adapter:
+ *   (x / y) LoRA tensors have been applied, lora_file_path = /.../adapter.safetensors
+ *   (x / y) incompatible LoRA tensors have been skipped, lora_file_path = /.../adapter.safetensors
+ *
+ * No report means UNKNOWN; a successful file handoff is never promoted to
+ * tensor-applied without native evidence.
+ */
+internal fun parseNativeLoraTensorStats(
+    entries: List<DiagnosticLogEntry>,
+    fileName: String
+): NativeLoraTensorStats? {
+    if (fileName.isBlank()) return null
+    val appliedPattern = Regex(
+        """(?:Only\s+)?\((\d+)\s*/\s*(\d+)\)\s+LoRA tensors have been applied,\s*lora_file_path\s*=\s*(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+    val skippedPattern = Regex(
+        """\((\d+)\s*/\s*(\d+)\)\s+incompatible LoRA tensors have been skipped,\s*lora_file_path\s*=\s*(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun matchingStats(pattern: Regex): Pair<Int, Int>? =
+        entries.asSequence()
+            .filter { it.tag == "sd_core" }
+            .mapNotNull { entry ->
+                val match = pattern.find(entry.message) ?: return@mapNotNull null
+                val path = match.groupValues[3].trim().trim('"')
+                val leaf = path.substringAfterLast('/').substringAfterLast('\\')
+                if (leaf != fileName) return@mapNotNull null
+                val count = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                val denominator = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                if (count < 0 || denominator < 0 || count > denominator) return@mapNotNull null
+                entry.timestampMs to (count to denominator)
+            }
+            .maxByOrNull { it.first }
+            ?.second
+
+    val applied = matchingStats(appliedPattern) ?: return null
+    val skipped = matchingStats(skippedPattern)
+    return NativeLoraTensorStats(
+        appliedTensorCount = applied.first,
+        compatibleTensorCount = applied.second,
+        skippedTensorCount = skipped?.first ?: 0,
+        totalTensorCount = skipped?.second ?: applied.second
+    )
+}
+
 enum class LocalDreamConnectionMode(val label: String) {
     EMBEDDED_NATIVE_PROCESS("Option A: Embedded Native Process (libstable_diffusion_core.so)"),
     EXTERNAL_LOCAL_DREAM_HTTP("Option B: Local Dream Backend HTTP (127.0.0.1:8081)")
@@ -733,6 +808,7 @@ class LocalDreamImageSynthesizer(
         onProgress: (GenerationProgress) -> Unit
     ): GenerationOutput = withContext(Dispatchers.IO) {
         val startWallClockMs = SystemClock.elapsedRealtime()
+        val diagnosticWindowStartMs = System.currentTimeMillis()
         val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
         val maxDimension = if (isDit) 2048 else 1024
         val width = request.width.coerceIn(128, maxDimension)
@@ -1053,8 +1129,16 @@ class LocalDreamImageSynthesizer(
             EngineDiagnosticLogger.info("LocalDreamHTTP", "Ảnh gốc đã lưu và xác thực: ${imageFile.length()} bytes; thumbnail=${if (thumbnailReady) "OK" else "bỏ qua"}.")
 
 
-            // Private, local inference receipt. It proves what request was sent and which PNG
-            // was written; it DOES NOT certify semantic correctness or Hexagon utilization.
+            // Parse native per-adapter counters only from this generation's log window.
+            // If the backend does not report them, retain an explicit UNKNOWN state.
+            val generationNativeLogs = EngineDiagnosticLogger.getRecentLogs(150)
+                .filter { it.timestampMs >= diagnosticWindowStartMs && it.tag == "sd_core" }
+            val nativeLoraReports = loraSnapshot.associate { lora ->
+                lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
+            }
+
+            // Private, local inference receipt. Tensor counters prove native matches only;
+            // they do not certify semantic correctness or the visual effect of the LoRA.
             runCatching {
                 val digest = MessageDigest.getInstance("SHA-256")
                 imageFile.inputStream().use { stream ->
@@ -1085,14 +1169,25 @@ class LocalDreamImageSynthesizer(
                     put("lora_master_enabled", loraMasterEnabled)
                     put("loras", org.json.JSONArray().apply {
                         loraSnapshot.forEach { lora ->
+                            val tensorStats = nativeLoraReports[lora.fileName]
                             put(JSONObject().apply {
                                 put("file", lora.fileName)
                                 put("strength", lora.strength.toDouble())
                                 put("compatibility_status", lora.compatibilityStatus.name)
                                 put("submission_status", "sent_to_backend")
-                                // The current native ABI does not return per-adapter tensor-match/apply counts.
-                                put("native_tensor_status", "not_reported")
-                                put("applied", JSONObject.NULL)
+                                put("native_tensor_status", tensorStats?.status ?: "not_reported")
+                                put("applied", tensorStats?.hasAnyAppliedTensor ?: JSONObject.NULL)
+                                put("fully_applied", tensorStats?.fullyApplied ?: JSONObject.NULL)
+                                put("native_tensor_counts", tensorStats?.let { stats ->
+                                    JSONObject().apply {
+                                        put("applied", stats.appliedTensorCount)
+                                        put("compatible", stats.compatibleTensorCount)
+                                        put("unmatched", stats.unmatchedTensorCount)
+                                        put("skipped", stats.skippedTensorCount)
+                                        put("total", stats.totalTensorCount)
+                                    }
+                                } ?: JSONObject.NULL)
+                                // Human-reviewed fixed-seed A/B validation is still required.
                                 put("verified", false)
                             })
                         }
