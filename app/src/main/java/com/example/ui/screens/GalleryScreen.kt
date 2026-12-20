@@ -124,6 +124,7 @@ private data class ImageLoraProvenanceUi(
     val unmatchedTensorCount: Int?,
     val skippedTensorCount: Int?,
     val totalTensorCount: Int?,
+    val unmatchedTensorNames: List<String>,
     val verified: Boolean
 )
 
@@ -163,6 +164,9 @@ private fun readImageProvenance(imagePath: String): ImageProvenanceUi? = runCatc
                         unmatchedTensorCount = counts?.optInt("unmatched"),
                         skippedTensorCount = counts?.optInt("skipped"),
                         totalTensorCount = counts?.optInt("total"),
+                        unmatchedTensorNames = entry.optJSONArray("unmatched_tensor_names")?.let { names ->
+                            (0 until names.length()).mapNotNull { names.optString(it).takeIf(String::isNotBlank) }
+                        }.orEmpty(),
                         verified = entry.optBoolean("verified", false)
                     )
                 )
@@ -842,10 +846,27 @@ fun FullScreenImageDialog(
                                                 }
                                             )
                                             if (lora.appliedTensorCount != null && lora.compatibleTensorCount != null) {
+                                                val appliedPercent = if (lora.compatibleTensorCount > 0) {
+                                                    lora.appliedTensorCount.toDouble() * 100.0 / lora.compatibleTensorCount.toDouble()
+                                                } else 0.0
                                                 ImageInfoLine(
                                                     "Tensor áp dụng",
                                                     "${lora.appliedTensorCount}/${lora.compatibleTensorCount} tương thích"
                                                 )
+                                                ImageInfoLine(
+                                                    "Tỷ lệ áp dụng",
+                                                    String.format(Locale.US, "%.1f%%", appliedPercent)
+                                                )
+                                                if (lora.unmatchedTensorCount != null) {
+                                                    ImageInfoLine("Tensor chưa áp dụng", lora.unmatchedTensorCount.toString())
+                                                }
+                                                if (lora.unmatchedTensorNames.isNotEmpty()) {
+                                                    Text(
+                                                        "Ví dụ tensor chưa khớp: " + lora.unmatchedTensorNames.joinToString(" • "),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                                 if (lora.skippedTensorCount != null && lora.totalTensorCount != null) {
                                                     ImageInfoLine(
                                                         "Tensor bị bỏ qua",
