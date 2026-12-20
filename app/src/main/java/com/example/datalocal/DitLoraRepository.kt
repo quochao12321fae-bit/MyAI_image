@@ -258,13 +258,16 @@ class DitLoraRepository(
         }
     }
 
+    private fun canonicalAnatomyFileName(fileName: String): String =
+        fileName.lowercase().replace(Regex("_\\d+\\.safetensors$"), ".safetensors")
+
     private fun isKnownAnatomyAdapter(fileName: String): Boolean {
-        return fileName.lowercase() in setOf(
+        return canonicalAnatomyFileName(fileName) in setOf(
             "genitalia-anatomy-2.1-v1.safetensors",
             "qwen21_fullbody_pass2_fp16.safetensors",
             "fullbody_pass2_fp16.safetensors",
             "qwen21_fullbody.safetensors",
-            "qwen21_fullbody_pass2_3270469.safetensors"
+            "qwen21_fullbody_pass2.safetensors"
         )
     }
 
@@ -509,8 +512,8 @@ class DitLoraRepository(
         // Anatomy adapters are deliberately assessed per checkpoint. Qwen 2.1
         // Turbo shares the native Qwen architecture, but an adapter trained/tested
         // on Base is never upgraded to VERIFIED for Turbo without visual evidence.
-        when (file.name) {
-            "Genitalia-Anatomy-2.1-v1.safetensors" -> return when (modelId) {
+        when (canonicalAnatomyFileName(file.name)) {
+            "genitalia-anatomy-2.1-v1.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
                     "Nguồn tác giả xác nhận Qwen Image 2.1 Base, T2I và image-conditioned editing. Đây là xác minh model đích từ model card, chưa phải xác minh hiệu quả ảnh trên MyAI."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
@@ -519,7 +522,9 @@ class DitLoraRepository(
                     "Adapter này chỉ dành cho họ Qwen Image 2.1."
             }
             "qwen21_fullbody_pass2_fp16.safetensors",
-            "FullBody_pass2_fp16.safetensors" -> return when (modelId) {
+            "fullbody_pass2_fp16.safetensors",
+            "qwen21_fullbody.safetensors",
+            "qwen21_fullbody_pass2.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
                     "Model card xác nhận adapter được huấn luyện cho Qwen Image 2.1, rank 16/alpha 16. Đây là xác minh nguồn/model đích; MyAI vẫn cần xác minh native tensor matching và hiệu quả bằng ảnh A/B."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
