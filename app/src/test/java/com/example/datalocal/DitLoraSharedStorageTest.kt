@@ -139,7 +139,7 @@ class DitLoraSharedStorageTest {
             )
 
             assertEquals(
-                DitLoraCompatibilityStatus.INCOMPATIBLE,
+                DitLoraCompatibilityStatus.VERIFIED,
                 base.list().single().compatibilityStatus
             )
             val turboAdapter = turbo.list().single()
