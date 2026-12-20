@@ -71,6 +71,34 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `Pussy Concepts stays experimental and disabled on Base and Turbo until native verification`() {
+        val root = createTempDir(prefix = "myai-pussy-concepts-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            File(shared, "pussy_concepts_qwen_image_2.1.safetensors")
+                .writeBytes(ByteArray(512) { 5 })
+
+            val base = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val turbo = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+
+            val baseAdapter = base.list().single()
+            val turboAdapter = turbo.list().single()
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, baseAdapter.compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turboAdapter.compatibilityStatus)
+            assertFalse(baseAdapter.enabled)
+            assertFalse(turboAdapter.enabled)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `legacy per-model adapters migrate into shared directory without deleting source`() {
         val root = createTempDir(prefix = "myai-lora-migration-")
         try {
