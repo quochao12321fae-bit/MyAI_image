@@ -86,4 +86,44 @@ class NativeLoraTensorDiagnosticsTest {
 
         assertNull(report)
     }
+
+    @Test
+    fun reportsPartialQwenTensorCoverageAndUnmatchedSourceKeys() {
+        val report = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 200L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(320 / 384) LoRA tensors have been applied, lora_file_path = /models/pussy_concepts_qwen_image_2.1.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 210L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "[MyAI-LoRA] unmatched tensor keys=64; samples=lora.model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight.lora_down | lora.model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight.lora_up; lora_file_path = /models/pussy_concepts_qwen_image_2.1.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 220L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "[MyAI-LoRA] unmatched tensor keys=2; samples=unrelated; lora_file_path = /models/other.safetensors"
+                )
+            ),
+            "pussy_concepts_qwen_image_2.1.safetensors"
+        )
+
+        assertTrue(report != null)
+        assertEquals(320, report?.appliedTensorCount)
+        assertEquals(384, report?.compatibleTensorCount)
+        assertEquals(64, report?.unmatchedTensorCount)
+        assertEquals(
+            listOf(
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight.lora_down",
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight.lora_up"
+            ),
+            report?.unmatchedTensorNames
+        )
+    }
+
 }
