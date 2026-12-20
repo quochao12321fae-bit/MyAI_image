@@ -250,6 +250,7 @@ class DitLoraRepository(
     private fun isKnownAnatomyAdapter(fileName: String): Boolean {
         return canonicalAnatomyFileName(fileName) in setOf(
             "genitalia-anatomy-2.1-v1.safetensors",
+            "femalenudityhelper - qwen 2.1.safetensors",
             "qwen21_fullbody_pass2_fp16.safetensors",
             "fullbody_pass2_fp16.safetensors",
             "qwen21_fullbody.safetensors",
@@ -522,6 +523,12 @@ class DitLoraRepository(
                         "Model card của tác giả nói hỗ trợ Qwen Image 2.1 Base và Turbo; MyAI chưa xác minh native tensor matching hay hiệu quả ảnh A/B. Tải được không đồng nghĩa mọi tensor đã được áp dụng. Hãy thử riêng, kiểm tra log native và so sánh cùng prompt/seed."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "Adapter này được công bố cho Qwen Image 2.1 Base/Turbo, không phải model hiện tại."
+            }
+            "femalenudityhelper - qwen 2.1.safetensors" -> return when (modelId) {
+                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Danrom công bố adapter cho Qwen 2.1 và yêu cầu đúng sigma preset Turbo 8 bước. MyAI đã cấu hình Euler, CFG 1.0 và toàn bộ 9 sigma boundary chính thức cho model Turbo. Tuy nhiên vẫn cần kiểm tra header/tensor matching sau tải và A/B trên thiết bị; chưa xác minh chất lượng ảnh."
+                else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "FemaleNudityHelper trong MyAI chỉ được mở thử trên Qwen Image 2.1 Turbo với lịch sigma 8 bước riêng."
             }
             "genitalia-anatomy-2.1-v1.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
