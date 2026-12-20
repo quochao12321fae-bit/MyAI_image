@@ -515,15 +515,19 @@ class DitLoraRepository(
         when (canonicalAnatomyFileName(file.name)) {
             "nsfw_qwen_21.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "TheseAlpacas công bố adapter cho Qwen Image 2.1 nhưng khuyến nghị checkpoint và text encoder INT8 ConvRot cùng sampler er_sde/scheduler beta. MyAI chưa tái tạo recipe này hoặc xác minh native tensor matching; chỉ thử trên Base, kiểm tra log số tensor thực áp dụng và A/B cùng prompt/seed."
+                    "TheseAlpacas: thử nghiệm trên Qwen Image 2.1 Base. Tác giả khuyến nghị checkpoint/text encoder INT8 ConvRot, sampler er_sde và scheduler beta; MyAI chưa tái tạo đầy đủ recipe này. Kiểm tra native tensor apply ratio và A/B."
+                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "TheseAlpacas trên Turbo chỉ là thử nghiệm ngoài cấu hình tác giả công bố. Có thể không khớp tensor hoặc cho hiệu quả yếu; kiểm tra native tensor apply ratio và A/B cùng prompt/seed."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "TheseAlpacas chỉ được MyAI mở thử trên Qwen Image 2.1 Base; không áp dụng lên Turbo hoặc model khác."
+                    "TheseAlpacas chỉ được MyAI mở thử trên Qwen Image 2.1 Base/Turbo."
             }
             "tumblr_2.1_v3.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "Tác giả xác nhận base Qwen Image 2.1 nhưng tự báo kết quả 2.1 thiếu ổn định; đây không phải bảo đảm tương thích native hay chất lượng. Chỉ thử Base, kiểm tra tensor apply ratio và A/B cùng prompt/seed."
+                    "Tumblr NudeShot v3 có đích huấn luyện Qwen Image 2.1 Base; tác giả tự báo kết quả thiếu ổn định. Đây không phải bảo đảm native tensor matching hoặc chất lượng. Kiểm tra tensor apply ratio và A/B."
+                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Tumblr NudeShot v3 trên Turbo chưa được tác giả xác nhận; chỉ cho phép thử cùng log tensor apply ratio và A/B. Không xem là tương thích đã xác minh."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "Tumblr NudeShot v3 được mở thử riêng cho Qwen Image 2.1 Base; không áp dụng lên Turbo hoặc model khác."
+                    "Tumblr NudeShot v3 chỉ được MyAI mở thử trên Qwen Image 2.1 Base/Turbo."
             }
             "pussy_concepts_qwen_image_2.1.safetensors" -> return when (modelId) {
                 "qwen_image_2_1", "qwen_image_2_1_turbo" ->
