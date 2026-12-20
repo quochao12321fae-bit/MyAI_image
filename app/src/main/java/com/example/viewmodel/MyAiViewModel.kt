@@ -18,6 +18,7 @@ import com.example.datalocal.ChatMessageEntity
 import com.example.datalocal.ConversationEntity
 import com.example.datalocal.ConversationSummaryEntity
 import com.example.datalocal.GeneratedImageEntity
+import com.example.datalocal.GenerationSkillEntity
 import com.example.datalocal.ExplicitImageFeedback
 import com.example.datalocal.MemoryFactEntity
 import com.example.datalocal.MemoryScope
@@ -289,6 +290,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _generationConfig = MutableStateFlow(GenerationConfigUiState())
     val generationConfig: StateFlow<GenerationConfigUiState> = _generationConfig.asStateFlow()
+    val generationSkills: kotlinx.coroutines.flow.Flow<List<GenerationSkillEntity>> =
+        dao.observeGenerationSkills()
+
 
     private val _loadingModelId = MutableStateFlow<String?>(null)
     val loadingModelId: StateFlow<String?> = _loadingModelId.asStateFlow()
@@ -802,6 +806,86 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _activeConversationId.value = created.id
                 }
             }
+        }
+    }
+
+    // Reusable generation skills. Applying a skill changes only the live form;
+    // saving/overwriting is always an explicit, separate action.
+    fun saveGenerationSkill(name: String, modelId: String, config: GenerationConfigUiState, existingId: String? = null) {
+        val cleanName = name.trim().take(80)
+        if (cleanName.isBlank()) {
+            _statusBannerMessage.value = "Hãy nhập tên Skill trước khi lưu."
+            return
+        }
+        if (modelId != _activeModelId.value) {
+            _statusBannerMessage.value = "Model đang hoạt động đã thay đổi. Không thể lưu Skill cho model khác."
+            return
+        }
+        val now = System.currentTimeMillis()
+        val skill = GenerationSkillEntity(
+            id = existingId ?: java.util.UUID.randomUUID().toString(),
+            name = cleanName,
+            modelId = modelId,
+            prompt = config.prompt,
+            negativePrompt = config.negativePrompt,
+            width = config.width,
+            height = config.height,
+            steps = config.steps,
+            guidanceScale = config.guidanceScale,
+            seedText = config.seedText,
+            useRandomSeed = config.useRandomSeed,
+            sampler = config.sampler,
+            qualityMode = config.qualityMode,
+            editMode = config.editMode.name,
+            editStrength = config.editStrength,
+            cropRatioWidth = config.cropRatioOption?.first,
+            cropRatioHeight = config.cropRatioOption?.second,
+            createdAt = now,
+            updatedAt = now
+        )
+        viewModelScope.launch {
+            runCatching { dao.upsertGenerationSkill(skill) }
+                .onSuccess { _statusBannerMessage.value = if (existingId == null) "Đã lưu Skill “$cleanName”." else "Đã cập nhật Skill “$cleanName”." }
+                .onFailure { _statusBannerMessage.value = "Không lưu được Skill: ${it.message}" }
+        }
+    }
+
+    fun applyGenerationSkill(skill: GenerationSkillEntity): Boolean {
+        if (skill.modelId != _activeModelId.value) {
+            val savedModel = ModelCatalogRegistry.findById(skill.modelId)?.displayName ?: skill.modelId
+            val activeModel = ModelCatalogRegistry.findById(_activeModelId.value)?.displayName ?: _activeModelId.value
+            _statusBannerMessage.value = "Skill này dành cho $savedModel, model hiện tại là $activeModel. Hãy chuyển đúng model trước."
+            return false
+        }
+        val editMode = runCatching { ModelTaskCapability.valueOf(skill.editMode) }
+            .getOrDefault(ModelTaskCapability.IMAGE_TO_IMAGE)
+        _generationConfig.update { current ->
+            current.copy(
+                prompt = skill.prompt,
+                negativePrompt = skill.negativePrompt,
+                width = skill.width,
+                height = skill.height,
+                steps = skill.steps,
+                guidanceScale = skill.guidanceScale,
+                seedText = skill.seedText,
+                useRandomSeed = skill.useRandomSeed,
+                sampler = skill.sampler,
+                qualityMode = skill.qualityMode,
+                editMode = editMode,
+                editStrength = skill.editStrength,
+                cropRatioOption = if (skill.cropRatioWidth != null && skill.cropRatioHeight != null)
+                    skill.cropRatioWidth to skill.cropRatioHeight else null
+                // Keep currently attached reference images; skills never replace user attachments.
+            )
+        }
+        _statusBannerMessage.value = "Đã nạp Skill “${skill.name}” vào form. Chỉnh sửa form không làm đổi Skill đã lưu."
+        return true
+    }
+
+    fun deleteGenerationSkill(skillId: String) {
+        viewModelScope.launch {
+            runCatching { dao.deleteGenerationSkill(skillId) }
+                .onFailure { _statusBannerMessage.value = "Không xóa được Skill: ${it.message}" }
         }
     }
 
