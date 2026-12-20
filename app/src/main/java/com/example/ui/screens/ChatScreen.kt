@@ -942,7 +942,6 @@ fun ChatScreen(
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 config = generationConfig,
                 skills = generationSkills,
-                currentPrompt = draftPrompt,
                 onApplySkill = { skill ->
                     if (viewModel.applyGenerationSkill(skill)) {
                         draftPrompt = skill.prompt
@@ -1826,7 +1825,6 @@ private fun GenerationSkillSection(
     var showSaveDialog by remember { mutableStateOf(false) }
     var skillName by remember { mutableStateOf("") }
     var overwriteTarget by remember { mutableStateOf<GenerationSkillEntity?>(null) }
-    val compatibleSkills = skills.filter { it.modelId == activeModelId }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1954,7 +1952,6 @@ private fun AdvancedParametersSheetContent(
     modelsRootDir: File,
     config: GenerationConfigUiState,
     skills: List<GenerationSkillEntity>,
-    currentPrompt: String,
     onApplySkill: (GenerationSkillEntity) -> Unit,
     onSaveSkill: (String, String?) -> Unit,
     onDeleteSkill: (String) -> Unit,
