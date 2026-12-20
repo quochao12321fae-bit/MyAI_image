@@ -94,6 +94,50 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `abenzerps default PEFT adapter is Base verified and Turbo experimental`() {
+        val root = createTempDir(prefix = "myai-abenzerps-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "qwen-image-2.1-uncensored-lora.safetensors")
+            writeMinimalPeftDefaultAdapter(file)
+
+            val base = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val turbo = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+
+            assertEquals(
+                DitLoraCompatibilityStatus.VERIFIED,
+                base.list().single().compatibilityStatus
+            )
+            assertEquals(
+                DitLoraCompatibilityStatus.EXPERIMENTAL,
+                turbo.list().single().compatibilityStatus
+            )
+            assertFalse(base.list().single().enabled)
+            assertFalse(turbo.list().single().enabled)
+
+            base.save(base.list().map { it.copy(enabled = true, strength = 1.0f) })
+            base.setUseLoraEnabled(true)
+            assertEquals(1, base.loadActive().size)
+
+            val keys = readSafetensorsKeys(file)
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_up"
+            ))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `Pussy Concepts stays experimental and disabled on Base and Turbo until native verification`() {
         val root = createTempDir(prefix = "myai-pussy-concepts-")
         try {
@@ -332,6 +376,44 @@ class DitLoraSharedStorageTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    private fun writeMinimalPeftDefaultAdapter(file: File) {
+        // Mirrors abenzerps: transformer_blocks.N.attn.{to_q,...}.lora_{A,B}.default.weight
+        val prefix = "transformer_blocks.0.attn.to_q"
+        val header = JSONObject().apply {
+            put("$prefix.lora_A.default.weight", JSONObject()
+                .put("dtype", "BF16")
+                .put("shape", JSONArray().put(2).put(4))
+                .put("data_offsets", JSONArray().put(0).put(16)))
+            put("$prefix.lora_B.default.weight", JSONObject()
+                .put("dtype", "BF16")
+                .put("shape", JSONArray().put(4).put(2))
+                .put("data_offsets", JSONArray().put(16).put(32)))
+        }
+        val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawHeader.size % 8) % 8
+        val paddedHeader = rawHeader + ByteArray(padding) { 0x20 }
+        val lengthPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(paddedHeader.size.toLong()).array()
+        file.outputStream().use { output ->
+            output.write(lengthPrefix)
+            output.write(paddedHeader)
+            output.write(ByteArray(32))
+        }
+    }
+
+    private fun readSafetensorsKeys(file: File): Set<String> {
+        val bytes = file.readBytes()
+        val headerLength = ByteBuffer.wrap(bytes, 0, 8)
+            .order(ByteOrder.LITTLE_ENDIAN).long.toInt()
+        val header = JSONObject(
+            String(bytes, 8, headerLength, StandardCharsets.UTF_8).trim()
+        )
+        val keys = mutableSetOf<String>()
+        val iterator = header.keys()
+        while (iterator.hasNext()) keys += iterator.next()
+        return keys
     }
 
     private fun writeMinimalPeftAdapter(file: File) {
