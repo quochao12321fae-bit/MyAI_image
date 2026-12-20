@@ -520,9 +520,9 @@ class DitLoraRepository(
         when (canonicalAnatomyFileName(file.name)) {
             "nsfw_qwen_21.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "TheseAlpacas: thử nghiệm trên Qwen Image 2.1 Base. Tác giả khuyến nghị checkpoint/text encoder INT8 ConvRot, sampler er_sde và scheduler beta; MyAI chưa tái tạo đầy đủ recipe này. Kiểm tra native tensor apply ratio và A/B."
+                    "f23gg / TheseAlpacas (cùng SHA-256): thử nghiệm trên Qwen Image 2.1 Base. Tác giả khuyến nghị checkpoint/text encoder INT8 ConvRot, sampler er_sde và scheduler beta; MyAI chưa tái tạo đầy đủ recipe này. Kiểm tra native tensor apply ratio và A/B."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "TheseAlpacas trên Turbo chỉ là thử nghiệm ngoài cấu hình tác giả công bố. Có thể không khớp tensor hoặc cho hiệu quả yếu; kiểm tra native tensor apply ratio và A/B cùng prompt/seed."
+                    "f23gg / TheseAlpacas có cùng SHA-256; trên Turbo chỉ là thử nghiệm ngoài cấu hình tác giả công bố. Có thể không khớp tensor hoặc cho hiệu quả yếu; kiểm tra native tensor apply ratio và A/B cùng prompt/seed."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "TheseAlpacas chỉ được MyAI mở thử trên Qwen Image 2.1 Base/Turbo."
             }
