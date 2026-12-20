@@ -254,7 +254,7 @@ private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "Giải phẫu",
         title = "FemaleNudityHelper — Qwen 2.1 (Danrom)",
-        moderationLabel = "Chỉ dùng với người trưởng thành · Turbo 8 bước · thử nghiệm",
+        moderationLabel = "Người trưởng thành · Base source-listed · Turbo thử nghiệm",
         fileName = "FemaleNudityHelper_-_Qwen_2.1.safetensors",
         fileInfo = "160.11 MB · T2I + Edit · Turbo-specific sigma preset",
         description = "FemaleNudityHelper cải thiện độ ổn định giải phẫu nữ và texture da trong Qwen 2.1 T2I/Edit; dữ liệu không có mặt nên không nhằm thay đổi khuôn mặt tham chiếu. Tác giả yêu cầu trigger đúng vùng: nipples hoặc pussy; chỉ dùng cả hai khi cả hai vùng thực sự hiện diện. Biến thể hairy pussy là lựa chọn riêng. Tác giả cảnh báo góc nhìn phía sau yếu và Edit đôi khi cần đổi seed. Với Turbo, MyAI dùng 8 bước, Euler, CFG 1.0 và 9 sigma chính thức. Strength mặc định 0.8 do MyAI chọn để thử, không phải thiết lập tác giả xác nhận. Chưa xác minh tensor matching và A/B trên thiết bị. Mirror Hugging Face do cộng đồng lưu trữ; điều khoản license của tác giả chưa được xác minh rõ, vì vậy không dùng thương mại hoặc phân phối lại khi chưa có quyền. Chỉ dùng cho chủ thể trưởng thành có sự đồng thuận.",
