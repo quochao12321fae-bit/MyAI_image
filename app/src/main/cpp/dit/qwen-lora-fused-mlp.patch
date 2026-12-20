@@ -160,7 +160,8 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +            } else {
 +                unmatched_lora_tensors_count++;
 -            } else if (applied_lora_tensors.find(kv.first) == applied_lora_tensors.end()) {
-                 if (!at_runntime) {
+        -        if (!at_runntime && applied_lora_tensors_count != compatible_lora_tensors_count) {
++        if (!at_runntime) {
 +                    LOG_WARN("unused lora tensor |%s|", source.first.c_str());
 +                } else if (unmatched_samples.empty() || unmatched_samples.find(source.first) == std::string::npos) {
 +                    if (unmatched_samples.size() < 150) {
@@ -180,7 +181,8 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 -         * and then again to actually generate a graph to be used */
 -        size_t compatible_lora_tensors_count = total_lora_tensors_count - skipped_lora_tensors_count;
          if (!at_runntime) {
-             LOG_INFO("(%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
+-            LOG_WARN("Only (%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
++            LOG_INFO("(%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
                       applied_lora_tensors_count, compatible_lora_tensors_count, file_path.c_str());
 @@ -986,6 +1088,10 @@
              LOG_WARN("(%lu / %lu) incompatible LoRA tensors have been skipped, lora_file_path = %s",
