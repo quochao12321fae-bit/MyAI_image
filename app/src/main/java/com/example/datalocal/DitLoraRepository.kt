@@ -13,6 +13,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -273,6 +274,7 @@ class DitLoraRepository(
         downloadUrl: String,
         suggestedFileName: String,
         initialStrength: Float = 1.0f,
+        expectedSha256: String? = null,
         onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): String {
         val parsed = runCatching { URL(downloadUrl) }
@@ -345,6 +347,24 @@ class DitLoraRepository(
             if (expectedLength >= 0L && copied != expectedLength) {
                 throw IOException("Tệp tải về chưa đầy đủ. Hãy thử tải lại.")
             }
+            expectedSha256?.takeIf { it.isNotBlank() }?.let { expected ->
+                if (!expected.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
+                    throw IOException("SHA-256 khai báo cho LoRA không hợp lệ.")
+                }
+                val digest = MessageDigest.getInstance("SHA-256")
+                part.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expected, ignoreCase = true)) {
+                    throw IOException("SHA-256 LoRA không khớp nguồn. Tệp bị loại bỏ để tránh nạp weights sai/hỏng.")
+                }
+            }
 
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) {
@@ -415,6 +435,28 @@ class DitLoraRepository(
      */
     private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
+        // Anatomy adapters are deliberately assessed per checkpoint. Qwen 2.1
+        // Turbo shares the native Qwen architecture, but an adapter trained/tested
+        // on Base is never upgraded to VERIFIED for Turbo without visual evidence.
+        when (file.name) {
+            "Genitalia-Anatomy-2.1-v1.safetensors" -> return when (modelId) {
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
+                    "Nguồn tác giả xác nhận Qwen Image 2.1 Base, T2I và image-conditioned editing. Đây là xác minh model đích từ model card, chưa phải xác minh hiệu quả ảnh trên MyAI."
+                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Được huấn luyện cho Qwen Image 2.1 Base. Turbo dùng cùng họ native Qwen nhưng tác giả chưa công bố kiểm thử riêng; chỉ bật để A/B test có kiểm soát."
+                else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Adapter này chỉ dành cho họ Qwen Image 2.1."
+            }
+            "qwen21_fullbody_pass2_fp16.safetensors",
+            "FullBody_pass2_fp16.safetensors" -> return when (modelId) {
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Model card ghi Qwen Image 2.1, rank 16/alpha 16 và strength mẫu 0.8. Kết quả cộng đồng còn nhiều ý kiến trái chiều; MyAI chưa xác minh tensor match/ảnh đầu ra."
+                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Chưa có xác nhận Turbo từ tác giả. Chỉ thử trên Turbo để đo tensor match và so sánh ảnh; không bật mặc định."
+                else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Adapter này chỉ dành cho họ Qwen Image 2.1."
+            }
+        }
         val curated = when (file.name) {
             "Q2.1_Quality_lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" ->
