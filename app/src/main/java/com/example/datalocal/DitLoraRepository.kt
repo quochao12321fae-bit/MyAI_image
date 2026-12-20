@@ -360,7 +360,7 @@ class DitLoraRepository(
                         digest.update(buffer, 0, count)
                     }
                 }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 if (!actual.equals(expected, ignoreCase = true)) {
                     throw IOException("SHA-256 LoRA không khớp nguồn. Tệp bị loại bỏ để tránh nạp weights sai/hỏng.")
                 }
