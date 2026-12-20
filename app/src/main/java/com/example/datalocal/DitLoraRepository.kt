@@ -513,6 +513,13 @@ class DitLoraRepository(
         // Turbo shares the native Qwen architecture, but an adapter trained/tested
         // on Base is never upgraded to VERIFIED for Turbo without visual evidence.
         when (canonicalAnatomyFileName(file.name)) {
+            "pussy_concepts_qwen_image_2.1.safetensors" -> return when (modelId) {
+                "qwen_image_2_1", "qwen_image_2_1_turbo" ->
+                    DitLoraCompatibilityStatus.EXPERIMENTAL to
+                        "Model card của tác giả nói hỗ trợ Qwen Image 2.1 Base và Turbo; MyAI chưa xác minh native tensor matching hay hiệu quả ảnh A/B. Tải được không đồng nghĩa mọi tensor đã được áp dụng. Hãy thử riêng, kiểm tra log native và so sánh cùng prompt/seed."
+                else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Adapter này được công bố cho Qwen Image 2.1 Base/Turbo, không phải model hiện tại."
+            }
             "genitalia-anatomy-2.1-v1.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
                     "Nguồn tác giả xác nhận Qwen Image 2.1 Base, T2I và image-conditioned editing. Đây là xác minh model đích từ model card, chưa phải xác minh hiệu quả ảnh trên MyAI."
