@@ -201,6 +201,32 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `loadActive rejects stacking more than one anatomy adapter`() {
+        val root = createTempDir(prefix = "myai-anatomy-exclusive-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            writeMinimalPeftAdapter(
+                File(shared, "FemaleNudityHelper_-_Qwen_2.1.safetensors")
+            )
+            writeMinimalPeftAdapter(
+                File(shared, "Genitalia-Anatomy-2.1-v1.safetensors")
+            )
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true) })
+            repository.setUseLoraEnabled(true)
+
+            val error = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+            assertTrue(error?.message.orEmpty().contains("Chỉ bật một LoRA giải phẫu"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `TheseAlpacas and Tumblr NudeShot are experimental and disabled on Base and Turbo`() {
         val root = createTempDir(prefix = "myai-nsfw-qwen21-")
         try {
