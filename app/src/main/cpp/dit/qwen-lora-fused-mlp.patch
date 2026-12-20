@@ -179,8 +179,8 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 -         * this function is called once to calculate the required buffer size
 -         * and then again to actually generate a graph to be used */
 -        size_t compatible_lora_tensors_count = total_lora_tensors_count - skipped_lora_tensors_count;
-         if (!at_runntime && applied_lora_tensors_count != compatible_lora_tensors_count) {
-             LOG_WARN("Only (%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
+         if (!at_runntime) {
+             LOG_INFO("(%lu / %lu) LoRA tensors have been applied, lora_file_path = %s",
                       applied_lora_tensors_count, compatible_lora_tensors_count, file_path.c_str());
 @@ -986,6 +1088,10 @@
              LOG_WARN("(%lu / %lu) incompatible LoRA tensors have been skipped, lora_file_path = %s",
