@@ -122,6 +122,39 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `FemaleNudityHelper is Turbo-only experimental and remains disabled by default`() {
+        val root = createTempDir(prefix = "myai-female-nudity-helper-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            File(shared, "FemaleNudityHelper - Qwen 2.1.safetensors")
+                .writeBytes(ByteArray(512) { 17 })
+
+            val base = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val turbo = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+
+            assertEquals(
+                DitLoraCompatibilityStatus.INCOMPATIBLE,
+                base.list().single().compatibilityStatus
+            )
+            val turboAdapter = turbo.list().single()
+            assertEquals(
+                DitLoraCompatibilityStatus.EXPERIMENTAL,
+                turboAdapter.compatibilityStatus
+            )
+            assertFalse(turboAdapter.enabled)
+            assertFalse(turbo.isUseLoraEnabled())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `TheseAlpacas and Tumblr NudeShot are experimental and disabled on Base and Turbo`() {
         val root = createTempDir(prefix = "myai-nsfw-qwen21-")
         try {
