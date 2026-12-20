@@ -449,10 +449,10 @@ class DitLoraRepository(
             }
             "qwen21_fullbody_pass2_fp16.safetensors",
             "FullBody_pass2_fp16.safetensors" -> return when (modelId) {
-                "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "Model card ghi Qwen Image 2.1, rank 16/alpha 16 và strength mẫu 0.8. Kết quả cộng đồng còn nhiều ý kiến trái chiều; MyAI chưa xác minh tensor match/ảnh đầu ra."
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
+                    "Model card xác nhận adapter được huấn luyện cho Qwen Image 2.1, rank 16/alpha 16. Đây là xác minh nguồn/model đích; MyAI vẫn cần xác minh native tensor matching và hiệu quả bằng ảnh A/B."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "Chưa có xác nhận Turbo từ tác giả. Chỉ thử trên Turbo để đo tensor match và so sánh ảnh; không bật mặc định."
+                    "Chưa có xác nhận Turbo từ tác giả. Cho phép thử riêng trên Turbo để đo tensor matching và so sánh ảnh A/B; không coi là tương thích đã xác minh."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "Adapter này chỉ dành cho họ Qwen Image 2.1."
             }
