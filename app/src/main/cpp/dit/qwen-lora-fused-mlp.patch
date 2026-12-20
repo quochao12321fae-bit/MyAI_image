@@ -163,7 +163,7 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
                  if (!at_runntime) {
 +                    LOG_WARN("unused lora tensor |%s|", source.first.c_str());
 +                } else if (unmatched_samples.empty() || unmatched_samples.find(source.first) == std::string::npos) {
-+                    if (unmatched_samples.size() < 260) {
++                    if (unmatched_samples.size() < 150) {
 +                        if (!unmatched_samples.empty()) unmatched_samples += " | ";
 +                        unmatched_samples += source.first;
 +                    }
