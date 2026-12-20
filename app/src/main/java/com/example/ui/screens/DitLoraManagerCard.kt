@@ -927,37 +927,13 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
                                             "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
                                         )
-                                        val anatomyFamily = setOf(
-                                            "genitalia-anatomy-2.1-v1.safetensors",
-                                            "femalenudityhelper_-_qwen_2.1.safetensors",
-                                            "qwen21_fullbody_pass2_fp16.safetensors",
-                                            "fullbody_pass2_fp16.safetensors",
-                                            "qwen21_fullbody.safetensors",
-                                            "qwen21_fullbody_pass2.safetensors",
-                                            "pussy_concepts_qwen_image_2.1.safetensors"
-                                        )
-                                        fun canonicalFamilyName(name: String) =
-                                            name.lowercase().replace(Regex("_\\d+\\.safetensors$"), ".safetensors")
-                                        val switchingAnatomy = enabled &&
-                                            canonicalFamilyName(adapter.fileName) in anatomyFamily
                                         val updated = adapters.map { candidate ->
-                                            val candidateIsAnatomy =
-                                                canonicalFamilyName(candidate.fileName) in anatomyFamily
                                             when {
                                                 adapter.fileName in fusalFamily && candidate.fileName in fusalFamily ->
                                                     candidate.copy(enabled = enabled && candidate.fileName == adapter.fileName)
-                                                switchingAnatomy && candidateIsAnatomy ->
-                                                    candidate.copy(enabled = candidate.fileName == adapter.fileName)
                                                 candidate.fileName == adapter.fileName -> candidate.copy(enabled = enabled)
                                                 else -> candidate
                                             }
-                                        }
-                                        if (switchingAnatomy && adapters.any {
-                                                it.enabled && it.fileName != adapter.fileName &&
-                                                    canonicalFamilyName(it.fileName) in anatomyFamily
-                                            }) {
-                                            status = "Đã bật " + adapter.fileName +
-                                                "; các LoRA giải phẫu khác đã được tắt để kiểm thử riêng."
                                         }
                                         persistAdapters(updated)
                                     }
