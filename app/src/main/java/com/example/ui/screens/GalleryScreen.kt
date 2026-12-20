@@ -65,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.datalocal.GeneratedImageEntity
@@ -105,7 +109,71 @@ import com.example.viewmodel.MyAiViewModel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
+
 import java.util.Locale
+
+private data class ImageLoraProvenanceUi(
+    val fileName: String,
+    val strength: Double,
+    val compatibilityStatus: String,
+    val nativeTensorStatus: String,
+    val applied: Boolean?,
+    val fullyApplied: Boolean?,
+    val appliedTensorCount: Int?,
+    val compatibleTensorCount: Int?,
+    val unmatchedTensorCount: Int?,
+    val skippedTensorCount: Int?,
+    val totalTensorCount: Int?,
+    val verified: Boolean
+)
+
+private data class ImageProvenanceUi(
+    val loraMasterEnabled: Boolean,
+    val loras: List<ImageLoraProvenanceUi>
+)
+
+private fun readImageProvenance(imagePath: String): ImageProvenanceUi? = runCatching {
+    val imageFile = File(imagePath)
+    val receiptFile = File(
+        imageFile.parentFile,
+        imageFile.nameWithoutExtension + ".provenance.json"
+    )
+    if (!receiptFile.isFile || receiptFile.length() !in 1L..(2L * 1024L * 1024L)) {
+        return@runCatching null
+    }
+    val root = JSONObject(receiptFile.readText())
+    val loraArray = root.optJSONArray("loras")
+    val loras = buildList {
+        if (loraArray != null) {
+            for (index in 0 until loraArray.length()) {
+                val entry = loraArray.optJSONObject(index) ?: continue
+                val counts = entry.optJSONObject("native_tensor_counts")
+                val appliedValue = entry.opt("applied")
+                val fullyAppliedValue = entry.opt("fully_applied")
+                add(
+                    ImageLoraProvenanceUi(
+                        fileName = entry.optString("file"),
+                        strength = entry.optDouble("strength", 1.0),
+                        compatibilityStatus = entry.optString("compatibility_status", "UNKNOWN"),
+                        nativeTensorStatus = entry.optString("native_tensor_status", "not_reported"),
+                        applied = appliedValue as? Boolean,
+                        fullyApplied = fullyAppliedValue as? Boolean,
+                        appliedTensorCount = counts?.optInt("applied"),
+                        compatibleTensorCount = counts?.optInt("compatible"),
+                        unmatchedTensorCount = counts?.optInt("unmatched"),
+                        skippedTensorCount = counts?.optInt("skipped"),
+                        totalTensorCount = counts?.optInt("total"),
+                        verified = entry.optBoolean("verified", false)
+                    )
+                )
+            }
+        }
+    }
+    ImageProvenanceUi(
+        loraMasterEnabled = root.optBoolean("lora_master_enabled", false),
+        loras = loras
+    )
+}.getOrNull()
 
 @Composable
 fun GalleryScreen(
@@ -480,6 +548,16 @@ fun FullScreenImageDialog(
     val context = LocalContext.current
     var showOriginalReference by remember { mutableStateOf(false) }
     var showImageInfo by remember { mutableStateOf(false) }
+    var imageProvenance by remember(image.imagePath) { mutableStateOf<ImageProvenanceUi?>(null) }
+    var imageProvenanceLoaded by remember(image.imagePath) { mutableStateOf(false) }
+    LaunchedEffect(showImageInfo, image.imagePath) {
+        if (showImageInfo && !imageProvenanceLoaded) {
+            imageProvenance = withContext(Dispatchers.IO) {
+                readImageProvenance(image.imagePath)
+            }
+            imageProvenanceLoaded = true
+        }
+    }
     var imageScale by remember(image.id, showOriginalReference) { mutableStateOf(1f) }
     var imageOffset by remember(image.id, showOriginalReference) { mutableStateOf(Offset.Zero) }
     val hasOriginalRef = !image.originalReferencePath.isNullOrBlank() &&
@@ -722,6 +800,72 @@ fun FullScreenImageDialog(
                             ImageInfoLine("Seed", image.seed.toString())
                             ImageInfoLine("Chế độ", image.editMode)
                             ImageInfoLine("Thời gian xử lý", "${image.durationMs} ms")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            Text("LoRA của ảnh này", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            when {
+                                !imageProvenanceLoaded -> Text(
+                                    "Đang đọc phiếu LoRA…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                imageProvenance == null -> Text(
+                                    "Ảnh cũ hoặc không có phiếu provenance; không thể khôi phục chính xác LoRA đã dùng.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                imageProvenance!!.loras.isEmpty() -> Text(
+                                    "Không có adapter LoRA nào được gửi cho lần tạo ảnh này.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> {
+                                    ImageInfoLine(
+                                        "Công tắc LoRA tổng",
+                                        if (imageProvenance!!.loraMasterEnabled) "Bật" else "Tắt"
+                                    )
+                                    imageProvenance!!.loras.forEach { lora ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                lora.fileName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            ImageInfoLine("Strength", String.format(Locale.US, "%.2f", lora.strength))
+                                            ImageInfoLine("Tương thích", lora.compatibilityStatus)
+                                            ImageInfoLine(
+                                                "Native tensor",
+                                                when (lora.nativeTensorStatus) {
+                                                    "all_compatible_tensors_applied" -> "Đã áp dụng đủ tensor tương thích"
+                                                    "partially_applied" -> "Chỉ áp dụng một phần"
+                                                    "no_tensors_applied" -> "Không có tensor nào được áp dụng"
+                                                    else -> "Chưa có báo cáo"
+                                                }
+                                            )
+                                            if (lora.appliedTensorCount != null && lora.compatibleTensorCount != null) {
+                                                ImageInfoLine(
+                                                    "Tensor áp dụng",
+                                                    "${lora.appliedTensorCount}/${lora.compatibleTensorCount} tương thích"
+                                                )
+                                                if (lora.skippedTensorCount != null && lora.totalTensorCount != null) {
+                                                    ImageInfoLine(
+                                                        "Tensor bị bỏ qua",
+                                                        "${lora.skippedTensorCount}/${lora.totalTensorCount}"
+                                                    )
+                                                }
+                                            }
+                                            ImageInfoLine(
+                                                "Kiểm chứng hình ảnh",
+                                                if (lora.verified) "Đã kiểm chứng A/B" else "Chưa kiểm chứng bằng A/B"
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        "Tensor được áp dụng không đồng nghĩa chất lượng giải phẫu hoặc hiệu quả hình ảnh đã được xác nhận.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
