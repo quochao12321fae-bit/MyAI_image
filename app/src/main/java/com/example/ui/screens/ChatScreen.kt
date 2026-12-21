@@ -2005,7 +2005,7 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (activeSpec.id == "qwen_image_2_1" || activeSpec.id == "qwen_image_2_1_turbo") {
+        if (activeSpec.id in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 "CHỈNH LoRA",
