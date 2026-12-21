@@ -2503,10 +2503,12 @@ private fun DitLoraQuickControlsCard(
             status = adapter.compatibilityMessage
             return
         }
-        val omniPair = setOf(
-            "chatrlabs-omni-lora-v0.1-bf16.safetensors",
-            "chatrlabs-omni-turbo-8step-fp32.safetensors"
+        val omniBaseFile = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+        val omniTurboFiles = setOf(
+            "chatrlabs-omni-turbo-8step-fp32.safetensors",
+            "chatrlabs-omni-turbo-4step-fp32.safetensors"
         )
+        val isRawUncensoredGguf = modelId == "qwen_image_2_1_uncensored_gguf"
         val qualityFile = "Q2.1_Quality_lora.safetensors"
         val idFile = "Q2.1_id_lora.safetensors"
         val fusalFamily = setOf(
@@ -2516,34 +2518,27 @@ private fun DitLoraQuickControlsCard(
             "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
         )
         val installedNames = adapters.map { it.fileName }.toSet()
-        val pair = when {
-            adapter.fileName in omniPair -> omniPair
-            adapter.fileName == idFile -> setOf(qualityFile, idFile)
-            else -> emptySet()
-        }
-        if (adapter.fileName in omniPair && enabled && !installedNames.containsAll(omniPair)) {
-            status = "Cần tải đủ Omni v0.1 và Turbo companion trong Quản lý LoRA trước khi bật."
+        val isOmniTurbo = adapter.fileName in omniTurboFiles
+        if (isOmniTurbo && enabled && isRawUncensoredGguf &&
+            !installedNames.containsAll(setOf(omniBaseFile, adapter.fileName))) {
+            status = "Model GGUF gốc cần tải cả Omni v0.1 và Turbo adapter đã chọn trước khi bật."
             return
         }
         if (adapter.fileName == idFile && enabled && qualityFile !in installedNames) {
             status = "ID LoRA cần Quality LoRA đã tải trước."
             return
         }
-        val resultingCount = when {
-            adapter.fileName in fusalFamily -> adapters.count { it.enabled && it.fileName !in fusalFamily } + if (enabled) 1 else 0
-            pair.isNotEmpty() -> adapters.count { it.enabled && it.fileName !in pair } + if (enabled) pair.count { it in installedNames } else 0
-            else -> adapters.count { it.enabled && it.fileName != adapter.fileName } + if (enabled) 1 else 0
-        }
-        if (enabled && resultingCount > 8) {
-            status = "Đã đạt giới hạn 8 LoRA hoạt động."
-            return
-        }
-        val updated = adapters.map { item ->
+        val proposed = adapters.map { item ->
             when {
+                isOmniTurbo && item.fileName in omniTurboFiles ->
+                    item.copy(enabled = enabled && item.fileName == adapter.fileName, strength = 1.0f)
+                isOmniTurbo && isRawUncensoredGguf && item.fileName == omniBaseFile && enabled ->
+                    item.copy(enabled = true, strength = 1.0f)
+                isRawUncensoredGguf && adapter.fileName == omniBaseFile &&
+                    !enabled && item.fileName in omniTurboFiles ->
+                    item.copy(enabled = false)
                 adapter.fileName in fusalFamily && item.fileName in fusalFamily ->
                     item.copy(enabled = enabled && item.fileName == adapter.fileName)
-                adapter.fileName in omniPair && item.fileName in omniPair ->
-                    item.copy(enabled = enabled, strength = 1.0f)
                 adapter.fileName == idFile && item.fileName == qualityFile ->
                     item.copy(enabled = enabled, strength = 1.0f)
                 adapter.fileName == idFile && item.fileName == idFile ->
@@ -2551,11 +2546,19 @@ private fun DitLoraQuickControlsCard(
                 adapter.fileName == qualityFile && !enabled && item.fileName == idFile ->
                     item.copy(enabled = false)
                 item.fileName == adapter.fileName ->
-                    item.copy(enabled = enabled)
+                    item.copy(
+                        enabled = enabled,
+                        strength = if (adapter.fileName == omniBaseFile) 1.0f else item.strength
+                    )
                 else -> item
             }
         }
-        persist(updated)
+        val resultingCount = proposed.count { it.enabled }
+        if (resultingCount > 8) {
+            status = "Đã đạt giới hạn 8 LoRA hoạt động."
+            return
+        }
+        persist(proposed)
     }
 
     Card(
@@ -2629,7 +2632,13 @@ private fun DitLoraQuickControlsCard(
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy && adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
+                            enabled = !busy &&
+                                adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
+                                adapter.fileName !in setOf(
+                                    "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+                                    "chatrlabs-omni-turbo-8step-fp32.safetensors",
+                                    "chatrlabs-omni-turbo-4step-fp32.safetensors"
+                                )
                         )
                     }
                 }
