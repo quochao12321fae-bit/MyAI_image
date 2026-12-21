@@ -1354,7 +1354,10 @@ object ModelCatalogRegistry {
             recommendedRamMb = 16384,
             minSnapdragonTier = 3,
             requiresSm8750ForDit = true,
-            supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+            // These checkpoints require the embedded ABI v8 sampler + scheduler
+            // path and the matching local adapter directory. External Local Dream
+            // HTTP servers are not advertised until that protocol is verified.
+            supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU),
             expectedLatencyLabel = "Experimental · depends on device and selected quantization",
             qualityRating = 5,
             speedRating = 4,
