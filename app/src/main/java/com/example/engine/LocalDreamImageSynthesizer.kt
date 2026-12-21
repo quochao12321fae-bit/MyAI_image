@@ -417,12 +417,15 @@ class LocalDreamImageSynthesizer(
         val maxDimension = if (isDit) 2048 else 1024
         val width = request.width.coerceIn(128, maxDimension)
         val height = request.height.coerceIn(128, maxDimension)
-        val totalSteps = request.steps.coerceIn(1, 50)
-        val cfgScale = request.guidanceScale.coerceIn(1.0f, 20.0f)
+        val isQwenTurbo = request.model.id == "qwen_image_2_1_turbo"
+        // Turbo is distilled for one exact recipe. Do not let persisted/custom UI values
+        // accidentally run it as a Base-style schedule.
+        val totalSteps = if (isQwenTurbo) 8 else request.steps.coerceIn(1, 50)
+        val cfgScale = if (isQwenTurbo) 1.0f else request.guidanceScale.coerceIn(1.0f, 20.0f)
         val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
 
         // Map UI sampler labels to the exact Local Dream HTTP scheduler identifiers.
-        val schedulerId = when (request.sampler.trim().lowercase()) {
+        val schedulerId = if (isQwenTurbo) "qwen-image-2.1-turbo" else when (request.sampler.trim().lowercase()) {
             "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
             "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
             "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
