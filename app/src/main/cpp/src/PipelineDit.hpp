@@ -349,9 +349,21 @@ class PipelineDit : public Pipeline {
         throw std::runtime_error("DiT inpaint output size mismatch");
       blendInpaintResult(result.image_data, out_channels, req);
     }
-    // generate() is overridden wholesale here, so the base class's safety pass
-    // never runs on its own; the filter build depends on this call.
-    applySafetyChecker(result.image_data, out_width, out_height, out_channels);
+    // The two explicitly selected Qwen Uncensored checkpoints are designed for
+    // local unrestricted creative generation and their source releases do not
+    // include an output safety checker. Keep MyAI's generic NSFW image blanking
+    // enabled for every other model, but do not silently blank images from these
+    // two dedicated checkpoints after successful native inference.
+    const bool skipGenericSafetyChecker =
+        model_dir_name_ == "qwen_image_2_1_omni" ||
+        model_dir_name_ == "qwen_image_2_1_uncensored_gguf";
+    if (skipGenericSafetyChecker) {
+      QNN_INFO("Skipping generic NSFW output checker for explicitly selected Uncensored Qwen checkpoint.");
+    } else {
+      // generate() is overridden wholesale here, so the base class's safety pass
+      // never runs on its own; the filter build depends on this call.
+      applySafetyChecker(result.image_data, out_width, out_height, out_channels);
+    }
     result.width = out_width;
     result.height = out_height;
     result.channels = out_channels;
