@@ -1377,7 +1377,11 @@ object ModelCatalogRegistry {
             officialSourceUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/omni_v0.2/qwen-image-2.1-omni-v0.2-Q4_K_M.gguf",
             multiFilePackageEntries = QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES,
-            requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES),
+            requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES).map { file ->
+                if (file.fileName == "dit.gguf") file.copy(
+                    expectedSha256 = "aa9d9039e239e5a0d81e5660e1bc4374cc01f65a7fdcec96388b170d48e96a03"
+                ) else file
+            },
             verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750/SM8750P) and newer supported DiT devices; runtime inference still experimental"),
             searchKeywords = listOf("qwen", "qwen-image-2.1", "omni", "uncensored", "nsfw", "q4_k_m", "gguf", "dit", "image editing"),
             parameterSpec = ModelParameterSpec(
@@ -1407,7 +1411,11 @@ object ModelCatalogRegistry {
             officialSourceUrl = "https://huggingface.co/RaymondJ/Qwen-Image-2.1-Uncensored-GGUF",
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/RaymondJ/Qwen-Image-2.1-Uncensored-GGUF/resolve/main/qwen-image-2.1-UC-Q4_K_M.gguf",
             multiFilePackageEntries = QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES,
-            requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES),
+            requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES).map { file ->
+                if (file.fileName == "dit.gguf") file.copy(
+                    expectedSha256 = "e79c8a009f2ecbdb6c70fd663d9aea9ee304a0d91f347e4169a756b8ad141b41"
+                ) else file
+            },
             verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750/SM8750P) and newer supported DiT devices; runtime inference still experimental"),
             searchKeywords = listOf("qwen", "qwen-image-2.1", "uncensored", "gguf", "q4_k_m", "nsfw", "dit", "image editing"),
             parameterSpec = ModelParameterSpec(
