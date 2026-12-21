@@ -161,10 +161,14 @@ fun ModelManagerScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         MyAiTopBar(
-            title = if (selectedTab == ModelManagerTab.UPSCALERS) {
+            title = if (selectedTab == ModelManagerTab.STORAGE) {
+                "Bộ nhớ ứng dụng"
+            } else if (selectedTab == ModelManagerTab.UPSCALERS) {
                 uiCopy(appSettings.appLanguage, "Upscale", "Upscale", "超分")
             } else uiCopy(appSettings.appLanguage, "Mô hình AI", "AI Models", "AI 模型"),
-            subtitle = if (selectedTab == ModelManagerTab.UPSCALERS) {
+            subtitle = if (selectedTab == ModelManagerTab.STORAGE) {
+                "Dung lượng model, LoRA và tệp được MyAI quản lý"
+            } else if (selectedTab == ModelManagerTab.UPSCALERS) {
                 uiCopy(
                     appSettings.appLanguage,
                     "Quản lý model phóng đại ảnh",
@@ -202,7 +206,8 @@ fun ModelManagerScreen(
                 val visibleTabs = listOf(
                     ModelManagerTab.ALL_MODELS,
                     ModelManagerTab.INSTALLED,
-                    ModelManagerTab.UPSCALERS
+                    ModelManagerTab.UPSCALERS,
+                    ModelManagerTab.STORAGE
                 )
                 val visibleSelectedIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)
                 TabRow(
@@ -244,7 +249,7 @@ fun ModelManagerScreen(
                     }
                 }
 
-                if (selectedTab != ModelManagerTab.UPSCALERS) {
+                if (selectedTab != ModelManagerTab.UPSCALERS && selectedTab != ModelManagerTab.STORAGE) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -382,6 +387,16 @@ fun ModelManagerScreen(
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 modifier = Modifier.weight(1f)
             )
+        } else if (selectedTab == ModelManagerTab.STORAGE) {
+            StorageManagerScreen(
+                modelSpecs = allEvaluatedModels.map { it.spec },
+                modelsRootDir = viewModel.downloadManager.modelsRootDir,
+                activeModelId = activeModelId,
+                isBusy = isUpscaling || isGenerating || loadingModelId != null,
+                onDeleteModel = { viewModel.deleteInstalledModel(it) },
+                onDeleteLora = { viewModel.deleteLoraFromAppStorage(it) },
+                modifier = Modifier.weight(1f)
+            )
         } else {
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
@@ -485,7 +500,7 @@ fun ModelManagerScreen(
         }
     }
 
-    val activeDetail = if (selectedTab == ModelManagerTab.UPSCALERS) null else
+    val activeDetail = if (selectedTab == ModelManagerTab.UPSCALERS || selectedTab == ModelManagerTab.STORAGE) null else
         allEvaluatedModels.find { it.spec.id == selectedDetailModelId }
     if (activeDetail != null) {
         ModelDetailDialog(
