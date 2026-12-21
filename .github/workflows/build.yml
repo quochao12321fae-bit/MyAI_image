@@ -5,6 +5,7 @@ on:
     branches:
       - myai-next-localdream
       - feature/qwen21-turbo-lora-validation
+      - feature/qwen21-uncensored-models
   pull_request:
     branches:
       - myai-next-localdream
