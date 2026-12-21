@@ -495,9 +495,9 @@ class DitLoraSharedStorageTest {
         val root = createTempDir(prefix = "myai-omni-turbo-recipes-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
-            val omniBase = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
-            val turbo8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
-            val turbo4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
+            val omniBase = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+            val turbo8 = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
+            val turbo4 = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
             writeMinimalPeftDefaultAdapter(File(shared, turbo8))
             writeMinimalPeftDefaultAdapter(File(shared, turbo4))
 
