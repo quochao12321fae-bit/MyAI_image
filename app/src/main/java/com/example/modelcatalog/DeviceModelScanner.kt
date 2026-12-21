@@ -357,7 +357,9 @@ class DeviceModelScanner(
     }
 
     private fun isValidLocalComponent(file: File, expectedName: String): Boolean {
-        if (!file.isFile || file.length() < MIN_LOCAL_COMPONENT_BYTES) return false
+        if (!file.isFile) return false
+        val minimumBytes = if (expectedName == "tokenizer.json") 512L else MIN_LOCAL_COMPONENT_BYTES
+        if (file.length() < minimumBytes) return false
         return try {
             when (file.extension.lowercase()) {
                 "gguf" -> FileInputStream(file).use { input ->
