@@ -498,7 +498,6 @@ class DitLoraSharedStorageTest {
             val omniBase = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
             val turbo8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
             val turbo4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
-            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
             writeMinimalPeftDefaultAdapter(File(shared, turbo8))
             writeMinimalPeftDefaultAdapter(File(shared, turbo4))
 
@@ -509,13 +508,19 @@ class DitLoraSharedStorageTest {
                 shared
             )
             val rawItems = rawQwen.list().associateBy { it.fileName }
-            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(omniBase).compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo8).compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo4).compatibilityStatus)
 
             // A Turbo adapter is visibly locked until its required Omni companion is installed.
             assertFalse(rawItems.getValue(turbo8).enabled)
             assertTrue(rawItems.getValue(turbo8).compatibilityMessage.contains("thiếu adapter bắt buộc"))
+            rawQwen.save(rawQwen.list().map { item -> item.copy(enabled = item.fileName == turbo8) })
+            rawQwen.setUseLoraEnabled(true)
+            assertTrue(rawQwen.loadActive().isEmpty())
+
+            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                rawQwen.list().first { it.fileName == omniBase }.compatibilityStatus)
             rawQwen.save(rawQwen.list().map { item ->
                 item.copy(enabled = item.fileName == omniBase || item.fileName == turbo8)
             })
