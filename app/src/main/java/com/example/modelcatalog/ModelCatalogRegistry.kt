@@ -710,7 +710,10 @@ object ModelCatalogRegistry {
                 minSnapdragonTier = 3,
                 requiresSm8750ForDit = true,
                 supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
-                capabilities = setOf(ModelTaskCapability.TEXT_TO_IMAGE),
+                capabilities = setOf(
+                    ModelTaskCapability.TEXT_TO_IMAGE,
+                    ModelTaskCapability.IMAGE_TO_IMAGE
+                ),
                 expectedLatencyLabel = "6–10s / 8 steps (Hexagon HTP SM8750+)",
                 qualityRating = 5,
                 speedRating = 5,
