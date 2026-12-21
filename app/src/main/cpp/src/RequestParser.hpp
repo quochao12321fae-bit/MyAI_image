@@ -34,6 +34,7 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
   req.steps = json.value("steps", 20);
   req.cfg = json.value("cfg", 7.5f);
   req.scheduler_type = json.value("scheduler", "dpm");
+  req.noise_scheduler = json.value("noise_scheduler", "");
   req.use_opencl = json.value("use_opencl", false);
   req.show_diffusion_process = json.value("show_diffusion_process", false);
   req.show_diffusion_stride = json.value("show_diffusion_stride", 1);
