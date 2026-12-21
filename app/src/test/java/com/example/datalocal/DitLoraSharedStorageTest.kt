@@ -513,18 +513,13 @@ class DitLoraSharedStorageTest {
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo8).compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo4).compatibilityStatus)
 
-            // A Turbo adapter is locked until its required Omni companion is installed.
-            rawQwen.save(rawQwen.list().map { item ->
-                item.copy(enabled = item.fileName == turbo8)
-            })
-            rawQwen.setUseLoraEnabled(true)
-            val missingCompanion = runCatching { rawQwen.loadActive() }.exceptionOrNull()
-            assertTrue(missingCompanion is java.io.IOException)
-            assertTrue(missingCompanion?.message.orEmpty().contains("Omni v0.1"))
-
+            // A Turbo adapter is visibly locked until its required Omni companion is installed.
+            assertFalse(rawItems.getValue(turbo8).enabled)
+            assertTrue(rawItems.getValue(turbo8).compatibilityMessage.contains("thiếu adapter bắt buộc"))
             rawQwen.save(rawQwen.list().map { item ->
                 item.copy(enabled = item.fileName == omniBase || item.fileName == turbo8)
             })
+            rawQwen.setUseLoraEnabled(true)
             assertEquals(setOf(omniBase, turbo8), rawQwen.loadActive().map { it.fileName }.toSet())
 
             rawQwen.save(rawQwen.list().map { item ->
