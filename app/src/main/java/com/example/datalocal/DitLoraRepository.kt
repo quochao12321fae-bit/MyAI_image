@@ -749,7 +749,7 @@ class DitLoraRepository(
             }
             "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors" -> when (modelId) {
                 "qwen_image_2_1_omni" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Nguồn chỉ benchmark adapter 4 bước trên BF16, chưa xác nhận bản Q4_K_M hay native Android. Dùng Euler, 4 steps, CFG 1.0; phải A/B test.")
+                    "Nguồn chỉ benchmark adapter 4 bước trên BF16, chưa xác nhận bản Q4_K_M hay native Android. Dùng ER-SDE + Simple scheduler, 4 steps, CFG 1.0; phải A/B test.")
                 "qwen_image_2_1" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
                     "Turbo v0.2 4-step được distill trên nền Qwen 2.1 + Omni v0.2. Bật kèm Omni v0.2 strength 1.0; MyAI cộng hai adapter runtime, cần kiểm tra tensor apply và ảnh A/B trên thiết bị.")
                 "qwen_image_2_1_uncensored_gguf" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
