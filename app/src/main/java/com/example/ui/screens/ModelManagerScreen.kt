@@ -811,7 +811,7 @@ private fun DeviceModelScanResultDialog(
                         Text(candidate.transformer.relativePath, style = MaterialTheme.typography.bodySmall)
                         Text(
                             if (candidate.sharedComponentsReady) {
-                                "Đã tìm thấy đủ thành phần phụ trợ tương thích hoặc có sẵn trong Base."
+                                "Đã tìm thấy đủ file phụ trợ; file nằm ngoài MyAI mới chỉ được lập chỉ mục, chưa sao chép vào thư mục chạy."
                             } else {
                                 "Còn thiếu: ${candidate.missingSharedComponents.joinToString().ifBlank { "không rõ" }}"
                             },
