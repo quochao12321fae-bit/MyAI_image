@@ -958,7 +958,8 @@ class LocalDreamImageSynthesizer(
                 put("aspect_ratio", "${width / divisor}:${height / divisor}")
             }
             put("seed", request.seed)
-            put("scheduler", sampleMethod)\n            noiseScheduler?.let { put("noise_scheduler", it) }
+            put("scheduler", sampleMethod)
+            noiseScheduler?.let { put("noise_scheduler", it) }
             put("use_opencl", useOpenCl)
             put("show_diffusion_process", false)
             put("show_diffusion_stride", 1)
@@ -1250,7 +1251,7 @@ class LocalDreamImageSynthesizer(
                     put("backend_type", session.backendTypeFlag)
                     put("prompt", request.prompt)
                     put("negative_prompt", request.negativePrompt)
-                    put("scheduler", schedulerId)
+                    put("scheduler", sampleMethod)
                     put("seed", finalSeed)
                     put("requested_steps", totalSteps)
                     put("reported_progress_steps", finalStepsExecuted)
@@ -1312,7 +1313,7 @@ class LocalDreamImageSynthesizer(
             val diagLog = "SOURCE=LOCAL_DREAM_BACKEND | Mode=${session.connectionMode.name} | " +
                 "Model=${request.model.id} (--type ${session.backendTypeFlag}) | " +
                 "Backend=${session.activeBackend.displayName} | Res=${outWidth}x${outHeight} | " +
-                "Sampler=$schedulerId | Steps=$finalStepsExecuted | CFG=$cfgScale | Seed=$finalSeed | MeasuredWallClockMs=$actualElapsedMs"
+                "Sampler=$sampleMethod | Steps=$finalStepsExecuted | CFG=$cfgScale | Seed=$finalSeed | MeasuredWallClockMs=$actualElapsedMs"
 
             EngineDiagnosticLogger.info("LocalDreamHTTP", diagLog)
             hasPassedGenerationSmokeTest = true
