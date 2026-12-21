@@ -2049,7 +2049,7 @@ private fun AdvancedParametersSheetContent(
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Số bước suy luận (Steps): ${config.steps} (Mặc định model: ${p.defaultSteps})",
+            text = "Số bước cấu hình: ${config.steps} (mặc định model: ${p.defaultSteps}). Turbo LoRA có thể tự cố định số bước khi tạo ảnh.",
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
