@@ -859,7 +859,6 @@ class LocalDreamImageSynthesizer(
         val maxDimension = if (isDit) 2048 else 1024
         val width = request.width.coerceIn(128, maxDimension)
         val height = request.height.coerceIn(128, maxDimension)
-        val isQwenTurbo = request.model.id == "qwen_image_2_1_turbo"
         val ditLoraRepository = if (isDit) DitLoraRepository(
             modelDir = session.modelDir,
             sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
@@ -881,11 +880,6 @@ class LocalDreamImageSynthesizer(
         val hasOmniBaseLora = request.model.id in setOf(
             "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
         ) && "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeDitLoraNames
-        if (hasOmniTurbo8 && hasOmniTurbo4) {
-            throw IllegalArgumentException("Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước.")
-        }
-        val usesTurboLoraSchedule = hasOmniTurbo8 || hasOmniTurbo4
-        val usesOmni35StepRecipe = request.model.id == "qwen_image_2_1_omni" || hasOmniBaseLora
         val recipe = resolveDitSamplingRecipe(
             modelId = request.model.id,
             requestedSteps = request.steps,
