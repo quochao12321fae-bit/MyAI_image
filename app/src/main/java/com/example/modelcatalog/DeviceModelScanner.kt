@@ -99,6 +99,7 @@ class DeviceModelScanner(
         val found = linkedMapOf<String, DiscoveredModelComponent>()
         var visited = 0
         var rootsScanned = 0
+        val counters = ScanCounters { visited = it }
 
         for (rootText in storedRoots) {
             if (rootText !in persisted) {
@@ -118,7 +119,7 @@ class DeviceModelScanner(
                     parentDocumentId = rootDocumentId,
                     relativeParentPath = "",
                     depth = 0,
-                    counters = ScanCounters { visited = it },
+                    counters = counters,
                     output = found,
                     warnings = warnings
                 )
