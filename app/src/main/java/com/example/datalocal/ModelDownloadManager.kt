@@ -282,7 +282,8 @@ class ModelDownloadManager(
      */
     fun verifyModelInstallationOnDisk(
         spec: AiModelSpec,
-        customModelDir: File? = null
+        customModelDir: File? = null,
+        requireDitMarker: Boolean = true
     ): ModelVerificationReport {
         val modelDir = customModelDir ?: getModelDir(spec.id)
         if (!modelDir.exists() || !modelDir.isDirectory) {
@@ -330,6 +331,35 @@ class ModelDownloadManager(
             }
         } else null
 
+        if (manifestJson != null) {
+            val manifestModelId = manifestJson.optString("modelId", "")
+            val manifestBackend = manifestJson.optString("localDreamBackendType", "")
+            if (manifestModelId.isNotBlank() && manifestModelId != spec.id) {
+                return ModelVerificationReport(
+                    modelId = spec.id,
+                    isValid = false,
+                    verifiedFiles = emptyList(),
+                    missingOrInvalidFiles = listOf("model_manifest.json (modelId không khớp: $manifestModelId)"),
+                    totalVerifiedBytes = 0L,
+                    primarySha256 = null,
+                    failureReason = "Manifest thuộc model '$manifestModelId', không phải '${spec.id}'.",
+                    failureCategory = RuntimeFailureReason.CORRUPTED_FILE
+                )
+            }
+            if (manifestBackend.isNotBlank() && manifestBackend != spec.localDreamBackendType) {
+                return ModelVerificationReport(
+                    modelId = spec.id,
+                    isValid = false,
+                    verifiedFiles = emptyList(),
+                    missingOrInvalidFiles = listOf("model_manifest.json (backend không khớp: $manifestBackend)"),
+                    totalVerifiedBytes = 0L,
+                    primarySha256 = null,
+                    failureReason = "Manifest dùng backend '$manifestBackend', không tương thích với '${spec.localDreamBackendType}'.",
+                    failureCategory = RuntimeFailureReason.CORRUPTED_FILE
+                )
+            }
+        }
+
         val filesHashObj = manifestJson?.optJSONObject("filesSha256")
         val filesSizeObj = manifestJson?.optJSONObject("filesSize")
 
@@ -341,7 +371,7 @@ class ModelDownloadManager(
         var firstSha256: String? = null
 
         // Check DiT marker file if required by Local Dream (KLEIN, ZIMAGE, QWEN_IMAGE_2_1, KREA_2_TURBO)
-        if (!spec.ditMarkerFileName.isNullOrBlank()) {
+        if (requireDitMarker && !spec.ditMarkerFileName.isNullOrBlank()) {
             val marker = File(modelDir, spec.ditMarkerFileName)
             if (!marker.isFile) {
                 hasMissingFile = true
@@ -370,11 +400,18 @@ class ModelDownloadManager(
                 val headerBytes = ByteArray(req.expectedMagicHeader.length)
                 val readCount = FileInputStream(weightFile).use { it.read(headerBytes) }
                 val actualHeader = if (readCount > 0) String(headerBytes, 0, readCount, Charsets.US_ASCII) else ""
-                if (actualHeader != req.expectedMagicHeader) {
+                if (readCount != headerBytes.size || actualHeader != req.expectedMagicHeader) {
                     hasCorruptedFile = true
                     invalid.add("${req.fileName} (Sai header '$actualHeader')")
                     continue
                 }
+            }
+
+            val formatError = validateKnownModelFileFormat(weightFile)
+            if (formatError != null) {
+                hasCorruptedFile = true
+                invalid.add("${req.fileName} ($formatError)")
+                continue
             }
 
             val expectedSizeInManifest = filesSizeObj?.optLong(req.fileName, -1L) ?: -1L
@@ -428,6 +465,54 @@ class ModelDownloadManager(
                 failureReason = "Thiếu hoặc lỗi file trọng số: ${invalid.joinToString(", ")}",
                 failureCategory = category
             )
+        }
+    }
+
+    /**
+     * Performs cheap format-level checks before a large model is marked installed.
+     * These checks detect HTML error pages, truncated GGUF/Safetensors files and invalid tokenizer JSON;
+     * they do not replace an upstream SHA-256 checksum or a native load test.
+     */
+    private fun validateKnownModelFileFormat(file: File): String? {
+        return when (file.extension.lowercase()) {
+            "gguf" -> {
+                if (file.length() < 4L) return "GGUF quá ngắn"
+                val magic = ByteArray(4)
+                val read = FileInputStream(file).use { it.read(magic) }
+                if (read != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                    "Sai định dạng GGUF (không có magic GGUF)"
+                } else null
+            }
+            "safetensors" -> {
+                if (file.length() < 10L) return "Safetensors quá ngắn"
+                try {
+                    java.io.RandomAccessFile(file, "r").use { raf ->
+                        val headerLengthBytes = ByteArray(8)
+                        raf.readFully(headerLengthBytes)
+                        val headerLength = java.nio.ByteBuffer.wrap(headerLengthBytes)
+                            .order(java.nio.ByteOrder.LITTLE_ENDIAN).long
+                        if (headerLength < 2L || headerLength > 100L * 1024L * 1024L ||
+                            headerLength > file.length() - 8L) {
+                            return "Header Safetensors không hợp lệ hoặc file bị cắt"
+                        }
+                        val header = ByteArray(headerLength.toInt())
+                        raf.readFully(header)
+                        val parsed = JSONObject(String(header, Charsets.UTF_8))
+                        if (parsed.length() == 0) "Header Safetensors rỗng" else null
+                    }
+                } catch (e: Exception) {
+                    "Không đọc được header Safetensors: ${e.message ?: "lỗi định dạng"}"
+                }
+            }
+            "json" -> {
+                try {
+                    JSONObject(file.readText(Charsets.UTF_8))
+                    null
+                } catch (e: Exception) {
+                    "JSON không hợp lệ: ${e.message ?: "lỗi cú pháp"}"
+                }
+            }
+            else -> null
         }
     }
 
@@ -941,18 +1026,22 @@ class ModelDownloadManager(
                 val matchedReq = if (!resolvedName.isNullOrBlank()) {
                     spec.requiredWeightFiles.firstOrNull { req ->
                         req.fileName.equals(resolvedName, ignoreCase = true) ||
-                            resolvedName.endsWith(req.fileName, ignoreCase = true)
+                            resolvedName.endsWith("/${req.fileName}", ignoreCase = true)
                     }
                 } else null
 
-                val targetReq = matchedReq ?: if (spec.requiredWeightFiles.size == 1) {
+                // Never guess a destination for a multi-file package: a transformer renamed or
+                // selected from a file picker must not silently overwrite llm.gguf / VAE / tokenizer.
+                val targetReq = matchedReq ?: if (spec.requiredWeightFiles.size == 1 && !resolvedName.isNullOrBlank()) {
                     spec.requiredWeightFiles.first()
                 } else {
-                    // If user imported a file whose name wasn't matched and model has multiple files,
-                    // pick the first missing requiredWeightFile, or fallback to first.
-                    spec.requiredWeightFiles.firstOrNull { !File(modelDir, it.fileName).exists() }
-                        ?: spec.requiredWeightFiles.firstOrNull()
-                        ?: return@withContext Result.failure(IllegalStateException("Model không có cấu hình tệp trọng số."))
+                    tempImport.delete()
+                    return@withContext Result.failure(
+                        IllegalArgumentException(
+                            "Không nhận diện được tên file '${resolvedName ?: "(không rõ)"}'. " +
+                                "Hãy chọn đúng tên file trong gói model hoặc nhập ZIP đầy đủ."
+                        )
+                    )
                 }
 
                 val targetFile = File(modelDir, targetReq.fileName)
@@ -965,6 +1054,25 @@ class ModelDownloadManager(
                 }
             }
 
+            // First verify every required component without trusting/creating the completion marker.
+            val preMarkerReport = verifyModelInstallationOnDisk(spec, modelDir, requireDitMarker = false)
+            if (!preMarkerReport.isValid) {
+                updateDownloadState(
+                    spec.id,
+                    ActiveDownloadState(
+                        modelId = spec.id,
+                        state = ModelInstallState.ERROR,
+                        errorMessage = preMarkerReport.failureReason,
+                        failureCategory = preMarkerReport.failureCategory
+                    )
+                )
+                return@withContext Result.failure(
+                    IllegalArgumentException(preMarkerReport.failureReason ?: "Gói model chưa đủ hoặc có file sai định dạng.")
+                )
+            }
+            if (!spec.ditMarkerFileName.isNullOrBlank()) {
+                File(modelDir, spec.ditMarkerFileName).createNewFile()
+            }
             val report = verifyModelInstallationOnDisk(spec, modelDir)
             if (!report.isValid) {
                 updateDownloadState(
