@@ -621,7 +621,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
             }
             try {
                 // Catalog order places Omni main before both Turbo variants.
-                entriesToDownload.forEach { selected ->
+                for (selected in entriesToDownload) {
                     val candidateUrls = listOfNotNull(selected.downloadUrl) + selected.fallbackDownloadUrls
                     var downloaded = false
                     var lastFailure: Exception? = null
