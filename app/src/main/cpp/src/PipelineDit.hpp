@@ -3,7 +3,9 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -45,7 +47,8 @@ class PipelineDit : public Pipeline {
         n_threads_(n_threads),
         vae_tile_size_(vae_tile_size),
         img2img_enabled_(img2img_enabled),
-        qwen_turbo_(std::filesystem::path(model_dir).filename() == "qwen_image_2_1_turbo") {}
+        model_dir_name_(std::filesystem::path(model_dir).filename().string()),
+        qwen_turbo_(model_dir_name_ == "qwen_image_2_1_turbo") {}
 
   ~PipelineDit() override {
     if (ctx_ && api_) api_->destroy(ctx_);
@@ -125,6 +128,34 @@ class PipelineDit : public Pipeline {
       throw std::invalid_argument(
           "too many reference images for this DiT model (maximum " +
           std::to_string(maxNativeReferenceImages()) + ")");
+
+    // ChatR Labs few-step Turbo adapters are model-specific. The Omni checkpoint
+    // already contains the rank-128 Omni adapter merged into the transformer;
+    // only one of the two distilled runtime adapters may be active.
+    const bool hasOmniTurbo8 = std::any_of(
+        req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          return selection.file_name == "chatrlabs-omni-turbo-8step-fp32.safetensors";
+        });
+    const bool hasOmniTurbo4 = std::any_of(
+        req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          return selection.file_name == "chatrlabs-omni-turbo-4step-fp32.safetensors";
+        });
+    if (hasOmniTurbo8 || hasOmniTurbo4) {
+      if (model_dir_name_ != "qwen_image_2_1_omni" &&
+          model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
+        throw std::invalid_argument(
+            "ChatR Labs Omni Turbo adapters are enabled only for the two dedicated Qwen checkpoints");
+      }
+      if (hasOmniTurbo8 && hasOmniTurbo4) {
+        throw std::invalid_argument(
+            "Select either the 8-step or 4-step Omni Turbo adapter, not both");
+      }
+      const int expected_steps = hasOmniTurbo8 ? 8 : 4;
+      if (req.steps != expected_steps || std::abs(req.cfg - 1.0f) > 0.0001f) {
+        throw std::invalid_argument(
+            "Omni Turbo LoRA requires its fixed step count and CFG 1.0");
+      }
+    }
 
     api_->set_preview_interval(
         ctx_, req.show_diffusion_process ? req.show_diffusion_stride : 0);
@@ -216,6 +247,10 @@ class PipelineDit : public Pipeline {
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
     params.sample_method = "euler";
+    // Omni Turbo 8/4-step adapters use the standard Qwen FlowMatch Euler
+    // schedule with shift_terminal=None. Leave custom_sigmas unset so the
+    // native Qwen scheduler computes its default schedule. The official
+    // Qwen Image 2.1 Turbo checkpoint below keeps its own explicit sigma table.
     if (qwen_turbo_) {
       // FemaleNudityHelper explicitly requires the official Qwen Image 2.1
       // Turbo schedule. Keep this tied to the Turbo model directory, not all
@@ -521,6 +556,7 @@ class PipelineDit : public Pipeline {
   const int n_threads_;
   const int vae_tile_size_;
   const bool img2img_enabled_;
+  const std::string model_dir_name_;
   const bool qwen_turbo_;
 
   void *handle_ = nullptr;
