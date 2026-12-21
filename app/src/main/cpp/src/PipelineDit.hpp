@@ -246,7 +246,19 @@ class PipelineDit : public Pipeline {
     params.cfg_scale = qwen_turbo_ ? 1.0f : req.cfg;
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
-    params.sample_method = "euler";
+    // The existing DiT models retain their established Euler behavior. For the
+    // new Omni checkpoint, expose only the model-card-supported ER-SDE or Euler
+    // choices for normal 35-step inference. Turbo adapters always force Euler.
+    std::string effectiveSampleMethod = "euler";
+    if (model_dir_name_ == "qwen_image_2_1_omni" &&
+        !hasOmniTurbo8 && !hasOmniTurbo4) {
+      if (req.scheduler_type != "er_sde" && req.scheduler_type != "euler") {
+        throw std::invalid_argument(
+            "Qwen Omni supports ER-SDE or Euler for standard generation");
+      }
+      effectiveSampleMethod = req.scheduler_type;
+    }
+    params.sample_method = effectiveSampleMethod.c_str();
     // Omni Turbo 8/4-step adapters use the standard Qwen FlowMatch Euler
     // schedule with shift_terminal=None. Leave custom_sigmas unset so the
     // native Qwen scheduler computes its default schedule. The official
