@@ -871,12 +871,16 @@ class LocalDreamImageSynthesizer(
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
-        val hasOmniTurbo8 = isNewQwenUncensoredModel &&
+        val supportsChatRLabsOmniTurbo = request.model.id in setOf(
+            "qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+        )
+        val hasOmniTurbo8 = supportsChatRLabsOmniTurbo &&
             "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" in activeDitLoraNames
-        val hasOmniTurbo4 = isNewQwenUncensoredModel &&
+        val hasOmniTurbo4 = supportsChatRLabsOmniTurbo &&
             "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors" in activeDitLoraNames
-        val hasOmniBaseLora = request.model.id == "qwen_image_2_1_uncensored_gguf" &&
-            "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeDitLoraNames
+        val hasOmniBaseLora = request.model.id in setOf(
+            "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
+        ) && "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeDitLoraNames
         if (hasOmniTurbo8 && hasOmniTurbo4) {
             throw IllegalArgumentException("Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước.")
         }
@@ -896,16 +900,13 @@ class LocalDreamImageSynthesizer(
         }
         val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
 
-        // Official Qwen Turbo and ChatR Labs few-step adapters require Euler.
-        // ChatR Labs' documented FlowMatch recipe uses shift_terminal=None; the
-        // native Qwen DiT path therefore keeps its default FlowMatch sigma schedule
-        // (no custom terminal-stretched sigmas) for these adapter modes.
-        // Local Dream's legacy JSON key "scheduler" is interpreted by the Qwen
-        // native adapter as the sample method. The separate "noise_scheduler"
-        // field selects the sigma schedule in the embedded stable-diffusion.cpp ABI.
+        // The stock Qwen Image 2.1 Turbo checkpoint keeps its original Euler recipe.
+        // ChatR Labs Omni v0.2 workflows use ER-SDE + the "simple" noise scheduler;
+        // on raw Base, Omni v0.2 must accompany the 4/8-step Turbo adapter.
+        // The separate noise_scheduler field is consumed by stable-diffusion.cpp.
         val sampleMethod = when {
-            isQwenTurbo || usesTurboLoraSchedule -> "euler"
-            usesOmni35StepRecipe -> "er_sde"
+            isQwenTurbo -> "euler"
+            usesTurboLoraSchedule || usesOmni35StepRecipe -> "er_sde"
             else -> when (request.sampler.trim().lowercase()) {
                 "er_sde", "ersde" -> "er_sde"
                 "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
@@ -920,9 +921,10 @@ class LocalDreamImageSynthesizer(
                 else -> "dpm" // official Local Dream fallback
             }
         }
-        val noiseScheduler = if (isNewQwenUncensoredModel) "simple" else null
+        val noiseScheduler = if (isNewQwenUncensoredModel || hasOmniBaseLora) "simple" else null
         val effectiveNegativePrompt = when {
-            isNewQwenUncensoredModel && cfgScale > 1.0f && request.negativePrompt.isBlank() -> " "
+            (isNewQwenUncensoredModel || hasOmniBaseLora) &&
+                cfgScale > 1.0f && request.negativePrompt.isBlank() -> " "
             else -> request.negativePrompt
         }
 
