@@ -100,10 +100,10 @@ class ExampleUnitTest {
             assertTrue(model.requiredNativeJniLibs.contains("dit_engine"))
         }
         assertEquals(35, omni.parameterSpec.defaultSteps)
-        assertEquals(5.0f, omni.parameterSpec.defaultGuidanceScale)
+        assertEquals(5.0f, omni.parameterSpec.defaultGuidanceScale, 0.0001f)
         assertEquals("er_sde", omni.parameterSpec.defaultSampler)
         assertEquals(20, uncensoredGguf.parameterSpec.defaultSteps)
-        assertEquals(6.0f, uncensoredGguf.parameterSpec.defaultGuidanceScale)
+        assertEquals(6.0f, uncensoredGguf.parameterSpec.defaultGuidanceScale, 0.0001f)
         assertEquals("euler", uncensoredGguf.parameterSpec.defaultSampler)
 
         // 6. Verify multi-field search queries
