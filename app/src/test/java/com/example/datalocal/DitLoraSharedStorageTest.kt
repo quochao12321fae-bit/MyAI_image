@@ -538,6 +538,21 @@ class DitLoraSharedStorageTest {
             writeMinimalPeftDefaultAdapter(File(shared, turbo8))
             writeMinimalPeftDefaultAdapter(File(shared, turbo4))
 
+            // The regular Qwen Image 2.1 Base checkpoint uses the same raw
+            // transformer recipe: Turbo remains locked until Omni v0.2 is present.
+            val qwenBase = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val baseItemsBeforeOmni = qwenBase.list().associateBy { it.fileName }
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                baseItemsBeforeOmni.getValue(turbo8).compatibilityStatus)
+            assertFalse(baseItemsBeforeOmni.getValue(turbo8).enabled)
+            assertTrue(baseItemsBeforeOmni.getValue(turbo8).compatibilityMessage.contains("thiếu adapter bắt buộc"))
+            qwenBase.save(qwenBase.list().map { item -> item.copy(enabled = item.fileName == turbo8) })
+            qwenBase.setUseLoraEnabled(true)
+            assertTrue(qwenBase.loadActive().isEmpty())
+
             // The RaymondJ checkpoint is the unmodified Qwen base. Turbo needs
             // Omni v0.2 alongside it; the 8-step and 4-step adapters are exclusive.
             val rawQwen = DitLoraRepository(
@@ -563,6 +578,15 @@ class DitLoraSharedStorageTest {
             })
             rawQwen.setUseLoraEnabled(true)
             assertEquals(setOf(omniBase, turbo8), rawQwen.loadActive().map { it.fileName }.toSet())
+
+            // On the regular FP8 Base, the same Omni + Turbo pair becomes eligible
+            // after the companion is installed. This checks repository policy only;
+            // native tensor loading still needs a real device test.
+            qwenBase.save(qwenBase.list().map { item ->
+                item.copy(enabled = item.fileName == omniBase || item.fileName == turbo8)
+            })
+            qwenBase.setUseLoraEnabled(true)
+            assertEquals(setOf(omniBase, turbo8), qwenBase.loadActive().map { it.fileName }.toSet())
 
             rawQwen.save(rawQwen.list().map { item ->
                 item.copy(enabled = item.fileName in setOf(omniBase, turbo8, turbo4))
