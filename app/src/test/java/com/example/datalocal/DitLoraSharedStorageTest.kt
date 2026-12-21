@@ -490,6 +490,69 @@ class DitLoraSharedStorageTest {
         }
     }
 
+    @Test
+    fun `Omni Turbo adapters use distinct safe recipes on merged and original Qwen checkpoints`() {
+        val root = createTempDir(prefix = "myai-omni-turbo-recipes-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val omniBase = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+            val turbo8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
+            val turbo4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
+            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            writeMinimalPeftDefaultAdapter(File(shared, turbo8))
+            writeMinimalPeftDefaultAdapter(File(shared, turbo4))
+
+            // The RaymondJ checkpoint is the unmodified Qwen base. Turbo needs
+            // Omni v0.1 alongside it; the 8-step and 4-step adapters are exclusive.
+            val rawQwen = DitLoraRepository(
+                File(root, "qwen_image_2_1_uncensored_gguf").apply { mkdirs() },
+                shared
+            )
+            val rawItems = rawQwen.list().associateBy { it.fileName }
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(omniBase).compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo8).compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo4).compatibilityStatus)
+
+            // A Turbo adapter is locked until its required Omni companion is installed.
+            rawQwen.save(rawQwen.list().map { item ->
+                item.copy(enabled = item.fileName == turbo8)
+            })
+            rawQwen.setUseLoraEnabled(true)
+            val missingCompanion = runCatching { rawQwen.loadActive() }.exceptionOrNull()
+            assertTrue(missingCompanion is java.io.IOException)
+            assertTrue(missingCompanion?.message.orEmpty().contains("Omni v0.1"))
+
+            rawQwen.save(rawQwen.list().map { item ->
+                item.copy(enabled = item.fileName == omniBase || item.fileName == turbo8)
+            })
+            assertEquals(setOf(omniBase, turbo8), rawQwen.loadActive().map { it.fileName }.toSet())
+
+            rawQwen.save(rawQwen.list().map { item ->
+                item.copy(enabled = item.fileName in setOf(omniBase, turbo8, turbo4))
+            })
+            val bothTurbo = runCatching { rawQwen.loadActive() }.exceptionOrNull()
+            assertTrue(bothTurbo is java.io.IOException)
+            assertTrue(bothTurbo?.message.orEmpty().contains("8 bước hoặc 4 bước"))
+
+            // The ChatR Labs Omni checkpoint has Omni already merged, so the
+            // base adapter is rejected and one Turbo companion works by itself.
+            val mergedOmni = DitLoraRepository(
+                File(root, "qwen_image_2_1_omni").apply { mkdirs() },
+                shared
+            )
+            val mergedItems = mergedOmni.list().associateBy { it.fileName }
+            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE, mergedItems.getValue(omniBase).compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, mergedItems.getValue(turbo8).compatibilityStatus)
+            mergedOmni.save(mergedOmni.list().map { item ->
+                item.copy(enabled = item.fileName == turbo8)
+            })
+            mergedOmni.setUseLoraEnabled(true)
+            assertEquals(listOf(turbo8), mergedOmni.loadActive().map { it.fileName })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun writeMinimalPeftDefaultAdapter(file: File) {
         // Mirrors abenzerps: transformer_blocks.N.attn.{to_q,...}.lora_{A,B}.default.weight
         val prefix = "transformer_blocks.0.attn.to_q"
