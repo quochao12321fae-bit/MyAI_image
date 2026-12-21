@@ -250,11 +250,12 @@ class PipelineDit : public Pipeline {
     // new Omni checkpoint, expose only the model-card-supported ER-SDE or Euler
     // choices for normal 35-step inference. Turbo adapters always force Euler.
     std::string effectiveSampleMethod = "euler";
-    if (model_dir_name_ == "qwen_image_2_1_omni" &&
+    if ((model_dir_name_ == "qwen_image_2_1_omni" ||
+         model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
         !hasOmniTurbo8 && !hasOmniTurbo4) {
       if (req.scheduler_type != "er_sde" && req.scheduler_type != "euler") {
         throw std::invalid_argument(
-            "Qwen Omni supports ER-SDE or Euler for standard generation");
+            "Qwen Uncensored checkpoints support ER-SDE or Euler for standard generation");
       }
       effectiveSampleMethod = req.scheduler_type;
     }
