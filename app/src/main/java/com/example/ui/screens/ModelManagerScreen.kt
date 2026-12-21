@@ -522,6 +522,14 @@ fun ModelManagerScreen(
             }
         )
     }
+    deviceModelScanReport?.let { report ->
+        DeviceModelScanResultDialog(
+            report = report,
+            onDismiss = { viewModel.dismissDeviceModelScanReport() }
+        )
+    }
+
+
 }
 
 @Composable
@@ -779,13 +787,6 @@ private fun MinimalModelCatalogCard(
             }
         }
     }
-    deviceModelScanReport?.let { report ->
-        DeviceModelScanResultDialog(
-            report = report,
-            onDismiss = { viewModel.dismissDeviceModelScanReport() }
-        )
-    }
-
 }
 
 
