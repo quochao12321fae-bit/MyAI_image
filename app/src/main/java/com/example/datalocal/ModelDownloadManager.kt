@@ -398,9 +398,10 @@ class ModelDownloadManager(
             }
 
             val expectedShaInManifest = filesHashObj?.optString(req.fileName, "") ?: ""
-            if (expectedShaInManifest.isNotBlank()) {
+            val expectedSha = expectedShaInManifest.ifBlank { req.expectedSha256.orEmpty() }
+            if (expectedSha.isNotBlank()) {
                 val actualSha = computeFileSha256(weightFile)
-                if (!expectedShaInManifest.equals(actualSha, ignoreCase = true)) {
+                if (!expectedSha.equals(actualSha, ignoreCase = true)) {
                     hasCorruptedFile = true
                     invalid.add("${req.fileName} (Sai SHA-256)")
                     continue
@@ -569,9 +570,17 @@ class ModelDownloadManager(
                             "Unsafe model destination filename: $local"
                         }
                         val destFile = File(modelDir, local)
+                        val requiredFile = spec.requiredWeightFiles.firstOrNull { it.fileName == local }
+                        val expectedSha = requiredFile?.expectedSha256?.takeIf { it.isNotBlank() }
                         if (destFile.exists() && destFile.length() > 1024L) {
-                            completedBytes += destFile.length()
-                            continue
+                            val existingIsValid = expectedSha == null ||
+                                expectedSha.equals(computeFileSha256(destFile), ignoreCase = true)
+                            if (existingIsValid) {
+                                completedBytes += destFile.length()
+                                continue
+                            }
+                            // A checksum-pinned file must not be silently reused after a failed install.
+                            if (!destFile.delete()) throw IOException("Không thể xóa file model sai SHA-256: $local")
                         }
                         val partFile = File(stagingDir, "$local.part")
                         val fileUrl = "$base/$remote"
@@ -581,6 +590,11 @@ class ModelDownloadManager(
                             spec = spec,
                             baseOffsetBytes = completedBytes
                         )
+                        if (expectedSha != null &&
+                            !expectedSha.equals(computeFileSha256(partFile), ignoreCase = true)) {
+                            partFile.delete()
+                            throw IOException("Sai SHA-256 của $local. Tệp tải không khớp checksum từ nhà phát hành.")
+                        }
                         if (destFile.exists()) destFile.delete()
                         if (!partFile.renameTo(destFile)) {
                             partFile.copyTo(destFile, overwrite = true)
