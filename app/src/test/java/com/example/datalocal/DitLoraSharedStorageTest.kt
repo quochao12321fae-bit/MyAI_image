@@ -22,7 +22,7 @@ class DitLoraSharedStorageTest {
     fun `Base and Turbo share adapter bytes but keep independent settings`() {
         val root = createTempDir(prefix = "myai-shared-lora-")
         try {
-            val shared = File(root, "shared_dit_loras/adapters")
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
             val turboDir = File(root, "qwen_image_2_1_turbo").apply { mkdirs() }
             File(shared, "sample-qwen.safetensors").apply {
@@ -65,6 +65,30 @@ class DitLoraSharedStorageTest {
             assertFalse(turbo.list().single().enabled)
             assertEquals(0.8f, base.list().single().strength, 0.0001f)
             assertEquals(1.0f, turbo.list().single().strength, 0.0001f)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `Mayradai Turbo ID requires Quality companion at strength one`() {
+        val root = createTempDir(prefix = "myai-mayradai-pair-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            writeMinimalPeftAdapter(File(shared, "Q2.1_Quality_lora.safetensors"))
+            writeMinimalPeftAdapter(File(shared, "Q2.1_id_lora.safetensors"))
+            val repository = DitLoraRepository(File(root, "qwen_image_2_1_turbo").apply { mkdirs() }, shared)
+            repository.save(repository.list().map { item ->
+                item.copy(enabled = true, strength = if (item.fileName == "Q2.1_Quality_lora.safetensors") 0.8f else 0.6f)
+            })
+            repository.setUseLoraEnabled(true)
+            val wrongStrength = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(wrongStrength is java.io.IOException)
+            assertTrue(wrongStrength?.message.orEmpty().contains("strength 1.00"))
+            repository.save(repository.list().map { item ->
+                item.copy(enabled = true, strength = if (item.fileName == "Q2.1_Quality_lora.safetensors") 1.0f else 0.6f)
+            })
+            assertEquals(2, repository.loadActive().size)
         } finally {
             root.deleteRecursively()
         }
@@ -173,6 +197,19 @@ class DitLoraSharedStorageTest {
             assertTrue(keys.contains(
                 "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_up"
             ))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `duplicate imported f23gg filename keeps the meaningful model version suffix`() {
+        val root = createTempDir(prefix = "myai-f23gg-duplicate-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            writeMinimalPeftDefaultAdapter(File(shared, "nsfw_qwen_21_1.safetensors"))
+            val repository = DitLoraRepository(File(root, "qwen_image_2_1").apply { mkdirs() }, shared)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, repository.list().single().compatibilityStatus)
         } finally {
             root.deleteRecursively()
         }

@@ -188,8 +188,7 @@ jobs:
           retention-days: 14
 
       - name: Run unit tests
-        # Keep test failures visible, but do not discard an APK that assembled successfully.
-        continue-on-error: true
+        # LoRA compatibility and native tensor diagnostics are release gates.
         shell: bash
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 

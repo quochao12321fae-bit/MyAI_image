@@ -165,6 +165,15 @@ class DitLoraRepository(
             throw IOException("Không thể áp dụng ${it.fileName}: ${it.compatibilityMessage}")
         }
         val activeNames = active.map { it.fileName }.toSet()
+        // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
+        // Do not silently run a materially different single-adapter configuration.
+        if (modelDir.name == "qwen_image_2_1_turbo" && "q2.1_id_lora.safetensors" in activeNames) {
+            val quality = active.firstOrNull { it.fileName.equals("q2.1_quality_lora.safetensors", ignoreCase = true) }
+                ?: throw IOException("Mayradai ID cần bật đồng thời Q2.1_Quality_lora.safetensors trên Qwen Turbo.")
+            if (kotlin.math.abs(quality.strength - 1.0f) > 0.0001f) {
+                throw IOException("Mayradai ID yêu cầu Quality LoRA ở strength 1.00; hiện tại là " + quality.strength + ".")
+            }
+        }
         val fusalFamily = setOf(
             "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
             "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
@@ -244,8 +253,22 @@ class DitLoraRepository(
         }
     }
 
-    private fun canonicalAnatomyFileName(fileName: String): String =
-        fileName.lowercase().replace(Regex("_\\d+\\.safetensors$"), ".safetensors")
+    private fun canonicalAnatomyFileName(fileName: String): String {
+        val normalized = fileName.lowercase()
+        val known = setOf(
+            "nsfw_qwen_21.safetensors", "tumblr_2.1_v3.safetensors",
+            "genitalia-anatomy-2.1-v1.safetensors", "femalenudityhelper_-_qwen_2.1.safetensors",
+            "qwen21_fullbody_pass2_fp16.safetensors", "fullbody_pass2_fp16.safetensors",
+            "qwen21_fullbody.safetensors", "qwen21_fullbody_pass2.safetensors",
+            "pussy_concepts_qwen_image_2.1.safetensors"
+        )
+        if (normalized in known) return normalized
+        // uniqueDestination appends _1, _2, ... only for duplicate imports.
+        // Preserve meaningful version digits such as _21 in nsfw_qwen_21.
+        val duplicate = Regex("^(.*)_([1-9][0-9]*)\\.safetensors$").matchEntire(normalized)
+        val candidate = duplicate?.groupValues?.get(1)?.plus(".safetensors")
+        return candidate?.takeIf { it in known } ?: normalized
+    }
 
     private fun isKnownAnatomyAdapter(fileName: String): Boolean {
         return canonicalAnatomyFileName(fileName) in setOf(
@@ -552,8 +575,8 @@ class DitLoraRepository(
                     "Adapter này chỉ dành cho họ Qwen Image 2.1."
             }
         }
-        val curated = when (file.name) {
-            "Q2.1_Quality_lora.safetensors" -> when (modelId) {
+        val curated = when (file.name.lowercase()) {
+            "q2.1_quality_lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" ->
                     Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
                         "Adapter Quality được công bố/huấn luyện cho Qwen Image 2.1 Base.")
@@ -563,9 +586,9 @@ class DitLoraRepository(
                 else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
                     "Adapter chỉ dành cho Qwen Image 2.1 Base hoặc thử nghiệm trên Turbo.")
             }
-            "Q2.1_id_lora.safetensors" ->
+            "q2.1_id_lora.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
-                    "Được huấn luyện cho Qwen Image 2.1 Turbo. Có thể bật độc lập; tác giả khuyến nghị phối hợp Quality LoRA cho quy trình ID cụ thể.")
+                    "Được huấn luyện cho Qwen Image 2.1 Turbo. Quy trình tác giả dùng kèm Quality LoRA ở strength 1.0; MyAI yêu cầu cấu hình đó để tránh kết quả sai khác.")
             "qwen-image-2.1-uncensored-lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" -> Triple(
                     setOf("qwen_image_2_1"),
@@ -602,10 +625,10 @@ class DitLoraRepository(
             "nicegirls_v2_qwen21.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
                     "LoRA được công bố cho Qwen Image 2.1 Base.")
-            "2anime-QwenImage2.1.safetensors",
+            "2anime-qwenimage2.1.safetensors",
             "genshintcg_style_st4000.safetensors",
-            "Qwen2.1_Anime_consistency.safetensors",
-            "Qwen2.1_Anything2RealCharacters.safetensors",
+            "qwen2.1_anime_consistency.safetensors",
+            "qwen2.1_anything2realcharacters.safetensors",
             "zzz_style_v1.7_4000.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
                     "Được công bố cho Qwen Image 2.1 Base nhưng có giới hạn hoặc cấu hình riêng; cần kiểm tra tensor match trên MyAI.")

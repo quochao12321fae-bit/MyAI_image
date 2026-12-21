@@ -60,11 +60,18 @@ private val ANATOMY_LORA_FILE_NAMES = setOf(
     "fullbody_pass2_fp16.safetensors",
     "qwen21_fullbody.safetensors",
     "qwen21_fullbody_pass2.safetensors",
-    "pussy_concepts_qwen_image_2.1.safetensors"
+    "pussy_concepts_qwen_image_2.1.safetensors",
+    "nsfw_qwen_21.safetensors",
+    "tumblr_2.1_v3.safetensors"
 )
 
-private fun isAnatomyLoraFile(fileName: String): Boolean =
-    fileName.lowercase().replace(Regex("_\\d+\\.safetensors$"), ".safetensors") in ANATOMY_LORA_FILE_NAMES
+private fun isAnatomyLoraFile(fileName: String): Boolean {
+    val normalized = fileName.lowercase()
+    if (normalized in ANATOMY_LORA_FILE_NAMES) return true
+    val duplicate = Regex("^(.*)_([1-9][0-9]*)\\.safetensors$").matchEntire(normalized)
+    val base = duplicate?.groupValues?.get(1)?.plus(".safetensors")
+    return base in ANATOMY_LORA_FILE_NAMES
+}
 
 private data class DitLoraDownloadProgress(
     val fileName: String,
@@ -111,7 +118,7 @@ private val DIT_LORA_CATALOG = listOf(
         title = "Mayradai ID LoRA — giữ góc đầu khi thay mặt",
         fileName = "Q2.1_id_lora.safetensors",
         fileInfo = "59 MB · rank 16 · Turbo-trained · khuyến nghị Quality LoRA · strength 0.6",
-        description = "Chuyên thay mặt/đầu trong ảnh chỉnh sửa. Tác giả huấn luyện ID trên Turbo cùng Quality LoRA ở strength 1.0; MyAI cho phép bật riêng adapter ID, nhưng kết quả có thể khác cấu hình gốc của tác giả. Strength ID 0.6. Chỉ dùng ảnh người đã đồng ý cho chỉnh sửa; không dùng để giả mạo hoặc quấy rối.",
+        description = "Chuyên thay mặt/đầu trong ảnh chỉnh sửa. Tác giả huấn luyện ID trên Turbo cùng Quality LoRA ở strength 1.0; MyAI yêu cầu bật kèm Quality LoRA ở strength 1.0 để bám cấu hình tác giả. Strength ID 0.6. Chỉ dùng ảnh người đã đồng ý cho chỉnh sửa; không dùng để giả mạo hoặc quấy rối.",
         downloadUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora/resolve/main/Q2.1_id_lora.safetensors?download=true",
         infoUrl = "https://huggingface.co/Mayradai/Qwen2.1_quality_lora",
         initialStrength = 0.6f,
@@ -952,28 +959,44 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                 onCheckedChange = { enabled ->
                                     if (adapter.compatibilityStatus == com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE) {
                                         status = adapter.compatibilityMessage
-                                    } else if (enabled && !adapter.enabled && selectedCount >= 8) {
-                                        status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
                                     } else {
-                                        val omniPair = setOf(
-                                            "chatrlabs-omni-lora-v0.1-bf16.safetensors",
-                                            "chatrlabs-omni-turbo-8step-fp32.safetensors"
-                                        )
-                                        val fusalFamily = setOf(
-                                            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
-                                            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
-                                            "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
-                                            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
-                                        )
-                                        val updated = adapters.map { candidate ->
-                                            when {
-                                                adapter.fileName in fusalFamily && candidate.fileName in fusalFamily ->
-                                                    candidate.copy(enabled = enabled && candidate.fileName == adapter.fileName)
-                                                candidate.fileName == adapter.fileName -> candidate.copy(enabled = enabled)
-                                                else -> candidate
+                                        val qualityName = "Q2.1_Quality_lora.safetensors"
+                                        val idName = "Q2.1_id_lora.safetensors"
+                                        val enablingIdNeedsQuality = modelId == "qwen_image_2_1_turbo" &&
+                                            adapter.fileName.equals(idName, ignoreCase = true) && enabled &&
+                                            adapters.none { it.fileName.equals(qualityName, ignoreCase = true) }
+                                        val extraSlots = if (modelId == "qwen_image_2_1_turbo" &&
+                                            adapter.fileName.equals(idName, ignoreCase = true) && enabled &&
+                                            adapters.none { it.fileName.equals(qualityName, true) && it.enabled }) 2 else 1
+                                        if (enablingIdNeedsQuality) {
+                                            status = "Cần tải Q2.1_Quality_lora.safetensors trước khi bật Mayradai ID."
+                                        } else if (enabled && !adapter.enabled && selectedCount + extraSlots > 8) {
+                                            status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
+                                        } else {
+                                            val fusalFamily = setOf(
+                                                "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+                                                "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+                                                "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+                                                "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
+                                            )
+                                            val updated = adapters.map { candidate ->
+                                                when {
+                                                    adapter.fileName in fusalFamily && candidate.fileName in fusalFamily ->
+                                                        candidate.copy(enabled = enabled && candidate.fileName == adapter.fileName)
+                                                    modelId == "qwen_image_2_1_turbo" &&
+                                                        adapter.fileName.equals(idName, true) && enabled &&
+                                                        candidate.fileName.equals(qualityName, true) ->
+                                                        candidate.copy(enabled = true, strength = 1.0f)
+                                                    modelId == "qwen_image_2_1_turbo" &&
+                                                        adapter.fileName.equals(qualityName, true) && !enabled &&
+                                                        candidate.fileName.equals(idName, true) ->
+                                                        candidate.copy(enabled = false)
+                                                    candidate.fileName == adapter.fileName -> candidate.copy(enabled = enabled)
+                                                    else -> candidate
+                                                }
                                             }
+                                            persistAdapters(updated)
                                         }
-                                        persistAdapters(updated)
                                     }
                                 }
                             )
