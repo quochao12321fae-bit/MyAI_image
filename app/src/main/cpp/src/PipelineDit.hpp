@@ -134,11 +134,11 @@ class PipelineDit : public Pipeline {
     // only one of the two distilled runtime adapters may be active.
     const bool hasOmniTurbo8 = std::any_of(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return selection.file_name == "chatrlabs-omni-turbo-8step-fp32.safetensors";
+          return selection.file_name == "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors";
         });
     const bool hasOmniTurbo4 = std::any_of(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return selection.file_name == "chatrlabs-omni-turbo-4step-fp32.safetensors";
+          return selection.file_name == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors";
         });
     if (hasOmniTurbo8 || hasOmniTurbo4) {
       if (model_dir_name_ != "qwen_image_2_1_omni" &&
