@@ -32,10 +32,10 @@ This branch adds two isolated Qwen Image 2.1 community checkpoints and their dow
 - This is the original Qwen Image 2.1 base transformer in GGUF format, not an Omni v0.2 fine-tune. The publisher states there is no built-in safety checker in this release; that does not mean the weights are an NSFW-trained fine-tune.
 - Uses the same Qwen3-VL encoder, vision projection, tokenizer and Qwen Image 2.1 VAE files as MyAI's existing Qwen package.
 - Dedicated storage ID: `qwen_image_2_1_uncensored_gguf`.
-- Default original-base recipe (without Omni adapters): 20 steps, CFG 6.0, Euler.
+- Default original-base recipe (without Omni adapters): 20 steps, CFG 6.0, Euler with the Simple noise scheduler. When CFG is above 1.0 and the negative prompt is blank, MyAI sends a single space to activate True CFG.
 - If using the Omni v0.2 recipe on this original base:
   1. Install and enable `chatrlabs-omni-lora-v0.2-bf16.safetensors` at strength 1.0.
-  2. For standard generation, MyAI selects 35 steps, CFG 5.0, ER-SDE.
+  2. For standard generation, MyAI selects 35 steps, CFG 5.0, ER-SDE + Simple noise scheduler.
   3. For Turbo, also enable exactly one matching v0.2 Turbo companion at strength 1.0: 8 steps or 4 steps, CFG 1.0, Euler.
 - The original-base path passes Omni v0.2 + one Turbo companion as two native runtime LoRAs. The publisher's documented recipe fuses Omni into the base before applying Turbo. The Android engine does not rewrite the GGUF file to physically fuse Omni, so this additive native composition remains experimental until tensor-application and image A/B tests confirm equivalence.
 - The LoRA UI and repository prevent a Turbo adapter from being enabled without the Omni base companion, prevent both 4/8-step adapters from being enabled together, and keep all adapter choices opt-in.
@@ -59,9 +59,9 @@ The v0.2 model card documents standard generation at 35 steps / CFG 5 and the ma
 - Every download stays in its own model directory; the original Qwen Base and Turbo directories are unchanged.
 - Transformer SHA-256 values are pinned and verified before installation is accepted. LoRA SHA-256 values are pinned and verified by the LoRA downloader. All Safetensors adapters are structurally validated and Qwen PEFT keys are normalized before native generation.
 - The C++ pipeline checks the selected v0.2 Turbo filename, enforces steps/CFG and rejects using both step adapters at once. The original Qwen Turbo model's custom sigma table is unchanged.
-- Native ABI currently exposes `sample_method` and optional `custom_sigmas`, but does not expose a separate scheduler or a dedicated `shift_terminal` field. MyAI selects the model-card sampler and leaves the FlowMatch default path for Turbo. Exact scheduler parity therefore still requires device A/B validation against the publisher's Diffusers/ComfyUI recipe.
-- The app verifies Safetensors tensor structure before activating LoRAs. Native log counters (applied/compatible/skipped tensors) and fixed-prompt/fixed-seed image comparisons remain necessary before upgrading EXPERIMENTAL to VERIFIED.
-- External Local Dream HTTP mode must be tested separately: the remote service must share the same model directory and support the `loras` field, it cannot be assumed from successful request handoff alone.
+- The native ABI was extended to pass `sample_method` and a separate noise `scheduler` to stable-diffusion.cpp. MyAI now sends `er_sde + simple` for standard Omni and `euler + simple` for Turbo 4/8 steps. The ABI still does not expose a dedicated `shift_terminal` field; Turbo leaves custom sigmas unset and uses the native FlowMatch default without an explicit terminal stretch. Exact sigma parity therefore still requires device A/B validation against the publisher's Diffusers/ComfyUI recipe.
+- The app verifies Safetensors tensor structure before activating LoRAs. The generic MyAI NSFW image-blanking pass is skipped only for these two explicitly selected Uncensored model IDs; all other model pipelines retain their existing checker. Native log counters (applied/compatible/skipped tensors) and fixed-prompt/fixed-seed image comparisons remain necessary before upgrading EXPERIMENTAL to VERIFIED.
+- These two entries are restricted to the embedded QNN HTP backend in the catalog. External Local Dream HTTP is intentionally not advertised because the remote server's model storage, two-field sampling recipe, and LoRA API have not been validated for these checkpoints.
 
 ## 5. Licensing and hardware
 
