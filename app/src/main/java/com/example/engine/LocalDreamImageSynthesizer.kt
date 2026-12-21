@@ -860,13 +860,40 @@ class LocalDreamImageSynthesizer(
         val width = request.width.coerceIn(128, maxDimension)
         val height = request.height.coerceIn(128, maxDimension)
         val isQwenTurbo = request.model.id == "qwen_image_2_1_turbo"
-        val totalSteps = if (isQwenTurbo) 8 else request.steps.coerceIn(1, 50)
-        val cfgScale = if (isQwenTurbo) 1.0f else request.guidanceScale.coerceIn(1.0f, 20.0f)
+        val ditLoraRepository = if (isDit) DitLoraRepository(
+            modelDir = session.modelDir,
+            sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
+        ) else null
+        // Snapshot the exact enabled adapters before choosing a sampling recipe.
+        // This makes the UI selection, JSON payload, metadata and native steps agree.
+        val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
+        val activeDitLoraNames = activeDitLoras.map { it.fileName }.toSet()
+        val isNewQwenUncensoredModel = request.model.id in setOf(
+            "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+        )
+        val hasOmniTurbo8 = isNewQwenUncensoredModel &&
+            "chatrlabs-omni-turbo-8step-fp32.safetensors" in activeDitLoraNames
+        val hasOmniTurbo4 = isNewQwenUncensoredModel &&
+            "chatrlabs-omni-turbo-4step-fp32.safetensors" in activeDitLoraNames
+        if (hasOmniTurbo8 && hasOmniTurbo4) {
+            throw IllegalArgumentException("Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước.")
+        }
+        val usesTurboLoraSchedule = hasOmniTurbo8 || hasOmniTurbo4
+        val totalSteps = when {
+            isQwenTurbo -> 8
+            hasOmniTurbo8 -> 8
+            hasOmniTurbo4 -> 4
+            else -> request.steps.coerceIn(1, 50)
+        }
+        val cfgScale = if (isQwenTurbo || usesTurboLoraSchedule) 1.0f
+            else request.guidanceScale.coerceIn(1.0f, 20.0f)
         val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
 
-        // Qwen Turbo requires Euler with its fixed custom sigma schedule.
-        // Ignore stale persisted sampler selections so provenance reflects the effective sampler.
-        val schedulerId = if (isQwenTurbo) "euler" else when (request.sampler.trim().lowercase()) {
+        // Official Qwen Turbo and ChatR Labs few-step adapters require Euler.
+        // ChatR Labs' documented FlowMatch recipe uses shift_terminal=None; the
+        // native Qwen DiT path therefore keeps its default FlowMatch sigma schedule
+        // (no custom terminal-stretched sigmas) for these adapter modes.
+        val schedulerId = if (isQwenTurbo || usesTurboLoraSchedule) "euler" else when (request.sampler.trim().lowercase()) {
             "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
             "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
             "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
@@ -918,12 +945,10 @@ class LocalDreamImageSynthesizer(
             put("preview_format", "jpeg")
 
             if (isDit) {
-                val loraRepository = DitLoraRepository(
-                    modelDir = session.modelDir,
-                    sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
-                )
+                val loraRepository = ditLoraRepository
+                    ?: throw IllegalStateException("Thiếu kho LoRA DiT cho model ${request.model.id}.")
                 val masterEnabled = loraRepository.isUseLoraEnabled()
-                val activeLoras = loraRepository.loadActive()
+                val activeLoras = activeDitLoras
                 loraMasterEnabled = masterEnabled
                 loraSnapshot = activeLoras.toList()
                 EngineDiagnosticLogger.info(
