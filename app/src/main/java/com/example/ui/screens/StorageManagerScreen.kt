@@ -72,6 +72,7 @@ fun StorageManagerScreen(
     modelSpecs: List<AiModelSpec>,
     modelsRootDir: File,
     activeModelId: String,
+    modelInventoryKey: Int,
     isBusy: Boolean,
     onDeleteModel: (AiModelSpec) -> Unit,
     onDeleteLora: suspend (String) -> Result<Long>,
@@ -86,7 +87,7 @@ fun StorageManagerScreen(
     var deletingLoraName by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(modelsRootDir, modelSpecs, refreshKey) {
+    LaunchedEffect(modelsRootDir, modelSpecs, modelInventoryKey, refreshKey) {
         isScanning = true
         snapshot = withContext(Dispatchers.IO) {
             scanAppStorage(modelsRootDir, modelSpecs)
