@@ -894,6 +894,7 @@ class LocalDreamImageSynthesizer(
         // native Qwen DiT path therefore keeps its default FlowMatch sigma schedule
         // (no custom terminal-stretched sigmas) for these adapter modes.
         val schedulerId = if (isQwenTurbo || usesTurboLoraSchedule) "euler" else when (request.sampler.trim().lowercase()) {
+            "er_sde", "ersde" -> "er_sde"
             "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
             "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
             "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
