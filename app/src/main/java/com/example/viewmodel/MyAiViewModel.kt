@@ -582,7 +582,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             workspaceRepository.seedDefaultWorkspaceRulesIfEmpty()
 
             val settings = preferencesManager.settingsFlow.first()
-            val diskInstalledSpecs = installedModelsRepository.scanVerifiedInstalledSpecs()
+            val diskInstalledSpecs = withContext(Dispatchers.IO) {
+                installedModelsRepository.scanVerifiedInstalledSpecs()
+            }
             val resolvedId = when {
                 settings.lastSelectedModelId.isNotBlank() && diskInstalledSpecs.any { it.id == settings.lastSelectedModelId } ->
                     settings.lastSelectedModelId
