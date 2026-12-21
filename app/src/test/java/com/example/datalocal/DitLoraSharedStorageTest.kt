@@ -502,7 +502,7 @@ class DitLoraSharedStorageTest {
             writeMinimalPeftDefaultAdapter(File(shared, turbo4))
 
             // The RaymondJ checkpoint is the unmodified Qwen base. Turbo needs
-            // Omni v0.1 alongside it; the 8-step and 4-step adapters are exclusive.
+            // Omni v0.2 alongside it; the 8-step and 4-step adapters are exclusive.
             val rawQwen = DitLoraRepository(
                 File(root, "qwen_image_2_1_uncensored_gguf").apply { mkdirs() },
                 shared
