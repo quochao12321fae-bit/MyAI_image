@@ -2521,7 +2521,7 @@ private fun DitLoraQuickControlsCard(
         val isOmniTurbo = adapter.fileName in omniTurboFiles
         if (isOmniTurbo && enabled && isRawUncensoredGguf &&
             !installedNames.containsAll(setOf(omniBaseFile, adapter.fileName))) {
-            status = "Model GGUF gốc cần tải cả Omni v0.1 và Turbo adapter đã chọn trước khi bật."
+            status = "Model GGUF gốc cần tải cả Omni v0.2 và Turbo adapter đã chọn trước khi bật."
             return
         }
         if (adapter.fileName == idFile && enabled && qualityFile !in installedNames) {
