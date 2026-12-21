@@ -949,7 +949,7 @@ class LocalDreamImageSynthesizer(
                             "Không tự bỏ qua mask khi dùng DiT; hãy chọn chế độ chỉnh sửa được hỗ trợ."
                     )
                 }
-                if (isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")) {
+                if (isDit && request.model.localDreamBackendType in setOf("klein", "qwen21", "krea2turbo")) {
                     // Upstream RequestParser.hpp accepts an array of Base64-encoded reference images.
                     // Keep original aspect ratios; each image is an independent clean reference latent.
                     val encodedRefs = org.json.JSONArray()
