@@ -236,18 +236,33 @@ class InstalledModelsAndOrchestratorTest {
     }
 
     @Test
-    fun m12_capabilityCheck_zImageTurboIsTextToImageOnlyWhileKleinSupportsImageToImage() {
+    fun m12_capabilityCheck_zImageTurboSupportsSingleImageToImageAndNativeDitEditsStayScoped() {
         val zImage = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_Z_IMAGE_TURBO)!!
         val klein = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX2_KLEIN_4B)!!
+        val qwenBase = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1)!!
+        val qwenTurbo = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO)!!
+        val krea = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_KREA_2_TURBO)!!
 
         assertTrue(ModelTaskCapability.TEXT_TO_IMAGE in zImage.capabilities)
-        assertFalse(
-            "Z-Image Turbo must not claim native IMAGE_TO_IMAGE diffusion support",
+        assertTrue(
+            "Z-Image Turbo has a single-image img2img path in PipelineDit",
             ModelTaskCapability.IMAGE_TO_IMAGE in zImage.capabilities
         )
-        assertTrue(
-            "FLUX.2 Klein 4B must support IMAGE_TO_IMAGE / editing",
-            ModelTaskCapability.IMAGE_TO_IMAGE in klein.capabilities
-        )
+        assertFalse("Z-Image Turbo does not expose native multi-reference editing",
+            ModelTaskCapability.MULTI_REFERENCE in zImage.capabilities)
+        assertFalse("Z-Image Turbo inpaint remains unadvertised until validated",
+            ModelTaskCapability.INPAINT_MASK in zImage.capabilities)
+
+        assertTrue(ModelTaskCapability.IMAGE_TO_IMAGE in klein.capabilities)
+        assertTrue(ModelTaskCapability.MULTI_REFERENCE in klein.capabilities)
+        assertTrue(ModelTaskCapability.INPAINT_MASK in klein.capabilities)
+        for (qwen in listOf(qwenBase, qwenTurbo)) {
+            assertTrue(ModelTaskCapability.IMAGE_TO_IMAGE in qwen.capabilities)
+            assertTrue(ModelTaskCapability.MULTI_REFERENCE in qwen.capabilities)
+            assertTrue(ModelTaskCapability.INPAINT_MASK in qwen.capabilities)
+        }
+        assertTrue(ModelTaskCapability.IMAGE_TO_IMAGE in krea.capabilities)
+        assertFalse("Krea inpaint is not yet validated",
+            ModelTaskCapability.INPAINT_MASK in krea.capabilities)
     }
 }
