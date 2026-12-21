@@ -6,7 +6,7 @@ import org.junit.Test
 
 class DitSamplingRecipeTest {
     @Test
-    fun `Base plus Omni v0.2 and 8 step Turbo uses ER-SDE Simple CFG one`() {
+    fun `Base plus Omni version 0_2 and 8 step Turbo uses ER-SDE Simple CFG one`() {
         val recipe = resolveDitSamplingRecipe(
             modelId = "qwen_image_2_1",
             requestedSteps = 20,
@@ -23,7 +23,7 @@ class DitSamplingRecipeTest {
     }
 
     @Test
-    fun `Base plus Omni v0.2 and 4 step Turbo uses fixed four step recipe`() {
+    fun `Base plus Omni version 0_2 and 4 step Turbo uses fixed four step recipe`() {
         val recipe = resolveDitSamplingRecipe(
             modelId = "qwen_image_2_1",
             requestedSteps = 25,
