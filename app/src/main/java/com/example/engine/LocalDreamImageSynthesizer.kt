@@ -922,6 +922,12 @@ class LocalDreamImageSynthesizer(
             }
         }
         val noiseScheduler = if (isNewQwenUncensoredModel || hasOmniBaseLora) "simple" else null
+        EngineDiagnosticLogger.info(
+            "DitRecipe",
+            "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
+                "sampler=$sampleMethod; noise_scheduler=${noiseScheduler ?: "default"}; " +
+                "omni_base=$hasOmniBaseLora; turbo8=$hasOmniTurbo8; turbo4=$hasOmniTurbo4"
+        )
         val effectiveNegativePrompt = when {
             (isNewQwenUncensoredModel || hasOmniBaseLora) &&
                 cfgScale > 1.0f && request.negativePrompt.isBlank() -> " "
