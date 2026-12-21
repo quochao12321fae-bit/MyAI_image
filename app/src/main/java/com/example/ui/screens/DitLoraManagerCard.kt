@@ -420,7 +420,7 @@ private val DIT_LORA_CATALOG = listOf(
 )
 
 @Composable
-fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) {
+fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, isRuntimeBusy: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(modelId, modelsRootDir) {
@@ -1133,7 +1133,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         }
                                     }
                                 },
-                                enabled = !busy
+                                enabled = !busy && !isRuntimeBusy
                             ) {
                                 Text("Xóa")
                             }
