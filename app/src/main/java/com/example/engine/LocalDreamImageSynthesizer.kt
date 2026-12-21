@@ -893,6 +893,8 @@ class LocalDreamImageSynthesizer(
         val cfgScale = recipe.cfg
         val sampleMethod = recipe.sampler
         val noiseScheduler = recipe.noiseScheduler
+        // Preserve the selected MNN backend hint for non-DiT pipelines.
+        val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
         EngineDiagnosticLogger.info(
             "DitRecipe",
             "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
