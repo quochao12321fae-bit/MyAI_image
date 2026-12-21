@@ -240,11 +240,11 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Không có bộ lọc riêng · theo công bố tác giả",
         fileName = "chatrlabs-omni-lora-v0.1-bf16.safetensors",
         fileInfo = "671 MB · PEFT / BF16 · strength khởi điểm 0.8",
-        description = "Adapter Omni cho Qwen Image 2.1 Base. Để chạy chế độ Omni Turbo, phải dùng CÙNG adapter Turbo 8-step bên dưới; không gắn riêng lên checkpoint Qwen Image 2.1 Turbo. Strength khuyến nghị 1.0. Giấy phép Qwen Research: phi thương mại nếu chưa có giấy phép khác.",
+        description = "Omni rank-128 adapter gốc, dùng trên Qwen Image 2.1 Uncensored GGUF của RaymondJ vì checkpoint này chưa merge Omni. Bật ở strength 1.0 cùng đúng một adapter Turbo 8 hoặc 4 bước. MyAI truyền đồng thời hai adapter vào native DiT engine thay vì ghi đè/merge file model; đây là thử nghiệm tương đương công thức tác giả nhưng cần xác minh tensor apply và A/B trên thiết bị. Không tải adapter này cho checkpoint Uncensored Omni vì Omni đã merge sẵn. Qwen Research License, phi thương mại trừ khi có giấy phép riêng.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
-        initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1")
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1_uncensored_gguf")
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
