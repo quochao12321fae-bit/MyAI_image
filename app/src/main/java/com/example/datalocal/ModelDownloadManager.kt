@@ -498,7 +498,23 @@ class ModelDownloadManager(
                         val header = ByteArray(headerLength.toInt())
                         raf.readFully(header)
                         val parsed = JSONObject(String(header, Charsets.UTF_8))
-                        if (parsed.length() == 0) "Header Safetensors rỗng" else null
+                        if (parsed.length() == 0) return "Header Safetensors rỗng"
+                        val tensorKeys = parsed.keys().asSequence().filter { it != "__metadata__" }.toList()
+                        if (tensorKeys.isEmpty()) return "Header Safetensors không có tensor"
+                        var maxTensorEnd = 0L
+                        for (key in tensorKeys) {
+                            val tensor = parsed.optJSONObject(key) ?: return "Metadata tensor '$key' không hợp lệ"
+                            val offsets = tensor.optJSONArray("data_offsets")
+                                ?: return "Tensor '$key' thiếu data_offsets"
+                            if (offsets.length() != 2) return "data_offsets của '$key' không hợp lệ"
+                            val end = offsets.optLong(1, -1L)
+                            if (end < 0L) return "Offset tensor '$key' không hợp lệ"
+                            if (end > maxTensorEnd) maxTensorEnd = end
+                        }
+                        val availableTensorBytes = file.length() - 8L - headerLength
+                        if (maxTensorEnd > availableTensorBytes) {
+                            "Safetensors bị cắt: tensor cần $maxTensorEnd bytes, chỉ có $availableTensorBytes bytes"
+                        } else null
                     }
                 } catch (e: Exception) {
                     "Không đọc được header Safetensors: ${e.message ?: "lỗi định dạng"}"
@@ -641,10 +657,17 @@ class ModelDownloadManager(
                             "Unsafe model destination filename: $local"
                         }
                         val destFile = File(modelDir, local)
-                        if (destFile.exists() && destFile.length() > 1024L) {
+                        val expectedComponent = spec.requiredWeightFiles.firstOrNull { it.fileName == local }
+                        val existingComponentIsValid = destFile.isFile &&
+                            expectedComponent != null &&
+                            destFile.length() >= expectedComponent.minValidSizeBytes &&
+                            validateKnownModelFileFormat(destFile) == null
+                        if (existingComponentIsValid) {
                             completedBytes += destFile.length()
                             continue
                         }
+                        // A stale partial/corrupt file must never be treated as already downloaded.
+                        if (destFile.exists()) destFile.delete()
                         val partFile = File(stagingDir, "$local.part")
                         val fileUrl = "$base/$remote"
                         downloadSingleFileWithResume(
