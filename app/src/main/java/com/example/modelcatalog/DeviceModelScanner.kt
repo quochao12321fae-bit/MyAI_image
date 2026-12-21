@@ -178,7 +178,11 @@ class DeviceModelScanner(
                 val sizeBytes = if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) cursor.getLong(sizeColumn) else -1L
                 if (documentId.isNullOrBlank() || displayName.isBlank() || displayName.startsWith(".")) continue
 
-                counters.increment()
+                val visitedCount = counters.increment()
+                if (visitedCount > MAX_VISITED_ENTRIES) {
+                    warnings += "Đã dừng quét ở giới hạn an toàn $MAX_VISITED_ENTRIES mục."
+                    break
+                }
                 val relativePath = if (relativeParentPath.isBlank()) displayName
                     else "$relativeParentPath/$displayName"
                 if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
@@ -410,9 +414,10 @@ class DeviceModelScanner(
 
     private class ScanCounters(private val update: (Int) -> Unit) {
         private var value = 0
-        fun increment() {
+        fun increment(): Int {
             value++
             update(value)
+            return value
         }
     }
 
@@ -421,6 +426,7 @@ class DeviceModelScanner(
         private const val KEY_TREE_URIS = "persisted_tree_uris"
         private const val MAX_DEPTH = 16
         private const val MAX_CANDIDATE_FILES = 20_000
+        private const val MAX_VISITED_ENTRIES = 60_000
         private const val MAX_RESULT_COMPONENTS = 80
         private const val MAX_QWEN_CANDIDATES = 20
         private const val MIN_GGUF_BYTES = 1L * 1024L * 1024L
