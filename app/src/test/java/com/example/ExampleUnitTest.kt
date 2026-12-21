@@ -17,7 +17,7 @@ class ExampleUnitTest {
     @Test
     fun `verify authentic Local Dream model catalog, zero fake models, and search indexing`() {
         val allModels = ModelCatalogRegistry.allModels
-        assertEquals("Catalog must contain all 21 authentic Local Dream models", 21, allModels.size)
+        assertEquals("Catalog must contain 21 upstream models plus two isolated Qwen checkpoints", 23, allModels.size)
 
         // 1. Verify zero fake MYAI_TENSOR_V1 or tiny KB models exist
         assertNull(ModelCatalogRegistry.findById("ondevice_tiny_diffusion_tensor_v1"))
@@ -84,6 +84,27 @@ class ExampleUnitTest {
         assertEquals("zimage", zimage!!.localDreamBackendType)
         assertEquals("qwen21", qwen!!.localDreamBackendType)
         assertEquals("krea2turbo", krea!!.localDreamBackendType)
+
+        val omni = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_OMNI)
+        val uncensoredGguf = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF)
+        assertNotNull(omni)
+        assertNotNull(uncensoredGguf)
+        assertEquals("qwen21", omni!!.localDreamBackendType)
+        assertEquals("qwen21", uncensoredGguf!!.localDreamBackendType)
+        assertEquals("QWEN_IMAGE_2_1", omni.ditMarkerFileName)
+        assertEquals("QWEN_IMAGE_2_1", uncensoredGguf.ditMarkerFileName)
+        for (model in listOf(omni, uncensoredGguf)) {
+            val files = model.requiredWeightFiles.map { it.fileName }.toSet()
+            assertTrue(files.containsAll(setOf("dit.gguf", "llm.gguf", "llm_vision.gguf", "tokenizer.json", "vae.safetensors")))
+            assertEquals(5, model.multiFilePackageEntries.size)
+            assertTrue(model.requiredNativeJniLibs.contains("dit_engine"))
+        }
+        assertEquals(35, omni.parameterSpec.defaultSteps)
+        assertEquals(5.0f, omni.parameterSpec.defaultGuidanceScale)
+        assertEquals("er_sde", omni.parameterSpec.defaultSampler)
+        assertEquals(20, uncensoredGguf.parameterSpec.defaultSteps)
+        assertEquals(6.0f, uncensoredGguf.parameterSpec.defaultGuidanceScale)
+        assertEquals("euler", uncensoredGguf.parameterSpec.defaultSampler)
 
         // 6. Verify multi-field search queries
         val queries = listOf(
