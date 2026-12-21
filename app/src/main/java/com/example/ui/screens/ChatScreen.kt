@@ -2503,10 +2503,10 @@ private fun DitLoraQuickControlsCard(
             status = adapter.compatibilityMessage
             return
         }
-        val omniBaseFile = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+        val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
         val omniTurboFiles = setOf(
-            "chatrlabs-omni-turbo-8step-fp32.safetensors",
-            "chatrlabs-omni-turbo-4step-fp32.safetensors"
+            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
         )
         val isRawUncensoredGguf = modelId == "qwen_image_2_1_uncensored_gguf"
         val qualityFile = "Q2.1_Quality_lora.safetensors"
@@ -2635,9 +2635,9 @@ private fun DitLoraQuickControlsCard(
                             enabled = !busy &&
                                 adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
                                 adapter.fileName !in setOf(
-                                    "chatrlabs-omni-lora-v0.1-bf16.safetensors",
-                                    "chatrlabs-omni-turbo-8step-fp32.safetensors",
-                                    "chatrlabs-omni-turbo-4step-fp32.safetensors"
+                                    "chatrlabs-omni-lora-v0.2-bf16.safetensors",
+                                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+                                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
                                 )
                         )
                     }
