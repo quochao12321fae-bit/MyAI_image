@@ -516,7 +516,8 @@ fun UpscaleModelManagerScreen(
                 DitLoraManagerCard(
                     modelId = loraTargetModelId,
                     modelName = loraTargetModelName,
-                    modelsRootDir = modelsRootDir
+                    modelsRootDir = modelsRootDir,
+                    isRuntimeBusy = isBusy
                 )
             }
         }
