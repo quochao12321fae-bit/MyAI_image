@@ -40,6 +40,9 @@ class DitLoraSharedStorageTest {
 
             assertTrue(base.isUseLoraEnabled())
             assertFalse(turbo.isUseLoraEnabled())
+            assertTrue(File(baseDir, "myai_lora_selection.json").isFile)
+            assertTrue(File(turboDir, "myai_lora_selection.json").isFile)
+            assertFalse(File(shared, "myai_lora_selection.json").exists())
             assertEquals(1, shared.listFiles().orEmpty().count { it.isFile })
         } finally {
             root.deleteRecursively()

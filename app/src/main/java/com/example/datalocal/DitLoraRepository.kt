@@ -167,7 +167,7 @@ class DitLoraRepository(
         val activeNames = active.map { it.fileName }.toSet()
         // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
         // Do not silently run a materially different single-adapter configuration.
-        if (modelDir.name == "qwen_image_2_1_turbo" && "q2.1_id_lora.safetensors" in activeNames) {
+        if (modelDir.name == "qwen_image_2_1_turbo" && active.any { it.fileName.equals("q2.1_id_lora.safetensors", ignoreCase = true) }) {
             val quality = active.firstOrNull { it.fileName.equals("q2.1_quality_lora.safetensors", ignoreCase = true) }
                 ?: throw IOException("Mayradai ID cần bật đồng thời Q2.1_Quality_lora.safetensors trên Qwen Turbo.")
             if (kotlin.math.abs(quality.strength - 1.0f) > 0.0001f) {
@@ -238,7 +238,14 @@ class DitLoraRepository(
         if (!loraDir.exists() && !loraDir.mkdirs()) {
             throw IOException("Không tạo được thư mục LoRA của model.")
         }
-        val tmp = File(loraDir, CONFIG_FILE_NAME + ".part")
+        val configParent = configFile.parentFile
+            ?: throw IOException("Không xác định được thư mục cấu hình LoRA.")
+        if (!configParent.exists() && !configParent.mkdirs()) {
+            throw IOException("Không tạo được thư mục cấu hình LoRA.")
+        }
+        // Settings are per-model even though adapter bytes are shared. Keep the
+        // temporary file beside this model's config to avoid Base/Turbo write races.
+        val tmp = File(configParent, CONFIG_FILE_NAME + ".part")
         FileOutputStream(tmp).use { stream ->
             stream.write(payload.toString(2).toByteArray(StandardCharsets.UTF_8))
             stream.fd.sync()
