@@ -532,6 +532,82 @@ class DitLoraRepository(
     }
 
     /**
+     * Removes one adapter from every model's selection and deletes every managed
+     * copy (shared and legacy per-model folders). This is the global storage
+     * manager action; the ordinary delete() above remains model-scoped.
+     *
+     * Unreadable selection files abort deletion so an adapter that may still be
+     * referenced by a model is never unlinked accidentally.
+     */
+    @Synchronized
+    fun deleteEverywhere(fileName: String): Long {
+        if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
+        val target = File(loraDir, fileName)
+        if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
+        val storageRoot = modelDir.parentFile
+            ?: throw IOException("Không xác định được thư mục model gốc.")
+        val siblingDirs = storageRoot.listFiles().orEmpty()
+            .filter { it.isDirectory && it.canonicalFile != loraDir.canonicalFile }
+
+        // First remove the adapter selection from every existing per-model config.
+        siblingDirs.forEach { siblingDir ->
+            val siblingConfig = File(siblingDir, CONFIG_FILE_NAME)
+            if (siblingConfig.isFile) {
+                val siblingRepository = if (siblingDir.canonicalFile == modelDir.canonicalFile) {
+                    this
+                } else {
+                    DitLoraRepository(siblingDir, loraDir)
+                }
+                val payload = siblingRepository.readSavedSettings()
+                if (payload.has(fileName)) {
+                    payload.remove(fileName)
+                    siblingRepository.writeSettingsAtomically(payload)
+                }
+            }
+        }
+
+        // Also remove old per-model copies left behind by the non-destructive migration.
+        var deletedBytes = 0L
+        siblingDirs.forEach { siblingDir ->
+            val legacyDir = File(siblingDir, "loras")
+            val legacyFile = File(legacyDir, fileName)
+            if (legacyFile.exists()) {
+                val canonicalLegacyDir = legacyDir.canonicalFile
+                val canonicalLegacyFile = legacyFile.canonicalFile
+                if (canonicalLegacyFile.parentFile != canonicalLegacyDir) {
+                    throw IOException("Đường dẫn LoRA legacy không hợp lệ.")
+                }
+                val length = legacyFile.length()
+                if (!legacyFile.delete()) throw IOException("Không xóa được LoRA legacy: ${legacyFile.name}")
+                deletedBytes += length
+                if (legacyDir.listFiles().isNullOrEmpty()) legacyDir.delete()
+            }
+        }
+
+        // Confirm that no model config still references the shared payload.
+        siblingDirs.forEach { siblingDir ->
+            val siblingConfig = File(siblingDir, CONFIG_FILE_NAME)
+            if (siblingConfig.isFile) {
+                val stillReferenced = try {
+                    JSONObject(siblingConfig.readText(StandardCharsets.UTF_8)).has(fileName)
+                } catch (error: Exception) {
+                    throw IOException("Không thể xác minh cấu hình LoRA của ${siblingDir.name}; giữ nguyên file để an toàn.", error)
+                }
+                if (stillReferenced) {
+                    throw IOException("LoRA vẫn được tham chiếu bởi model ${siblingDir.name}; chưa xóa file dùng chung.")
+                }
+            }
+        }
+
+        if (target.exists()) {
+            val length = target.length()
+            if (!target.delete()) throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
+            deletedBytes += length
+        }
+        return deletedBytes
+    }
+
+    /**
      * Analyze one imported adapter against every Qwen checkpoint currently supported
      * by this manager. This is a metadata/curated-source assessment, not proof that
      * the adapter has a visible effect; UNKNOWN and EXPERIMENTAL remain opt-in only.
