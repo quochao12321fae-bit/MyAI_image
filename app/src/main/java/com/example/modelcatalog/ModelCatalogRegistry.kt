@@ -172,7 +172,7 @@ object ModelCatalogRegistry {
     // text encoder / vision projector / tokenizer and the matching Qwen 2.1 VAE.
     // Only the diffusion transformer differs; each model gets an isolated directory.
     val QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES = listOf(
-        "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/qwen-image-2.1-step90000-Q4_K_M.gguf|dit.gguf",
+        "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/omni_v0.2/qwen-image-2.1-omni-v0.2-Q4_K_M.gguf|dit.gguf",
         "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
         "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
         "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
@@ -1369,13 +1369,13 @@ object ModelCatalogRegistry {
         val omniUncensored = qwenCommon.copy(
             id = ID_QWEN_IMAGE_2_1_OMNI,
             displayName = "Qwen Image 2.1 Uncensored Omni",
-            version = "Omni rank-128 merged · Q4_K_M GGUF",
+            version = "Omni v0.2 rank-128 merged · Q4_K_M GGUF",
             developer = "ChatR Labs / Qwen",
             baseModelAuthor = "ChatR Labs",
-            description = "Qwen Image 2.1 with ChatR Labs rank-128 Omni adapter already merged into the transformer at strength 1.0, then quantized to Q4_K_M. Uses the base Qwen3-VL text encoder and Qwen Image 2.1 VAE. Default recipe: 35 steps, CFG 5.0. Optional 8/4-step Turbo LoRAs are separate runtime adapters; the native Android path remains experimental until on-device A/B inference is confirmed.",
-            technicalNotes = "Transformer-only quantized release. Local Dream layout: dit.gguf + llm.gguf + llm_vision.gguf + tokenizer.json + vae.safetensors + QWEN_IMAGE_2_1 marker. Turbo LoRA 8/4 use Euler, CFG 1.0 and the Qwen FlowMatch schedule without terminal sigma stretching. The 4-step adapter is not publisher-benchmarked on quantized builds.",
+            description = "Qwen Image 2.1 with ChatR Labs Omni v0.2 rank-128 adapter already merged into the transformer at strength 1.0, then quantized to Q4_K_M. Uses the base Qwen3-VL text encoder and Qwen Image 2.1 VAE. Default recipe: 35 steps, CFG 5.0. Optional 8/4-step Turbo LoRAs are separate runtime adapters; the native Android path remains experimental until on-device A/B inference is confirmed.",
+            technicalNotes = "Transformer-only quantized release. Local Dream layout: dit.gguf + llm.gguf + llm_vision.gguf + tokenizer.json + vae.safetensors + QWEN_IMAGE_2_1 marker. Turbo LoRA v0.2 8/4 use Euler, CFG 1.0 and the Qwen FlowMatch schedule without terminal sigma stretching. The 4-step adapter is not publisher-benchmarked on quantized builds.",
             officialSourceUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
-            downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/qwen-image-2.1-step90000-Q4_K_M.gguf",
+            downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/omni_v0.2/qwen-image-2.1-omni-v0.2-Q4_K_M.gguf",
             multiFilePackageEntries = QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES,
             requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES),
             verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750/SM8750P) and newer supported DiT devices; runtime inference still experimental"),
