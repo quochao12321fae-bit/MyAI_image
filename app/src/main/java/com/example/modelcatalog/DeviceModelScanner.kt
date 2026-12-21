@@ -291,7 +291,7 @@ class DeviceModelScanner(
 
     private fun validateJsonCandidate(uri: Uri, name: String, sizeBytes: Long): String? {
         if (!name.equals("tokenizer.json", ignoreCase = true)) return null
-        if (sizeBytes in 0..0L || sizeBytes > MAX_TOKENIZER_JSON_BYTES) {
+        if (sizeBytes == 0L || sizeBytes > MAX_TOKENIZER_JSON_BYTES) {
             return if (sizeBytes > MAX_TOKENIZER_JSON_BYTES) "Tokenizer quá lớn để xác minh an toàn khi quét" else "Tokenizer rỗng"
         }
         return try {
