@@ -687,6 +687,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     val currentConfig = _generationConfig.value
                     if (currentConfig.referenceAttachments.isNotEmpty()) {
                         val nextMode = when {
+                            currentConfig.editMode == ModelTaskCapability.INPAINT_MASK &&
+                                spec.capabilities.contains(ModelTaskCapability.INPAINT_MASK) ->
+                                ModelTaskCapability.INPAINT_MASK
                             currentConfig.referenceAttachments.size > 1 &&
                                 spec.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE) ->
                                 ModelTaskCapability.MULTI_REFERENCE
