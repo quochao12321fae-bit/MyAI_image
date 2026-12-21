@@ -260,6 +260,9 @@ class PipelineDit : public Pipeline {
       effectiveSampleMethod = req.scheduler_type;
     }
     params.sample_method = effectiveSampleMethod.c_str();
+    params.scheduler = req.noise_scheduler.empty()
+        ? nullptr
+        : req.noise_scheduler.c_str();
     // Omni Turbo 8/4-step adapters use the standard Qwen FlowMatch Euler
     // schedule with shift_terminal=None. Leave custom_sigmas unset so the
     // native Qwen scheduler computes its default schedule. The official
