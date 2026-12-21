@@ -262,4 +262,21 @@ class InstalledModelsAndOrchestratorTest {
             ModelTaskCapability.IMAGE_TO_IMAGE in klein.capabilities
         )
     }
+    @Test
+    fun qwenImage21ModelsAdvertiseNativeMaskInpaintButZImageDoesNot() {
+        val qwenIds = listOf(
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_OMNI,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF
+        )
+        qwenIds.forEach { id ->
+            val model = ModelCatalogRegistry.findById(id)!!
+            assertTrue("$id must expose the native Qwen mask path",
+                ModelTaskCapability.INPAINT_MASK in model.capabilities)
+        }
+        val zImage = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_Z_IMAGE_TURBO)!!
+        assertFalse(ModelTaskCapability.INPAINT_MASK in zImage.capabilities)
+    }
+
 }
