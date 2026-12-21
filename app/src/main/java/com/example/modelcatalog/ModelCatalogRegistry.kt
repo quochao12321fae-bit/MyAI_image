@@ -30,6 +30,8 @@ object ModelCatalogRegistry {
     const val ID_Z_IMAGE_TURBO = "z_image_turbo"
     const val ID_QWEN_IMAGE_2_1 = "qwen_image_2_1"
     const val ID_QWEN_IMAGE_2_1_TURBO = "qwen_image_2_1_turbo"
+    const val ID_QWEN_IMAGE_2_1_OMNI = "qwen_image_2_1_omni"
+    const val ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF = "qwen_image_2_1_uncensored_gguf"
     const val ID_KREA_2_TURBO = "krea_2_turbo"
 
     // Default selected model ID on startup (CPU/GPU MNN model from xororz/sd-mnn)
@@ -166,6 +168,25 @@ object ModelCatalogRegistry {
         "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors|vae.safetensors"
     )
 
+    // Community Qwen Image 2.1 checkpoints. Both use the existing Qwen3-VL
+    // text encoder / vision projector / tokenizer and the matching Qwen 2.1 VAE.
+    // Only the diffusion transformer differs; each model gets an isolated directory.
+    val QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES = listOf(
+        "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/qwen-image-2.1-step90000-Q4_K_M.gguf|dit.gguf",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
+        "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
+        "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors|vae.safetensors"
+    )
+
+    val QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES = listOf(
+        "RaymondJ/Qwen-Image-2.1-Uncensored-GGUF/resolve/main/qwen-image-2.1-UC-Q4_K_M.gguf|dit.gguf",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
+        "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
+        "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
+        "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors|vae.safetensors"
+    )
+
     val KREA_2_TURBO_PACKAGE_FILES = listOf(
         ditPackageFile(
             "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf|dit.gguf",
@@ -275,7 +296,7 @@ object ModelCatalogRegistry {
 
     private fun buildBuiltInCatalog(): List<AiModelSpec> {
         val suffix = detectCurrentDeviceSuffix()
-        return listOf(
+        val builtInModels = listOf(
             // =========================================================================
             // 1. SD 1.5 CPU / GPU (MNN) — xororz/sd-mnn
             // =========================================================================
@@ -1317,6 +1338,81 @@ object ModelCatalogRegistry {
                 engineId = "engine_local_dream"
             )
         )
+        val qwenBase = builtInModels.first { it.id == ID_QWEN_IMAGE_2_1 }
+        val qwenCommon = qwenBase.copy(
+            modelFamily = "DiT",
+            architecture = "Qwen Image 2.1 single-stream DiT GGUF + Qwen3-VL-8B",
+            localDreamBackendType = "qwen21",
+            ditMarkerFileName = "QWEN_IMAGE_2_1",
+            runtimeFamily = ModelRuntimeFamily.DIT_NPU,
+            architectureFamily = ModelArchitectureFamily.FLUX_DIT,
+            sizeTier = ModelSizeTier.OVER_3GB,
+            fileFormat = "Multi-File (dit.gguf + llm.gguf + llm_vision.gguf + VAE + tokenizer)",
+            downloadSizeBytes = 11_000_000_000L,
+            approximateSizeLabel = "~11.0 GB (Q4_K_M package estimate)",
+            minRamMb = 16384,
+            recommendedRamMb = 16384,
+            minSnapdragonTier = 3,
+            requiresSm8750ForDit = true,
+            supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+            expectedLatencyLabel = "Experimental · depends on device and selected quantization",
+            qualityRating = 5,
+            speedRating = 4,
+            isZipArchive = false,
+            multiFilePackageEntries = emptyList(),
+            licenseName = "Qwen Research License",
+            isLightweight = false,
+            isPhotorealisticSpecialized = true,
+            requiresVerifiedQnnContextBinary = true,
+            requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine")
+        )
+        val omniUncensored = qwenCommon.copy(
+            id = ID_QWEN_IMAGE_2_1_OMNI,
+            displayName = "Qwen Image 2.1 Uncensored Omni",
+            version = "Omni rank-128 merged · Q4_K_M GGUF",
+            developer = "ChatR Labs / Qwen",
+            baseModelAuthor = "ChatR Labs",
+            description = "Qwen Image 2.1 with ChatR Labs rank-128 Omni adapter already merged into the transformer at strength 1.0, then quantized to Q4_K_M. Uses the base Qwen3-VL text encoder and Qwen Image 2.1 VAE. Default recipe: 35 steps, CFG 5.0. Optional 8/4-step Turbo LoRAs are separate runtime adapters; the native Android path remains experimental until on-device A/B inference is confirmed.",
+            technicalNotes = "Transformer-only quantized release. Local Dream layout: dit.gguf + llm.gguf + llm_vision.gguf + tokenizer.json + vae.safetensors + QWEN_IMAGE_2_1 marker. Turbo LoRA 8/4 use Euler, CFG 1.0 and the Qwen FlowMatch schedule without terminal sigma stretching. The 4-step adapter is not publisher-benchmarked on quantized builds.",
+            officialSourceUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
+            downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/qwen-image-2.1-step90000-Q4_K_M.gguf",
+            multiFilePackageEntries = QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES,
+            requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_OMNI_UNCENSORED_PACKAGE_FILES),
+            verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750/SM8750P) and newer supported DiT devices; runtime inference still experimental"),
+            searchKeywords = listOf("qwen", "qwen-image-2.1", "omni", "uncensored", "nsfw", "q4_k_m", "gguf", "dit", "image editing"),
+            parameterSpec = ModelParameterSpec(
+                supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
+                defaultWidth = 1024,
+                defaultHeight = 1024,
+                minSteps = 4,
+                maxSteps = 50,
+                defaultSteps = 35,
+                minGuidanceScale = 1.0f,
+                maxGuidanceScale = 5.0f,
+                defaultGuidanceScale = 5.0f,
+                supportedSamplers = listOf("euler"),
+                defaultSampler = "euler",
+                supportsNegativePrompt = true,
+                maxReferenceImages = 3
+            )
+        )
+        val uncensoredGguf = qwenCommon.copy(
+            id = ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF,
+            displayName = "Qwen Image 2.1 Uncensored GGUF",
+            version = "Qwen Image 2.1 base weights · Q4_K_M GGUF",
+            developer = "RaymondJ / Qwen",
+            baseModelAuthor = "Qwen",
+            description = "Q4_K_M GGUF quantization of the original Qwen/Qwen-Image-2.1 transformer. The publisher labels it uncensored because this release has no built-in safety checker; it is not a separate NSFW fine-tune. The MyAI generation path uses the same Qwen3-VL encoder and matching Qwen 2.1 VAE as the base model.",
+            technicalNotes = "Transformer-only GGUF. Local Dream layout: dit.gguf + llm.gguf + llm_vision.gguf + tokenizer.json + vae.safetensors + QWEN_IMAGE_2_1 marker. Turbo LoRAs distilled on Omni are experimental on this original-base checkpoint; MyAI never enables them by default.",
+            officialSourceUrl = "https://huggingface.co/RaymondJ/Qwen-Image-2.1-Uncensored-GGUF",
+            downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/RaymondJ/Qwen-Image-2.1-Uncensored-GGUF/resolve/main/qwen-image-2.1-UC-Q4_K_M.gguf",
+            multiFilePackageEntries = QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES,
+            requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES),
+            verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750/SM8750P) and newer supported DiT devices; runtime inference still experimental"),
+            searchKeywords = listOf("qwen", "qwen-image-2.1", "uncensored", "gguf", "q4_k_m", "nsfw", "dit", "image editing"),
+            parameterSpec = qwenBase.parameterSpec
+        )
+        return builtInModels + listOf(omniUncensored, uncensoredGguf)
     }
 
     private val dynamicCustomModels = mutableListOf<AiModelSpec>()
