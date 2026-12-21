@@ -900,22 +900,30 @@ class LocalDreamImageSynthesizer(
         // ChatR Labs' documented FlowMatch recipe uses shift_terminal=None; the
         // native Qwen DiT path therefore keeps its default FlowMatch sigma schedule
         // (no custom terminal-stretched sigmas) for these adapter modes.
-        val schedulerId = when {
+        // Local Dream's legacy JSON key "scheduler" is interpreted by the Qwen
+        // native adapter as the sample method. The separate "noise_scheduler"
+        // field selects the sigma schedule in the embedded stable-diffusion.cpp ABI.
+        val sampleMethod = when {
             isQwenTurbo || usesTurboLoraSchedule -> "euler"
             usesOmni35StepRecipe -> "er_sde"
             else -> when (request.sampler.trim().lowercase()) {
-            "er_sde", "ersde" -> "er_sde"
-            "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
-            "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
-            "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
-            "dpm++ 2m sde", "dpm_sde" -> "dpm_sde"
-            "euler a karras", "euler_a_karras" -> "euler_a_karras"
-            "euler a", "euler ancestral", "euler_ancestral", "euler_a", "eulera" -> "euler_a"
-            "euler karras", "euler_karras" -> "euler_karras"
-            "euler" -> "euler"
-            "lcm" -> "lcm"
-            else -> "dpm" // official Local Dream fallback
+                "er_sde", "ersde" -> "er_sde"
+                "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
+                "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
+                "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
+                "dpm++ 2m sde", "dpm_sde" -> "dpm_sde"
+                "euler a karras", "euler_a_karras" -> "euler_a_karras"
+                "euler a", "euler ancestral", "euler_ancestral", "euler_a", "eulera" -> "euler_a"
+                "euler karras", "euler_karras" -> "euler_karras"
+                "euler" -> "euler"
+                "lcm" -> "lcm"
+                else -> "dpm" // official Local Dream fallback
             }
+        }
+        val noiseScheduler = if (isNewQwenUncensoredModel) "simple" else null
+        val effectiveNegativePrompt = when {
+            isNewQwenUncensoredModel && cfgScale > 1.0f && request.negativePrompt.isBlank() -> " "
+            else -> request.negativePrompt
         }
 
         // Evidence gate: token count for the EXACT approved prompt, not a UI estimate.
@@ -938,7 +946,7 @@ class LocalDreamImageSynthesizer(
 
         val payload = JSONObject().apply {
             put("prompt", request.prompt)
-            put("negative_prompt", request.negativePrompt)
+            put("negative_prompt", effectiveNegativePrompt)
             put("steps", totalSteps)
             put("cfg", cfgScale.toDouble())
             put("width", width)
@@ -950,7 +958,7 @@ class LocalDreamImageSynthesizer(
                 put("aspect_ratio", "${width / divisor}:${height / divisor}")
             }
             put("seed", request.seed)
-            put("scheduler", schedulerId)
+            put("scheduler", sampleMethod)\n            noiseScheduler?.let { put("noise_scheduler", it) }
             put("use_opencl", useOpenCl)
             put("show_diffusion_process", false)
             put("show_diffusion_stride", 1)
