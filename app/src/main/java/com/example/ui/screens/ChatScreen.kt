@@ -2508,7 +2508,7 @@ private fun DitLoraQuickControlsCard(
             "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
             "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
         )
-        val isRawUncensoredGguf = modelId == "qwen_image_2_1_uncensored_gguf"
+        val isRawQwenBase = modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")
         val qualityFile = "Q2.1_Quality_lora.safetensors"
         val idFile = "Q2.1_id_lora.safetensors"
         val fusalFamily = setOf(
@@ -2519,9 +2519,9 @@ private fun DitLoraQuickControlsCard(
         )
         val installedNames = adapters.map { it.fileName }.toSet()
         val isOmniTurbo = adapter.fileName in omniTurboFiles
-        if (isOmniTurbo && enabled && isRawUncensoredGguf &&
+        if (isOmniTurbo && enabled && isRawQwenBase &&
             !installedNames.containsAll(setOf(omniBaseFile, adapter.fileName))) {
-            status = "Model GGUF gốc cần tải cả Omni v0.2 và Turbo adapter đã chọn trước khi bật."
+            status = "Qwen Base gốc cần tải cả Omni v0.2 và Turbo adapter đã chọn trước khi bật."
             return
         }
         if (adapter.fileName == idFile && enabled && qualityFile !in installedNames) {
@@ -2532,9 +2532,9 @@ private fun DitLoraQuickControlsCard(
             when {
                 isOmniTurbo && item.fileName in omniTurboFiles ->
                     item.copy(enabled = enabled && item.fileName == adapter.fileName, strength = 1.0f)
-                isOmniTurbo && isRawUncensoredGguf && item.fileName == omniBaseFile && enabled ->
+                isOmniTurbo && isRawQwenBase && item.fileName == omniBaseFile && enabled ->
                     item.copy(enabled = true, strength = 1.0f)
-                isRawUncensoredGguf && adapter.fileName == omniBaseFile &&
+                isRawQwenBase && adapter.fileName == omniBaseFile &&
                     !enabled && item.fileName in omniTurboFiles ->
                     item.copy(enabled = false)
                 adapter.fileName in fusalFamily && item.fileName in fusalFamily ->
