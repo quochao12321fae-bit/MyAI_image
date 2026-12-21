@@ -90,7 +90,9 @@ abstract class BaseOnDeviceEngine(
         preferredBackend: ComputeBackend?
     ): Result<LoadedModelSession> {
         // 1. Verify that all required weight files and model_manifest.json exist on disk
-        val verifyReport = downloadManager.verifyModelInstallationOnDisk(model, localModelDir)
+        val verifyReport = withContext(Dispatchers.IO) {
+            downloadManager.verifyModelInstallationOnDisk(model, localModelDir)
+        }
         if (!verifyReport.isValid) {
             currentSession = null
             backendSession = null
@@ -183,7 +185,9 @@ abstract class BaseOnDeviceEngine(
         }
 
         // Re-verify weight files still exist on disk before running inference
-        val verifyReport = downloadManager.verifyModelInstallationOnDisk(request.model, bSession.modelDir)
+        val verifyReport = withContext(Dispatchers.IO) {
+            downloadManager.verifyModelInstallationOnDisk(request.model, bSession.modelDir)
+        }
         if (!verifyReport.isValid) {
             currentSession = null
             backendSession = null
@@ -263,7 +267,9 @@ abstract class BaseOnDeviceEngine(
             )
         }
 
-        val verifyReport = downloadManager.verifyModelInstallationOnDisk(request.baseRequest.model, bSession.modelDir)
+        val verifyReport = withContext(Dispatchers.IO) {
+            downloadManager.verifyModelInstallationOnDisk(request.baseRequest.model, bSession.modelDir)
+        }
         if (!verifyReport.isValid) {
             currentSession = null
             backendSession = null
@@ -430,7 +436,9 @@ class EngineOrchestrator(
         val modelDir = File(modelsRootDir, model.id)
 
         // Always re-verify on disk before reusing a session in case files were deleted
-        val diskVerify = downloadManager.verifyModelInstallationOnDisk(model, modelDir)
+        val diskVerify = withContext(Dispatchers.IO) {
+            downloadManager.verifyModelInstallationOnDisk(model, modelDir)
+        }
         if (!diskVerify.isValid) {
             // Invalid target must not interrupt the model that was already running.
             val msg = diskVerify.failureReason ?: "Model '${model.displayName}' chưa cài đặt hoặc thiếu file trọng số."
@@ -534,8 +542,8 @@ class EngineOrchestrator(
         hardware: HardwareProfile
     ): com.example.modelcatalog.NativeIntegrationChecklist {
         val modelDir = File(modelsRootDir, model.id)
-        val diskVerify = downloadManager.verifyModelInstallationOnDisk(model, modelDir)
-        val modelAvailable = diskVerify.isValid
+        val modelAvailable = com.example.modelcatalog.InstalledModelsRepository
+            .verifyModelDirectoryOnDisk(model, modelDir)
         val runtimePresent = if (model.requiresSm8750ForDit) {
             (hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable) || hardware.isLocalDreamHttpServerReachable
         } else {
