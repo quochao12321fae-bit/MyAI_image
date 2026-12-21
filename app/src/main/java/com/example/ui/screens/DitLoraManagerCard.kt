@@ -532,7 +532,18 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
             val completed = mutableListOf<String>()
             val failures = mutableListOf<String>()
             try {
-                selectedEntries.forEach { entry ->
+                val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+                val turboFiles = setOf(
+                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+                )
+                var omniBaseReady = adapters.any { it.fileName == omniBaseFile }
+                for (entry in selectedEntries) {
+                    if (modelId == "qwen_image_2_1_uncensored_gguf" &&
+                        entry.fileName in turboFiles && !omniBaseReady) {
+                        failures += "${entry.title}: bỏ qua vì Omni v0.2 main chưa tải/xác minh thành công."
+                        continue
+                    }
                     val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
                     var lastFailure: Exception? = null
                     var downloaded = false
@@ -556,8 +567,12 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             }
                         }
                     }
-                    if (downloaded) completed += entry.fileName
-                    else failures += "${entry.title}: ${lastFailure?.message ?: "Tất cả mirror đều lỗi"}"
+                    if (downloaded) {
+                        completed += entry.fileName
+                        if (entry.fileName == omniBaseFile) omniBaseReady = true
+                    } else {
+                        failures += "${entry.title}: ${lastFailure?.message ?: "Tất cả mirror đều lỗi"}"
+                    }
                 }
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
@@ -965,6 +980,13 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
                                                     entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
+                                                    modelId == "qwen_image_2_1_uncensored_gguf" &&
+                                                        entry.fileName in setOf(
+                                                            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+                                                            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+                                                        ) -> "Tải Omni + Turbo"
+                                                    entry.fileName == "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" -> "Tải Turbo 8 bước"
+                                                    entry.fileName == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors" -> "Tải Turbo 4 bước"
                                                     else -> "Tải trực tiếp"
                                                 }
                                             )
