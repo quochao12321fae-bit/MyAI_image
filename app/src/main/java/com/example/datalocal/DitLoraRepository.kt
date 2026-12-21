@@ -218,9 +218,10 @@ class DitLoraRepository(
         if (activeNames.intersect(fusalFamily).size > 1) {
             throw IOException("Chỉ bật một phiên bản FUSAL tại một thời điểm; các bản V2/V3/V4/Turbo không được chồng lên nhau.")
         }
-        // ChatRLabs Omni Turbo is a two-adapter composition for the Qwen
-        // Image 2.1 Base checkpoint. Applying only one half is an invalid
-        // configuration, so fail closed before sending a generation request.
+        // For the original RaymondJ Q4 checkpoint, the published v0.2 recipe
+        // requires Omni main + exactly one Turbo companion. The merged Omni
+        // checkpoint must use only its Turbo companion. These constraints are
+        // checked before files are handed to native code.
         // Re-validate every active file immediately before it reaches native code.
         // This catches truncated or externally replaced shared files.
         active.forEach { item ->
