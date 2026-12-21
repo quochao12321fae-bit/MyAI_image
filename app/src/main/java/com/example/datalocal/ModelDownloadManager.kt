@@ -10,6 +10,7 @@ import com.example.modelcatalog.ModelInstallState
 import com.example.modelcatalog.RuntimeFailureReason
 import android.provider.OpenableColumns
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -908,16 +909,43 @@ class ModelDownloadManager(
                 IllegalStateException("Không thể xóa model '${spec.displayName}' khi đang được nạp trong RAM/NPU. Hãy giải phóng model trước.")
             )
         }
-        activeJobs[spec.id]?.cancel()
-        activeJobs.remove(spec.id)
+        if (!spec.id.matches(Regex("[A-Za-z0-9_.-]{1,120}"))) {
+            return@withContext Result.failure(IllegalArgumentException("ID model không hợp lệ; từ chối xóa đường dẫn ngoài vùng quản lý."))
+        }
+
         val modelDir = getModelDir(spec.id)
-        if (modelDir.exists()) {
-            modelDir.deleteRecursively()
+        val canonicalRoot = modelsRootDir.canonicalFile
+        val canonicalModelDir = modelDir.canonicalFile
+        if (canonicalModelDir.parentFile != canonicalRoot) {
+            return@withContext Result.failure(IllegalArgumentException("Đường dẫn model nằm ngoài thư mục quản lý của MyAI."))
         }
+
+        // Stop and join an in-flight download before removing its destination.
+        activeJobs.remove(spec.id)?.let { job ->
+            job.cancelAndJoin()
+        }
+
+        if (modelDir.exists() && !modelDir.deleteRecursively()) {
+            return@withContext Result.failure(IOException("Không xóa hết được thư mục model ${spec.displayName}."))
+        }
+
         val stagingDir = File(modelsRootDir, ".staging_${spec.id}")
-        if (stagingDir.exists()) {
-            stagingDir.deleteRecursively()
+        if (stagingDir.exists() && !stagingDir.deleteRecursively()) {
+            return@withContext Result.failure(IOException("Đã xóa model nhưng không dọn được thư mục staging."))
         }
+
+        // Remove abandoned import temp files for this exact model only.
+        modelsRootDir.listFiles().orEmpty()
+            .filter { it.isFile && it.name.startsWith(".import_${spec.id}_") && it.name.endsWith(".tmp") }
+            .forEach { temp ->
+                if (temp.exists() && !temp.delete()) {
+                    return@withContext Result.failure(IOException("Không dọn được tệp nhập tạm ${temp.name}."))
+                }
+            }
+
+        val digestPrefix = canonicalModelDir.path.trimEnd(File.separatorChar) + File.separator
+        fileDigestCache.keys.filter { it.startsWith(digestPrefix) }.forEach(fileDigestCache::remove)
+
         dao.deleteInstalledModel(spec.id)
         _downloadStates.update { it - spec.id }
         Result.success(Unit)
