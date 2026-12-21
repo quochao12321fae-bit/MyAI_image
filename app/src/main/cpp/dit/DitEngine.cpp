@@ -199,8 +199,21 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   gen.sample_params.sample_steps = params->steps;
   gen.sample_params.guidance.txt_cfg = params->cfg_scale;
   gen.sample_params.guidance.distilled_guidance = params->guidance;
-  if (params->sample_method && params->sample_method[0])
+  if (params->sample_method &&
+      std::strcmp(params->sample_method, "qwen-image-2.1-turbo") == 0) {
+    // Exact Qwen Image 2.1 Turbo schedule from the upstream model guide.
+    // 9 sigma values represent 8 denoising intervals; CFG and Euler are
+    // independently pinned by the Android request profile.
+    static float qwen_turbo_sigmas[] = {
+        1.0f, 0.978453f, 0.95418f, 0.926626f, 0.89508f,
+        0.845148f, 0.704534f, 0.414568f, 0.0f};
+    gen.sample_params.sample_method = str_to_sample_method("euler");
+    gen.sample_params.custom_sigmas = qwen_turbo_sigmas;
+    gen.sample_params.custom_sigmas_count =
+        static_cast<int>(sizeof(qwen_turbo_sigmas) / sizeof(qwen_turbo_sigmas[0]));
+  } else if (params->sample_method && params->sample_method[0]) {
     gen.sample_params.sample_method = str_to_sample_method(params->sample_method);
+  }
 
   if (params->init_image_rgb && params->init_width > 0 && params->init_height > 0) {
     gen.init_image.width = static_cast<uint32_t>(params->init_width);
