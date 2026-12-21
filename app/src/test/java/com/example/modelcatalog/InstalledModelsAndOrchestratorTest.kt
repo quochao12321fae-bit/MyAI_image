@@ -248,15 +248,18 @@ class InstalledModelsAndOrchestratorTest {
     }
 
     @Test
-    fun m12_capabilityCheck_zImageTurboIsTextToImageOnlyWhileKleinSupportsImageToImage() {
+    fun m12_capabilityCheck_zImageTurboSupportsSingleImageImg2ImgWhileKleinSupportsImageEditing() {
         val zImage = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_Z_IMAGE_TURBO)!!
         val klein = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX2_KLEIN_4B)!!
 
         assertTrue(ModelTaskCapability.TEXT_TO_IMAGE in zImage.capabilities)
-        assertFalse(
-            "Z-Image Turbo must not claim native IMAGE_TO_IMAGE diffusion support",
+        assertTrue(
+            "Z-Image Turbo supports single-image Img2Img through the image + denoise_strength path",
             ModelTaskCapability.IMAGE_TO_IMAGE in zImage.capabilities
         )
+        assertFalse(ModelTaskCapability.MULTI_REFERENCE in zImage.capabilities)
+        assertFalse(ModelTaskCapability.INPAINT_MASK in zImage.capabilities)
+        assertEquals(1, zImage.parameterSpec.maxReferenceImages)
         assertTrue(
             "FLUX.2 Klein 4B must support IMAGE_TO_IMAGE / editing",
             ModelTaskCapability.IMAGE_TO_IMAGE in klein.capabilities

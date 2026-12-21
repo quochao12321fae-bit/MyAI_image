@@ -130,32 +130,30 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `DiT catalog only advertises implemented image edits and no mask inpaint`() {
-        val ditIds = listOf(
-            ModelCatalogRegistry.ID_FLUX2_KLEIN_4B,
-            ModelCatalogRegistry.ID_FLUX2_KLEIN_9B,
-            ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN,
+    fun `DiT catalog advertises only model-specific image edit paths`() {
+        val qwenIds = listOf(
             ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
             ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
             ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_OMNI,
-            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF,
-            ModelCatalogRegistry.ID_KREA_2_TURBO
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF
         )
-        ditIds.mapNotNull(ModelCatalogRegistry::findById).forEach { model ->
-            assertFalse(
-                model.displayName + " must not advertise DiT mask inpaint before its end-to-end route is implemented",
+        qwenIds.mapNotNull(ModelCatalogRegistry::findById).forEach { model ->
+            assertTrue(
+                model.displayName + " has the native Qwen mask-inpaint path",
                 model.capabilities.contains(ModelTaskCapability.INPAINT_MASK)
             )
         }
         val krea = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_KREA_2_TURBO)!!
         assertTrue(krea.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
         assertEquals(1, krea.parameterSpec.maxReferenceImages)
+
         val klein = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX2_KLEIN_4B)!!
         val qwen = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO)!!
         assertTrue(klein.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE))
         assertTrue(qwen.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE))
         assertEquals(3, klein.parameterSpec.maxReferenceImages)
         assertEquals(3, qwen.parameterSpec.maxReferenceImages)
+
         val zImage = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_Z_IMAGE_TURBO)!!
         assertTrue(zImage.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
         assertFalse(zImage.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE))

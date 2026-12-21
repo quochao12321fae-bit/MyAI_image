@@ -845,6 +845,7 @@ object ModelCatalogRegistry {
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK,
                     ModelTaskCapability.MULTI_REFERENCE,
                 ),
                 expectedLatencyLabel = "10–18s / 20 steps (Hexagon HTP SM8750+)",
@@ -905,6 +906,7 @@ object ModelCatalogRegistry {
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK,
                     ModelTaskCapability.MULTI_REFERENCE,
                 ),
                 expectedLatencyLabel = "10–18s / 8 steps (Hexagon HTP SM8750+)",

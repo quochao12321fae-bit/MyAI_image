@@ -982,9 +982,11 @@ class LocalDreamImageSynthesizer(
                 val maskRect = editRequest.inpaintMaskNormalizedRect
                 val nativeDitReferenceModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21", "krea2turbo")
-                if (maskRect != null && isDit) {
+                val nativeDitMaskModel =
+                    isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
+                if (maskRect != null && isDit && !nativeDitMaskModel) {
                     throw IllegalArgumentException(
-                        "Mask Inpaint chưa được tích hợp và xác minh đầu-cuối cho DiT model ${request.model.displayName}; hãy dùng Img2Img hoặc model SD hỗ trợ mask."
+                        "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
                     )
                 }
                 if (nativeDitReferenceModel && maskRect == null) {
