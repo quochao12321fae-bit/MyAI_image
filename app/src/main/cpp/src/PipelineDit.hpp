@@ -273,13 +273,16 @@ class PipelineDit : public Pipeline {
     params.cfg_scale = qwen_turbo_ ? 1.0f : req.cfg;
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
-    // The existing DiT models retain their established Euler behavior. For the
-    // new Omni checkpoint, expose only the model-card-supported ER-SDE or Euler
-    // choices for normal 35-step inference. Turbo adapters always force Euler.
+    // ChatR Labs Omni v0.2 Turbo adapters are distilled for ER-SDE + Simple,
+    // including when composed at runtime on raw Base + Omni v0.2. Do not silently
+    // replace the requested recipe with Euler: that changes the published schedule.
+    // The stock Qwen Image 2.1 Turbo checkpoint remains on its separate Euler sigma table.
     std::string effectiveSampleMethod = "euler";
-    if ((model_dir_name_ == "qwen_image_2_1_omni" ||
-         model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
-        !hasOmniTurbo8 && !hasOmniTurbo4) {
+    if (hasOmniTurbo8 || hasOmniTurbo4) {
+      effectiveSampleMethod = "er_sde";
+    } else if ((model_dir_name_ == "qwen_image_2_1_omni" ||
+                model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
+               !hasOmniTurbo8 && !hasOmniTurbo4) {
       if (req.scheduler_type != "er_sde" && req.scheduler_type != "euler") {
         throw std::invalid_argument(
             "Qwen Uncensored checkpoints support ER-SDE or Euler for standard generation");
