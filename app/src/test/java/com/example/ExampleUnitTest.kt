@@ -130,7 +130,7 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `DiT catalog only advertises verified reference edit and no mask inpaint`() {
+    fun `DiT catalog only advertises implemented image edits and no mask inpaint`() {
         val ditIds = listOf(
             ModelCatalogRegistry.ID_FLUX2_KLEIN_4B,
             ModelCatalogRegistry.ID_FLUX2_KLEIN_9B,
@@ -157,8 +157,10 @@ class ExampleUnitTest {
         assertEquals(3, klein.parameterSpec.maxReferenceImages)
         assertEquals(3, qwen.parameterSpec.maxReferenceImages)
         val zImage = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_Z_IMAGE_TURBO)!!
-        assertFalse(zImage.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
+        assertTrue(zImage.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
         assertFalse(zImage.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE))
+        assertFalse(zImage.capabilities.contains(ModelTaskCapability.INPAINT_MASK))
+        assertEquals(1, zImage.parameterSpec.maxReferenceImages)
     }
     @Test
     fun `verify UntrustedWebContentSanitizer strips HTML tags and neutralizes prompt injection patterns`() {
