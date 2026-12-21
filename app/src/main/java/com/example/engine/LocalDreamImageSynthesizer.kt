@@ -919,6 +919,15 @@ class LocalDreamImageSynthesizer(
             }
         }
 
+        if (editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK) {
+            if (editRequest.referenceImagePaths.size != 1) {
+                throw IllegalArgumentException("Inpaint cần đúng một ảnh gốc.")
+            }
+            if (editRequest.inpaintMaskNormalizedRect == null) {
+                throw IllegalArgumentException("Inpaint cần một vùng mask hợp lệ.")
+            }
+        }
+
         // Immutable per-generation LoRA snapshot; never reconstruct history from current settings.
         var loraSnapshot = emptyList<ManagedDitLora>()
         var loraMasterEnabled = false
