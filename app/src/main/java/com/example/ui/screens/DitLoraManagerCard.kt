@@ -725,7 +725,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
-                    "ChatRLabs Omni là cấu hình dành cho Qwen Image 2.1 Base, không phải checkpoint Turbo gốc. Hai adapter không được bật trên Turbo; muốn hỗ trợ cần triển khai đúng quy trình fuse và scheduler riêng trước.",
+                    "Các adapter ChatR Labs Omni không dành cho checkpoint Qwen Turbo gốc. Chúng chỉ hiển thị trên hai model Uncensored riêng để tránh nạp sai nền và sai lịch lấy mẫu.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -733,7 +733,23 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1") {
                 Text(
-                    "CHATRLabs Omni: hai tệp là một công thức ghép dành cho Base, không phải hai LoRA độc lập. Phiên bản MyAI hiện chưa triển khai bước fuse Omni và lịch FlowMatch shift_terminal=None; không bật để sử dụng thực tế cho đến khi native pipeline hỗ trợ đầy đủ.",
+                    "ChatR Labs Omni đã được tách thành checkpoint riêng. Không bật adapter Omni/Turbo trên Qwen Base gốc bằng catalog này; dùng đúng model Uncensored và recipe tương ứng.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (modelId == "qwen_image_2_1_omni") {
+                Text(
+                    "Omni v0.1 đã nằm trong trọng số model. Chọn riêng Turbo 8-step hoặc 4-step; không cài lại Omni v0.1. Mỗi adapter Turbo cần strength 1.0 và CFG 1.0.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (modelId == "qwen_image_2_1_uncensored_gguf") {
+                Text(
+                    "Đây là Qwen Image 2.1 gốc đã lượng tử hóa, chưa có Omni. Để dùng recipe Omni: bật Omni v0.1 ở strength 1.0; muốn Turbo thì bật thêm đúng một adapter 8-step hoặc 4-step. MyAI sẽ khóa Turbo nếu thiếu Omni v0.1.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -844,13 +860,20 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             Checkbox(
                                                 checked = entry.fileName in selectedCatalogFileNames,
                                                 onCheckedChange = { checked ->
-                                                    val omniPair = setOf(
-                                                        "chatrlabs-omni-lora-v0.1-bf16.safetensors",
-                                                        "chatrlabs-omni-turbo-8step-fp32.safetensors"
+                                                    val omniBase = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+                                                    val turboChoices = setOf(
+                                                        "chatrlabs-omni-turbo-8step-fp32.safetensors",
+                                                        "chatrlabs-omni-turbo-4step-fp32.safetensors"
                                                     )
                                                     selectedCatalogFileNames = when {
-                                                        entry.fileName in omniPair ->
-                                                            if (checked) selectedCatalogFileNames + omniPair else selectedCatalogFileNames - omniPair
+                                                        modelId == "qwen_image_2_1_uncensored_gguf" &&
+                                                            entry.fileName in turboChoices && checked ->
+                                                            selectedCatalogFileNames + omniBase + entry.fileName
+                                                        modelId == "qwen_image_2_1_uncensored_gguf" &&
+                                                            entry.fileName == omniBase && !checked ->
+                                                            selectedCatalogFileNames - (turboChoices + omniBase)
+                                                        entry.fileName in turboChoices && checked ->
+                                                            selectedCatalogFileNames - (turboChoices - entry.fileName) + entry.fileName
                                                         checked -> selectedCatalogFileNames + entry.fileName
                                                         else -> selectedCatalogFileNames - entry.fileName
                                                     }
