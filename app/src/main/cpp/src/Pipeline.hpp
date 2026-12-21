@@ -58,7 +58,10 @@ struct GenerationRequest {
   int steps = 20;
   float cfg = 7.5f;
   unsigned seed = 0;
+  // Legacy /generate "scheduler" field is retained as the sample method.
   std::string scheduler_type = "dpm";
+  // Distinct sigma/noise scheduler, e.g. "simple" for Qwen Image Omni.
+  std::string noise_scheduler;
   bool use_opencl = false;
   bool show_diffusion_process = false;
   int show_diffusion_stride = 1;
