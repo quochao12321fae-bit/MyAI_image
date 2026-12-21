@@ -1,0 +1,91 @@
+package com.example.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DitSamplingRecipeTest {
+    @Test
+    fun `Base plus Omni v0.2 and 8 step Turbo uses ER-SDE Simple CFG one`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 20,
+            requestedCfg = 5.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = true,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = true
+        )
+        assertEquals(8, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `Base plus Omni v0.2 and 4 step Turbo uses fixed four step recipe`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 25,
+            requestedCfg = 4.5f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = true,
+            hasOmniBaseLora = true
+        )
+        assertEquals(4, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `merged Omni checkpoint uses 35 step ER-SDE Simple recipe without Turbo`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1_omni",
+            requestedSteps = 20,
+            requestedCfg = 1.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false
+        )
+        assertEquals(35, recipe.steps)
+        assertEquals(5.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `stock Qwen Turbo keeps its own Euler eight step schedule`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1_turbo",
+            requestedSteps = 20,
+            requestedCfg = 5.0f,
+            requestedSampler = "er_sde",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false
+        )
+        assertEquals(8, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `both Turbo adapters are rejected`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1",
+                requestedSteps = 20,
+                requestedCfg = 5.0f,
+                requestedSampler = "euler",
+                hasOmniTurbo8 = true,
+                hasOmniTurbo4 = true,
+                hasOmniBaseLora = true
+            )
+        }.exceptionOrNull()
+        assertEquals("Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước.", error?.message)
+    }
+}
