@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
@@ -478,7 +479,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = dlState?.errorMessage
             )
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredModels: StateFlow<List<ModelEvaluationResult>> = combine(
         evaluatedModels,
@@ -1387,7 +1389,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val spec = ModelCatalogRegistry.findById(_activeModelId.value) ?: return
 
         activeGenerationJob = viewModelScope.launch {
-            val verifyReport = downloadManager.verifyModelInstallationOnDisk(spec)
+            val verifyReport = withContext(Dispatchers.IO) {
+                downloadManager.verifyModelInstallationOnDisk(spec)
+            }
             if (!verifyReport.isValid) {
                 _loadedSession.value = null
                 val errMsg = verifyReport.failureReason
@@ -2485,7 +2489,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 preferencesManager.setBackendSelectionMode(mode)
                 val spec = ModelCatalogRegistry.findById(_activeModelId.value) ?: return@launch
-                if (downloadManager.verifyModelInstallationOnDisk(spec).isValid) {
+                val verifiedOnDisk = withContext(Dispatchers.IO) {
+                    downloadManager.verifyModelInstallationOnDisk(spec).isValid
+                }
+                if (verifiedOnDisk) {
                     // A backend change is a reload: do not reuse the old backend session.
                     val stopped = engineOrchestrator.unloadAllModels()
                     if (stopped.isFailure) {
