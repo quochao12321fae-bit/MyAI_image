@@ -944,7 +944,7 @@ class ModelDownloadManager(
             }
 
         val digestPrefix = canonicalModelDir.path.trimEnd(File.separatorChar) + File.separator
-        fileDigestCache.keys.filter { it.startsWith(digestPrefix) }.forEach(fileDigestCache::remove)
+        fileDigestCache.keys.filter { it.startsWith(digestPrefix) }.forEach { cachedPath -> fileDigestCache.remove(cachedPath) }
 
         dao.deleteInstalledModel(spec.id)
         _downloadStates.update { it - spec.id }
