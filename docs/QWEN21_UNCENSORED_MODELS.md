@@ -6,9 +6,9 @@ This branch adds two isolated Qwen Image 2.1 community checkpoints and their dow
 
 ## 1. ChatR Labs Qwen Image 2.1 Uncensored Omni v0.2 (pre-merged)
 
-- Model card: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/tree/main/omni_v0.2
-- Transformer: `omni_v0.2/qwen-image-2.1-omni-v0.2-Q4_K_M.gguf` (~4.47 GB)
-- SHA-256: `aa9d9039e239e5a0d81e5660e1bc4374cc01f65a7fdcec96388b170d48e96a03`
+- Model card: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized
+- Transformer: `qwen-image-2.1-step90000-Q4_K_M.gguf` (~4.47 GB)
+- SHA-256: `05be65dea694885d0e81e783b172e68cf8d6a36a1143f778138df31f0cc81c3d`
 - The Omni v0.2 rank-128 adapter is already merged into this Qwen Image 2.1 transformer and then quantized. Do not load the Omni base adapter again.
 - Local Dream package layout:
   - `dit.gguf` — Omni v0.2 Q4_K_M transformer.
@@ -72,7 +72,7 @@ Each Q4 transformer is about 4.5 GB; the complete package also includes text enc
 ## Sources
 
 - ChatR Labs Omni v0.2 release, standard/4/8-step recipes and adapter rules: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/tree/main/omni_v0.2
-- ChatR Labs merged Omni v0.2 Q4_K_M transformer and Turbo companions: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/tree/main/omni_v0.2
+- ChatR Labs merged Omni v0.2 Q4_K_M transformer and Turbo companions: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized
 - RaymondJ original-base Q4_K_M GGUF, companion file names and published hashes: https://huggingface.co/RaymondJ/Qwen-Image-2.1-Uncensored-GGUF
 - Local Dream native runtime and DiT package layout: https://github.com/xororz/local-dream
 
