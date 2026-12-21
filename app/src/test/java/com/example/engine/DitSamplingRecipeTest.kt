@@ -88,4 +88,21 @@ class DitSamplingRecipeTest {
         }.exceptionOrNull()
         assertEquals("Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước.", error?.message)
     }
+    @Test
+    fun `raw Base with standalone Omni adapter uses 35 step ER-SDE Simple recipe`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 20,
+            requestedCfg = 1.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = true
+        )
+        assertEquals(35, recipe.steps)
+        assertEquals(5.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
 }
