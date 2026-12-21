@@ -96,16 +96,16 @@ class ExampleUnitTest {
         assertTrue(qwenBase.requiredWeightFiles.first { it.fileName == "dit.safetensors" }.minValidSizeBytes >= 1_048_576L)
         assertTrue(qwenTurbo.requiredWeightFiles.first { it.fileName == "dit.safetensors" }.minValidSizeBytes >= 1_048_576L)
         assertEquals(20, qwenBase.parameterSpec.defaultSteps)
-        assertEquals(1.0f, qwenBase.parameterSpec.defaultGuidanceScale)
+        assertEquals(1.0f, qwenBase.parameterSpec.defaultGuidanceScale, 0.0001f)
         assertEquals("euler", qwenBase.parameterSpec.defaultSampler)
         // Turbo is a distilled checkpoint: UI defaults and selectable ranges must not
         // silently drift away from its documented 8-step / CFG 1 / Euler recipe.
         assertEquals(8, qwenTurbo.parameterSpec.minSteps)
         assertEquals(8, qwenTurbo.parameterSpec.maxSteps)
         assertEquals(8, qwenTurbo.parameterSpec.defaultSteps)
-        assertEquals(1.0f, qwenTurbo.parameterSpec.minGuidanceScale)
-        assertEquals(1.0f, qwenTurbo.parameterSpec.maxGuidanceScale)
-        assertEquals(1.0f, qwenTurbo.parameterSpec.defaultGuidanceScale)
+        assertEquals(1.0f, qwenTurbo.parameterSpec.minGuidanceScale, 0.0001f)
+        assertEquals(1.0f, qwenTurbo.parameterSpec.maxGuidanceScale, 0.0001f)
+        assertEquals(1.0f, qwenTurbo.parameterSpec.defaultGuidanceScale, 0.0001f)
         assertEquals(listOf("euler"), qwenTurbo.parameterSpec.supportedSamplers)
         assertEquals("euler", qwenTurbo.parameterSpec.defaultSampler)
         assertEquals(
