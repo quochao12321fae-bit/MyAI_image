@@ -872,11 +872,11 @@ class LocalDreamImageSynthesizer(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
         val hasOmniTurbo8 = isNewQwenUncensoredModel &&
-            "chatrlabs-omni-turbo-8step-fp32.safetensors" in activeDitLoraNames
+            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" in activeDitLoraNames
         val hasOmniTurbo4 = isNewQwenUncensoredModel &&
-            "chatrlabs-omni-turbo-4step-fp32.safetensors" in activeDitLoraNames
+            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors" in activeDitLoraNames
         val hasOmniBaseLora = request.model.id == "qwen_image_2_1_uncensored_gguf" &&
-            "chatrlabs-omni-lora-v0.1-bf16.safetensors" in activeDitLoraNames
+            "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeDitLoraNames
         if (hasOmniTurbo8 && hasOmniTurbo4) {
             throw IllegalArgumentException("Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước.")
         }
