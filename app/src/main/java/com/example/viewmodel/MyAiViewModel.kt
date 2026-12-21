@@ -1897,13 +1897,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteInstalledModel(spec: AiModelSpec) {
-        if (_loadingModelId.value != null || _isGenerating.value || activeGenerationJob?.isActive == true) {
-            _statusBannerMessage.value = "Không thể xóa model khi đang nạp hoặc tạo ảnh."
+        if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value || activeGenerationJob?.isActive == true) {
+            _statusBannerMessage.value = "Không thể xóa model khi đang nạp, tạo ảnh hoặc upscale."
             return
         }
         viewModelScope.launch {
             try {
-                if (_loadedSession.value?.modelId == spec.id) {
+                if (_loadedSession.value?.modelId == spec.id ||
+                    engineOrchestrator.getLoadedSession()?.modelId == spec.id) {
                     val stopped = engineOrchestrator.unloadAllModels()
                     if (stopped.isFailure) {
                         _statusBannerMessage.value = "Không thể dừng model trước khi xóa: ${stopped.exceptionOrNull()?.message}"
