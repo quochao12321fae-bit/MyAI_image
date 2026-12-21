@@ -76,6 +76,7 @@ import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelCompatibilityStatus
 import com.example.modelcatalog.ModelEvaluationResult
 import com.example.modelcatalog.ModelInstallState
+import com.example.modelcatalog.DeviceModelScanReport
 import com.example.modelcatalog.RuntimeFailureReason
 import com.example.ui.components.MyAiBadgeTone
 import com.example.ui.components.MyAiEmptyStateCard
@@ -114,6 +115,7 @@ fun ModelManagerScreen(
     val allEvaluatedModels by viewModel.evaluatedModels.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val catalogLoadError by viewModel.catalogLoadError.collectAsStateWithLifecycle()
+    val deviceModelScanReport by viewModel.deviceModelScanReport.collectAsStateWithLifecycle()
 
     var showManifestDialog by remember { mutableStateOf(false) }
     var showHardwareSheet by remember { mutableStateOf(false) }
@@ -127,6 +129,11 @@ fun ModelManagerScreen(
         if (uri != null && spec != null) {
             viewModel.importLocalModelUri(spec, uri)
         }
+    }
+    val scanFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) viewModel.addDeviceModelScanFolder(uri)
     }
 
     val installedCount = remember(allEvaluatedModels) {
@@ -155,6 +162,16 @@ fun ModelManagerScreen(
                     Icon(
                         Icons.Outlined.Memory,
                         contentDescription = "Chẩn đoán phần cứng",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(
+                    onClick = { scanFolderLauncher.launch(null) },
+                    modifier = Modifier.testTag("scan_external_model_folder_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.FolderOpen,
+                        contentDescription = "Chọn thư mục để quét model",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -505,6 +522,14 @@ fun ModelManagerScreen(
             }
         )
     }
+    deviceModelScanReport?.let { report ->
+        DeviceModelScanResultDialog(
+            report = report,
+            onDismiss = { viewModel.dismissDeviceModelScanReport() }
+        )
+    }
+
+
 }
 
 @Composable
@@ -762,6 +787,77 @@ private fun MinimalModelCatalogCard(
             }
         }
     }
+}
+
+
+@Composable
+private fun DeviceModelScanResultDialog(
+    report: DeviceModelScanReport,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kết quả quét bộ nhớ") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Đã quét ${report.rootsScanned} thư mục, ${report.entriesVisited} mục; nhận diện ${report.validComponentCount} thành phần hợp lệ.")
+                if (report.qwenCandidates.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Transformer Qwen Image 2.1", fontWeight = FontWeight.SemiBold)
+                    report.qwenCandidates.forEach { candidate ->
+                        Text(candidate.transformer.displayName, fontWeight = FontWeight.Medium)
+                        Text(candidate.transformer.relativePath, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (candidate.sharedComponentsReady) {
+                                "Đã tìm thấy đủ file phụ trợ; file nằm ngoài MyAI mới chỉ được lập chỉ mục, chưa sao chép vào thư mục chạy."
+                            } else {
+                                "Còn thiếu: ${candidate.missingSharedComponents.joinToString().ifBlank { "không rõ" }}"
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (candidate.ambiguousSharedComponents.isNotEmpty()) {
+                            Text("Cần phân biệt: ${candidate.ambiguousSharedComponents.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(candidate.runtimeNote, style = MaterialTheme.typography.bodySmall, color = MyAiGoldDeep)
+                    }
+                }
+                if (report.components.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Các file đã nhận diện", fontWeight = FontWeight.SemiBold)
+                    report.components.take(24).forEach { component ->
+                        Text(
+                            "${component.type.labelVi}: ${component.displayName}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (component.validationMessage != null) {
+                            Text(component.validationMessage, style = MaterialTheme.typography.labelSmall, color = MyAiErrorRed)
+                        }
+                    }
+                    if (report.components.size > 24) {
+                        Text("Còn ${report.components.size - 24} file khác.", style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
+                    Text("Chưa tìm thấy file model phù hợp trong các thư mục đã cấp quyền.")
+                }
+                report.warnings.forEach { warning ->
+                    Text("• $warning", style = MaterialTheme.typography.labelSmall, color = MyAiErrorRed)
+                }
+                Text(
+                    "Quét chỉ đọc và lập danh sách. MyAI chưa sao chép, đổi tên hoặc tự nạp các file tìm thấy; những file chưa được native engine hỗ trợ sẽ không được đánh dấu là model có thể chạy.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Đóng")
+            }
+        }
+    )
 }
 
 @Composable

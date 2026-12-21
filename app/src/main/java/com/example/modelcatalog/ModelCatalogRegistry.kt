@@ -162,7 +162,13 @@ object ModelCatalogRegistry {
         return entries.map { entry ->
             val remote = entry.substringBefore('|')
             val local = entry.substringAfter('|', remote.substringAfterLast('/'))
-            val minBytes = if (local.endsWith(".json")) 512L else 16384L
+            // Large model components must not pass installation checks as tiny/truncated placeholders.
+            val minBytes = when {
+                local.endsWith(".json", ignoreCase = true) -> 512L
+                local.endsWith(".gguf", ignoreCase = true) -> 1L * 1024L * 1024L
+                local.endsWith(".safetensors", ignoreCase = true) -> 1L * 1024L * 1024L
+                else -> 16L * 1024L
+            }
             RequiredWeightFileSpec(
                 fileName = local,
                 description = "DiT Component ($local ← $remote)",
@@ -854,11 +860,11 @@ object ModelCatalogRegistry {
                     supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
-                    minSteps = 1,
-                    maxSteps = 25,
+                    minSteps = 8,
+                    maxSteps = 8,
                     defaultSteps = 8,
                     minGuidanceScale = 1.0f,
-                    maxGuidanceScale = 5.0f,
+                    maxGuidanceScale = 1.0f,
                     defaultGuidanceScale = 1.0f,
                     supportedSamplers = listOf("euler"),
                     defaultSampler = "euler",

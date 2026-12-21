@@ -171,7 +171,12 @@ class PipelineDit : public Pipeline {
     params.cfg_scale = req.cfg;
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
-    params.sample_method = "euler";
+    // Carry the Turbo schedule selector through the existing request field. The
+    // DiT engine translates this selector to its exact custom sigma vector while
+    // retaining Euler as the actual sampling method.
+    params.sample_method = req.scheduler_type == "qwen-image-2.1-turbo"
+                               ? "qwen-image-2.1-turbo"
+                               : "euler";
     params.denoise_strength = req.denoise_strength;
     if ((!native_edit || edit_from_base) && !init_rgb.empty()) {
       params.init_image_rgb = init_rgb.data();

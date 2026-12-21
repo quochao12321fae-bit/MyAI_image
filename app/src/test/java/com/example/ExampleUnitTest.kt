@@ -85,6 +85,34 @@ class ExampleUnitTest {
         assertEquals("qwen21", qwen!!.localDreamBackendType)
         assertEquals("krea2turbo", krea!!.localDreamBackendType)
 
+        // Qwen Base and Turbo must each declare the complete five-component package.
+        val qwenBase = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1)!!
+        val qwenTurbo = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO)!!
+        val expectedQwenFiles = setOf(
+            "dit.safetensors", "llm.gguf", "llm_vision.gguf", "tokenizer.json", "vae.safetensors"
+        )
+        assertEquals(expectedQwenFiles, qwenBase.requiredWeightFiles.map { it.fileName }.toSet())
+        assertEquals(expectedQwenFiles, qwenTurbo.requiredWeightFiles.map { it.fileName }.toSet())
+        assertTrue(qwenBase.requiredWeightFiles.first { it.fileName == "dit.safetensors" }.minValidSizeBytes >= 1_048_576L)
+        assertTrue(qwenTurbo.requiredWeightFiles.first { it.fileName == "dit.safetensors" }.minValidSizeBytes >= 1_048_576L)
+        assertEquals(20, qwenBase.parameterSpec.defaultSteps)
+        assertEquals(1.0f, qwenBase.parameterSpec.defaultGuidanceScale, 0.0001f)
+        assertEquals("euler", qwenBase.parameterSpec.defaultSampler)
+        // Turbo is a distilled checkpoint: UI defaults and selectable ranges must not
+        // silently drift away from its documented 8-step / CFG 1 / Euler recipe.
+        assertEquals(8, qwenTurbo.parameterSpec.minSteps)
+        assertEquals(8, qwenTurbo.parameterSpec.maxSteps)
+        assertEquals(8, qwenTurbo.parameterSpec.defaultSteps)
+        assertEquals(1.0f, qwenTurbo.parameterSpec.minGuidanceScale, 0.0001f)
+        assertEquals(1.0f, qwenTurbo.parameterSpec.maxGuidanceScale, 0.0001f)
+        assertEquals(1.0f, qwenTurbo.parameterSpec.defaultGuidanceScale, 0.0001f)
+        assertEquals(listOf("euler"), qwenTurbo.parameterSpec.supportedSamplers)
+        assertEquals("euler", qwenTurbo.parameterSpec.defaultSampler)
+        assertEquals(
+            qwenBase.multiFilePackageEntries.filterNot { it.contains("Qwen-Image-2.1-FP8.safetensors") }.toSet(),
+            qwenTurbo.multiFilePackageEntries.filterNot { it.contains("Qwen-Image-2.1-Turbo-FP8.safetensors") }.toSet()
+        )
+
         // 6. Verify multi-field search queries
         val queries = listOf(
             "flux", "klein", "sdxl", "cyber", "illustrious",

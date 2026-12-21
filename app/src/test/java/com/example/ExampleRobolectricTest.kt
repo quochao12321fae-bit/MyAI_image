@@ -266,7 +266,12 @@ class ExampleRobolectricTest {
             ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
                 for (rf in testModelSpec.requiredWeightFiles) {
                     zos.putNextEntry(ZipEntry("AbsoluteReality/${rf.fileName}"))
-                    zos.write("LOCAL_DREAM_VALID_WEIGHT_PAYLOAD_${rf.fileName}_1234567890".toByteArray(Charsets.UTF_8))
+                    val payload = if (rf.fileName == "tokenizer.json") {
+                        """{"model":{"type":"WordLevel","vocab":{}},"added_tokens":[],"pre_tokenizer":{"type":"Whitespace"}}"""
+                    } else {
+                        "LOCAL_DREAM_VALID_WEIGHT_PAYLOAD_${rf.fileName}_1234567890"
+                    }
+                    zos.write(payload.toByteArray(Charsets.UTF_8))
                     zos.closeEntry()
                 }
             }
