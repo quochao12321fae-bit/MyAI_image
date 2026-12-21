@@ -79,6 +79,8 @@ import com.example.datalocal.ImageGenerationExperienceEntity
 import com.example.engine.MaskEditHistory
 import com.example.engine.PrecisionCompositor
 import com.example.modelcatalog.InstalledModelsRepository
+import com.example.modelcatalog.DeviceModelScanner
+import com.example.modelcatalog.DeviceModelScanReport
 import com.example.quality.CheckStatus
 import com.example.quality.ImageQualityEvaluator
 import com.example.quality.QualityEvaluationReport
@@ -184,6 +186,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     val workspaceRepository = WorkspaceRepository(context, dao)
     val hardwareDetector = HardwareCapabilityDetector(context)
     val downloadManager = ModelDownloadManager(context, dao, viewModelScope)
+    private val deviceModelScanner = DeviceModelScanner(context, downloadManager.modelsRootDir)
+    private val _deviceModelScanReport = MutableStateFlow<DeviceModelScanReport?>(null)
+    val deviceModelScanReport: StateFlow<DeviceModelScanReport?> = _deviceModelScanReport.asStateFlow()
     val researchService = InternetResearchService(dao, context = context)
     val localLlmService: LocalLanguageModel = OnDeviceLocalLlmService(context)
 
@@ -1568,12 +1573,56 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun autoScanModelsOnDevice() {
         viewModelScope.launch {
-            val count = downloadManager.autoDetectExistingModelsOnDisk()
-            _catalogVersionTick.update { it + 1 }
-            EngineDiagnosticLogger.info("ModelManager", "Quét tự động thư mục models hoàn tất: phát hiện $count model hợp lệ.")
-            refreshDiagnosticLogs()
-            _statusBannerMessage.value = "Đã quét thiết bị: $count model đã cài đặt."
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    downloadManager.autoDetectExistingModelsOnDisk()
+                }
+                val externalReport = withContext(Dispatchers.IO) {
+                    deviceModelScanner.scanRegisteredRoots()
+                }
+                _deviceModelScanReport.value = externalReport
+                _catalogVersionTick.update { it + 1 }
+                EngineDiagnosticLogger.info(
+                    "ModelManager",
+                    "Quét nội bộ: $count model hợp lệ; quét thư mục người dùng cấp quyền: " +
+                        "${externalReport.components.size} thành phần được nhận diện."
+                )
+                refreshDiagnosticLogs()
+                _statusBannerMessage.value =
+                    "Đã quét $count model đã cài và nhận diện ${externalReport.components.size} file thành phần ngoài thư mục MyAI."
+            } catch (error: Exception) {
+                EngineDiagnosticLogger.error("ModelManager", "Quét model thất bại: ${error.message}")
+                _statusBannerMessage.value = "Không quét được thư mục model: ${error.message}"
+                refreshDiagnosticLogs()
+            }
         }
+    }
+
+    fun addDeviceModelScanFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    deviceModelScanner.addTreeAndScan(treeUri)
+                }
+                _deviceModelScanReport.value = report
+                EngineDiagnosticLogger.info(
+                    "ModelManager",
+                    "Đã cấp quyền thư mục model. Quét ${report.entriesVisited} mục, " +
+                        "nhận diện ${report.components.size} file thành phần."
+                )
+                _statusBannerMessage.value =
+                    "Quét xong: tìm thấy ${report.validComponentCount} thành phần model hợp lệ."
+                refreshDiagnosticLogs()
+            } catch (error: Exception) {
+                EngineDiagnosticLogger.error("ModelManager", "Không thể quét thư mục: ${error.message}")
+                _statusBannerMessage.value = error.message ?: "Không thể đọc thư mục đã chọn."
+                refreshDiagnosticLogs()
+            }
+        }
+    }
+
+    fun dismissDeviceModelScanReport() {
+        _deviceModelScanReport.value = null
     }
 
     fun updateCatalogFromManifestJson(jsonText: String) {
