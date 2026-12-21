@@ -21,8 +21,8 @@ This branch adds two isolated Qwen Image 2.1 community checkpoints and their dow
 - Dedicated storage ID: `qwen_image_2_1_omni`.
 - Regular recipe: 35 steps, CFG 5.0, ER-SDE (Euler is offered as an alternative).
 - Turbo recipe: load exactly one companion adapter:
-  - 8-step: `chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors`, strength 1.0, Euler, 8 steps, CFG 1.0.
-  - 4-step: `chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors`, strength 1.0, Euler, 4 steps, CFG 1.0.
+  - 8-step: `chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors`, strength 1.0, ER-SDE + Simple scheduler, 8 steps, CFG 1.0.
+  - 4-step: `chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors`, strength 1.0, ER-SDE + Simple scheduler, 4 steps, CFG 1.0.
 - The two Turbo adapters are mutually exclusive. The Omni v0.2 base adapter is rejected for this checkpoint because the base is already merged.
 
 ## 2. RaymondJ Qwen Image 2.1 Uncensored GGUF (original Qwen base, quantized)
@@ -37,8 +37,17 @@ This branch adds two isolated Qwen Image 2.1 community checkpoints and their dow
 - If using the Omni v0.2 recipe on this original base:
   1. Install and enable `chatrlabs-omni-lora-v0.2-bf16.safetensors` at strength 1.0.
   2. For standard generation, MyAI selects 35 steps, CFG 5.0, ER-SDE + Simple noise scheduler.
-  3. For Turbo, also enable exactly one matching v0.2 Turbo companion at strength 1.0: 8 steps or 4 steps, CFG 1.0, Euler.
+  3. For Turbo, also enable exactly one matching v0.2 Turbo companion at strength 1.0: 8 steps or 4 steps, CFG 1.0, ER-SDE + Simple scheduler.
 - The original-base path passes Omni v0.2 + one Turbo companion as two native runtime LoRAs. The publisher's documented recipe fuses Omni into the base before applying Turbo. The Android engine does not rewrite the GGUF file to physically fuse Omni, so this additive native composition remains experimental until tensor-application and image A/B tests confirm equivalence.
+
+## 3. Existing Qwen Image 2.1 Base — Omni v0.2 + Turbo v0.2
+
+- Existing model ID: `qwen_image_2_1`; original Qwen Image 2.1 FP8 transformer, not the stock Qwen Turbo checkpoint.
+- MyAI now allows the Omni v0.2 base adapter at strength 1.0 and exactly one Turbo v0.2 companion at strength 1.0 on this Base checkpoint.
+- One-click download and Quick Controls pair Omni with Turbo; Turbo is locked until the Omni adapter is installed and selected. Turning Omni off also turns Turbo off.
+- Turbo 8-step recipe: 8 steps, CFG 1.0, ER-SDE sampler + Simple noise scheduler.
+- Turbo 4-step recipe: 4 steps, CFG 1.0, ER-SDE sampler + Simple noise scheduler.
+- This is an experimental additive native multi-LoRA composition, not a physically fused checkpoint. Although the Base model shares Qwen Image 2.1 transformer architecture, compatibility is not considered verified until real device logs show native tensor application for both adapters and fixed-prompt/fixed-seed A/B confirms the intended Turbo effect.
 - The LoRA UI and repository prevent a Turbo adapter from being enabled without the Omni base companion, prevent both 4/8-step adapters from being enabled together, and keep all adapter choices opt-in.
 
 ## 3. v0.2 LoRA downloads and SHA pins
@@ -47,9 +56,9 @@ Model card / folder: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-
 
 | File | Target | Strength | Recipe | SHA-256 |
 |---|---|---:|---|---|
-| `chatrlabs-omni-lora-v0.2-bf16.safetensors` | Original-base RaymondJ GGUF only | 1.0 | Standard Omni 35 steps, CFG 5 | `ec8559183051f031d94ccc1c86728200aa5f1429317f19b0db7ab7ee809fcb78` |
-| `chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors` | Both new checkpoints | 1.0 | Euler, 8 steps, CFG 1 | `cc3ede9ea9c73f37c599a1de3f19406c5a243ea0646a5efe7123d5ae8e8c2aa4` |
-| `chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors` | Both new checkpoints | 1.0 | Euler, 4 steps, CFG 1 | `e578eab5051599d5231ca11e6695386d604d737b324b49140a206e77890a7e47` |
+| `chatrlabs-omni-lora-v0.2-bf16.safetensors` | Existing Qwen Base and original-base RaymondJ GGUF | 1.0 | Standard Omni 35 steps, CFG 5 | `ec8559183051f031d94ccc1c86728200aa5f1429317f19b0db7ab7ee809fcb78` |
+| `chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors` | Qwen Base, merged Omni checkpoint, and RaymondJ GGUF (Omni companion required on raw Base) | 1.0 | ER-SDE + Simple, 8 steps, CFG 1 | `cc3ede9ea9c73f37c599a1de3f19406c5a243ea0646a5efe7123d5ae8e8c2aa4` |
+| `chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors` | Qwen Base, merged Omni checkpoint, and RaymondJ GGUF (Omni companion required on raw Base) | 1.0 | ER-SDE + Simple, 4 steps, CFG 1 | `e578eab5051599d5231ca11e6695386d604d737b324b49140a206e77890a7e47` |
 
 The v0.2 model card documents standard generation at 35 steps / CFG 5 and the matching Turbo adapters at 8 and 4 steps / CFG 1. The merged Omni v0.2 transformer repository also distributes paired Turbo v0.2 adapters.
 
@@ -59,8 +68,8 @@ The v0.2 model card documents standard generation at 35 steps / CFG 5 and the ma
 - GGUF transformer loading uses the existing `dit.gguf` fallback in the Local Dream Qwen loader. Encoder, vision projector and VAE files are reused from the existing MyAI Qwen model package.
 - Every download stays in its own model directory; the original Qwen Base and Turbo directories are unchanged.
 - Transformer SHA-256 values are pinned and verified before installation is accepted. LoRA SHA-256 values are pinned and verified by the LoRA downloader. All Safetensors adapters are structurally validated and Qwen PEFT keys are normalized before native generation.
-- The C++ pipeline checks the selected v0.2 Turbo filename, enforces steps/CFG and rejects using both step adapters at once. The original Qwen Turbo model's custom sigma table is unchanged.
-- The native ABI was extended to pass `sample_method` and a separate noise `scheduler` to stable-diffusion.cpp. MyAI now sends `er_sde + simple` for standard Omni and `euler + simple` for Turbo 4/8 steps. The ABI still does not expose a dedicated `shift_terminal` field; Turbo leaves custom sigmas unset and uses the native FlowMatch default without an explicit terminal stretch. Exact sigma parity therefore still requires device A/B validation against the publisher's Diffusers/ComfyUI recipe.
+- The C++ pipeline checks the selected v0.2 Turbo filename, enforces steps/CFG, requires Omni v0.2 on raw Qwen Base and RaymondJ GGUF, and rejects using both step adapters at once. The original Qwen Turbo model's custom sigma table is unchanged.
+- The native ABI was extended to pass `sample_method` and a separate noise `scheduler` to stable-diffusion.cpp. MyAI now sends `er_sde + simple` for standard Omni and Turbo 4/8-step v0.2 workflows; stock Qwen Image 2.1 Turbo retains its separate Euler schedule. The ABI still does not expose a dedicated `shift_terminal` field; Turbo leaves custom sigmas unset and uses the native FlowMatch default without an explicit terminal stretch. Exact sigma parity therefore still requires device A/B validation against the publisher's Diffusers/ComfyUI recipe.
 - The app verifies Safetensors tensor structure before activating LoRAs. The generic MyAI NSFW image-blanking pass is skipped only for these two explicitly selected Uncensored model IDs; all other model pipelines retain their existing checker. Native log counters (applied/compatible/skipped tensors) and fixed-prompt/fixed-seed image comparisons remain necessary before upgrading EXPERIMENTAL to VERIFIED.
 - These two entries are restricted to the embedded QNN HTP backend in the catalog. External Local Dream HTTP is intentionally not advertised because the remote server's model storage, two-field sampling recipe, and LoRA API have not been validated for these checkpoints.
 
