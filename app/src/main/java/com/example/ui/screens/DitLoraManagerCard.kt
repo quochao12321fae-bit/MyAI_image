@@ -742,7 +742,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1_omni") {
                 Text(
-                    "Omni v0.1 đã nằm trong trọng số model. Chọn riêng Turbo 8-step hoặc 4-step; không cài lại Omni v0.1. Mỗi adapter Turbo cần strength 1.0 và CFG 1.0.",
+                    "Omni v0.2 đã nằm trong trọng số model. Chọn riêng Turbo 8-step hoặc 4-step; không cài lại Omni v0.2. Mỗi adapter Turbo cần strength 1.0 và CFG 1.0.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -750,7 +750,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
 
             if (modelId == "qwen_image_2_1_uncensored_gguf") {
                 Text(
-                    "Đây là Qwen Image 2.1 gốc đã lượng tử hóa, chưa có Omni. Để dùng recipe Omni: bật Omni v0.1 ở strength 1.0; muốn Turbo thì bật thêm đúng một adapter 8-step hoặc 4-step. MyAI sẽ khóa Turbo nếu thiếu Omni v0.1.",
+                    "Đây là Qwen Image 2.1 gốc đã lượng tử hóa, chưa có Omni. Để dùng recipe Omni: bật Omni v0.2 ở strength 1.0; muốn Turbo thì bật thêm đúng một adapter 8-step hoặc 4-step. MyAI sẽ khóa Turbo nếu thiếu Omni v0.2.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -861,10 +861,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                             Checkbox(
                                                 checked = entry.fileName in selectedCatalogFileNames,
                                                 onCheckedChange = { checked ->
-                                                    val omniBase = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+                                                    val omniBase = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
                                                     val turboChoices = setOf(
-                                                        "chatrlabs-omni-turbo-8step-fp32.safetensors",
-                                                        "chatrlabs-omni-turbo-4step-fp32.safetensors"
+                                                        "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+                                                        "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
                                                     )
                                                     selectedCatalogFileNames = when {
                                                         modelId == "qwen_image_2_1_uncensored_gguf" &&
