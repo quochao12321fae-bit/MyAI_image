@@ -886,42 +886,19 @@ class LocalDreamImageSynthesizer(
         }
         val usesTurboLoraSchedule = hasOmniTurbo8 || hasOmniTurbo4
         val usesOmni35StepRecipe = request.model.id == "qwen_image_2_1_omni" || hasOmniBaseLora
-        val totalSteps = when {
-            isQwenTurbo -> 8
-            hasOmniTurbo8 -> 8
-            hasOmniTurbo4 -> 4
-            usesOmni35StepRecipe -> 35
-            else -> request.steps.coerceIn(1, 50)
-        }
-        val cfgScale = when {
-            isQwenTurbo || usesTurboLoraSchedule -> 1.0f
-            usesOmni35StepRecipe -> 5.0f
-            else -> request.guidanceScale.coerceIn(1.0f, 20.0f)
-        }
-        val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
-
-        // The stock Qwen Image 2.1 Turbo checkpoint keeps its original Euler recipe.
-        // ChatR Labs Omni v0.2 workflows use ER-SDE + the "simple" noise scheduler;
-        // on raw Base, Omni v0.2 must accompany the 4/8-step Turbo adapter.
-        // The separate noise_scheduler field is consumed by stable-diffusion.cpp.
-        val sampleMethod = when {
-            isQwenTurbo -> "euler"
-            usesTurboLoraSchedule || usesOmni35StepRecipe -> "er_sde"
-            else -> when (request.sampler.trim().lowercase()) {
-                "er_sde", "ersde" -> "er_sde"
-                "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
-                "dpm++ 2m", "dpmpp_2m", "dpm" -> "dpm"
-                "dpm++ 2m sde karras", "dpm_sde_karras" -> "dpm_sde_karras"
-                "dpm++ 2m sde", "dpm_sde" -> "dpm_sde"
-                "euler a karras", "euler_a_karras" -> "euler_a_karras"
-                "euler a", "euler ancestral", "euler_ancestral", "euler_a", "eulera" -> "euler_a"
-                "euler karras", "euler_karras" -> "euler_karras"
-                "euler" -> "euler"
-                "lcm" -> "lcm"
-                else -> "dpm" // official Local Dream fallback
-            }
-        }
-        val noiseScheduler = if (isNewQwenUncensoredModel || hasOmniBaseLora) "simple" else null
+        val recipe = resolveDitSamplingRecipe(
+            modelId = request.model.id,
+            requestedSteps = request.steps,
+            requestedCfg = request.guidanceScale,
+            requestedSampler = request.sampler,
+            hasOmniTurbo8 = hasOmniTurbo8,
+            hasOmniTurbo4 = hasOmniTurbo4,
+            hasOmniBaseLora = hasOmniBaseLora
+        )
+        val totalSteps = recipe.steps
+        val cfgScale = recipe.cfg
+        val sampleMethod = recipe.sampler
+        val noiseScheduler = recipe.noiseScheduler
         EngineDiagnosticLogger.info(
             "DitRecipe",
             "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
@@ -997,13 +974,15 @@ class LocalDreamImageSynthesizer(
 
             if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty()) {
                 val refs = editRequest.referenceImagePaths
-                if (isDit && editRequest.inpaintMaskNormalizedRect != null) {
+                val maskRect = editRequest.inpaintMaskNormalizedRect
+                val nativeDitReferenceModel =
+                    isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
+                if (maskRect != null && isDit && !nativeDitReferenceModel) {
                     throw IllegalArgumentException(
-                        "Chế độ giữ nguyên vùng ảnh bằng mask chữ nhật hiện chỉ được kiểm chứng cho backend inpaint một ảnh. " +
-                            "Không tự bỏ qua mask khi dùng DiT; hãy chọn chế độ chỉnh sửa được hỗ trợ."
+                        "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
                     )
                 }
-                if (isDit && request.model.localDreamBackendType in setOf("klein", "qwen21", "krea2turbo")) {
+                if (nativeDitReferenceModel && maskRect == null) {
                     // Upstream RequestParser.hpp accepts an array of Base64-encoded reference images.
                     // Keep original aspect ratios; each image is an independent clean reference latent.
                     val encodedRefs = org.json.JSONArray()
@@ -1013,12 +992,22 @@ class LocalDreamImageSynthesizer(
                         try { encodedRefs.put(bitmapToPngBase64(bmp)) } finally { bmp.recycle() }
                     }
                     put("reference_images", encodedRefs)
-                    // Never silently discard reference images or conflate them with a cropped img2img base.
                 } else {
                     if (refs.size != 1) throw IllegalArgumentException(
-                        "Model này chỉ hỗ trợ một ảnh gốc; ${refs.size} ảnh đã chọn sẽ không bị tự ý bỏ qua."
+                        "Chế độ ảnh gốc/Mask chỉ nhận đúng một ảnh; hiện có ${refs.size} ảnh. Hãy bỏ bớt ảnh hoặc tắt mask."
                     )
-                    val refBmp = BitmapFactory.decodeFile(refs.first())
+                    val refPath = refs.single()
+                    if (maskRect != null) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(refPath, bounds)
+                        if (bounds.outWidth != width || bounds.outHeight != height) {
+                            throw IllegalArgumentException(
+                                "Inpaint bảo toàn pixel yêu cầu kích thước ảnh gốc đúng ${width}x${height}; " +
+                                    "ảnh hiện tại là ${bounds.outWidth}x${bounds.outHeight}. Hãy chọn cùng độ phân giải."
+                            )
+                        }
+                    }
+                    val refBmp = BitmapFactory.decodeFile(refPath)
                         ?: throw IllegalArgumentException("Không đọc được ảnh tham chiếu đã chọn.")
                     val scaledRef = Bitmap.createScaledBitmap(refBmp, width, height, true)
                     if (scaledRef != refBmp) refBmp.recycle()
@@ -1026,7 +1015,6 @@ class LocalDreamImageSynthesizer(
                         put("image", bitmapToPngBase64(scaledRef))
                         put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
                     } finally { scaledRef.recycle() }
-                    val maskRect = editRequest.inpaintMaskNormalizedRect
                     if (maskRect != null) {
                         val maskBmp = createMaskBitmap(width, height, maskRect)
                         try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
@@ -1334,7 +1322,7 @@ class LocalDreamImageSynthesizer(
                 seed = finalSeed,
                 stepsExecuted = finalStepsExecuted,
                 guidanceScale = cfgScale,
-                sampler = if (isQwenTurbo) "euler" else request.sampler,
+                sampler = sampleMethod,
                 backendUsed = session.activeBackend,
                 durationMs = actualElapsedMs,
                 memoryPeakMb = request.model.minRamMb,
