@@ -470,15 +470,19 @@ class LocalDreamImageSynthesizer(
 
             if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty()) {
                 val refs = editRequest.referenceImagePaths
-                if (isDit && editRequest.inpaintMaskNormalizedRect != null) {
+                val maskRect = editRequest.inpaintMaskNormalizedRect
+                val nativeReferenceDit = isDit &&
+                    request.model.localDreamBackendType in setOf("klein", "qwen21")
+
+                if (maskRect != null && isDit && !nativeReferenceDit) {
                     throw IllegalArgumentException(
-                        "Chế độ giữ nguyên vùng ảnh bằng mask chữ nhật hiện chỉ được kiểm chứng cho backend inpaint một ảnh. " +
-                            "Không tự bỏ qua mask khi dùng DiT; hãy chọn chế độ chỉnh sửa được hỗ trợ."
+                        "Inpaint mask chưa được xác nhận cho DiT backend ${request.model.localDreamBackendType}."
                     )
                 }
-                if (isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")) {
-                    // Upstream RequestParser.hpp accepts an array of Base64-encoded reference images.
-                    // Keep original aspect ratios; each image is an independent clean reference latent.
+
+                if (nativeReferenceDit && maskRect == null) {
+                    // Native multimodal edit models accept clean reference images as an array.
+                    // Keep original aspect ratios; each image is an independent reference latent.
                     val encodedRefs = org.json.JSONArray()
                     refs.forEach { path ->
                         val bmp = BitmapFactory.decodeFile(path)
@@ -486,10 +490,12 @@ class LocalDreamImageSynthesizer(
                         try { encodedRefs.put(bitmapToPngBase64(bmp)) } finally { bmp.recycle() }
                     }
                     put("reference_images", encodedRefs)
-                    // Never silently discard reference images or conflate them with a cropped img2img base.
                 } else {
+                    // Img2Img and masked inpaint use exactly one source image as the init latent.
+                    // For Klein/Qwen, the native DiT path also treats this init image as reference 1.
                     if (refs.size != 1) throw IllegalArgumentException(
-                        "Model này chỉ hỗ trợ một ảnh gốc; ${refs.size} ảnh đã chọn sẽ không bị tự ý bỏ qua."
+                        if (maskRect != null) "Inpaint chỉ nhận đúng một ảnh gốc; đã chọn ${refs.size} ảnh."
+                        else "Model này chỉ hỗ trợ một ảnh gốc; ${refs.size} ảnh đã chọn sẽ không bị tự ý bỏ qua."
                     )
                     val refBmp = BitmapFactory.decodeFile(refs.first())
                         ?: throw IllegalArgumentException("Không đọc được ảnh tham chiếu đã chọn.")
@@ -499,7 +505,7 @@ class LocalDreamImageSynthesizer(
                         put("image", bitmapToPngBase64(scaledRef))
                         put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
                     } finally { scaledRef.recycle() }
-                    val maskRect = editRequest.inpaintMaskNormalizedRect
+
                     if (maskRect != null) {
                         val maskBmp = createMaskBitmap(width, height, maskRect)
                         try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
