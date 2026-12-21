@@ -244,7 +244,7 @@ class DeviceModelScanner(
     }
 
     private fun validateGguf(uri: Uri, sizeBytes: Long): String? {
-        if (sizeBytes in 0 until MIN_GGUF_BYTES) return "GGUF nhỏ bất thường hoặc chưa tải xong"
+        if (sizeBytes in 0L until MIN_GGUF_BYTES) return "GGUF nhỏ bất thường hoặc chưa tải xong"
         return try {
             resolver.openInputStream(uri)?.use { input ->
                 val magic = ByteArray(4)
@@ -257,7 +257,7 @@ class DeviceModelScanner(
     }
 
     private fun validateSafetensors(uri: Uri, sizeBytes: Long): String? {
-        if (sizeBytes in 0 until MIN_SAFETENSORS_BYTES) return "Safetensors nhỏ bất thường hoặc chưa tải xong"
+        if (sizeBytes in 0L until MIN_SAFETENSORS_BYTES) return "Safetensors nhỏ bất thường hoặc chưa tải xong"
         return try {
             resolver.openInputStream(uri)?.use { input ->
                 val lenBytes = ByteArray(8)
