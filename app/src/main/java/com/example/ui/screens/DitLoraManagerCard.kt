@@ -252,11 +252,25 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Không có bộ lọc riêng · theo công bố tác giả",
         fileName = "chatrlabs-omni-turbo-8step-fp32.safetensors",
         fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 8 steps / CFG 1",
-        description = "Adapter tăng tốc được huấn luyện cho Omni đã hợp nhất. BẮT BUỘC dùng cùng ChatR Labs Omni v0.1 ở trên và chỉ dành cho Qwen Image 2.1 Base. MyAI hiện vẫn cần bổ sung bước fuse Omni và lịch FlowMatch shift_terminal=None trước khi xem đây là cấu hình đã hỗ trợ hoàn chỉnh. Không dùng file này một mình.",
+        description = "Turbo adapter 8 bước được distill trên Omni đã merge. Với model Qwen Image 2.1 Uncensored Omni của MyAI, transformer Omni đã được merge sẵn nên chỉ tải adapter Turbo này (không tải Omni v0.1 lần nữa). Cấu hình tác giả: strength 1.0, Euler, 8 steps, CFG 1.0. Model card báo hỗ trợ một số bản GGUF/quantized trong Diffusers/ComfyUI; Local Dream Android vẫn cần A/B test native tensor matching và chất lượng. Trên Qwen base GGUF của RaymondJ, đây là thử nghiệm vì adapter được distill trên Omni chứ không phải base gốc.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
+        sha256 = "77e8863bed85e7baebd31e242810a708e11071674e42b7c21b0ff9c88cd94b43"
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "ChatR Labs Omni Turbo 4-step companion",
+        moderationLabel = "Turbo 4 bước · CFG 1.0 · quantized native chưa xác minh",
+        fileName = "chatrlabs-omni-turbo-4step-fp32.safetensors",
+        fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 4 steps / CFG 1",
+        description = "Turbo adapter 4 bước distill riêng cho Omni đã merge. Cấu hình tác giả: strength 1.0, Euler, 4 steps, CFG 1.0. Model card mới benchmark adapter này trên transformer BF16; chưa benchmark trên GGUF/quantized. MyAI cho tải và bật thử nghiệm có kiểm soát trên hai checkpoint mới, không tự kích hoạt và không khẳng định chất lượng trước khi A/B test trên thiết bị.",
+        downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized/resolve/main/chatrlabs-omni-turbo-4step-fp32.safetensors?download=true",
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
+        sha256 = "9d46f2cfcf01d6980017b72e2ea11ab6ca937cd9495cb9185665e352fba543fc"
     ),
     DitLoraCatalogEntry(
         category = "Giải phẫu",
