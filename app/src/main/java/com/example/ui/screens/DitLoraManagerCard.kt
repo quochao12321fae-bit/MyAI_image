@@ -781,7 +781,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
 
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
-                    "Các adapter ChatR Labs Omni không dành cho checkpoint Qwen Turbo gốc. Chúng chỉ hiển thị trên hai model Uncensored riêng để tránh nạp sai nền và sai lịch lấy mẫu.",
+                    "ChatR Labs Omni v0.2 không dành cho checkpoint Qwen Turbo gốc. Dùng recipe Omni trên Qwen Base kèm Omni v0.2, checkpoint Omni đã merge, hoặc RaymondJ Uncensored GGUF; không bật các adapter này trên model Turbo gốc.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -789,7 +789,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
 
             if (modelId == "qwen_image_2_1") {
                 Text(
-                    "ChatR Labs Omni đã được tách thành checkpoint riêng. Không bật adapter Omni/Turbo trên Qwen Base gốc bằng catalog này; dùng đúng model Uncensored và recipe tương ứng.",
+                    "Qwen Image 2.1 Base có thể thử recipe ChatR Labs Omni v0.2 bằng runtime adapters: Omni base phải ở strength 1.0; nếu dùng Turbo thì chọn đúng một adapter 8 hoặc 4 bước, cũng ở strength 1.0. Đây là ghép runtime thử nghiệm, chưa phải checkpoint đã fuse; kiểm tra tensor và ảnh A/B.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
