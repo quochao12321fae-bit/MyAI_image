@@ -121,6 +121,10 @@ class PipelineDit : public Pipeline {
     if (!req.reference_images.empty() && !isNativeEditModel())
       throw std::invalid_argument(
           "native reference editing is not supported by this DiT model");
+    if (req.reference_images.size() > maxNativeReferenceImages())
+      throw std::invalid_argument(
+          "too many reference images for this DiT model (maximum " +
+          std::to_string(maxNativeReferenceImages()) + ")");
 
     api_->set_preview_interval(
         ctx_, req.show_diffusion_process ? req.show_diffusion_stride : 0);
@@ -337,7 +341,12 @@ class PipelineDit : public Pipeline {
 
   bool isNativeEditModel() const {
     return kind_ == DIT_MODEL_FLUX2_KLEIN ||
-           kind_ == DIT_MODEL_QWEN_IMAGE_2_1;
+           kind_ == DIT_MODEL_QWEN_IMAGE_2_1 ||
+           kind_ == DIT_MODEL_KREA_2_TURBO;
+  }
+
+  size_t maxNativeReferenceImages() const {
+    return kind_ == DIT_MODEL_KREA_2_TURBO ? 1U : 3U;
   }
 
   struct Callbacks {
