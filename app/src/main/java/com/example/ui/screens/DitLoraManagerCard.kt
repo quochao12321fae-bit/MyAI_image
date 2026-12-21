@@ -256,7 +256,7 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors?download=true",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
+        modelIds = setOf("qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
         sha256 = "77e8863bed85e7baebd31e242810a708e11071674e42b7c21b0ff9c88cd94b43"
     ),
     DitLoraCatalogEntry(
@@ -747,7 +747,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 )
             }
 
-            if (modelId == "qwen_image_2_1" || modelId == "qwen_image_2_1_turbo") {
+            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
                 val alreadyInstalled = adapters.map { it.fileName }.toSet()
