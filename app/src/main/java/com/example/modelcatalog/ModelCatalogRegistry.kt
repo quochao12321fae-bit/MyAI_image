@@ -703,7 +703,6 @@ object ModelCatalogRegistry {
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
                     ModelTaskCapability.MULTI_REFERENCE,
-                    ModelTaskCapability.INPAINT_MASK
                 ),
                 expectedLatencyLabel = "4–7s / 4 steps (Hexagon HTP SM8750+)",
                 qualityRating = 5,
@@ -823,7 +822,6 @@ object ModelCatalogRegistry {
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
                     ModelTaskCapability.MULTI_REFERENCE,
-                    ModelTaskCapability.INPAINT_MASK
                 ),
                 expectedLatencyLabel = "10–18s / 20 steps (Hexagon HTP SM8750+)",
                 qualityRating = 5,
@@ -884,7 +882,6 @@ object ModelCatalogRegistry {
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
                     ModelTaskCapability.MULTI_REFERENCE,
-                    ModelTaskCapability.INPAINT_MASK
                 ),
                 expectedLatencyLabel = "10–18s / 8 steps (Hexagon HTP SM8750+)",
                 qualityRating = 5,
@@ -1224,7 +1221,6 @@ object ModelCatalogRegistry {
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
                     ModelTaskCapability.MULTI_REFERENCE,
-                    ModelTaskCapability.INPAINT_MASK
                 ),
                 expectedLatencyLabel = "Experimental on 16 GB devices",
                 qualityRating = 5,
@@ -1285,7 +1281,6 @@ object ModelCatalogRegistry {
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
                     ModelTaskCapability.MULTI_REFERENCE,
-                    ModelTaskCapability.INPAINT_MASK
                 ),
                 expectedLatencyLabel = "Experimental: 16 default steps",
                 qualityRating = 5,
