@@ -178,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          bash scripts/ci/gradle-with-dependency-retry.sh :app:assembleDebug
 
       - name: Upload native Debug APK
         uses: actions/upload-artifact@v4
@@ -191,7 +191,7 @@ jobs:
       - name: Run unit tests
         # LoRA compatibility and native tensor diagnostics are release gates.
         shell: bash
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: bash scripts/ci/gradle-with-dependency-retry.sh :app:testDebugUnitTest
 
       - name: Prepare dedicated release keystore
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}

@@ -1,5 +1,8 @@
 pluginManagement {
   repositories {
+    // Resolve Kotlin/Compose marker plugins from the Plugin Portal first.
+    // Google and Maven Central remain available as fallbacks for Android and Kotlin plugins.
+    gradlePluginPortal()
     google {
       content {
         includeGroupByRegex("com\\.android.*")
@@ -8,7 +11,6 @@ pluginManagement {
       }
     }
     mavenCentral()
-    gradlePluginPortal()
   }
 }
 
