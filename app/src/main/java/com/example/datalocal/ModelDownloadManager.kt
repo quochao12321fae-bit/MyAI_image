@@ -101,6 +101,15 @@ class ModelDownloadManager(
     // Access tokens are kept in memory only; they are never written to model metadata or logs.
     private val modelAccessTokens = ConcurrentHashMap<String, String>()
 
+    private data class FileDigestCacheEntry(
+        val length: Long,
+        val lastModified: Long,
+        val sha256: String
+    )
+
+    private val fileDigestCache = ConcurrentHashMap<String, FileDigestCacheEntry>()
+    private val fileDigestLocks = ConcurrentHashMap<String, Any>()
+
     fun setModelAccessToken(modelId: String, token: String) {
         if (token.isBlank()) modelAccessTokens.remove(modelId)
         else modelAccessTokens[modelId] = token.trim()
@@ -400,7 +409,7 @@ class ModelDownloadManager(
             val expectedShaInManifest = filesHashObj?.optString(req.fileName, "") ?: ""
             val expectedSha = expectedShaInManifest.ifBlank { req.expectedSha256.orEmpty() }
             if (expectedSha.isNotBlank()) {
-                val actualSha = computeFileSha256(weightFile)
+                val actualSha = computeFileSha256Cached(weightFile)
                 if (!expectedSha.equals(actualSha, ignoreCase = true)) {
                     hasCorruptedFile = true
                     invalid.add("${req.fileName} (Sai SHA-256)")
@@ -1396,6 +1405,38 @@ class ModelDownloadManager(
             put("installedAt", System.currentTimeMillis())
         }
         File(modelDir, "model_manifest.json").writeText(manifestObj.toString(2))
+    }
+
+    /**
+     * Avoid re-reading multi-GB transformer files on every UI/state refresh.
+     * The first digest is computed by an IO verification caller; later checks
+     * reuse it while the canonical path, file size and modification time match.
+     */
+    private fun computeFileSha256Cached(file: File): String {
+        val canonicalPath = file.canonicalPath
+        val lock = fileDigestLocks.computeIfAbsent(canonicalPath) { Any() }
+        return synchronized(lock) {
+            val length = file.length()
+            val lastModified = file.lastModified()
+            fileDigestCache[canonicalPath]?.let { entry ->
+                if (entry.length == length && entry.lastModified == lastModified) {
+                    return@synchronized entry.sha256
+                }
+            }
+
+            val digest = computeFileSha256(file)
+            if (file.isFile && file.length() == length &&
+                file.lastModified() == lastModified) {
+                fileDigestCache[canonicalPath] = FileDigestCacheEntry(
+                    length = length,
+                    lastModified = lastModified,
+                    sha256 = digest
+                )
+            } else {
+                fileDigestCache.remove(canonicalPath)
+            }
+            digest
+        }
     }
 
     fun computeFileSha256(file: File): String {
