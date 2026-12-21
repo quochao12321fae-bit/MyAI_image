@@ -23,6 +23,7 @@ import com.example.datalocal.ExplicitImageFeedback
 import com.example.datalocal.MemoryFactEntity
 import com.example.datalocal.MemoryScope
 import com.example.datalocal.ModelDownloadManager
+import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.MyAiDatabase
 import com.example.datalocal.ReferenceImageAttachment
 import com.example.datalocal.ResearchRecordEntity
@@ -112,7 +113,8 @@ enum class ModelManagerTab(val label: String) {
     DOWNLOADABLE("Có thể tải"),
     INSTALLED("Đã cài đặt"),
     DOWNLOADING("Đang tải"),
-    UPSCALERS("Upscale")
+    UPSCALERS("Upscale"),
+    STORAGE("Bộ nhớ")
 }
 
 enum class ModelFilterCategory(val label: String) {
@@ -1909,19 +1911,32 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _loadedSession.value = null
                 }
-                downloadManager.deleteModelSynchronously(spec, currentlyLoadedModelId =
-                    engineOrchestrator.getLoadedSession()?.modelId)
+                val deleteResult = downloadManager.deleteModelSynchronously(
+                    spec,
+                    currentlyLoadedModelId = engineOrchestrator.getLoadedSession()?.modelId
+                )
+                if (deleteResult.isFailure) {
+                    _statusBannerMessage.value = deleteResult.exceptionOrNull()?.message
+                        ?: "Không xóa được ${spec.displayName}."
+                    return@launch
+                }
                 if (spec.id.startsWith("hf_")) {
                     File(context.filesDir, "huggingface_imports/${spec.id}.json").delete()
                     ModelCatalogRegistry.unregisterDynamicModel(spec.id)
                     downloadManager.setModelAccessToken(spec.id, "")
                 }
-                val remainingInstalled = installedModelsRepository.scanVerifiedInstalledSpecs()
-                if (_selectedInstalledModelId.value == spec.id) {
+                val remainingInstalled = withContext(Dispatchers.IO) {
+                    installedModelsRepository.scanVerifiedInstalledSpecs()
+                }
+                if (_selectedInstalledModelId.value == spec.id || _activeModelId.value == spec.id) {
                     val nextId = remainingInstalled.firstOrNull()?.id ?: ""
                     _selectedInstalledModelId.value = nextId
+                    _activeModelId.value = nextId
+                    preferencesManager.setLastSelectedModelId(nextId)
                     if (nextId.isNotBlank()) {
-                        _activeModelId.value = nextId
+                        _activeConversationId.value?.let { id ->
+                            workspaceRepository.updateConversationModel(id, nextId)
+                        }
                     }
                 }
                 _catalogVersionTick.update { it + 1 }
@@ -1934,6 +1949,40 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+
+    /**
+     * Remove one Qwen LoRA from app-managed storage and every Qwen model's
+     * selection file. This operation is blocked while image/model work is active.
+     */
+    suspend fun deleteLoraFromAppStorage(fileName: String): Result<Long> {
+        if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
+            activeGenerationJob?.isActive == true) {
+            return Result.failure(IllegalStateException("Không thể xóa LoRA khi model đang nạp, tạo ảnh hoặc upscale."))
+        }
+        return try {
+            val qwenModels = ModelCatalogRegistry.allModels
+                .filter { it.localDreamBackendType == "qwen21" }
+            val primaryModel = qwenModels.firstOrNull()
+                ?: return Result.failure(IllegalStateException("Không tìm thấy model Qwen để quản lý thư viện LoRA."))
+            val sharedDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
+            val bytesFreed = withContext(Dispatchers.IO) {
+                DitLoraRepository(
+                    modelDir = File(downloadManager.modelsRootDir, primaryModel.id),
+                    sharedLoraDir = sharedDir
+                ).deleteEverywhere(fileName)
+            }
+            _catalogVersionTick.update { it + 1 }
+            EngineDiagnosticLogger.info(
+                "StorageManager",
+                "Đã xóa LoRA $fileName khỏi các cấu hình model và bộ nhớ MyAI; giải phóng $bytesFreed bytes."
+            )
+            refreshDiagnosticLogs()
+            Result.success(bytesFreed)
+        } catch (error: Exception) {
+            EngineDiagnosticLogger.error("StorageManager", "Không xóa được LoRA $fileName: ${error.message}")
+            Result.failure(error)
+        }
+    }
 
     fun importLocalModelUri(spec: AiModelSpec, uri: Uri) {
         importLocalModelUris(spec, listOf(uri))
