@@ -98,7 +98,14 @@ class ExampleUnitTest {
             assertTrue(files.containsAll(setOf("dit.gguf", "llm.gguf", "llm_vision.gguf", "tokenizer.json", "vae.safetensors")))
             assertEquals(5, model.multiFilePackageEntries.size)
             assertTrue(model.requiredNativeJniLibs.contains("dit_engine"))
+            assertEquals(setOf(com.example.modelcatalog.ComputeBackend.QNN_HTP_NPU), model.supportedBackends.toSet())
+            assertEquals(16_384, model.minRamMb)
+            assertTrue(model.requiresSm8750ForDit)
+            assertFalse(model.isZipArchive)
+            assertTrue(model.requiredWeightFiles.first { it.fileName == "dit.gguf" }.expectedSha256?.matches(Regex("[0-9a-f]{64}")) == true)
         }
+        assertEquals("Qwen Image 2.1 Uncensored Omni", omni.displayName)
+        assertEquals("Qwen Image 2.1 Uncensored GGUF", uncensoredGguf.displayName)
         assertEquals(35, omni.parameterSpec.defaultSteps)
         assertEquals(5.0f, omni.parameterSpec.defaultGuidanceScale, 0.0001f)
         assertEquals("er_sde", omni.parameterSpec.defaultSampler)
@@ -130,6 +137,8 @@ class ExampleUnitTest {
             ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN,
             ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
             ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_OMNI,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF,
             ModelCatalogRegistry.ID_KREA_2_TURBO
         )
         ditIds.mapNotNull(ModelCatalogRegistry::findById).forEach { model ->
