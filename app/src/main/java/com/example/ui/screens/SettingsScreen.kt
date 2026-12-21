@@ -307,7 +307,8 @@ fun SettingsScreen(
                     DitLoraManagerCard(
                         modelId = selectedDitModel.id,
                         modelName = selectedDitModel.displayName,
-                        modelsRootDir = viewModel.downloadManager.modelsRootDir
+                        modelsRootDir = viewModel.downloadManager.modelsRootDir,
+                        isRuntimeBusy = isGenerating || switchingModelId != null
                     )
                 }
             }
