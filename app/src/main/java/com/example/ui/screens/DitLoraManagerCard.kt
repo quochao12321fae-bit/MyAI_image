@@ -240,11 +240,11 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Omni v0.2 · merge/compose companion · strength 1.0",
         fileName = "chatrlabs-omni-lora-v0.2-bf16.safetensors",
         fileInfo = "671 MB · PEFT / BF16 · rank 128 · strength 1.0",
-        description = "Omni v0.2 rank-128 adapter, dùng làm nền cho model RaymondJ Qwen Image 2.1 Uncensored GGUF vì checkpoint đó vẫn là Qwen gốc. Bật ở strength 1.0 khi tạo ảnh thường 35 bước CFG 5 hoặc dùng cùng đúng một Turbo v0.2 8/4 bước. MyAI truyền đồng thời hai adapter qua native multi-LoRA; recipe tác giả fuse Omni trước khi gắn Turbo, vì vậy đường native cộng hai adapter vẫn ở trạng thái thử nghiệm cho tới khi tensor apply và output được A/B xác nhận. Không tải adapter này cho checkpoint Omni v0.2 đã merge sẵn.",
+        description = "Omni v0.2 rank-128 adapter, dùng làm nền cho model RaymondJ Qwen Image 2.1 Uncensored GGUF vì checkpoint đó vẫn là Qwen gốc. Bật ở strength 1.0 khi tạo ảnh thường 35 bước CFG 5 hoặc dùng cùng đúng một Turbo v0.2 8/4 bước. Có thể dùng trên Qwen Image 2.1 Base gốc hoặc RaymondJ GGUF ở strength 1.0 làm nền cho Turbo v0.2. MyAI gửi đồng thời Omni và Turbo như hai adapter runtime; đây là cách ghép thử nghiệm, không phải checkpoint đã fuse theo đúng trình tự upstream. Cần kiểm tra tensor apply và ảnh A/B trên thiết bị. Không tải adapter này cho checkpoint Omni đã merge sẵn.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/omni_v0.2/chatrlabs-omni-lora-v0.2-bf16.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/tree/main/omni_v0.2",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1_uncensored_gguf"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"),
         sha256 = "ec8559183051f031d94ccc1c86728200aa5f1429317f19b0db7ab7ee809fcb78"
     ),
     DitLoraCatalogEntry(
@@ -253,11 +253,11 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Omni v0.2 · Turbo 8 bước · CFG 1.0",
         fileName = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
         fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 8 steps / CFG 1",
-        description = "Turbo 8 bước được distill riêng cho Omni v0.2. Với checkpoint Omni v0.2 merged, chỉ tải adapter Turbo này; với GGUF gốc RaymondJ, cần Omni v0.2 base adapter ở strength 1.0 cùng adapter này. Recipe: Euler, 8 steps, CFG 1.0 và FlowMatch không terminal stretch. Native Android vẫn cần xác minh tensor match và ảnh A/B trước khi gọi là verified.",
+        description = "Turbo 8 bước được distill riêng cho Omni v0.2. Với checkpoint Omni v0.2 merged, chỉ tải adapter Turbo này; với GGUF gốc RaymondJ, cần Omni v0.2 base adapter ở strength 1.0 cùng adapter này. Recipe v0.2: ER-SDE sampler, simple scheduler, 8 steps, CFG 1.0. Trên Qwen Base cần bật kèm Omni v0.2 strength 1.0; trên checkpoint Omni merged chỉ cần Turbo. Native multi-LoRA trên điện thoại vẫn là thử nghiệm cho tới khi kiểm tra tensor và ảnh A/B. Native Android vẫn cần xác minh tensor match và ảnh A/B trước khi gọi là verified.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/omni_v0.2/chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/tree/main/omni_v0.2",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
         sha256 = "cc3ede9ea9c73f37c599a1de3f19406c5a243ea0646a5efe7123d5ae8e8c2aa4"
     ),
     DitLoraCatalogEntry(
@@ -266,11 +266,11 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Omni v0.2 · Turbo 4 bước · CFG 1.0",
         fileName = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors",
         fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 4 steps / CFG 1",
-        description = "Turbo 4 bước được distill riêng cho Omni v0.2. Với checkpoint Omni v0.2 merged, chỉ tải adapter Turbo này; với GGUF gốc RaymondJ, cần Omni v0.2 base adapter ở strength 1.0 cùng adapter này. Recipe: Euler, 4 steps, CFG 1.0 và FlowMatch không terminal stretch. Native Android vẫn cần xác minh tensor match và ảnh A/B trước khi gọi là verified.",
+        description = "Turbo 4 bước được distill riêng cho Omni v0.2. Với checkpoint Omni v0.2 merged, chỉ tải adapter Turbo này; với GGUF gốc RaymondJ, cần Omni v0.2 base adapter ở strength 1.0 cùng adapter này. Recipe v0.2: ER-SDE sampler, simple scheduler, 4 steps, CFG 1.0. Trên Qwen Base cần bật kèm Omni v0.2 strength 1.0; trên checkpoint Omni merged chỉ cần Turbo. Native multi-LoRA trên điện thoại vẫn là thử nghiệm cho tới khi kiểm tra tensor và ảnh A/B. Native Android vẫn cần xác minh tensor match và ảnh A/B trước khi gọi là verified.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/omni_v0.2/chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/tree/main/omni_v0.2",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"),
         sha256 = "e578eab5051599d5231ca11e6695386d604d737b324b49140a206e77890a7e47"
     ),
     DitLoraCatalogEntry(
@@ -539,7 +539,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 )
                 var omniBaseReady = adapters.any { it.fileName == omniBaseFile }
                 for (entry in selectedEntries) {
-                    if (modelId == "qwen_image_2_1_uncensored_gguf" &&
+                    if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
                         entry.fileName in turboFiles && !omniBaseReady) {
                         failures += "${entry.title}: bỏ qua vì Omni v0.2 main chưa tải/xác minh thành công."
                         continue
@@ -611,7 +611,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
             "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
         )
         val requiredNames = if (
-            modelId == "qwen_image_2_1_uncensored_gguf" &&
+            modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
             entry.fileName in turboFiles
         ) setOf(omniBaseFile, entry.fileName) else setOf(entry.fileName)
         val entriesToDownload = DIT_LORA_CATALOG.filter {
@@ -803,9 +803,13 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 )
             }
 
-            if (modelId == "qwen_image_2_1_uncensored_gguf") {
+            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")) {
                 Text(
-                    "Đây là Qwen Image 2.1 gốc đã lượng tử hóa, chưa có Omni. Để dùng recipe Omni: bật Omni v0.2 ở strength 1.0; muốn Turbo thì bật thêm đúng một adapter 8-step hoặc 4-step. MyAI sẽ khóa Turbo nếu thiếu Omni v0.2.",
+                    if (modelId == "qwen_image_2_1") {
+                        "Qwen Image 2.1 Base là checkpoint gốc. Để dùng ChatR Labs Turbo 8/4 bước, hãy bật Omni v0.2 ở strength 1.0 và đúng một Turbo adapter ở strength 1.0. MyAI sẽ khóa Turbo khi thiếu Omni."
+                    } else {
+                        "RaymondJ GGUF là trọng số Qwen gốc đã lượng tử hóa. Để dùng recipe Omni, bật Omni v0.2 ở strength 1.0; muốn Turbo thì bật thêm đúng một adapter 8-step hoặc 4-step. MyAI sẽ khóa Turbo nếu thiếu Omni v0.2."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -922,10 +926,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                                         "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
                                                     )
                                                     selectedCatalogFileNames = when {
-                                                        modelId == "qwen_image_2_1_uncensored_gguf" &&
+                                                        modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
                                                             entry.fileName in turboChoices && checked ->
                                                             selectedCatalogFileNames + omniBase + entry.fileName
-                                                        modelId == "qwen_image_2_1_uncensored_gguf" &&
+                                                        modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
                                                             entry.fileName == omniBase && !checked ->
                                                             selectedCatalogFileNames - (turboChoices + omniBase)
                                                         entry.fileName in turboChoices && checked ->
@@ -980,7 +984,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
                                                     entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
-                                                    modelId == "qwen_image_2_1_uncensored_gguf" &&
+                                                    modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
                                                         entry.fileName in setOf(
                                                             "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
                                                             "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
