@@ -1390,8 +1390,8 @@ object ModelCatalogRegistry {
                 minGuidanceScale = 1.0f,
                 maxGuidanceScale = 5.0f,
                 defaultGuidanceScale = 5.0f,
-                supportedSamplers = listOf("euler"),
-                defaultSampler = "euler",
+                supportedSamplers = listOf("er_sde", "euler"),
+                defaultSampler = "er_sde",
                 supportsNegativePrompt = true,
                 maxReferenceImages = 3
             )
@@ -1410,7 +1410,21 @@ object ModelCatalogRegistry {
             requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_UNCENSORED_GGUF_PACKAGE_FILES),
             verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750/SM8750P) and newer supported DiT devices; runtime inference still experimental"),
             searchKeywords = listOf("qwen", "qwen-image-2.1", "uncensored", "gguf", "q4_k_m", "nsfw", "dit", "image editing"),
-            parameterSpec = qwenBase.parameterSpec
+            parameterSpec = ModelParameterSpec(
+                supportedResolutions = listOf(1024 to 1024, 1536 to 1536, 2048 to 2048, 768 to 1024, 1024 to 768),
+                defaultWidth = 1024,
+                defaultHeight = 1024,
+                minSteps = 1,
+                maxSteps = 50,
+                defaultSteps = 20,
+                minGuidanceScale = 1.0f,
+                maxGuidanceScale = 20.0f,
+                defaultGuidanceScale = 6.0f,
+                supportedSamplers = listOf("euler"),
+                defaultSampler = "euler",
+                supportsNegativePrompt = true,
+                maxReferenceImages = 3
+            )
         )
         return builtInModels + listOf(omniUncensored, uncensoredGguf)
     }
