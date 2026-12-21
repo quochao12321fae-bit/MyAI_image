@@ -392,6 +392,7 @@ fun ModelManagerScreen(
                 modelSpecs = allEvaluatedModels.map { it.spec },
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 activeModelId = activeModelId,
+                modelInventoryKey = allEvaluatedModels.hashCode(),
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
                 onDeleteModel = { viewModel.deleteInstalledModel(it) },
                 onDeleteLora = { viewModel.deleteLoraFromAppStorage(it) },
