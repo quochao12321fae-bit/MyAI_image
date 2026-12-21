@@ -140,6 +140,26 @@ class PipelineDit : public Pipeline {
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
           return selection.file_name == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors";
         });
+    const auto omniBase = std::find_if(
+        req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          return selection.file_name == "chatrlabs-omni-lora-v0.2-bf16.safetensors";
+        });
+    const bool hasOmniBase = omniBase != req.loras.end();
+    if (hasOmniBase && model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
+      throw std::invalid_argument(
+          "Omni v0.2 base adapter is only valid on the original-base Uncensored GGUF checkpoint; the Omni checkpoint is already merged");
+    }
+    if (hasOmniBase && std::abs(omniBase->weight - 1.0f) > 0.0001f) {
+      throw std::invalid_argument("Omni v0.2 base adapter requires strength 1.0");
+    }
+    if ((hasOmniTurbo8 || hasOmniTurbo4) &&
+        std::any_of(req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          return (selection.file_name == "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" ||
+                  selection.file_name == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors") &&
+                 std::abs(selection.weight - 1.0f) > 0.0001f;
+        })) {
+      throw std::invalid_argument("Omni v0.2 Turbo adapters require strength 1.0");
+    }
     if (hasOmniTurbo8 || hasOmniTurbo4) {
       if (model_dir_name_ != "qwen_image_2_1_omni" &&
           model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
@@ -149,6 +169,10 @@ class PipelineDit : public Pipeline {
       if (hasOmniTurbo8 && hasOmniTurbo4) {
         throw std::invalid_argument(
             "Select either the 8-step or 4-step Omni Turbo adapter, not both");
+      }
+      if (model_dir_name_ == "qwen_image_2_1_uncensored_gguf" && !hasOmniBase) {
+        throw std::invalid_argument(
+            "Original-base Uncensored GGUF requires Omni v0.2 base adapter before Turbo 4/8-step");
       }
       const int expected_steps = hasOmniTurbo8 ? 8 : 4;
       if (req.steps != expected_steps || std::abs(req.cfg - 1.0f) > 0.0001f) {
