@@ -82,18 +82,19 @@ class DitLoraRepository(
                 val installedNames = loraDir.listFiles().orEmpty()
                     .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
                     .map { it.name }.toSet()
-                val omniPair = setOf(
-                    "chatrlabs-omni-lora-v0.1-bf16.safetensors",
-                    "chatrlabs-omni-turbo-8step-fp32.safetensors"
+                val omniBaseFile = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+                val turboFiles = setOf(
+                    "chatrlabs-omni-turbo-8step-fp32.safetensors",
+                    "chatrlabs-omni-turbo-4step-fp32.safetensors"
                 )
-                // The legacy Base recipe composes Omni v0.1 + Turbo 8-step as two adapters.
-                // The new Omni checkpoint already has v0.1 merged into its transformer, so its
-                // 8/4-step companion must be loaded alone (never re-apply the merged Omni LoRA).
-                val isMergedOmniCheckpoint = modelDir.name in setOf(
-                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                )
-                val hasBrokenPair = file.name in omniPair && !isMergedOmniCheckpoint &&
-                    !installedNames.containsAll(omniPair)
+                // The Omni checkpoint already contains Omni v0.1 merged. The RaymondJ
+                // checkpoint is the untouched Qwen base, so it needs Omni v0.1 plus
+                // exactly one Turbo companion when using the 8/4-step recipe.
+                val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
+                val needsOmniCompanion = modelDir.name == "qwen_image_2_1_uncensored_gguf" &&
+                    file.name in turboFiles && omniBaseFile !in installedNames
+                val hasBrokenPair = (file.name == omniBaseFile && isMergedOmniCheckpoint) ||
+                    needsOmniCompanion
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
@@ -182,6 +183,22 @@ class DitLoraRepository(
                 "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
             )) {
             throw IOException("ChatR Labs Omni Turbo 8/4-step chỉ được mở thử trên hai checkpoint riêng của nhánh này; không nạp vào Qwen Base/Turbo gốc.")
+        }
+        if (selectedTurboAdapters.isNotEmpty() &&
+            modelDir.name == "qwen_image_2_1_uncensored_gguf" &&
+            "chatrlabs-omni-lora-v0.1-bf16.safetensors" !in activeNames) {
+            throw IOException("Qwen Uncensored GGUF là trọng số Qwen gốc: phải bật kèm Omni v0.1 ở strength 1.0 khi dùng Turbo 8/4 bước.")
+        }
+        if (modelDir.name == "qwen_image_2_1_omni" &&
+            "chatrlabs-omni-lora-v0.1-bf16.safetensors" in activeNames) {
+            throw IOException("Omni v0.1 đã được merge sẵn trong checkpoint; hãy tắt adapter này để tránh áp dụng hai lần.")
+        }
+        if (modelDir.name == "qwen_image_2_1_uncensored_gguf" &&
+            "chatrlabs-omni-lora-v0.1-bf16.safetensors" in activeNames) {
+            val omni = active.first { it.fileName == "chatrlabs-omni-lora-v0.1-bf16.safetensors" }
+            if (kotlin.math.abs(omni.strength - 1.0f) > 0.0001f) {
+                throw IOException("Omni v0.1 yêu cầu strength 1.00 để giữ đúng recipe đã công bố.")
+            }
         }
         // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
         // Do not silently run a materially different single-adapter configuration.
@@ -635,18 +652,20 @@ class DitLoraRepository(
             }
             "chatrlabs-omni-lora-v0.1-bf16.safetensors" ->
                 when (modelId) {
-                    "qwen_image_2_1" -> Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.INCOMPATIBLE,
-                        "MyAI chưa có thao tác fuse an toàn trên Qwen Base; không nạp adapter này ở runtime.")
-                    "qwen_image_2_1_omni" -> Triple(setOf("qwen_image_2_1_omni"), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    "qwen_image_2_1" -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                        "Qwen Base gốc chưa được MyAI chuyển sang công thức Omni; dùng checkpoint Omni riêng hoặc bản GGUF uncensored.")
+                    "qwen_image_2_1_omni" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.INCOMPATIBLE,
                         "Omni rank-128 đã được merge vào transformer của checkpoint này. Không nạp lần hai.")
+                    "qwen_image_2_1_uncensored_gguf" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                        "Checkpoint RaymondJ là Qwen Image 2.1 gốc. Cần bật Omni v0.1 ở strength 1.0 để có cùng nền Omni trước khi dùng Turbo 8/4-step. MyAI áp dụng đồng thời hai LoRA native, chưa tương đương kết quả fuse đã benchmark; cần A/B trên thiết bị.")
                     else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
-                        "Adapter Omni gốc không dành cho checkpoint hiện tại; dùng bản Omni đã merge nếu cần.")
+                        "Adapter Omni gốc không dành cho checkpoint hiện tại.")
                 }
             "chatrlabs-omni-turbo-8step-fp32.safetensors" -> when (modelId) {
                 "qwen_image_2_1_omni" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
                     "Nguồn ChatR Labs xác nhận adapter 8 bước cho Omni đã merge; MyAI Android dùng native stable-diffusion.cpp nên vẫn phải xác minh tensor applied ratio và A/B trên thiết bị.")
                 "qwen_image_2_1_uncensored_gguf" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Adapter được distill trên Omni, không phải checkpoint Qwen gốc của RaymondJ. Cùng kiến trúc nhưng chất lượng chưa được xác minh; chỉ bật để A/B test.")
+                    "Adapter được distill trên Omni; bắt buộc bật kèm Omni v0.1 strength 1.0 trên checkpoint Qwen gốc. MyAI cộng hai adapter trong native request thay vì fuse trước; cần xác minh applied tensor và chất lượng A/B.")
                 else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
                     "Turbo LoRA này không phải adapter runtime cho Qwen Base/Turbo gốc trong MyAI.")
             }
@@ -654,7 +673,7 @@ class DitLoraRepository(
                 "qwen_image_2_1_omni" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
                     "Nguồn chỉ benchmark adapter 4 bước trên BF16, chưa xác nhận bản Q4_K_M hay native Android. Dùng Euler, 4 steps, CFG 1.0; phải A/B test.")
                 "qwen_image_2_1_uncensored_gguf" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Adapter 4 bước được distill trên Omni BF16; áp dụng lên Qwen gốc Q4_K_M chưa được công bố/benchmark. Chỉ bật để thử nghiệm.")
+                    "Adapter 4 bước được distill trên Omni BF16; bắt buộc bật kèm Omni v0.1 strength 1.0 trên checkpoint Qwen gốc. Bản Q4_K_M và ghép hai LoRA native chưa được benchmark; chỉ A/B thử nghiệm.")
                 else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
                     "Turbo LoRA 4 bước này chỉ được mở thử trên hai checkpoint mới; không nạp vào Qwen Base/Turbo gốc.")
             }
