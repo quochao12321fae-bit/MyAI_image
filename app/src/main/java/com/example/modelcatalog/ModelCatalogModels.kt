@@ -282,7 +282,8 @@ data class RequiredWeightFileSpec(
     val description: String,
     val minValidSizeBytes: Long,
     val expectedMagicHeader: String? = null,
-    val remoteDownloadUrl: String? = null
+    val remoteDownloadUrl: String? = null,
+    val expectedSha256: String? = null
 )
 
 /**
