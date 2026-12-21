@@ -259,10 +259,21 @@ class DitLoraRepository(
             MANAGER_SETTINGS_KEY,
             oldSettings.optJSONObject(MANAGER_SETTINGS_KEY) ?: JSONObject().put("enabled", false)
         )
+        val selectedNames = items.filter { it.enabled }.map { it.fileName }.toSet()
+        val omniBaseFile = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+        val turboFiles = setOf(
+            "chatrlabs-omni-turbo-8step-fp32.safetensors",
+            "chatrlabs-omni-turbo-4step-fp32.safetensors"
+        )
         items.distinctBy { it.fileName }.forEach { item ->
             if (currentFiles.containsKey(item.fileName) && isSafeBaseName(item.fileName)) {
+                // On the untouched RaymondJ checkpoint, never persist an active Turbo
+                // adapter without its Omni v0.1 companion already installed and selected.
+                val dependencyReady = modelDir.name != "qwen_image_2_1_uncensored_gguf" ||
+                    item.fileName !in turboFiles ||
+                    (currentFiles.containsKey(omniBaseFile) && omniBaseFile in selectedNames)
                 payload.put(item.fileName, JSONObject()
-                    .put("enabled", item.enabled)
+                    .put("enabled", item.enabled && dependencyReady)
                     .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble()))
             }
         }
