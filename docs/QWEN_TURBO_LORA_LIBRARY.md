@@ -1,15 +1,18 @@
 # Qwen Image 2.1 LoRA library in MyAI
 
-The Settings > LoRA manager is scoped to `qwen_image_2_1` and
-`qwen_image_2_1_turbo`. Catalog downloads are stored under the selected model's
-private `loras/` directory. Every downloaded file is validated as Safetensors
-and passed through the same adapter-key normalization used by manual imports.
+The Settings > LoRA manager is scoped to the selected Qwen Image 2.1 model IDs:
+`qwen_image_2_1`, `qwen_image_2_1_turbo`, `qwen_image_2_1_omni`, and
+`qwen_image_2_1_uncensored_gguf`. Catalog adapter bytes use the shared Qwen LoRA
+directory while enable/strength preferences remain per-model. Every downloaded
+file is validated as Safetensors and passed through the same adapter-key
+normalization used by manual imports.
 
 ## Catalog
 
 | Group | Adapter | MyAI behavior | Compatibility notes |
 |---|---|---|---|
 | Uncensored | ChatR Labs Uncensored Omni v0.1 | Direct download and install | PEFT Qwen Image 2.1 Base adapter; same Qwen 2.1 architecture, but not a Turbo-specific release. Experimental on Turbo. Qwen Research license. |
+| Uncensored / Omni v0.2 | ChatR Labs Omni base + Turbo 8/4-step companion | Direct download on Qwen Base, merged Omni and RaymondJ GGUF | On raw Qwen Base/GGUF, MyAI enables the Omni v0.2 strength-1 adapter together with exactly one Turbo companion. The app sends both through native multi-LoRA rather than physically fusing the Omni adapter into the checkpoint, so the combination remains experimental until on-device tensor counts and fixed-seed visual A/B pass. v0.2 recipe: ER-SDE + Simple scheduler, CFG 1.0, fixed 8 or 4 steps. Not for the separate stock Qwen Turbo checkpoint. |
 | Uncensored | abenzerps Qwen Image 2.1 Uncensored LoRA | Direct download and install | 33.6 MB, rank 16, 256 BF16 tensors. PEFT default-named attention A/B tensors. Qwen Image 2.1 Base source-verified; Turbo experimental. Qwen Research license (non-commercial). SHA-256 pinned. |
 | Uncensored | f23gg NSFW Qwen Image 2.1 | Alternate source for existing TheseAlpacas adapter | Its 159 MB file has the exact same SHA-256 as the TheseAlpacas file already catalogued in MyAI. It is one adapter with two download mirrors, not a second distinct LoRA; the f23gg URL is primary and TheseAlpacas mirror is fallback. Turbo remains experimental. |
 | Realistic | RunningHub PhotoReal10 | Source page only | Declared for Qwen Image 2.1 Base. Turbo compatibility and exact tensor naming have not been verified, so automatic installation is disabled. |
