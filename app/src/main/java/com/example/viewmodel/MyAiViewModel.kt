@@ -685,12 +685,20 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     preferencesManager.setLastSelectedModelId(spec.id)
                     applyModelDefaultParameters(spec)
                     val currentConfig = _generationConfig.value
-                    if (currentConfig.referenceAttachments.isNotEmpty() &&
-                        !spec.capabilities.contains(currentConfig.editMode)) {
-                        val fallback = spec.capabilities.firstOrNull {
-                            it != ModelTaskCapability.TEXT_TO_IMAGE
-                        } ?: ModelTaskCapability.TEXT_TO_IMAGE
-                        _generationConfig.update { it.copy(editMode = fallback) }
+                    if (currentConfig.referenceAttachments.isNotEmpty()) {
+                        val nextMode = when {
+                            currentConfig.referenceAttachments.size > 1 &&
+                                spec.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE) ->
+                                ModelTaskCapability.MULTI_REFERENCE
+                            spec.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE) ->
+                                ModelTaskCapability.IMAGE_TO_IMAGE
+                            else -> ModelTaskCapability.TEXT_TO_IMAGE
+                        }
+                        _generationConfig.update { it.copy(editMode = nextMode) }
+                        if (currentConfig.referenceAttachments.size > spec.parameterSpec.maxReferenceImages) {
+                            _statusBannerMessage.value = spec.displayName + " chỉ nhận tối đa " +
+                                spec.parameterSpec.maxReferenceImages + " ảnh tham chiếu. Hãy xóa bớt ảnh trước khi tạo."
+                        }
                     }
                     _activeConversationId.value?.let { id ->
                         workspaceRepository.updateConversationModel(id, modelId)
@@ -1014,21 +1022,24 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess { attachment ->
                 val spec = ModelCatalogRegistry.findById(_activeModelId.value)
                 val supportsMulti = spec?.capabilities?.contains(ModelTaskCapability.MULTI_REFERENCE) == true
+                val maxReferences = spec?.parameterSpec?.maxReferenceImages?.coerceAtLeast(1) ?: 1
                 _generationConfig.update { current ->
                     val updatedList = if (supportsMulti) {
-                        (current.referenceAttachments + attachment).takeLast(4)
+                        (current.referenceAttachments + attachment).takeLast(maxReferences)
                     } else {
                         listOf(attachment)
                     }
                     val nextEditMode = if (updatedList.size > 1 && supportsMulti) {
                         ModelTaskCapability.MULTI_REFERENCE
                     } else {
-                        current.editMode
+                        ModelTaskCapability.IMAGE_TO_IMAGE
                     }
-                    current.copy(
-                        referenceAttachments = updatedList,
-                        editMode = nextEditMode
-                    )
+                    if (supportsMulti && current.referenceAttachments.size >= maxReferences) {
+                        _statusBannerMessage.value = "Model chỉ nhận tối đa " + maxReferences + " ảnh tham chiếu; ảnh cũ nhất đã được thay bằng ảnh mới."
+                    } else if (!supportsMulti && current.referenceAttachments.isNotEmpty()) {
+                        _statusBannerMessage.value = "Model này chỉ nhận 1 ảnh tham chiếu; ảnh trước đã được thay thế."
+                    }
+                    current.copy(referenceAttachments = updatedList, editMode = nextEditMode)
                 }
             }.onFailure { err ->
                 _statusBannerMessage.value = err.message ?: "Lỗi khi xử lý ảnh tham chiếu."
@@ -1062,12 +1073,20 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeReferenceAttachment(path: String) {
         _generationConfig.update { current ->
-            current.copy(referenceAttachments = current.referenceAttachments.filterNot { it.internalPath == path })
+            val remaining = current.referenceAttachments.filterNot { it.internalPath == path }
+            current.copy(
+                referenceAttachments = remaining,
+                editMode = if (remaining.size <= 1 && current.editMode == ModelTaskCapability.MULTI_REFERENCE) {
+                    ModelTaskCapability.IMAGE_TO_IMAGE
+                } else current.editMode
+            )
         }
     }
 
     fun clearReferenceAttachments() {
-        _generationConfig.update { it.copy(referenceAttachments = emptyList()) }
+        _generationConfig.update {
+            it.copy(referenceAttachments = emptyList(), editMode = ModelTaskCapability.IMAGE_TO_IMAGE)
+        }
     }
 
     // Online Research Mode
@@ -1491,6 +1510,19 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
             val modelSupportsNativeEdit = spec.capabilities.contains(config.editMode) &&
                 refPaths.size <= spec.parameterSpec.maxReferenceImages
+            if (refPaths.isNotEmpty() && !modelSupportsNativeEdit) {
+                val reason = when {
+                    refPaths.size > spec.parameterSpec.maxReferenceImages ->
+                        spec.displayName + " chỉ hỗ trợ tối đa " + spec.parameterSpec.maxReferenceImages + " ảnh tham chiếu."
+                    !spec.capabilities.contains(config.editMode) ->
+                        spec.displayName + " không hỗ trợ chế độ " + config.editMode.label + "."
+                    else -> "Model không hỗ trợ chỉnh sửa ảnh tham chiếu."
+                }
+                _statusBannerMessage.value = reason + " Ảnh đầu vào được giữ nguyên; MyAI sẽ không âm thầm chuyển sang tạo ảnh từ văn bản."
+                _isGenerating.value = false
+                _generationProgress.value = null
+                return@launch
+            }
 
             var attempt = 0
             var currentSeed = resolvedSeed
