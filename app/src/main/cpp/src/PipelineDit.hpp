@@ -293,10 +293,10 @@ class PipelineDit : public Pipeline {
     params.scheduler = req.noise_scheduler.empty()
         ? nullptr
         : req.noise_scheduler.c_str();
-    // Omni Turbo 8/4-step adapters use the standard Qwen FlowMatch Euler
-    // schedule with shift_terminal=None. Leave custom_sigmas unset so the
-    // native Qwen scheduler computes its default schedule. The official
-    // Qwen Image 2.1 Turbo checkpoint below keeps its own explicit sigma table.
+    // Omni Turbo 8/4-step adapters use ER-SDE + Simple noise scheduling.
+    // Leave custom_sigmas unset so the native Qwen scheduler computes the
+    // adapter's default schedule. The stock Qwen Image 2.1 Turbo checkpoint
+    // below keeps its own explicit Euler sigma table.
     if (qwen_turbo_) {
       // FemaleNudityHelper explicitly requires the official Qwen Image 2.1
       // Turbo schedule. Keep this tied to the Turbo model directory, not all
