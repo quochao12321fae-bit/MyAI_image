@@ -50,6 +50,43 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `global LoRA deletion removes every Qwen selection and legacy copy`() {
+        val root = createTempDir(prefix = "myai-lora-global-delete-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
+            val turboDir = File(root, "qwen_image_2_1_turbo").apply { mkdirs() }
+            val fileName = "shared-cleanup-test.safetensors"
+            val sharedFile = File(shared, fileName).apply {
+                writeBytes(ByteArray(512) { 6 })
+            }
+            val legacyCopy = File(turboDir, "loras/$fileName").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(512) { 7 })
+            }
+
+            val base = DitLoraRepository(baseDir, shared)
+            val turbo = DitLoraRepository(turboDir, shared)
+            base.save(base.list().map { it.copy(enabled = true) })
+            turbo.save(turbo.list().map { it.copy(enabled = true) })
+            base.setUseLoraEnabled(true)
+            turbo.setUseLoraEnabled(true)
+
+            val freed = base.deleteEverywhere(fileName)
+
+            assertEquals(1024L, freed)
+            assertFalse(sharedFile.exists())
+            assertFalse(legacyCopy.exists())
+            assertTrue(base.list().isEmpty())
+            assertTrue(turbo.list().isEmpty())
+            assertFalse(JSONObject(File(baseDir, "myai_lora_selection.json").readText()).has(fileName))
+            assertFalse(JSONObject(File(turboDir, "myai_lora_selection.json").readText()).has(fileName))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `Quality adapter is Base verified and Turbo experimental with isolated selections`() {
         val root = createTempDir(prefix = "myai-quality-target-")
         try {
