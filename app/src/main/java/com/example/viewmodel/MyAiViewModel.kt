@@ -575,6 +575,28 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
+    init {
+        // Previously granted Storage Access Framework roots are re-scanned on startup.
+        // The operation is bounded and runs off the main thread; it never copies or
+        // modifies source model files.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { deviceModelScanner.scanRegisteredRoots() }
+                .onSuccess { report ->
+                    if (report.rootsScanned > 0 || report.warnings.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            _deviceModelScanReport.value = report
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    EngineDiagnosticLogger.warn(
+                        "ModelManager",
+                        "Không thể quét lại thư mục model đã cấp quyền: ${error.message}"
+                    )
+                }
+        }
+    }
+
     fun refreshDiagnosticLogs() {
         _diagnosticLogs.value = EngineDiagnosticLogger.getRecentLogs()
     }
