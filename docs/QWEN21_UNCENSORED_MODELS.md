@@ -50,7 +50,7 @@ This branch adds two isolated Qwen Image 2.1 community checkpoints and their dow
 - This is an experimental additive native multi-LoRA composition, not a physically fused checkpoint. Although the Base model shares Qwen Image 2.1 transformer architecture, compatibility is not considered verified until real device logs show native tensor application for both adapters and fixed-prompt/fixed-seed A/B confirms the intended Turbo effect.
 - The LoRA UI and repository prevent a Turbo adapter from being enabled without the Omni base companion, prevent both 4/8-step adapters from being enabled together, and keep all adapter choices opt-in.
 
-## 3. v0.2 LoRA downloads and SHA pins
+## 4. v0.2 LoRA downloads and SHA pins
 
 Model card / folder: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/tree/main/omni_v0.2
 
@@ -62,7 +62,7 @@ Model card / folder: https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-
 
 The v0.2 model card documents standard generation at 35 steps / CFG 5 and the matching Turbo adapters at 8 and 4 steps / CFG 1. The merged Omni v0.2 transformer repository also distributes paired Turbo v0.2 adapters.
 
-## 4. Runtime behavior and current limits
+## 5. Runtime behavior and current limits
 
 - Both entries use Local Dream backend type `qwen21`, native DiT engine and the Qwen marker `QWEN_IMAGE_2_1`.
 - GGUF transformer loading uses the existing `dit.gguf` fallback in the Local Dream Qwen loader. Encoder, vision projector and VAE files are reused from the existing MyAI Qwen model package.
@@ -73,7 +73,7 @@ The v0.2 model card documents standard generation at 35 steps / CFG 5 and the ma
 - The app verifies Safetensors tensor structure before activating LoRAs. The generic MyAI NSFW image-blanking pass is skipped only for these two explicitly selected Uncensored model IDs; all other model pipelines retain their existing checker. Native log counters (applied/compatible/skipped tensors) and fixed-prompt/fixed-seed image comparisons remain necessary before upgrading EXPERIMENTAL to VERIFIED.
 - These two entries are restricted to the embedded QNN HTP backend in the catalog. External Local Dream HTTP is intentionally not advertised because the remote server's model storage, two-field sampling recipe, and LoRA API have not been validated for these checkpoints.
 
-## 5. Licensing and hardware
+## 6. Licensing and hardware
 
 Both source repositories identify the Qwen Research License. Confirm current license terms before redistribution or commercial use. The app should download from the user's own connection and must not redistribute the weights as part of the APK.
 
