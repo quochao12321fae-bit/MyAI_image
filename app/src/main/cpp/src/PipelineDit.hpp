@@ -273,12 +273,12 @@ class PipelineDit : public Pipeline {
     params.cfg_scale = qwen_turbo_ ? 1.0f : req.cfg;
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
-    // ChatR Labs Omni v0.2 Turbo adapters are distilled for ER-SDE + Simple,
-    // including when composed at runtime on raw Base + Omni v0.2. Do not silently
-    // replace the requested recipe with Euler: that changes the published schedule.
+    // ChatR Labs Omni v0.2 base and Turbo adapters use ER-SDE + Simple,
+    // including when composed at runtime on raw Base. Do not silently replace
+    // the requested recipe with Euler: that changes the published schedule.
     // The stock Qwen Image 2.1 Turbo checkpoint remains on its separate Euler sigma table.
     std::string effectiveSampleMethod = "euler";
-    if (hasOmniTurbo8 || hasOmniTurbo4) {
+    if (hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
       effectiveSampleMethod = "er_sde";
     } else if ((model_dir_name_ == "qwen_image_2_1_omni" ||
                 model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
