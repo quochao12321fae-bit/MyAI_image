@@ -510,7 +510,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 ModelManagerTab.DOWNLOADABLE -> isDownloadableInCatalog
                 ModelManagerTab.INSTALLED -> isInstalledOrReady
                 ModelManagerTab.DOWNLOADING -> isDownloadingOrPaused || isDownloadableInCatalog
-                ModelManagerTab.UPSCALERS -> false // Upscaler weights use their own catalog and installer.
+                ModelManagerTab.UPSCALERS, ModelManagerTab.STORAGE -> false // Utility tabs do not display catalog model cards.
             }
 
             val matchesRuntime = runtimeFilter == ModelRuntimeFamily.ALL || item.spec.runtimeFamily == runtimeFilter
