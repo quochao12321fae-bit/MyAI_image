@@ -536,17 +536,20 @@ class EngineOrchestrator(
         val modelDir = File(modelsRootDir, model.id)
         val diskVerify = downloadManager.verifyModelInstallationOnDisk(model, modelDir)
         val modelAvailable = diskVerify.isValid
+        // A reachable port 8081 can belong to an unrelated Local Dream process.
+        // The synthesizer deliberately fails closed for unowned endpoints, so the
+        // checklist must only count the native binaries that MyAI can launch itself.
         val runtimePresent = if (model.requiresSm8750ForDit) {
-            (hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable) || hardware.isLocalDreamHttpServerReachable
+            hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
         } else {
-            hardware.hasNativeCoreExecutable || hardware.isLocalDreamHttpServerReachable
+            hardware.hasNativeCoreExecutable
         }
         val loadedSession = getLoadedSession()
         val engineLoaded = loadedSession != null && loadedSession.modelId == model.id
         val generationTested = engineLoaded && synthesizer.hasPassedGenerationSmokeTest
 
         val honestBanner = when {
-            !runtimePresent -> "Chưa tích hợp engine native — cần build C++/QNN trên MacBook (libstable_diffusion_core.so / cổng 8081)."
+            !runtimePresent -> "Chưa tích hợp engine native do MyAI sở hữu — cần build C++/QNN (libstable_diffusion_core.so và libdit_engine.so nếu dùng DiT)."
             !modelAvailable -> "Đã có runtime native, nhưng model '${model.displayName}' chưa tải hoặc chưa xác minh đủ file trên bộ nhớ."
             !engineLoaded -> "Đã có model và runtime, nhưng engine chưa nạp model vào RAM/NPU (nhấn Nạp model hoặc Tạo ảnh)."
             !generationTested -> "Engine đã nạp '${model.displayName}' vào RAM/NPU — sẵn sàng chạy kiểm thử tạo ảnh đầu tiên."
