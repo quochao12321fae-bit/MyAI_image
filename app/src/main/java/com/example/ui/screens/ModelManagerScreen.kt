@@ -494,7 +494,7 @@ fun ModelManagerScreen(
                     Text("Chipset: ${hardwareProfile.socManufacturer} ${hardwareProfile.socModel} (${hardwareProfile.cpuAbi})", style = MaterialTheme.typography.bodySmall)
                     Text("NPU: ${hardwareProfile.hexagonNpuVersion} • System QNN: ${hardwareProfile.hasSystemQnnHtpSo}", style = MaterialTheme.typography.bodySmall)
                     Text("Option A (Native Binary): libstable_diffusion_core.so=${hardwareProfile.hasNativeCoreExecutable} • libdit_engine.so=${hardwareProfile.hasDitEngineExecutable}", style = MaterialTheme.typography.bodySmall)
-                    Text("Option B (Local Dream HTTP 127.0.0.1:8081): ${if (hardwareProfile.isLocalDreamHttpServerReachable) "Đang chạy" else "Chưa bật"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Cổng 127.0.0.1:8081 (chỉ chẩn đoán server ngoài; MyAI không dùng làm runtime xác thực): ${if (hardwareProfile.isLocalDreamHttpServerReachable) "Có phản hồi" else "Không phản hồi"}", style = MaterialTheme.typography.bodySmall)
                     Text("Runtime JNI: QNN=${hardwareProfile.hasAppBundledQnnJni} • MNN=${hardwareProfile.hasAppBundledMnnJni}", style = MaterialTheme.typography.bodySmall)
                     Text("RAM: ${hardwareProfile.availableRamMb}/${hardwareProfile.totalRamMb} MB • Trống: ${hardwareProfile.freeStorageMb} MB", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
