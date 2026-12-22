@@ -78,6 +78,33 @@ class NativeLoraTensorDiagnosticsTest {
     }
 
     @Test
+    fun unmatchedNativeTensorKeysPreventAFullPassEvenWhenCountersMatch() {
+        val report = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(64 / 64) LoRA tensors have been applied, lora_file_path = /models/adapter.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 110L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "[MyAI-LoRA] unmatched tensor keys=1; samples=transformer_blocks.0.attn.to_q.lora_up; lora_file_path = /models/adapter.safetensors"
+                )
+            ),
+            "adapter.safetensors"
+        )
+
+        assertEquals(64, report?.appliedTensorCount)
+        assertEquals(64, report?.compatibleTensorCount)
+        assertEquals(listOf("transformer_blocks.0.attn.to_q.lora_up"), report?.unmatchedTensorNames)
+        assertFalse(report?.fullyApplied == true)
+        assertEquals("partially_applied", report?.status)
+    }
+
+    @Test
     fun `reports partial application and incompatible skips by exact file name`() {
         val report = parseNativeLoraTensorStats(
             listOf(

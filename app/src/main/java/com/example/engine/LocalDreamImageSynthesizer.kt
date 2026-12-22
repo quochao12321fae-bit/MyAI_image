@@ -141,7 +141,9 @@ internal data class NativeLoraTensorStats(
     val fullyApplied: Boolean
         get() = appliedTensorCount > 0 &&
             appliedTensorCount == compatibleTensorCount &&
-            skippedTensorCount == 0
+            totalTensorCount == compatibleTensorCount &&
+            skippedTensorCount == 0 &&
+            unmatchedTensorNames.isEmpty()
     val status: String
         get() = when {
             appliedTensorCount <= 0 -> "no_tensors_applied"
