@@ -846,7 +846,7 @@ fun SettingsScreen(
                     Text("RAM: ${hardwareProfile.availableRamMb} / ${hardwareProfile.totalRamMb} MB (Trống ${hardwareProfile.freeStorageMb} MB ROM)", style = MaterialTheme.typography.bodySmall)
                     Text("NPU: ${hardwareProfile.hexagonNpuVersion} (QNN System=${hardwareProfile.hasSystemQnnHtpSo})", style = MaterialTheme.typography.bodySmall)
                     Text("Option A (Embedded Native): libstable_diffusion_core.so=${hardwareProfile.hasNativeCoreExecutable} • libdit_engine.so=${hardwareProfile.hasDitEngineExecutable}", style = MaterialTheme.typography.bodySmall)
-                    Text("Option B (Local Dream HTTP 127.0.0.1:8081): ${if (hardwareProfile.isLocalDreamHttpServerReachable) "Đang kết nối" else "Chưa chạy"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Cổng 127.0.0.1:8081 (chỉ chẩn đoán server ngoài; MyAI không dùng làm runtime xác thực): ${if (hardwareProfile.isLocalDreamHttpServerReachable) "Có phản hồi" else "Không phản hồi"}", style = MaterialTheme.typography.bodySmall)
                     Text("Thư viện Runtime: QNN=${hardwareProfile.hasAppBundledQnnJni} • MNN=${hardwareProfile.hasAppBundledMnnJni}", style = MaterialTheme.typography.bodySmall)
                     Text("Backend khả dụng: ${hardwareProfile.verifiedExecutableBackend.displayName}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 }
