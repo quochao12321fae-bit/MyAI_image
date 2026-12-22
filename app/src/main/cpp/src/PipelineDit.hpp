@@ -299,6 +299,19 @@ class PipelineDit : public Pipeline {
     result.generation_time_ms = static_cast<int>(total);
     result.first_step_time_ms = callbacks.first_step_ms;
     result.lora_applications = buildLoraApplicationResults(req.loras);
+    // Never report a successful image as a successful LoRA run when the native
+    // runtime did not report a loaded adapter or did not apply any tensor.
+    for (const auto &lora : result.lora_applications) {
+      if (!lora.native_report_available) {
+        throw std::runtime_error(
+            "Selected LoRA was not reported by the native runtime: " + lora.file_name);
+      }
+      if (lora.applied_tensors == 0) {
+        throw std::runtime_error(
+            "Selected LoRA matched no model tensors; refusing a silent no-op: " +
+            lora.file_name);
+      }
+    }
     return result;
   }
 

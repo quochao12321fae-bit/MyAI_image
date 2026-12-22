@@ -268,4 +268,15 @@ class DitLoraRepositoryTest {
         )
         assertThrows(IOException::class.java) { repository.validateSafetensorsLoraHeader(file) }
     }
+
+    @Test
+    fun zeroStrengthAdapterIsNotSentToNativeRuntime() {
+        val modelDir = temporaryFolder.newFolder("qwen_image_2_1")
+        val loraDir = File(modelDir, "loras").apply { mkdirs() }
+        File(loraDir, "zero.safetensors").writeBytes(ByteArray(512))
+        val repository = DitLoraRepository(modelDir)
+        repository.save(listOf(ManagedDitLora("zero.safetensors", true, 0.0f, 512L)))
+        repository.setUseLoraEnabled(true)
+        assertTrue(repository.loadActive().isEmpty())
+    }
 }

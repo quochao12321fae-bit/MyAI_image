@@ -72,7 +72,8 @@ class DitLoraRepository(private val modelDir: File) {
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
         if (!modelAdapter.runtimeEnabled || !isUseLoraEnabled()) return emptyList()
-        return list().filter { it.enabled }
+        // A zero-strength adapter is explicitly disabled; do not send it to the native engine.
+        return list().filter { it.enabled && it.strength > MIN_STRENGTH }
     }
 
     @Synchronized
