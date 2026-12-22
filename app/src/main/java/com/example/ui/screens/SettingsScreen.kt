@@ -191,31 +191,44 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
-                        Slider(
-                            value = generationConfig.steps.coerceIn(parameters.minSteps, parameters.maxSteps).toFloat(),
-                            onValueChange = { viewModel.updateSteps(it.toInt()) },
-                            valueRange = parameters.minSteps.toFloat()..parameters.maxSteps.toFloat(),
-                            enabled = parameters.minSteps < parameters.maxSteps && !isGenerating && switchingModelId == null,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MyAiTextPrimary,
-                                activeTrackColor = MyAiChampagneGold,
-                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_preferred_steps")
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { viewModel.setPreferredStepsForActiveModel() },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MyAiChampagneGold)
-                            ) {
-                                Text(l("Lưu cho model", "Save for model", "保存到模型"))
+                        if (parameters.minSteps < parameters.maxSteps) {
+                            Slider(
+                                value = generationConfig.steps.coerceIn(parameters.minSteps, parameters.maxSteps).toFloat(),
+                                onValueChange = { viewModel.updateSteps(it.toInt()) },
+                                valueRange = parameters.minSteps.toFloat()..parameters.maxSteps.toFloat(),
+                                enabled = !isGenerating && switchingModelId == null,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MyAiTextPrimary,
+                                    activeTrackColor = MyAiChampagneGold,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_preferred_steps")
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { viewModel.setPreferredStepsForActiveModel() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MyAiChampagneGold)
+                                ) {
+                                    Text(l("Lưu cho model", "Save for model", "保存到模型"))
+                                }
+                                TextButton(onClick = { viewModel.resetPreferredStepsForActiveModel() }) {
+                                    Text(l("Mặc định", "Reset", "恢复默认"), color = MyAiGoldDeep)
+                                }
                             }
-                            TextButton(onClick = { viewModel.resetPreferredStepsForActiveModel() }) {
-                                Text(l("Mặc định", "Reset", "恢复默认"), color = MyAiGoldDeep)
-                            }
+                        } else {
+                            Text(
+                                text = l(
+                                    "Bước cố định theo checkpoint: ${parameters.defaultSteps}",
+                                    "Fixed by checkpoint: ${parameters.defaultSteps} steps",
+                                    "由模型固定：${parameters.defaultSteps} 步"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("settings_preferred_steps")
+                            )
                         }
                         Text(
                             text = l(
