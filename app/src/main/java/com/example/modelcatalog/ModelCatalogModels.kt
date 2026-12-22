@@ -4,7 +4,7 @@ enum class ComputeBackend(val displayName: String, val shortTag: String, val sho
     QNN_HTP_NPU("Qualcomm QNN HTP (Hexagon NPU)", "NPU • QNN", "NPU"),
     MNN_OPENCL_GPU("MNN OpenCL / Vulkan (GPU)", "GPU • MNN", "GPU"),
     MNN_ARM_CPU("MNN ARM64 NEON (CPU)", "CPU • MNN", "CPU"),
-    LOCAL_DREAM_HTTP("Local Dream Backend Server (HTTP 8081)", "LocalDream • 8081", "Server 8081"),
+    LOCAL_DREAM_HTTP("Local Dream HTTP transport (MyAI-owned process)", "LocalDream • HTTP", "HTTP nội bộ"),
     NONE("Chưa có Runtime thực thi", "Thiếu Runtime", "Không hỗ trợ")
 }
 
@@ -57,19 +57,19 @@ enum class LocalDreamSystemState(
     RUNTIME_NOT_INSTALLED(
         stepIndex = 1,
         titleVi = "1. Chưa cài đặt native runtime",
-        descriptionVi = "Chưa tìm thấy libstable_diffusion_core.so trong nativeLibraryDir và cổng 127.0.0.1:8081 chưa phản hồi. Cần biên dịch C++ NDK trên MacBook hoặc bật Local Dream.",
+        descriptionVi = "Chưa tìm thấy libstable_diffusion_core.so trong nativeLibraryDir. Cần cài/build native runtime do MyAI quản lý.",
         isReadyOrStartable = false
     ),
     RUNTIME_INSTALLED_NOT_STARTED(
         stepIndex = 2,
         titleVi = "2. Đã có runtime nhưng chưa khởi động",
-        descriptionVi = "Đã có thực thi native C++ trên thiết bị nhưng tiến trình HTTP backend chưa khởi chạy (sẽ tự động bật khi chọn model).",
+        descriptionVi = "Đã có native C++ runtime trên thiết bị nhưng tiến trình do MyAI quản lý chưa khởi chạy (sẽ tự động bật khi chọn model).",
         isReadyOrStartable = true
     ),
     RUNTIME_RUNNING_NO_MODEL_LOADED(
         stepIndex = 3,
         titleVi = "3. Đang chạy runtime nhưng chưa nạp model",
-        descriptionVi = "Tiến trình Local Dream HTTP 8081 đang hoạt động nhưng chưa có gói trọng số model nào được cài đặt/chọn.",
+        descriptionVi = "Tiến trình Local Dream do MyAI quản lý đang hoạt động nhưng chưa có gói trọng số model nào được cài đặt/chọn.",
         isReadyOrStartable = true
     ),
     MODEL_INSTALLED_NOT_LOADED(
@@ -81,7 +81,7 @@ enum class LocalDreamSystemState(
     READY_TO_GENERATE(
         stepIndex = 5,
         titleVi = "5. Sẵn sàng tạo ảnh",
-        descriptionVi = "Runtime C++ đang chạy và model đã nạp vào RAM/NPU, sẵn sàng tạo ảnh trên thiết bị.",
+        descriptionVi = "Runtime C++ do MyAI quản lý đang chạy và model đã nạp vào RAM/NPU, sẵn sàng tạo ảnh trên thiết bị.",
         isReadyOrStartable = true
     );
 
