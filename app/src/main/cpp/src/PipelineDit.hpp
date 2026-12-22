@@ -4,7 +4,10 @@
 #include <dlfcn.h>
 
 #include <chrono>
+#include <cctype>
 #include <filesystem>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -44,6 +47,7 @@ class PipelineDit : public Pipeline {
         img2img_enabled_(img2img_enabled) {}
 
   ~PipelineDit() override {
+    if (api_) api_->set_log_callback(nullptr, nullptr);
     if (ctx_ && api_) api_->destroy(ctx_);
     if (handle_) dlclose(handle_);
   }
@@ -65,7 +69,7 @@ class PipelineDit : public Pipeline {
       QNN_ERROR("engine ABI mismatch; core wants v%d", DIT_ENGINE_ABI_VERSION);
       return false;
     }
-    api_->set_log_callback(&PipelineDit::forwardLog, nullptr);
+    api_->set_log_callback(&PipelineDit::forwardLog, this);
 
     dit_ctx_params params{};
     params.kind = kind_;
@@ -118,6 +122,10 @@ class PipelineDit : public Pipeline {
       throw std::invalid_argument(
           "native reference editing is not supported by this DiT model");
 
+    {
+      std::lock_guard<std::mutex> lock(lora_status_mutex_);
+      lora_status_reports_.clear();
+    }
     api_->set_preview_interval(
         ctx_, req.show_diffusion_process ? req.show_diffusion_stride : 0);
 
@@ -287,6 +295,7 @@ class PipelineDit : public Pipeline {
     result.channels = out_channels;
     result.generation_time_ms = static_cast<int>(total);
     result.first_step_time_ms = callbacks.first_step_ms;
+    result.lora_applications = buildLoraApplicationResults(req.loras);
     return result;
   }
 
@@ -323,6 +332,101 @@ class PipelineDit : public Pipeline {
   bool isNativeEditModel() const {
     return kind_ == DIT_MODEL_FLUX2_KLEIN ||
            kind_ == DIT_MODEL_QWEN_IMAGE_2_1;
+  }
+
+  struct NativeLoraTensorReport {
+    uint64_t applied = 0;
+    uint64_t compatible = 0;
+    uint64_t skipped = 0;
+    uint64_t skipped_total = 0;
+    bool has_native_report = false;
+  };
+
+  static std::string trimLogValue(std::string value) {
+    const auto is_space = [](unsigned char c) { return std::isspace(c) != 0; };
+    while (!value.empty() && is_space(static_cast<unsigned char>(value.front())))
+      value.erase(value.begin());
+    while (!value.empty() && is_space(static_cast<unsigned char>(value.back())))
+      value.pop_back();
+    return value;
+  }
+
+  static bool parseLoraTensorLog(const std::string &message,
+                                 const std::string &marker,
+                                 uint64_t &first,
+                                 uint64_t &second,
+                                 std::string &fileName) {
+    const size_t markerPos = message.find(marker);
+    if (markerPos == std::string::npos) return false;
+    const size_t open = message.rfind('(', markerPos);
+    const size_t slash = message.find('/', open);
+    const size_t close = message.find(')', slash);
+    const std::string pathMarker = "lora_file_path = ";
+    const size_t pathPos = message.find(pathMarker, markerPos);
+    if (open == std::string::npos || slash == std::string::npos ||
+        close == std::string::npos || pathPos == std::string::npos)
+      return false;
+    try {
+      first = std::stoull(trimLogValue(message.substr(open + 1, slash - open - 1)));
+      second = std::stoull(trimLogValue(message.substr(slash + 1, close - slash - 1)));
+    } catch (...) {
+      return false;
+    }
+    std::string path = trimLogValue(message.substr(pathPos + pathMarker.size()));
+    const size_t lineEnd = path.find_first_of("\\r\\n");
+    if (lineEnd != std::string::npos) path.resize(lineEnd);
+    fileName = std::filesystem::path(path).filename().string();
+    return !fileName.empty();
+  }
+
+  void captureLoraTensorLog(const char *text) {
+    if (!text || !text[0]) return;
+    const std::string message(text);
+    uint64_t first = 0, second = 0;
+    std::string fileName;
+    if (parseLoraTensorLog(message,
+                           "LoRA tensors have been applied, lora_file_path = ",
+                           first, second, fileName)) {
+      std::lock_guard<std::mutex> lock(lora_status_mutex_);
+      auto &report = lora_status_reports_[fileName];
+      report.applied += first;
+      report.compatible += second;
+      report.has_native_report = true;
+      return;
+    }
+    if (parseLoraTensorLog(message,
+                           "incompatible LoRA tensors have been skipped, lora_file_path = ",
+                           first, second, fileName)) {
+      std::lock_guard<std::mutex> lock(lora_status_mutex_);
+      auto &report = lora_status_reports_[fileName];
+      report.skipped += first;
+      report.skipped_total += second;
+      report.has_native_report = true;
+    }
+  }
+
+  std::vector<LoraApplicationResult> buildLoraApplicationResults(
+      const std::vector<LoraSelection> &selections) const {
+    std::lock_guard<std::mutex> lock(lora_status_mutex_);
+    std::vector<LoraApplicationResult> results;
+    results.reserve(selections.size());
+    for (const auto &selection : selections) {
+      LoraApplicationResult result;
+      result.file_name = selection.file_name;
+      result.requested_weight = selection.weight;
+      const auto found = lora_status_reports_.find(selection.file_name);
+      if (found != lora_status_reports_.end()) {
+        const auto &report = found->second;
+        result.native_report_available = report.has_native_report;
+        result.applied_tensors = static_cast<uint32_t>(report.applied);
+        result.compatible_tensors = static_cast<uint32_t>(report.compatible);
+        result.skipped_incompatible_tensors = static_cast<uint32_t>(report.skipped);
+        result.total_tensors = static_cast<uint32_t>(
+            std::max(report.skipped_total, report.compatible + report.skipped));
+      }
+      results.push_back(std::move(result));
+    }
+    return results;
   }
 
   struct Callbacks {
@@ -477,14 +581,18 @@ class PipelineDit : public Pipeline {
     cb->preview_b64 = base64_encode(std::string(data.begin(), data.end()));
   }
 
-  static void forwardLog(int level, const char *text, void *) {
+  static void forwardLog(int level, const char *text, void *user_data) {
+    auto *self = static_cast<PipelineDit *>(user_data);
+    if (self) self->captureLoraTensorLog(text);
     if (level >= 3) {
-      QNN_ERROR("[dit] %s", text);
+      QNN_ERROR("[dit] %s", text ? text : "");
     } else {
-      QNN_INFO("[dit] %s", text);
+      QNN_INFO("[dit] %s", text ? text : "");
     }
   }
 
+  mutable std::mutex lora_status_mutex_;
+  std::map<std::string, NativeLoraTensorReport> lora_status_reports_;
   const std::filesystem::path lora_dir_;
   const std::string engine_path_;
   const std::string diffusion_model_path_;
