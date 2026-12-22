@@ -16,6 +16,7 @@ import com.example.datalocal.ManagedDitLora
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
+import com.example.modelcatalog.ModelTaskCapability
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -44,6 +45,20 @@ import kotlin.math.roundToInt
  * context, not an invalid token limit. Missing max_length remains compatible
  * with older fixed-length backends (77 tokens).
  */
+/**
+ * Select the native edit input contract by task, not just by model family.
+ * Qwen/Klein IMAGE_TO_IMAGE must provide an init image so denoise_strength
+ * actually controls latent img2img. Their MULTI_REFERENCE task uses clean
+ * reference conditioning. Krea's current edit pipeline is reference-based.
+ */
+internal fun shouldSendNativeReferenceImages(
+    backendType: String,
+    editMode: ModelTaskCapability
+): Boolean = when (backendType) {
+    "qwen21", "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
+    "krea2turbo" -> true
+    else -> false
+}
 internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
     val data = JSONObject(body)
     val count = data.getInt("count")
@@ -1003,7 +1018,9 @@ class LocalDreamImageSynthesizer(
                         "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
                     )
                 }
-                if (nativeDitReferenceModel && maskRect == null) {
+                if (nativeDitReferenceModel && maskRect == null &&
+                    shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode)
+                ) {
                     // Upstream RequestParser.hpp accepts an array of Base64-encoded reference images.
                     // Keep original aspect ratios; each image is an independent clean reference latent.
                     val encodedRefs = org.json.JSONArray()
