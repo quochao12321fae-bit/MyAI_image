@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,7 @@ private val ANATOMY_LORA_FILE_NAMES = setOf(
 )
 
 private fun isAnatomyLoraFile(fileName: String): Boolean {
+    if (DitLoraIdentity.isF23g(fileName)) return true
     val normalized = fileName.lowercase()
     if (normalized in ANATOMY_LORA_FILE_NAMES) return true
     val duplicate = Regex("^(.*)_([1-9][0-9]*)\\.safetensors$").matchEntire(normalized)
@@ -341,17 +343,17 @@ private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
         title = "NSFW Qwen Image 2.1 — f23gg / TheseAlpacas mirror",
-        moderationLabel = "Cùng trọng số với TheseAlpacas · Turbo thử nghiệm",
+        moderationLabel = "Qwen Image 2.1 Base only · 25+ steps · ER-SDE/Beta",
         fileName = "nsfw_qwen_21.safetensors",
-        fileInfo = "159 MB · SHA-256 trùng TheseAlpacas · Diffusers LoRA",
-        description = "f23gg công bố adapter Qwen Image 2.1 qua Diffusers. Tệp NSFW Qwen Lora.safetensors có SHA-256 c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea, TRÙNG KHỚP hoàn toàn với adapter TheseAlpacas đã có trong thư viện MyAI. Vì vậy MyAI dùng chung một mục và một bản cài, không tạo bản sao gây nạp hai lần; f23gg là máy chủ tải thay thế, TheseAlpacas là mirror dự phòng với cùng SHA. Model card khai báo Qwen/Qwen-Image-2.1 Base và không công bố recipe Turbo riêng. Turbo chỉ thử nghiệm; adapter hiện có được khuyến nghị 25 bước, er_sde/beta và INT8 ConvRot, khác cấu hình Turbo 8 bước của MyAI. Không có trigger word riêng được công bố. Giấy phép nguồn/mirror cần được tôn trọng; không suy ra quyền thương mại từ việc tải được tệp.",
+        fileInfo = "159 MB · SHA-256 trùng TheseAlpacas · Diffusers PEFT",
+        description = "F23G là adapter PEFT được công bố cho Qwen Image 2.1 Base. MyAI dùng chung một bản cài với TheseAlpacas mirror vì SHA-256 trùng khớp (c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea). Khi bật, MyAI cố định recipe tối thiểu 25 bước, CFG 1.0, ER-SDE và Beta; yêu cầu nhiều hơn 25 bước vẫn được giữ nguyên. Chỉ hỗ trợ Qwen Base, không hiện trong danh mục Turbo và không ghép với Omni vì recipe khác nhau. Tensor coverage vẫn phải được xác nhận từ log native; bật adapter không tự chứng minh toàn bộ tensor đã áp dụng. Không có trigger word riêng được công bố. Tôn trọng giấy phép nguồn; không suy ra quyền thương mại từ việc tải được tệp.",
         downloadUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1/resolve/main/NSFW%20Qwen%20Lora.safetensors",
         fallbackDownloadUrls = listOf(
             "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA/resolve/main/nsfw_qwen_21.safetensors"
         ),
         infoUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
+        modelIds = setOf("qwen_image_2_1"),
         sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
     ),
     DitLoraCatalogEntry(
