@@ -714,9 +714,9 @@ class DitLoraRepository(
     }
 
     /**
-     * Analyze one imported adapter against every Qwen checkpoint currently supported
-     * by this manager. This is a metadata/curated-source assessment, not proof that
-     * the adapter has a visible effect; UNKNOWN and EXPERIMENTAL remain opt-in only.
+     * Analyze one imported adapter against the current model architecture.
+     * Qwen keeps its per-checkpoint matrix; other DiTs are reported as UNKNOWN
+     * until that exact architecture has a separately verified runtime adapter.
      */
     @Synchronized
     fun analyzeModelTargets(fileName: String): List<DitLoraModelAssessment> {
@@ -726,6 +726,19 @@ class DitLoraRepository(
             throw IOException("Không tìm thấy LoRA để phân tích.")
         }
         validateSafetensorsLoraHeader(file)
+        if (modelDir.name !in setOf(
+                "qwen_image_2_1", "qwen_image_2_1_turbo",
+                "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+            )) {
+            return listOf(
+                DitLoraModelAssessment(
+                    modelId = modelDir.name,
+                    modelLabel = architectureAdapter.architectureLabel,
+                    status = DitLoraCompatibilityStatus.UNKNOWN,
+                    explanation = architectureAdapter.statusMessage
+                )
+            )
+        }
         return listOf(
             "qwen_image_2_1" to "Qwen Image 2.1 Base",
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",

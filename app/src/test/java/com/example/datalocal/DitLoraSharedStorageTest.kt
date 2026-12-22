@@ -570,7 +570,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1_uncensored_gguf").apply { mkdirs() },
                 shared
             )
-            markRuntimeVerified(rawQwen, listOf(turbo8))
+            markRuntimeVerified(rawQwen, listOf(turbo8, turbo4))
             val rawItems = rawQwen.list().associateBy { it.fileName }
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo8).compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo4).compatibilityStatus)
@@ -693,6 +693,11 @@ class DitLoraSharedStorageTest {
             assertFalse(installed.runtimeSupported)
             assertFalse(installed.enabled)
             assertTrue(installed.runtimeSupportMessage.contains("Z-Image"))
+            val assessments = repository.analyzeModelTargets(file.name)
+            assertEquals(1, assessments.size)
+            assertEquals("z_image_turbo", assessments.single().modelId)
+            assertEquals(DitLoraCompatibilityStatus.UNKNOWN, assessments.single().status)
+            assertTrue(assessments.single().explanation.contains("Z-Image"))
             File(modelDir, "myai_lora_selection.json").writeText(
                 JSONObject()
                     .put("__manager", JSONObject().put("enabled", true))

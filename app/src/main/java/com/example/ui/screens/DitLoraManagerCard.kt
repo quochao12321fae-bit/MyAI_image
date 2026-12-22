@@ -443,8 +443,10 @@ fun DitLoraManagerCard(
     val progressFlow = remember(modelId) { MutableStateFlow<DitLoraDownloadProgress?>(null) }
     val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
-    val selectedCount = adapters.count { it.enabled }
-    val enabledAnatomyCount = adapters.count { it.enabled && isAnatomyLoraFile(it.fileName) }
+    val selectedCount = adapters.count { it.enabled && it.runtimeSupported && it.runtimeVerified }
+    val enabledAnatomyCount = adapters.count {
+        it.enabled && it.runtimeSupported && it.runtimeVerified && isAnatomyLoraFile(it.fileName)
+    }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
@@ -476,12 +478,13 @@ fun DitLoraManagerCard(
                     repository.analyzeModelTargets(importedName)
                 }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
-                val activeFiles = withContext(Dispatchers.IO) { repository.loadActive().map { it.fileName }.toSet() }
-                val importedActive = importedName in activeFiles
-                status = if (importedActive) {
-                    "Đã nhập và bật " + importedName + " cho " + modelName + ". MyAI sẽ gửi adapter trong request tạo ảnh kế tiếp; native tensor matching vẫn cần được xác nhận qua log."
+                val runtimeSupported = withContext(Dispatchers.IO) {
+                    repository.runtimeAdapterSupported()
+                }
+                status = if (runtimeSupported) {
+                    "Đã nhập $importedName cho $modelName ở trạng thái OFF. Hãy chạy Test ảnh thật và xác minh native tensor trước khi bật."
                 } else {
-                    "Đã nhập " + importedName + " nhưng adapter đang tắt. Hãy kiểm tra trạng thái tương thích trước khi bật."
+                    "Đã nhập $importedName vào thư viện của $modelName. Runtime LoRA đang khóa vì kiến trúc này chưa có mapping riêng được xác minh."
                 }
                 Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
@@ -502,6 +505,10 @@ fun DitLoraManagerCard(
     }
 
     fun setMasterSwitch(enabled: Boolean) {
+        if (enabled && adapters.none { it.enabled && it.runtimeSupported && it.runtimeVerified }) {
+            status = "Chưa có LoRA nào được chọn và vượt qua kiểm thử ảnh thật trên $modelName. Hãy test adapter trước khi bật."
+            return
+        }
         scope.launch {
             busy = true
             status = null
