@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
@@ -837,6 +838,18 @@ class LocalDreamImageSynthesizer(
             }
             val data = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             return parsePromptTokenCountResponse(data.toString())
+        } catch (error: Exception) {
+            if (loraSnapshot.isNotEmpty()) {
+                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
+                val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
+                    .ifBlank { "no native LoRA tensor evidence" }
+                EngineDiagnosticLogger.error(
+                    "DitLoRA",
+                    "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
+                        "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
+                )
+            }
+            throw error
         } finally {
             conn.disconnect()
         }
@@ -867,6 +880,7 @@ class LocalDreamImageSynthesizer(
         // This makes the UI selection, JSON payload, metadata and native steps agree.
         val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
         val activeDitLoraNames = activeDitLoras.map { it.fileName }.toSet()
+        val hasF23gLora = activeDitLoras.any { DitLoraIdentity.isF23g(it.fileName) }
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
@@ -887,7 +901,8 @@ class LocalDreamImageSynthesizer(
             requestedSampler = request.sampler,
             hasOmniTurbo8 = hasOmniTurbo8,
             hasOmniTurbo4 = hasOmniTurbo4,
-            hasOmniBaseLora = hasOmniBaseLora
+            hasOmniBaseLora = hasOmniBaseLora,
+            hasF23gLora = hasF23gLora
         )
         val totalSteps = recipe.steps
         val cfgScale = recipe.cfg
@@ -899,7 +914,7 @@ class LocalDreamImageSynthesizer(
             "DitRecipe",
             "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
                 "sampler=$sampleMethod; noise_scheduler=${noiseScheduler ?: "default"}; " +
-                "omni_base=$hasOmniBaseLora; turbo8=$hasOmniTurbo8; turbo4=$hasOmniTurbo4"
+                "omni_base=$hasOmniBaseLora; turbo8=$hasOmniTurbo8; turbo4=$hasOmniTurbo4; f23g=$hasF23gLora"
         )
         val effectiveNegativePrompt = when {
             (isNewQwenUncensoredModel || hasOmniBaseLora) &&
