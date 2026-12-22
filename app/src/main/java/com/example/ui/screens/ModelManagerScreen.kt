@@ -387,6 +387,7 @@ fun ModelManagerScreen(
                 hardwareProfile = hardwareProfile,
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
+                onVerifyLora = viewModel::testDitLoraRuntime,
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedTab == ModelManagerTab.STORAGE) {

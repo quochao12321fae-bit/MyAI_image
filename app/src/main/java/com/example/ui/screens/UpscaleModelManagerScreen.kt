@@ -68,6 +68,7 @@ fun UpscaleModelManagerScreen(
     hardwareProfile: HardwareProfile,
     isBusy: Boolean,
     modelsRootDir: File,
+    onVerifyLora: suspend (String, String) -> Result<Unit>,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -517,7 +518,8 @@ fun UpscaleModelManagerScreen(
                     modelId = loraTargetModelId,
                     modelName = loraTargetModelName,
                     modelsRootDir = modelsRootDir,
-                    isRuntimeBusy = isBusy
+                    isRuntimeBusy = isBusy,
+                    onVerifyLora = onVerifyLora
                 )
             }
         }

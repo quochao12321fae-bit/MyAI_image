@@ -1181,20 +1181,24 @@ fun DitLoraManagerCard(
                                         scope.launch {
                                             busy = true
                                             try {
-                                                withContext(Dispatchers.IO) { repository.delete(adapter.fileName) }
-                                            adapters = withContext(Dispatchers.IO) { repository.list() }
-                                            status = "Đã xóa " + adapter.fileName
-                                        } catch (error: Exception) {
-                                            status = error.message ?: "Không xóa được LoRA."
-                                        } finally {
-                                            busy = false
+                                                withContext(Dispatchers.IO) {
+                                                    repository.delete(adapter.fileName)
+                                                }
+                                                adapters = withContext(Dispatchers.IO) {
+                                                    repository.list()
+                                                }
+                                                status = "Đã xóa " + adapter.fileName
+                                            } catch (error: Exception) {
+                                                status = error.message ?: "Không xóa được LoRA."
+                                            } finally {
+                                                busy = false
+                                            }
                                         }
-                                    }
-                                },
-                                enabled = !busy && !isRuntimeBusy
-                            ) {
-                                Text("Xóa")
-                            }
+                                    },
+                                    enabled = !busy && !isRuntimeBusy
+                                ) {
+                                    Text("Xóa")
+                                }
                         }
 
                         Row(
@@ -1230,4 +1234,5 @@ fun DitLoraManagerCard(
 
         }
     }
+}
 }
