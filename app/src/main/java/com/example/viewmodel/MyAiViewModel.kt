@@ -1549,6 +1549,35 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+                // Report what the native engine actually applied. The tensor ratio is
+                // model-layer coverage, not a percentage of pixels or visual change.
+                if (output.loraApplicationReports.isNotEmpty()) {
+                    val loraDetails = output.loraApplicationReports.take(3).joinToString(" · ") { report ->
+                        val weight = String.format(java.util.Locale.ROOT, "%.2f", report.requestedWeight)
+                        val effect = when {
+                            report.requestedWeight <= 0f ->
+                                "strength 0.00 (đang tắt)"
+                            !report.nativeReportAvailable ->
+                                "engine không ghi nhận tensor được áp dụng"
+                            report.appliedTensors <= 0 ->
+                                "0/${report.totalTensors} tensor được áp dụng"
+                            report.appliedTensors < report.totalTensors ->
+                                "áp dụng một phần ${report.appliedTensors}/${report.totalTensors} tensor"
+                            else ->
+                                "áp dụng đủ ${report.appliedTensors}/${report.totalTensors} tensor"
+                        }
+                        val skipped = if (report.skippedIncompatibleTensors > 0) {
+                            ", bỏ qua ${report.skippedIncompatibleTensors} tensor không tương thích"
+                        } else ""
+                        "${report.fileName}: $effect · strength $weight$skipped"
+                    }
+                    val remaining = output.loraApplicationReports.size - 3
+                    val extra = if (remaining > 0) " · và $remaining LoRA khác" else ""
+                    val message = "Mức áp dụng LoRA: $loraDetails$extra. Số tensor phản ánh độ phủ trong model, không phải % pixel thay đổi."
+                    _statusBannerMessage.value = message
+                    EngineDiagnosticLogger.info("LoRAImpact", message)
+                }
+
                 // Prevent an old reference image from silently causing Img2Img next time.
                 _generationConfig.update { current ->
                     current.copy(referenceAttachments = emptyList())
