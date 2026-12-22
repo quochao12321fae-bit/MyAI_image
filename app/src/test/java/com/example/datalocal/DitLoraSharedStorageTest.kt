@@ -202,7 +202,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `f23gg NSFW adapter is recognized as experimental on Base and Turbo and stays opt in`() {
+    fun `f23gg NSFW adapter is Base-only and stays opt in`() {
         val root = createTempDir(prefix = "myai-f23gg-nsfw-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -218,17 +218,22 @@ class DitLoraSharedStorageTest {
                 shared
             )
 
-            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, base.list().single().compatibilityStatus)
-            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turbo.list().single().compatibilityStatus)
-            assertFalse(base.list().single().enabled)
-            assertFalse(turbo.list().single().enabled)
+            val baseItem = base.list().single()
+            val turboItem = turbo.list().single()
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, baseItem.compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE, turboItem.compatibilityStatus)
+            assertFalse(baseItem.enabled)
+            assertFalse(turboItem.enabled)
             assertFalse(base.isUseLoraEnabled())
             assertFalse(turbo.isUseLoraEnabled())
 
-            base.save(base.list().map { it.copy(enabled = true, strength = 0.8f) })
+            base.save(listOf(baseItem.copy(enabled = true, strength = 0.8f)))
             base.setUseLoraEnabled(true)
             assertEquals(1, base.loadActive().size)
-            assertFalse(turbo.isUseLoraEnabled())
+
+            turbo.save(listOf(turboItem.copy(enabled = true, strength = 0.8f)))
+            turbo.setUseLoraEnabled(true)
+            assertTrue("F23G must never reach the Turbo runtime", turbo.loadActive().isEmpty())
 
             val keys = readSafetensorsKeys(file)
             assertTrue(keys.contains(
@@ -395,7 +400,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `TheseAlpacas and Tumblr NudeShot are experimental and disabled on Base and Turbo`() {
+    fun `F23G is Base-only while Tumblr NudeShot is experimental on Base and Turbo`() {
         val root = createTempDir(prefix = "myai-nsfw-qwen21-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -414,14 +419,18 @@ class DitLoraSharedStorageTest {
             val baseItems = base.list().associateBy { it.fileName }
             val turboItems = turbo.list().associateBy { it.fileName }
 
-            for (name in listOf("nsfw_qwen_21.safetensors", "tumblr_2.1_v3.safetensors")) {
-                assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    baseItems.getValue(name).compatibilityStatus)
-                assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    turboItems.getValue(name).compatibilityStatus)
-                assertFalse(baseItems.getValue(name).enabled)
-                assertFalse(turboItems.getValue(name).enabled)
-            }
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                baseItems.getValue("nsfw_qwen_21.safetensors").compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE,
+                turboItems.getValue("nsfw_qwen_21.safetensors").compatibilityStatus)
+
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                baseItems.getValue("tumblr_2.1_v3.safetensors").compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                turboItems.getValue("tumblr_2.1_v3.safetensors").compatibilityStatus)
+
+            assertTrue(baseItems.values.all { !it.enabled })
+            assertTrue(turboItems.values.all { !it.enabled })
         } finally {
             root.deleteRecursively()
         }
