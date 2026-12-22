@@ -13,6 +13,10 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -41,7 +45,7 @@ class DitLoraRepository(private val modelDir: File) {
                 val settings = saved.optJSONObject(file.name)
                 ManagedDitLora(
                     fileName = file.name,
-                    enabled = settings?.optBoolean("enabled", true) ?: true,
+                    enabled = settings?.optBoolean("enabled", false) ?: false,
                     strength = (settings?.optDouble("strength", 1.0) ?: 1.0)
                         .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH),
                     sizeBytes = file.length()
@@ -106,9 +110,15 @@ class DitLoraRepository(private val modelDir: File) {
             tmp.delete()
             throw IOException("Không thay được cấu hình LoRA cũ.")
         }
-        if (!tmp.renameTo(configFile)) {
-            tmp.delete()
-            throw IOException("Không lưu được cấu hình LoRA.")
+        try {
+            Files.move(
+                tmp.toPath(),
+                configFile.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp.toPath(), configFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
@@ -138,7 +148,7 @@ class DitLoraRepository(private val modelDir: File) {
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             val updated = list().toMutableList()
-            updated += ManagedDitLora(destination.name, true, 1.0f, destination.length())
+            updated += ManagedDitLora(destination.name, false, 1.0f, destination.length())
             save(updated)
             return destination.name
         } catch (error: Exception) {
@@ -154,7 +164,12 @@ class DitLoraRepository(private val modelDir: File) {
      * as manual imports is always applied before the file becomes visible to the engine.
      */
     @Synchronized
-    fun downloadFromUrl(downloadUrl: String, suggestedFileName: String, initialStrength: Float = 1.0f): String {
+    fun downloadFromUrl(
+        downloadUrl: String,
+        suggestedFileName: String,
+        initialStrength: Float = 1.0f,
+        expectedSha256: String? = null
+    ): String {
         val parsed = runCatching { URL(downloadUrl) }
             .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
         if (!parsed.protocol.equals("https", ignoreCase = true) ||
@@ -214,6 +229,7 @@ class DitLoraRepository(private val modelDir: File) {
                 throw IOException("Tệp tải về chưa đầy đủ. Hãy thử tải lại.")
             }
 
+            if (!expectedSha256.isNullOrBlank()) verifySha256(part, expectedSha256)
             validateSafetensorsLoraHeader(part)
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
@@ -288,7 +304,27 @@ class DitLoraRepository(private val modelDir: File) {
      * the Diffusers/PEFT lora_A/lora_B naming used by ChatR Qwen Image adapters.
      * PEFT tensor data is unchanged; only Safetensors header keys are remapped.
      */
-    private fun validateSafetensorsLoraHeader(file: File) {
+    internal fun verifySha256(file: File, expectedSha256: String) {
+        val expected = expectedSha256.trim().lowercase()
+        if (!expected.matches(Regex("[0-9a-f]{64}"))) {
+            throw IOException("SHA-256 mong đợi không hợp lệ.")
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actual = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+        if (actual != expected) {
+            throw IOException("SHA-256 LoRA không khớp. Tệp tải về có thể đã thay đổi hoặc bị lỗi.")
+        }
+    }
+
+    internal fun validateSafetensorsLoraHeader(file: File) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
@@ -487,7 +523,7 @@ class DitLoraRepository(private val modelDir: File) {
         }
     }
 
-    private fun readSafetensorsHeader(file: File): Pair<Long, JSONObject> {
+    internal fun readSafetensorsHeader(file: File): Pair<Long, JSONObject> {
         FileInputStream(file).use { input ->
             val prefix = ByteArray(8)
             readFully(input, prefix)
