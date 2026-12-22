@@ -71,11 +71,11 @@ private val DIT_LORA_CATALOG = listOf(
         title = "Oliver577 NSFW — TheseAlpacas V2",
         fileName = "NSFW-Qwen-by-TheseAlpacas-V2.safetensors",
         fileInfo = "79.7 MB · PEFT LoRA · Qwen Image 2.1 Base · strength khởi điểm 0.8",
-        description = "LoRA được tác giả hướng dẫn dùng với Qwen/Qwen-Image-2.1; khuyến nghị 25+ bước, CFG 3–5, er_sde + beta và trigger nsfw. Chỉ đăng ký cho Qwen Image 2.1 Base, KHÔNG đăng ký cho Turbo. Tải xong vẫn để tắt; phải kiểm tra tensor và tạo ảnh thực tế trước khi đưa vào Cài đặt nhanh.",
+        description = "LoRA gốc được tác giả hướng dẫn dùng với Qwen/Qwen-Image-2.1; khuyến nghị 25+ bước, CFG 3–5, er_sde + beta và trigger nsfw. Cho phép tải riêng vào thư mục Qwen Base và Qwen Turbo để THỬ NGHIỆM, nhưng Turbo là thử nghiệm ngoài khuyến nghị của tác giả (Turbo 8 bước có thể không đủ bước để LoRA phát huy). Tải xong vẫn tắt; chỉ được đưa vào Cài đặt nhanh sau khi tạo ảnh thực tế thành công và xác nhận có tác động trên chính checkpoint đó.",
         downloadUrl = "https://huggingface.co/Kutches/Qwen/resolve/main/NSFW-Qwen-by-TheseAlpacas-V2.safetensors?download=true",
         infoUrl = "https://huggingface.co/Oliver577/NSFW-Qwen-by-TheseAlpacas-V2",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
