@@ -1,22 +1,18 @@
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
-@@ -1650,7 +1650,7 @@ void StableDiffusionGGML::lora_stat() {
-         LOG_INFO("runtime_lora_models:");
+@@ -1653,3 +1653,3 @@
          for (auto& lora_model : runtime_lora_models) {
 -            lora_model.model->stat();
 +            lora_model.model->stat(true);
          }
-     }
- }
 diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
 --- a/src/stable-diffusion.cpp
 +++ b/src/stable-diffusion.cpp
-@@ -722,2 +722,5 @@ SD_API bool generate_image(sd_ctx_t* sd_ctx,
+@@ -722,2 +722,5 @@
      StableDiffusionGGML::ExecutionScope execution(*sd_ctx->sd);
 -    return execution.ready && sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
 +    if (!execution.ready) return false;
 +    const bool generated = sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
 +    if (generated) sd_ctx->sd->lora_stat();
 +    return generated;
- }
