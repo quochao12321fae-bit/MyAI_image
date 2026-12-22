@@ -1350,7 +1350,6 @@ class LocalDreamImageSynthesizer(
                 )
             }
             throw error
-        }
         } finally {
             conn.disconnect()
         }
