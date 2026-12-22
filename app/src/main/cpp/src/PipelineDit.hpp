@@ -25,6 +25,14 @@ std::string canonical_dit_lora_file(std::string file_name) {
                  });
 
   const std::string extension = ".safetensors";
+  const std::string canonical = "nsfw_qwen_21.safetensors";
+  const auto is_alias = [](const std::string &name) {
+    return name == "nsfw_qwen_lora.safetensors" ||
+           name == "nsfw-qwen-lora.safetensors";
+  };
+  if (file_name == canonical) return canonical;
+  if (is_alias(file_name)) return canonical;
+
   if (file_name.size() > extension.size() &&
       file_name.compare(file_name.size() - extension.size(), extension.size(),
                         extension) == 0) {
@@ -35,12 +43,13 @@ std::string canonical_dit_lora_file(std::string file_name) {
           file_name.begin() + static_cast<std::ptrdiff_t>(suffix + 1),
           file_name.begin() + static_cast<std::ptrdiff_t>(stem_end),
           [](unsigned char value) { return std::isdigit(value) != 0; });
-      if (duplicate_index) file_name.erase(suffix, stem_end - suffix);
+      if (duplicate_index) {
+        const std::string duplicate_base =
+            file_name.substr(0, suffix) + extension;
+        if (duplicate_base == canonical || is_alias(duplicate_base))
+          return canonical;
+      }
     }
-  }
-  if (file_name == "nsfw_qwen_lora.safetensors" ||
-      file_name == "nsfw-qwen-lora.safetensors") {
-    return "nsfw_qwen_21.safetensors";
   }
   return file_name;
 }
