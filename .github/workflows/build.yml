@@ -2,7 +2,12 @@ name: Build MyAI Next APK
 
 on:
   push:
-    branches: [ myai-next-localdream ]
+    branches:
+      - myai-next-localdream
+      - feature/oliver577-qwen21-lora-catalog
+  pull_request:
+    branches:
+      - myai-next-localdream
   workflow_dispatch:
 
 permissions:
@@ -43,7 +48,7 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: ndk;29.0.14206865
+          packages: platform-tools, platforms;android-36, build-tools;36.0.0, ndk;29.0.14206865
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -169,12 +174,16 @@ jobs:
             app/src/main/assets/licenses
           key: ${{ runner.os }}-myai-native-v2-ndk29-qnn${{ env.QNN_VERSION }}-hexagon6402-toolchainv03-${{ env.NATIVE_SOURCE_KEY }}-${{ github.run_id }}
 
+      - name: Run unit tests
+        shell: bash
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
       - name: Assemble Debug APK with freshly built native libraries
         shell: bash
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload native Debug APK
         uses: actions/upload-artifact@v4
@@ -183,12 +192,6 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
-      - name: Run unit tests
-        # Keep test failures visible, but do not discard an APK that assembled successfully.
-        continue-on-error: true
-        shell: bash
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Prepare dedicated release keystore
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}
