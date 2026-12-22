@@ -1,7 +1,7 @@
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
-@@ -1652,3 +1652,3 @@
+@@ -1653,3 +1653,3 @@
          for (auto& lora_model : runtime_lora_models) {
 -            lora_model.model->stat();
 +            lora_model.model->stat(true);
