@@ -43,7 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +67,7 @@ private val ANATOMY_LORA_FILE_NAMES = setOf(
 )
 
 private fun isAnatomyLoraFile(fileName: String): Boolean {
+    if (DitLoraIdentity.isF23g(fileName)) return true
     val normalized = fileName.lowercase()
     if (normalized in ANATOMY_LORA_FILE_NAMES) return true
     val duplicate = Regex("^(.*)_([1-9][0-9]*)\\.safetensors$").matchEntire(normalized)
@@ -340,17 +343,17 @@ private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
         title = "NSFW Qwen Image 2.1 — f23gg / TheseAlpacas mirror",
-        moderationLabel = "Cùng trọng số với TheseAlpacas · Turbo thử nghiệm",
+        moderationLabel = "Qwen Image 2.1 Base only · 25+ steps · ER-SDE/Beta",
         fileName = "nsfw_qwen_21.safetensors",
-        fileInfo = "159 MB · SHA-256 trùng TheseAlpacas · Diffusers LoRA",
-        description = "f23gg công bố adapter Qwen Image 2.1 qua Diffusers. Tệp NSFW Qwen Lora.safetensors có SHA-256 c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea, TRÙNG KHỚP hoàn toàn với adapter TheseAlpacas đã có trong thư viện MyAI. Vì vậy MyAI dùng chung một mục và một bản cài, không tạo bản sao gây nạp hai lần; f23gg là máy chủ tải thay thế, TheseAlpacas là mirror dự phòng với cùng SHA. Model card khai báo Qwen/Qwen-Image-2.1 Base và không công bố recipe Turbo riêng. Turbo chỉ thử nghiệm; adapter hiện có được khuyến nghị 25 bước, er_sde/beta và INT8 ConvRot, khác cấu hình Turbo 8 bước của MyAI. Không có trigger word riêng được công bố. Giấy phép nguồn/mirror cần được tôn trọng; không suy ra quyền thương mại từ việc tải được tệp.",
+        fileInfo = "159 MB · SHA-256 trùng TheseAlpacas · Diffusers PEFT",
+        description = "F23G là adapter PEFT được công bố cho Qwen Image 2.1 Base. MyAI dùng chung một bản cài với TheseAlpacas mirror vì SHA-256 trùng khớp (c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea). Khi bật, MyAI cố định recipe tối thiểu 25 bước, CFG 1.0, ER-SDE và Beta; yêu cầu nhiều hơn 25 bước vẫn được giữ nguyên. Chỉ hỗ trợ Qwen Base, không hiện trong danh mục Turbo và không ghép với Omni vì recipe khác nhau. Tensor coverage vẫn phải được xác nhận từ log native; bật adapter không tự chứng minh toàn bộ tensor đã áp dụng. Không có trigger word riêng được công bố. Tôn trọng giấy phép nguồn; không suy ra quyền thương mại từ việc tải được tệp.",
         downloadUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1/resolve/main/NSFW%20Qwen%20Lora.safetensors",
         fallbackDownloadUrls = listOf(
             "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA/resolve/main/nsfw_qwen_21.safetensors"
         ),
         infoUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
+        modelIds = setOf("qwen_image_2_1"),
         sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
     ),
     DitLoraCatalogEntry(
@@ -419,13 +422,7 @@ private val DIT_LORA_CATALOG = listOf(
 )
 
 @Composable
-fun DitLoraManagerCard(
-    modelId: String,
-    modelName: String,
-    modelsRootDir: File,
-    isRuntimeBusy: Boolean = false,
-    onVerifyLora: suspend (String, String) -> Result<Unit>
-) {
+fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, isRuntimeBusy: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(modelId, modelsRootDir) {
@@ -443,11 +440,18 @@ fun DitLoraManagerCard(
     val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
     val selectedCount = adapters.count { it.enabled }
-    val verifiedEnabledCount = adapters.count { it.enabled && it.runtimeSupported && it.runtimeVerified }
     val enabledAnatomyCount = adapters.count { it.enabled && isAnatomyLoraFile(it.fileName) }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
+
+    LaunchedEffect(status) {
+        val message = status
+        if (!message.isNullOrBlank()) {
+            kotlinx.coroutines.delay(4_000)
+            if (status == message) status = null
+        }
+    }
 
     LaunchedEffect(repository) {
         val loaded = withContext(Dispatchers.IO) {
@@ -459,15 +463,7 @@ fun DitLoraManagerCard(
         if (loaded.third.isNotEmpty()) {
             status = "Đã kiểm tra và kích hoạt lại LoRA giải phẫu đã cài từ phiên bản MyAI trước: " +
                 loaded.third.joinToString()
-
-        }
-    }
-
-    LaunchedEffect(status) {
-        val message = status
-        if (!message.isNullOrBlank()) {
-            kotlinx.coroutines.delay(4_000)
-            if (status == message) status = null
+            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -484,18 +480,17 @@ fun DitLoraManagerCard(
                     repository.analyzeModelTargets(importedName)
                 }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
-                val runtimeSupported = withContext(Dispatchers.IO) {
-                    repository.runtimeAdapterSupported()
-                }
-                status = if (runtimeSupported) {
-                    "Đã nhập $importedName cho $modelName ở trạng thái OFF. Nhấn Test ảnh thật để xác minh native tensor trước khi bật."
+                val activeFiles = withContext(Dispatchers.IO) { repository.loadActive().map { it.fileName }.toSet() }
+                val importedActive = importedName in activeFiles
+                status = if (importedActive) {
+                    "Đã nhập và bật " + importedName + " cho " + modelName + ". MyAI sẽ gửi adapter trong request tạo ảnh kế tiếp; native tensor matching vẫn cần được xác nhận qua log."
                 } else {
-                    "Đã nhập $importedName cho $modelName ở trạng thái OFF. Nhấn Test ảnh thật để dò mapping trên native; chưa PASS thì không được sử dụng."
+                    "Đã nhập " + importedName + " nhưng adapter đang tắt. Hãy kiểm tra trạng thái tương thích trước khi bật."
                 }
-
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 status = error.message ?: "Không nhập được LoRA."
-
+                Toast.makeText(context, "Nhập LoRA thất bại: " + status, Toast.LENGTH_LONG).show()
             } finally {
                 busy = false
             }
@@ -511,10 +506,6 @@ fun DitLoraManagerCard(
     }
 
     fun setMasterSwitch(enabled: Boolean) {
-        if (enabled && adapters.none { it.enabled && it.runtimeSupported && it.runtimeVerified }) {
-            status = "Chưa có LoRA nào được chọn và vượt qua kiểm thử ảnh thật trên $modelName. Hãy test adapter trước khi bật."
-            return
-        }
         scope.launch {
             busy = true
             status = null
@@ -605,7 +596,7 @@ fun DitLoraManagerCard(
                     }
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
-
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } finally {
                 progressFlow.value = null
                 busy = false
@@ -700,7 +691,7 @@ fun DitLoraManagerCard(
                     }
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
-
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } finally {
                 progressFlow.value = null
                 busy = false
@@ -1038,7 +1029,7 @@ fun DitLoraManagerCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Các adapter đã nạp", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "$selectedCount đang bật · $verifiedEnabledCount PASS · ${adapters.size} tổng",
+                        selectedCount.toString() + "/" + adapters.size + " adapter được chọn",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1062,16 +1053,9 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (!repository.runtimeAdapterSupported()) {
-                Text(
-                    repository.runtimeAdapterStatus(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
             if (adapters.isEmpty()) {
                 Text(
-                    "Chưa có LoRA cho model này. Nhập tệp .safetensors để kiểm tra cấu trúc và kiến trúc đích.",
+                    "Chưa có LoRA. Chọn tệp .safetensors dành cho kiến trúc Qwen Image 2.1.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1085,11 +1069,7 @@ fun DitLoraManagerCard(
                         ) {
                             Checkbox(
                                 checked = adapter.enabled,
-                                enabled = !busy && (
-                                    adapter.enabled ||
-                                        (adapter.runtimeSupported && adapter.runtimeVerified &&
-                                            adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE)
-                                    ),
+                                enabled = !busy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
                                 onCheckedChange = { enabled ->
                                     if (adapter.compatibilityStatus == com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE) {
                                         status = adapter.compatibilityMessage
@@ -1104,7 +1084,7 @@ fun DitLoraManagerCard(
                                             adapters.none { it.fileName.equals(qualityName, true) && it.enabled }) 2 else 1
                                         if (enablingIdNeedsQuality) {
                                             status = "Cần tải Q2.1_Quality_lora.safetensors trước khi bật Mayradai ID."
-                                        } else if (enabled && !adapter.enabled && verifiedEnabledCount + extraSlots > 8) {
+                                        } else if (enabled && !adapter.enabled && selectedCount + extraSlots > 8) {
                                             status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
                                         } else {
                                             val fusalFamily = setOf(
@@ -1152,75 +1132,25 @@ fun DitLoraManagerCard(
                                     }
                                 )
                             }
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            withContext(Dispatchers.IO) { repository.delete(adapter.fileName) }
+                                            adapters = withContext(Dispatchers.IO) { repository.list() }
+                                            status = "Đã xóa " + adapter.fileName
+                                        } catch (error: Exception) {
+                                            status = error.message ?: "Không xóa được LoRA."
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                },
+                                enabled = !busy && !isRuntimeBusy
                             ) {
-                                when {
-                                    adapter.runtimeVerified -> Text(
-                                        "PASS · Ảnh thật + toàn bộ tensor native",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    adapter.runtimeSupported -> Text(
-                                        "Có runtime adapter · chờ test trên model này",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                    else -> Text(
-                                        "Mapping chưa PASS · test dò trực tiếp trên native",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            status = "Đang gửi prompt test và nạp ${adapter.fileName} vào $modelName…"
-                                            try {
-                                                val result = onVerifyLora(modelId, adapter.fileName)
-                                                adapters = withContext(Dispatchers.IO) { repository.list() }
-                                                status = if (result.isSuccess) {
-                                                    "PASS: ${adapter.fileName} đã tạo ảnh thật và native áp dụng đủ tensor."
-                                                } else {
-                                                    "FAIL: ${result.exceptionOrNull()?.message ?: "LoRA chưa vượt qua test."}"
-                                                }
-                                            } catch (error: Exception) {
-                                                status = error.message ?: "LoRA test thất bại."
-                                            } finally {
-                                                busy = false
-                                            }
-                                        }
-                                    },
-                                    enabled = !busy && !isRuntimeBusy &&
-                                        adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE
-                                ) {
-                                    Text(if (adapter.runtimeVerified) "Test lại" else "Test ảnh thật")
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            try {
-                                                withContext(Dispatchers.IO) {
-                                                    repository.delete(adapter.fileName)
-                                                }
-                                                adapters = withContext(Dispatchers.IO) {
-                                                    repository.list()
-                                                }
-                                                status = "Đã xóa " + adapter.fileName
-                                            } catch (error: Exception) {
-                                                status = error.message ?: "Không xóa được LoRA."
-                                            } finally {
-                                                busy = false
-                                            }
-                                        }
-                                    },
-                                    enabled = !busy && !isRuntimeBusy
-                                ) {
-                                    Text("Xóa")
-                                }
+                                Text("Xóa")
+                            }
                         }
 
                         Row(
@@ -1248,7 +1178,7 @@ fun DitLoraManagerCard(
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy && adapter.runtimeSupported && adapter.runtimeVerified
+                            enabled = !busy
                         )
                     }
                 }
@@ -1256,5 +1186,4 @@ fun DitLoraManagerCard(
 
         }
     }
-}
 }

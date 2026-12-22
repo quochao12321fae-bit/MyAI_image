@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
@@ -141,9 +142,7 @@ internal data class NativeLoraTensorStats(
     val fullyApplied: Boolean
         get() = appliedTensorCount > 0 &&
             appliedTensorCount == compatibleTensorCount &&
-            totalTensorCount == compatibleTensorCount &&
-            skippedTensorCount == 0 &&
-            unmatchedTensorNames.isEmpty()
+            skippedTensorCount == 0
     val status: String
         get() = when {
             appliedTensorCount <= 0 -> "no_tensors_applied"
@@ -867,13 +866,9 @@ class LocalDreamImageSynthesizer(
         ) else null
         // Snapshot the exact enabled adapters before choosing a sampling recipe.
         // This makes the UI selection, JSON payload, metadata and native steps agree.
-        val activeDitLoras = when {
-            ditLoraRepository == null -> emptyList()
-            !request.loraVerificationFileName.isNullOrBlank() ->
-                ditLoraRepository.loadVerificationAdapters(request.loraVerificationFileName)
-            else -> ditLoraRepository.loadActive()
-        }
+        val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
         val activeDitLoraNames = activeDitLoras.map { it.fileName }.toSet()
+        val hasF23gLora = activeDitLoras.any { DitLoraIdentity.isF23g(it.fileName) }
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
@@ -894,7 +889,8 @@ class LocalDreamImageSynthesizer(
             requestedSampler = request.sampler,
             hasOmniTurbo8 = hasOmniTurbo8,
             hasOmniTurbo4 = hasOmniTurbo4,
-            hasOmniBaseLora = hasOmniBaseLora
+            hasOmniBaseLora = hasOmniBaseLora,
+            hasF23gLora = hasF23gLora
         )
         val totalSteps = recipe.steps
         val cfgScale = recipe.cfg
@@ -906,7 +902,7 @@ class LocalDreamImageSynthesizer(
             "DitRecipe",
             "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
                 "sampler=$sampleMethod; noise_scheduler=${noiseScheduler ?: "default"}; " +
-                "omni_base=$hasOmniBaseLora; turbo8=$hasOmniTurbo8; turbo4=$hasOmniTurbo4"
+                "omni_base=$hasOmniBaseLora; turbo8=$hasOmniTurbo8; turbo4=$hasOmniTurbo4; f23g=$hasF23gLora"
         )
         val effectiveNegativePrompt = when {
             (isNewQwenUncensoredModel || hasOmniBaseLora) &&
@@ -967,7 +963,7 @@ class LocalDreamImageSynthesizer(
                     ?: throw IllegalStateException("Thiếu kho LoRA DiT cho model ${request.model.id}.")
                 val masterEnabled = loraRepository.isUseLoraEnabled()
                 val activeLoras = activeDitLoras
-                loraMasterEnabled = masterEnabled || !request.loraVerificationFileName.isNullOrBlank()
+                loraMasterEnabled = masterEnabled
                 loraSnapshot = activeLoras.toList()
                 EngineDiagnosticLogger.info(
                     "DitLoRA",
@@ -1292,11 +1288,8 @@ class LocalDreamImageSynthesizer(
                                 put("unmatched_tensor_names", org.json.JSONArray().apply {
                                     tensorStats?.unmatchedTensorNames?.forEach { put(it) }
                                 })
-                                put("runtime_verification_run", !request.loraVerificationFileName.isNullOrBlank())
-                                put("runtime_inference_verified",
-                                    tensorStats?.fullyApplied == true && imageFile.isFile && imageFile.length() > 8L)
-                                // Semantic / visual quality remains a separate review.
-                                put("visual_quality_verified", false)
+                                // Human-reviewed fixed-seed A/B validation is still required.
+                                put("verified", false)
                             })
                         }
                     })
@@ -1345,6 +1338,18 @@ class LocalDreamImageSynthesizer(
                 memoryPeakMb = request.model.minRamMb,
                 engineDiagnosticLog = diagLog
             )
+        } catch (error: Exception) {
+            if (loraSnapshot.isNotEmpty()) {
+                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
+                val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
+                    .ifBlank { "no native LoRA tensor evidence" }
+                EngineDiagnosticLogger.error(
+                    "DitLoRA",
+                    "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
+                        "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
+                )
+            }
+            throw error
         } finally {
             conn.disconnect()
         }

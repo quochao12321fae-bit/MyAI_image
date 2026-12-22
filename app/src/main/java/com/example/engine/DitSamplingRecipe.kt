@@ -1,7 +1,7 @@
 package com.example.engine
 
 /**
- * One source of truth for the Qwen Image 2.1 / ChatR Labs Omni sampling recipe.
+ * One source of truth for model-specific DiT sampling recipes.
  * This describes the request sent to native code; it does not claim that a
  * LoRA was actually applied or that its visual effect has been validated.
  */
@@ -19,10 +19,17 @@ internal fun resolveDitSamplingRecipe(
     requestedSampler: String,
     hasOmniTurbo8: Boolean,
     hasOmniTurbo4: Boolean,
-    hasOmniBaseLora: Boolean
+    hasOmniBaseLora: Boolean,
+    hasF23gLora: Boolean = false
 ): DitSamplingRecipe {
     require(!(hasOmniTurbo8 && hasOmniTurbo4)) {
         "Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước."
+    }
+    require(!hasF23gLora || modelId == "qwen_image_2_1") {
+        "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác."
+    }
+    require(!hasF23gLora || !(hasOmniBaseLora || hasOmniTurbo8 || hasOmniTurbo4)) {
+        "F23G chưa có recipe ghép với Omni. Hãy chạy riêng F23G hoặc tắt F23G khi dùng Omni."
     }
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
@@ -32,6 +39,17 @@ internal fun resolveDitSamplingRecipe(
     )
     val usesOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4
     val usesOmni35StepRecipe = modelId == "qwen_image_2_1_omni" || hasOmniBaseLora
+
+    // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.
+    // Keep the user's higher step count; raise only requests below the minimum.
+    if (hasF23gLora) {
+        return DitSamplingRecipe(
+            steps = requestedSteps.coerceIn(25, 50),
+            cfg = 1.0f,
+            sampler = "er_sde",
+            noiseScheduler = "beta"
+        )
+    }
 
     val steps = when {
         isStockQwenTurbo -> 8
@@ -62,9 +80,7 @@ internal fun resolveDitSamplingRecipe(
             else -> "dpm"
         }
     }
-    // ChatR Labs Omni v0.2 Turbo adapters require Simple scheduler on raw Base
-    // as well as on the merged Omni / uncensored checkpoints.
+    // ChatR Labs Omni v0.2 adapters use Simple, unlike F23G's Beta scheduler.
     val noiseScheduler = if (isUncensoredCheckpoint || hasOmniBaseLora || usesOmniTurbo) "simple" else null
-
     return DitSamplingRecipe(steps, cfg, sampler, noiseScheduler)
 }
