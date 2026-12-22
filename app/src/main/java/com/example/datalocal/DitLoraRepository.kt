@@ -297,6 +297,7 @@ class DitLoraRepository(
 
     private fun canonicalAnatomyFileName(fileName: String): String {
         val normalized = fileName.lowercase()
+        DitLoraIdentity.canonicalF23gFileName(normalized)?.let { return it }
         val known = setOf(
             "nsfw_qwen_21.safetensors", "tumblr_2.1_v3.safetensors",
             "genitalia-anatomy-2.1-v1.safetensors", "femalenudityhelper_-_qwen_2.1.safetensors",
@@ -313,7 +314,7 @@ class DitLoraRepository(
     }
 
     private fun isKnownAnatomyAdapter(fileName: String): Boolean {
-        return canonicalAnatomyFileName(fileName) in setOf(
+        return DitLoraIdentity.isF23g(fileName) || canonicalAnatomyFileName(fileName) in setOf(
             "genitalia-anatomy-2.1-v1.safetensors",
             "femalenudityhelper_-_qwen_2.1.safetensors",
             "qwen21_fullbody_pass2_fp16.safetensors",
@@ -646,11 +647,9 @@ class DitLoraRepository(
         when (canonicalAnatomyFileName(file.name)) {
             "nsfw_qwen_21.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "f23gg / TheseAlpacas (cùng SHA-256): thử nghiệm trên Qwen Image 2.1 Base. Tác giả khuyến nghị checkpoint/text encoder INT8 ConvRot, sampler er_sde và scheduler beta; MyAI chưa tái tạo đầy đủ recipe này. Kiểm tra native tensor apply ratio và A/B."
-                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "f23gg / TheseAlpacas có cùng SHA-256; trên Turbo chỉ là thử nghiệm ngoài cấu hình tác giả công bố. Có thể không khớp tensor hoặc cho hiệu quả yếu; kiểm tra native tensor apply ratio và A/B cùng prompt/seed."
+                    "f23gg / TheseAlpacas: Qwen Image 2.1 Base בלבד. MyAI áp dụng recipe 25+ bước, CFG 1.0, ER-SDE + Beta. Vẫn cần native tensor coverage và A/B trên thiết bị; recipe không chứng minh adapter đã áp dụng đủ tensor."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "TheseAlpacas chỉ được MyAI mở thử trên Qwen Image 2.1 Base/Turbo."
+                    "F23G được công bố cho Qwen Image 2.1 Base; không bật trên Turbo hoặc checkpoint khác."
             }
             "tumblr_2.1_v3.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
