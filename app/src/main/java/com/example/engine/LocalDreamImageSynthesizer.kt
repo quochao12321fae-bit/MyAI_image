@@ -892,6 +892,7 @@ class LocalDreamImageSynthesizer(
             var finalBitmap: Bitmap? = null
             var finalSeed: Long = request.seed
             var finalStepsExecuted = totalSteps
+            val finalLoraApplications = mutableListOf<LoraApplicationReport>()
 
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
                 var line: String?
@@ -932,6 +933,21 @@ class LocalDreamImageSynthesizer(
                             val channels = event.optInt("channels", 3)
                             val format = event.optString("format", "raw").lowercase()
                             finalSeed = event.optLong("seed", request.seed)
+                            finalLoraApplications.clear()
+                            event.optJSONArray("lora_applications")?.let { reports ->
+                                for (index in 0 until reports.length()) {
+                                    val report = reports.optJSONObject(index) ?: continue
+                                    finalLoraApplications += LoraApplicationReport(
+                                        fileName = report.optString("file_name"),
+                                        requestedWeight = report.optDouble("requested_weight", 1.0).toFloat(),
+                                        appliedTensors = report.optInt("applied_tensors", 0),
+                                        compatibleTensors = report.optInt("compatible_tensors", 0),
+                                        skippedIncompatibleTensors = report.optInt("skipped_incompatible_tensors", 0),
+                                        totalTensors = report.optInt("total_tensors", 0),
+                                        nativeReportAvailable = report.optBoolean("native_report_available", false)
+                                    )
+                                }
+                            }
                             val decodedBytes = Base64.decode(imgBase64, Base64.DEFAULT)
 
                             finalBitmap = when (format) {
@@ -1037,6 +1053,19 @@ class LocalDreamImageSynthesizer(
                     put("width", outWidth)
                     put("height", outHeight)
                     put("image_sha256", imageHash)
+                    put("lora_applications", org.json.JSONArray().apply {
+                        finalLoraApplications.forEach { report ->
+                            put(JSONObject().apply {
+                                put("file_name", report.fileName)
+                                put("requested_weight", report.requestedWeight.toDouble())
+                                put("applied_tensors", report.appliedTensors)
+                                put("compatible_tensors", report.compatibleTensors)
+                                put("skipped_incompatible_tensors", report.skippedIncompatibleTensors)
+                                put("total_tensors", report.totalTensors)
+                                put("native_report_available", report.nativeReportAvailable)
+                            })
+                        }
+                    })
                     put("references", org.json.JSONArray().apply {
                         editRequest?.referenceImagePaths?.let { paths ->
                             ReferenceSourceGuard.snapshot(paths).forEach {
@@ -1080,7 +1109,8 @@ class LocalDreamImageSynthesizer(
                 backendUsed = session.activeBackend,
                 durationMs = actualElapsedMs,
                 memoryPeakMb = request.model.minRamMb,
-                engineDiagnosticLog = diagLog
+                engineDiagnosticLog = diagLog,
+                loraApplicationReports = finalLoraApplications.toList()
             )
         } finally {
             conn.disconnect()
