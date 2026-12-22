@@ -420,7 +420,13 @@ private val DIT_LORA_CATALOG = listOf(
 )
 
 @Composable
-fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, isRuntimeBusy: Boolean = false) {
+fun DitLoraManagerCard(
+    modelId: String,
+    modelName: String,
+    modelsRootDir: File,
+    isRuntimeBusy: Boolean = false,
+    onVerifyLora: suspend (String, String) -> Result<Unit>
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(modelId, modelsRootDir) {
@@ -1043,9 +1049,16 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 )
             }
 
+            if (!repository.runtimeAdapterSupported()) {
+                Text(
+                    repository.runtimeAdapterStatus(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             if (adapters.isEmpty()) {
                 Text(
-                    "Chưa có LoRA. Chọn tệp .safetensors dành cho kiến trúc Qwen Image 2.1.",
+                    "Chưa có LoRA cho model này. Nhập tệp .safetensors để kiểm tra cấu trúc và kiến trúc đích.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1059,7 +1072,11 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                         ) {
                             Checkbox(
                                 checked = adapter.enabled,
-                                enabled = !busy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
+                                enabled = !busy && (
+                                    adapter.enabled ||
+                                        (adapter.runtimeSupported && adapter.runtimeVerified &&
+                                            adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE)
+                                    ),
                                 onCheckedChange = { enabled ->
                                     if (adapter.compatibilityStatus == com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE) {
                                         status = adapter.compatibilityMessage
@@ -1122,12 +1139,49 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                     }
                                 )
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        busy = true
-                                        try {
-                                            withContext(Dispatchers.IO) { repository.delete(adapter.fileName) }
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                when {
+                                    !adapter.runtimeSupported -> Text(
+                                        "Chưa có mapping runtime",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    adapter.runtimeVerified -> Text(
+                                        "Đã test ảnh thật",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    else -> OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                try {
+                                                    val result = onVerifyLora(modelId, adapter.fileName)
+                                                    adapters = withContext(Dispatchers.IO) { repository.list() }
+                                                    status = if (result.isSuccess) {
+                                                        "PASS: ${adapter.fileName} đã tạo ảnh thật và native áp dụng đủ tensor."
+                                                    } else {
+                                                        "FAIL: ${result.exceptionOrNull()?.message ?: "LoRA chưa vượt qua test."}"
+                                                    }
+                                                } catch (error: Exception) {
+                                                    status = error.message ?: "LoRA test thất bại."
+                                                } finally {
+                                                    busy = false
+                                                }
+                                            }
+                                        },
+                                        enabled = !busy && !isRuntimeBusy
+                                    ) { Text("Test ảnh thật") }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                withContext(Dispatchers.IO) { repository.delete(adapter.fileName) }
                                             adapters = withContext(Dispatchers.IO) { repository.list() }
                                             status = "Đã xóa " + adapter.fileName
                                         } catch (error: Exception) {
@@ -1168,7 +1222,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy
+                            enabled = !busy && adapter.runtimeSupported && adapter.runtimeVerified
                         )
                     }
                 }

@@ -865,7 +865,12 @@ class LocalDreamImageSynthesizer(
         ) else null
         // Snapshot the exact enabled adapters before choosing a sampling recipe.
         // This makes the UI selection, JSON payload, metadata and native steps agree.
-        val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
+        val activeDitLoras = when {
+            ditLoraRepository == null -> emptyList()
+            !request.loraVerificationFileName.isNullOrBlank() ->
+                listOf(ditLoraRepository.loadForRuntimeVerification(request.loraVerificationFileName))
+            else -> ditLoraRepository.loadActive()
+        }
         val activeDitLoraNames = activeDitLoras.map { it.fileName }.toSet()
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
@@ -960,7 +965,7 @@ class LocalDreamImageSynthesizer(
                     ?: throw IllegalStateException("Thiếu kho LoRA DiT cho model ${request.model.id}.")
                 val masterEnabled = loraRepository.isUseLoraEnabled()
                 val activeLoras = activeDitLoras
-                loraMasterEnabled = masterEnabled
+                loraMasterEnabled = masterEnabled || !request.loraVerificationFileName.isNullOrBlank()
                 loraSnapshot = activeLoras.toList()
                 EngineDiagnosticLogger.info(
                     "DitLoRA",
@@ -1285,8 +1290,11 @@ class LocalDreamImageSynthesizer(
                                 put("unmatched_tensor_names", org.json.JSONArray().apply {
                                     tensorStats?.unmatchedTensorNames?.forEach { put(it) }
                                 })
-                                // Human-reviewed fixed-seed A/B validation is still required.
-                                put("verified", false)
+                                put("runtime_verification_run", !request.loraVerificationFileName.isNullOrBlank())
+                                put("runtime_inference_verified",
+                                    tensorStats?.fullyApplied == true && imageFile.isFile && imageFile.length() > 8L)
+                                // Semantic / visual quality remains a separate review.
+                                put("visual_quality_verified", false)
                             })
                         }
                     })

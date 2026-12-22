@@ -101,7 +101,7 @@ class DitLoraSharedStorageTest {
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turboItem.compatibilityStatus)
 
             base.save(listOf(baseItem.copy(enabled = true, strength = 0.8f)))
-            assertTrue(base.list().single().enabled)
+            assertFalse("Source compatibility is not a real inference pass", base.list().single().enabled)
             assertFalse(turbo.list().single().enabled)
             assertEquals(0.8f, base.list().single().strength, 0.0001f)
             assertEquals(1.0f, turbo.list().single().strength, 0.0001f)
@@ -118,6 +118,7 @@ class DitLoraSharedStorageTest {
             writeMinimalPeftAdapter(File(shared, "Q2.1_Quality_lora.safetensors"))
             writeMinimalPeftAdapter(File(shared, "Q2.1_id_lora.safetensors"))
             val repository = DitLoraRepository(File(root, "qwen_image_2_1_turbo").apply { mkdirs() }, shared)
+            markRuntimeVerified(repository, listOf("Q2.1_Quality_lora.safetensors", "Q2.1_id_lora.safetensors"))
             repository.save(repository.list().map { item ->
                 item.copy(enabled = true, strength = if (item.fileName == "Q2.1_Quality_lora.safetensors") 0.8f else 0.6f)
             })
@@ -185,6 +186,7 @@ class DitLoraSharedStorageTest {
             assertFalse(base.list().single().enabled)
             assertFalse(turbo.list().single().enabled)
 
+            markRuntimeVerified(base, listOf(file.name))
             base.save(base.list().map { it.copy(enabled = true, strength = 1.0f) })
             base.setUseLoraEnabled(true)
             assertEquals(1, base.loadActive().size)
@@ -225,6 +227,7 @@ class DitLoraSharedStorageTest {
             assertFalse(base.isUseLoraEnabled())
             assertFalse(turbo.isUseLoraEnabled())
 
+            markRuntimeVerified(base, listOf(file.name))
             base.save(base.list().map { it.copy(enabled = true, strength = 0.8f) })
             base.setUseLoraEnabled(true)
             assertEquals(1, base.loadActive().size)
@@ -377,6 +380,10 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(repository, listOf(
+                "FemaleNudityHelper_-_Qwen_2.1.safetensors",
+                "Genitalia-Anatomy-2.1-v1.safetensors"
+            ))
             repository.save(repository.list().map { it.copy(enabled = true) })
             repository.setUseLoraEnabled(true)
 
@@ -458,6 +465,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(repository, listOf(adapter.name))
             repository.save(repository.list().map { it.copy(enabled = true) })
             repository.setUseLoraEnabled(true)
 
@@ -485,6 +493,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(repository, (0 until 9).map { "adapter-$it.safetensors" })
             repository.save(repository.list().map { it.copy(enabled = true) })
             repository.setUseLoraEnabled(true)
 
@@ -511,6 +520,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(repository, listOf(file.name))
             repository.save(repository.list().map { it.copy(enabled = true) })
             repository.setUseLoraEnabled(true)
 
@@ -544,6 +554,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(qwenBase, listOf(turbo8))
             val baseItemsBeforeOmni = qwenBase.list().associateBy { it.fileName }
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 baseItemsBeforeOmni.getValue(turbo8).compatibilityStatus)
@@ -559,6 +570,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1_uncensored_gguf").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(rawQwen, listOf(turbo8))
             val rawItems = rawQwen.list().associateBy { it.fileName }
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo8).compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, rawItems.getValue(turbo4).compatibilityStatus)
@@ -571,6 +583,7 @@ class DitLoraSharedStorageTest {
             assertTrue(rawQwen.loadActive().isEmpty())
 
             writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            markRuntimeVerified(rawQwen, listOf(omniBase))
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 rawQwen.list().first { it.fileName == omniBase }.compatibilityStatus)
             rawQwen.save(rawQwen.list().map { item ->
@@ -582,6 +595,7 @@ class DitLoraSharedStorageTest {
             // On the regular FP8 Base, the same Omni + Turbo pair becomes eligible
             // after the companion is installed. This checks repository policy only;
             // native tensor loading still needs a real device test.
+            markRuntimeVerified(qwenBase, listOf(omniBase))
             qwenBase.save(qwenBase.list().map { item ->
                 item.copy(enabled = item.fileName == omniBase || item.fileName == turbo8)
             })
@@ -601,6 +615,7 @@ class DitLoraSharedStorageTest {
                 File(root, "qwen_image_2_1_omni").apply { mkdirs() },
                 shared
             )
+            markRuntimeVerified(mergedOmni, listOf(turbo8))
             val mergedItems = mergedOmni.list().associateBy { it.fileName }
             assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE, mergedItems.getValue(omniBase).compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, mergedItems.getValue(turbo8).compatibilityStatus)
@@ -611,6 +626,96 @@ class DitLoraSharedStorageTest {
             assertEquals(listOf(turbo8), mergedOmni.loadActive().map { it.fileName })
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unverifiedQwenAdapterIsRejectedEvenWhenLegacySettingsSayEnabled() {
+        val root = createTempDir(prefix = "myai-unverified-lora-gate-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "candidate.safetensors")
+            writeMinimalPeftAdapter(file)
+            val modelDir = File(root, "qwen_image_2_1").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, shared)
+
+            assertTrue(repository.list().single().runtimeSupported)
+            assertFalse(repository.list().single().runtimeVerified)
+            repository.save(repository.list().map { it.copy(enabled = true) })
+            assertFalse("Unverified weights must never be persisted as enabled", repository.list().single().enabled)
+            File(modelDir, "myai_lora_selection.json").writeText(
+                JSONObject()
+                    .put("__manager", JSONObject().put("enabled", true))
+                    .put(file.name, JSONObject().put("enabled", true).put("strength", 1.0))
+                    .toString()
+            )
+            val failure = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(failure is java.io.IOException)
+            assertTrue(failure?.message.orEmpty().contains("chưa vượt qua inference test"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun runtimeVerificationIsInvalidatedWhenAdapterBytesChange() {
+        val root = createTempDir(prefix = "myai-lora-hash-invalidation-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "candidate.safetensors")
+            writeMinimalPeftAdapter(file)
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            markRuntimeVerified(repository, listOf(file.name))
+            assertTrue(repository.list().single().runtimeVerified)
+
+            file.appendBytes(byteArrayOf(0x01))
+            assertFalse("A runtime pass must be bound to the exact adapter bytes",
+                repository.list().single().runtimeVerified)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun nonQwenDitCanManageSafetensorsButCannotReachNativeRuntimeWithoutItsOwnAdapter() {
+        val root = createTempDir(prefix = "myai-dit-runtime-registry-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "candidate.safetensors")
+            writeMinimalPeftAdapter(file)
+            val modelDir = File(root, "z_image_turbo").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, shared)
+
+            val installed = repository.list().single()
+            assertFalse(installed.runtimeSupported)
+            assertFalse(installed.enabled)
+            assertTrue(installed.runtimeSupportMessage.contains("Z-Image"))
+            File(modelDir, "myai_lora_selection.json").writeText(
+                JSONObject()
+                    .put("__manager", JSONObject().put("enabled", true))
+                    .put(file.name, JSONObject().put("enabled", true).put("strength", 1.0))
+                    .toString()
+            )
+            val failure = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(failure is java.io.IOException)
+            assertTrue(failure?.message.orEmpty().contains("chưa được bật"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun markRuntimeVerified(repository: DitLoraRepository, fileNames: List<String>) {
+        fileNames.forEach { fileName ->
+            repository.markRuntimeVerified(
+                fileName = fileName,
+                imageSha256 = "a".repeat(64),
+                appliedTensors = 2,
+                compatibleTensors = 2,
+                skippedTensors = 0
+            )
         }
     }
 

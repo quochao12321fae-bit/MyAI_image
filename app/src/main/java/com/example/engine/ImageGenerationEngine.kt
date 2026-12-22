@@ -54,7 +54,9 @@ data class GenerationRequest(
     val seed: Long = System.currentTimeMillis() and 0x7FFFFFFFL,
     val sampler: String = model.parameterSpec.defaultSampler,
     val qualityMode: String = "Cân bằng (Balanced)",
-    val styleContextRules: List<String> = emptyList()
+    val styleContextRules: List<String> = emptyList(),
+    /** Internal override used only by a real-image LoRA verification run. */
+    val loraVerificationFileName: String? = null
 )
 
 data class ImageEditRequest(

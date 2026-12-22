@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import java.io.File
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -511,6 +513,9 @@ fun ModelManagerScreen(
         ModelDetailDialog(
             eval = activeDetail,
             isDefaultModel = activeDetail.spec.id == appSettings.defaultModelId,
+            modelsRootDir = viewModel.downloadManager.modelsRootDir,
+            isRuntimeBusy = isUpscaling || isGenerating || loadingModelId != null,
+            onVerifyLora = viewModel::testDitLoraRuntime,
             onSetDefault = { viewModel.setDefaultModel(activeDetail.spec.id) },
             onImportLocalFile = {
                 pendingImportSpec = activeDetail.spec
@@ -1123,6 +1128,9 @@ private fun MinimalModelCatalogCard(
 private fun ModelDetailDialog(
     eval: ModelEvaluationResult,
     isDefaultModel: Boolean,
+    modelsRootDir: File,
+    isRuntimeBusy: Boolean,
+    onVerifyLora: suspend (String, String) -> Result<Unit>,
     onSetDefault: () -> Unit,
     onImportLocalFile: () -> Unit,
     onDeleteModel: () -> Unit,
@@ -1174,6 +1182,22 @@ private fun ModelDetailDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (isInstalled && spec.runtimeFamily == com.example.modelcatalog.ModelRuntimeFamily.DIT_NPU) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    Text(
+                        "QUẢN LÝ LoRA · ${spec.displayName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    DitLoraManagerCard(
+                        modelId = spec.id,
+                        modelName = spec.displayName,
+                        modelsRootDir = modelsRootDir,
+                        isRuntimeBusy = isRuntimeBusy,
+                        onVerifyLora = onVerifyLora
+                    )
+                }
 
                 if (!eval.recommendedAlternativeModelId.isNullOrBlank() &&
                     !(eval.readinessMatrix.canRunOnCpuGpu || eval.readinessMatrix.canRunOnNpu)

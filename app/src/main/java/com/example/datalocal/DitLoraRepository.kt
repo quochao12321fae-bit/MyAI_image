@@ -25,7 +25,14 @@ data class ManagedDitLora(
     val strength: Float,
     val sizeBytes: Long,
     val compatibilityStatus: DitLoraCompatibilityStatus = DitLoraCompatibilityStatus.UNKNOWN,
-    val compatibilityMessage: String = "Chưa xác minh model đích."
+    val compatibilityMessage: String = "Chưa xác minh model đích.",
+    val runtimeSupported: Boolean = true,
+    val runtimeSupportMessage: String = "",
+    val runtimeVerified: Boolean = false,
+    val verifiedSha256: String = "",
+    val verifiedImageSha256: String = "",
+    val verifiedAtMs: Long = 0L,
+    val verifiedModelId: String = ""
 )
 
 data class DitLoraModelAssessment(
@@ -45,6 +52,7 @@ class DitLoraRepository(
     private val legacyLoraDir = File(modelDir, "loras")
     private val loraDir = sharedLoraDir ?: legacyLoraDir
     private val configFile = File(modelDir, CONFIG_FILE_NAME)
+    private val architectureAdapter = DitLoraAdapterRegistry.forModel(modelDir.name)
 
     init {
         migrateLegacyStorage()
@@ -114,7 +122,20 @@ class DitLoraRepository(
                         hasBrokenPair ->
                             "Tự tắt vì thiếu adapter bắt buộc của cặp LoRA."
                         else -> compatibility.second
-                    }
+                    },
+                    runtimeSupported = architectureAdapter.runtimeEnabled,
+                    runtimeSupportMessage = architectureAdapter.statusMessage,
+                    runtimeVerified = settings?.let { savedSettings ->
+                        val storedHash = savedSettings.optString("verified_sha256").orEmpty()
+                        savedSettings.optBoolean("runtime_verified", false) &&
+                            storedHash.matches(Regex("(?i)^[0-9a-f]{64}$")) &&
+                            sha256File(file).equals(storedHash, ignoreCase = true) &&
+                            modelDir.name == savedSettings.optString("verified_model_id")
+                    } ?: false,
+                    verifiedSha256 = settings?.optString("verified_sha256").orEmpty(),
+                    verifiedImageSha256 = settings?.optString("verified_image_sha256").orEmpty(),
+                    verifiedAtMs = settings?.optLong("verified_at_ms", 0L) ?: 0L,
+                    verifiedModelId = settings?.optString("verified_model_id").orEmpty()
                 )
             }.toList()
     }
@@ -126,6 +147,75 @@ class DitLoraRepository(
     @Synchronized
     fun isUseLoraEnabled(): Boolean =
         readSavedSettings().optJSONObject(MANAGER_SETTINGS_KEY)?.optBoolean("enabled", false) ?: false
+
+    /** Return one adapter for a controlled real-image inference test, bypassing only the user's OFF switches. */
+    @Synchronized
+    fun loadForRuntimeVerification(fileName: String, strength: Float = 1.0f): ManagedDitLora {
+        DitLoraAdapterRegistry.requireRuntime(modelDir.name)
+        if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
+        val file = File(loraDir, fileName)
+        if (!isInsideLoraDirectory(file) || !file.isFile) {
+            throw IOException("Không tìm thấy LoRA cần kiểm tra: $fileName")
+        }
+        validateSafetensorsLoraHeader(file)
+        val compatibility = compatibilityFor(file)
+        if (compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE) {
+            throw IOException(compatibility.second)
+        }
+        return ManagedDitLora(
+            fileName = file.name,
+            enabled = false,
+            strength = strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH),
+            sizeBytes = file.length(),
+            compatibilityStatus = compatibility.first,
+            compatibilityMessage = compatibility.second,
+            runtimeSupported = true,
+            runtimeSupportMessage = architectureAdapter.statusMessage
+        )
+    }
+
+    /** Promote only a real image result with complete native tensor coverage. */
+    @Synchronized
+    fun markRuntimeVerified(
+        fileName: String,
+        imageSha256: String,
+        appliedTensors: Int,
+        compatibleTensors: Int,
+        skippedTensors: Int
+    ) {
+        DitLoraAdapterRegistry.requireRuntime(modelDir.name)
+        if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
+        if (appliedTensors <= 0 || appliedTensors != compatibleTensors || skippedTensors != 0) {
+            throw IOException("Từ chối xác minh LoRA: native tensor coverage không đầy đủ.")
+        }
+        if (!imageSha256.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
+            throw IOException("Ảnh test không có SHA-256 hợp lệ.")
+        }
+        val file = File(loraDir, fileName)
+        if (!isInsideLoraDirectory(file) || !file.isFile) {
+            throw IOException("Không tìm thấy LoRA cần xác minh.")
+        }
+        validateSafetensorsLoraHeader(file)
+        val payload = readSavedSettings()
+        val item = payload.optJSONObject(fileName) ?: JSONObject()
+        item.put("enabled", false)
+        item.put("runtime_verified", true)
+        item.put("verified_sha256", sha256File(file))
+        item.put("verified_image_sha256", imageSha256.lowercase())
+        item.put("verified_at_ms", System.currentTimeMillis())
+        item.put("verified_model_id", modelDir.name)
+        item.put("verified_applied_tensors", appliedTensors)
+        item.put("verified_compatible_tensors", compatibleTensors)
+        item.put("verified_skipped_tensors", skippedTensors)
+        payload.put(fileName, item)
+        writeSettingsAtomically(payload)
+    }
+
+    @Synchronized
+    fun runtimeAdapterSupported(): Boolean = architectureAdapter.runtimeEnabled
+
+    @Synchronized
+    fun runtimeAdapterStatus(): String = architectureAdapter.statusMessage
 
     @Synchronized
     fun setUseLoraEnabled(enabled: Boolean) {
@@ -158,10 +248,20 @@ class DitLoraRepository(
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
+        val active = list().filter { it.enabled && it.strength > 0.0f }
+        if (active.isNotEmpty()) {
+            DitLoraAdapterRegistry.requireRuntime(modelDir.name)
+            val unverified = active.firstOrNull { !it.runtimeVerified }
+            if (unverified != null) {
+                throw IOException(
+                    "LoRA ${unverified.fileName} chưa vượt qua inference test trên ${modelDir.name}. " +
+                        "Chỉ LoRA có ảnh đầu ra hợp lệ và native tensor coverage đầy đủ mới được nạp."
+                )
+            }
+        }
         // The native DiT ABI and upstream engine accept at most eight adapters.
         // Enforce the same limit here so users get an actionable error before
         // the request reaches native generation.
-        val active = list().filter { it.enabled && it.strength > 0.0f }
         if (active.size > MAX_ACTIVE_LORAS) {
             throw IOException(
                 "Qwen Image chỉ nhận tối đa $MAX_ACTIVE_LORAS LoRA cùng lúc; hiện đang bật ${active.size}. " +
@@ -262,8 +362,13 @@ class DitLoraRepository(
                     item.fileName !in turboFiles ||
                     (currentFiles.containsKey(omniBaseFile) && omniBaseFile in selectedNames)
                 payload.put(item.fileName, JSONObject()
-                    .put("enabled", item.enabled && dependencyReady)
-                    .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble()))
+                    .put("enabled", item.enabled && item.runtimeSupported && item.runtimeVerified && dependencyReady)
+                    .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble())
+                    .put("runtime_verified", item.runtimeVerified && item.runtimeSupported)
+                    .put("verified_sha256", item.verifiedSha256)
+                    .put("verified_image_sha256", item.verifiedImageSha256)
+                    .put("verified_at_ms", item.verifiedAtMs)
+                    .put("verified_model_id", item.verifiedModelId))
             }
         }
         writeSettingsAtomically(payload)
@@ -640,6 +745,12 @@ class DitLoraRepository(
      */
     private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
+        if (modelId !in setOf(
+                "qwen_image_2_1", "qwen_image_2_1_turbo",
+                "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+            )) {
+            return DitLoraCompatibilityStatus.UNKNOWN to architectureAdapter.statusMessage
+        }
         // Anatomy adapters are deliberately assessed per checkpoint. Qwen 2.1
         // Turbo shares the native Qwen architecture, but an adapter trained/tested
         // on Base is never upgraded to VERIFIED for Turbo without visual evidence.
@@ -832,6 +943,19 @@ class DitLoraRepository(
             "Đã kiểm tra cấu trúc Safetensors/Qwen nhưng chưa xác định được model gốc. Hãy chỉ bật khi đã xác minh nguồn."
     }
 
+    private fun sha256File(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
     private fun readSavedSettings(): JSONObject {
         if (!configFile.isFile) return JSONObject()
         return runCatching { JSONObject(configFile.readText(StandardCharsets.UTF_8)) }.getOrDefault(JSONObject())
@@ -950,17 +1074,24 @@ class DitLoraRepository(
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (modelDir.name !in setOf(
-                    "qwen_image_2_1", "qwen_image_2_1_turbo",
-                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                )) {
-                throw IOException("LoRA Diffusers/PEFT này chỉ hỗ trợ họ model Qwen Image 2.1.")
+            if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
+                throw IOException("Không trộn tensor PEFT và stable-diffusion.cpp trong cùng một LoRA.")
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
             }
             if (peftAlpha.keys.any { !peftA.containsKey(it) }) {
                 throw IOException("Tensor alpha không khớp với cặp lora_A/lora_B.")
+            }
+            // Non-Qwen formats can be stored after structural validation, but
+            // their original namespace is preserved and native loading stays locked.
+            if (!architectureAdapter.runtimeEnabled ||
+                DitLoraTensorFormat.QWEN_DIFFUSERS_PEFT !in architectureAdapter.supportedFormats) {
+                peftA.forEach { (base, downTensor) ->
+                    validatePeftPairShapes(base, downTensor, peftB.getValue(base))
+                    peftAlpha[base]?.let { validatePeftAlphaShape(base, it) }
+                }
+                return
             }
             val normalized = JSONObject()
             if (metadata != null) normalized.put("__metadata__", metadata)
@@ -1005,11 +1136,20 @@ class DitLoraRepository(
                     detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
             )
         }
+        nativeDown.forEach { (base, downTensor) ->
+            val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
+            validatePeftPairShapes(base, downTensor, upTensor)
+        }
+        // Validate native down/up pairs for pending architectures, but don't
+        // rewrite their namespaces or imply a compatible runtime mapping.
+        if (!architectureAdapter.runtimeEnabled ||
+            DitLoraTensorFormat.STABLE_DIFFUSION_CPP !in architectureAdapter.supportedFormats) {
+            return
+        }
         val normalized = JSONObject()
         if (metadata != null) normalized.put("__metadata__", metadata)
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
-            validatePeftPairShapes(base, downTensor, upTensor)
             normalized.put("lora." + base + ".lora_down", downTensor)
             normalized.put("lora." + base + ".lora_up", upTensor)
         }
