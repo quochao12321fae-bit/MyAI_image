@@ -736,8 +736,15 @@ class LocalDreamImageSynthesizer(
         val maxDimension = if (isDit) 2048 else 1024
         val width = request.width.coerceIn(128, maxDimension)
         val height = request.height.coerceIn(128, maxDimension)
-        val totalSteps = request.steps.coerceIn(1, 50)
-        val cfgScale = request.guidanceScale.coerceIn(1.0f, 20.0f)
+        // Enforce the selected checkpoint's own inference contract at the engine
+        // boundary; UI sliders alone are not a safety/compatibility boundary.
+        val parameterSpec = request.model.parameterSpec
+        val minSteps = parameterSpec.minSteps.coerceAtLeast(1)
+        val maxStepsAllowed = parameterSpec.maxSteps.coerceAtLeast(minSteps)
+        val totalSteps = request.steps.coerceIn(minSteps, maxStepsAllowed)
+        val minCfg = parameterSpec.minGuidanceScale.coerceAtLeast(0.0f)
+        val maxCfg = parameterSpec.maxGuidanceScale.coerceAtLeast(minCfg)
+        val cfgScale = request.guidanceScale.coerceIn(minCfg, maxCfg)
         val useOpenCl = session.activeBackend == ComputeBackend.MNN_OPENCL_GPU
 
         // Map UI sampler labels to the exact Local Dream HTTP scheduler identifiers.
