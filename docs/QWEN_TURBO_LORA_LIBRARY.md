@@ -19,7 +19,7 @@ and passed through the same adapter-key normalization used by manual imports.
 ## Important behavior
 
 - Catalog download never switches on the master LoRA toggle automatically.
-- Oliver577 is registered for Base only. The catalog entry is a download candidate, not a Quick Settings approval. It must remain disabled until tensor/runtime checks and a real generation test pass on the target model. Turbo is deliberately excluded.
+- Oliver577 is registered for Qwen Image 2.1 Base and Qwen Image 2.1 Turbo as two separate per-model downloads. Turbo is an experimental test target only, not an author-verified compatibility claim. It remains disabled after download and must not appear in Quick Settings until tensor/runtime checks and an A/B generation test pass on that exact Turbo checkpoint.
 - The downloaded adapter is enabled in the per-adapter list; users must separately enable the master switch.
 - Downloads are accepted only over HTTPS from `huggingface.co`, limited to 2 GiB, and are not moved into the active LoRA directory until Safetensors validation succeeds.
 - The current importer maps Qwen PEFT `lora_A` / `lora_B` tensors to the native `lora_down` / `lora_up` format. Matching PEFT `.alpha` scalars are retained so the native runtime can apply alpha/rank scaling.
