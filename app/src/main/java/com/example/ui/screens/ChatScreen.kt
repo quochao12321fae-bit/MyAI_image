@@ -2459,6 +2459,14 @@ private fun DitLoraQuickControlsCard(
     var refreshTick by remember(modelId) { mutableIntStateOf(0) }
     val selectedCount = adapters.count { it.enabled }
 
+    LaunchedEffect(status) {
+        val message = status
+        if (!message.isNullOrBlank()) {
+            kotlinx.coroutines.delay(4_000)
+            if (status == message) status = null
+        }
+    }
+
     LaunchedEffect(repository, refreshTick) {
         val loaded = withContext(Dispatchers.IO) {
             repository.list() to repository.isUseLoraEnabled()
