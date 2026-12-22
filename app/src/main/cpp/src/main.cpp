@@ -552,6 +552,17 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                          enc_end - enc_start)
                          .count()
                   << "ms\n";
+              nlohmann::json loraApplications = nlohmann::json::array();
+              for (const auto &lora : result.lora_applications) {
+                loraApplications.push_back({
+                    {"file_name", lora.file_name},
+                    {"requested_weight", lora.requested_weight},
+                    {"applied_tensors", lora.applied_tensors},
+                    {"compatible_tensors", lora.compatible_tensors},
+                    {"skipped_incompatible_tensors", lora.skipped_incompatible_tensors},
+                    {"total_tensors", lora.total_tensors},
+                    {"native_report_available", lora.native_report_available}});
+              }
               nlohmann::json c = {
                   {"type", "complete"},
                   {"image", enc_img},
@@ -561,7 +572,8 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   {"height", result.height},
                   {"channels", result.channels},
                   {"generation_time_ms", result.generation_time_ms},
-                  {"first_step_time_ms", result.first_step_time_ms}};
+                  {"first_step_time_ms", result.first_step_time_ms},
+                  {"lora_applications", loraApplications}};
               std::string ev = "event: complete\ndata: " + c.dump() + "\n\n";
               auto send_start = std::chrono::high_resolution_clock::now();
               sink.write(ev.c_str(), ev.size());
