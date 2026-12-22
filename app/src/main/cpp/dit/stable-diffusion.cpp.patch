@@ -12,7 +12,7 @@ diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.c
 diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
 --- a/src/stable-diffusion.cpp
 +++ b/src/stable-diffusion.cpp
-@@ -722,2 +722,6 @@ SD_API bool generate_image(sd_ctx_t* sd_ctx,
+@@ -722,2 +722,5 @@ SD_API bool generate_image(sd_ctx_t* sd_ctx,
      StableDiffusionGGML::ExecutionScope execution(*sd_ctx->sd);
 -    return execution.ready && sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
 +    if (!execution.ready) return false;
