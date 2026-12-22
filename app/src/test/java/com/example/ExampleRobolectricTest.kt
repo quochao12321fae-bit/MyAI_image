@@ -285,6 +285,31 @@ class ExampleRobolectricTest {
             assertTrue("Mock server must be reachable for this security regression test",
                 orchestrator.synthesizer.pingHealthEndpoint(serverPort))
 
+            // A reachable but unowned endpoint must not be advertised as an executable backend.
+            val unownedServerHardware = detector.inspectDevice().copy(
+                isArm64Supported = true,
+                isLocalDreamHttpServerReachable = true,
+                hasNativeCoreExecutable = false,
+                hasNativeCorePackaged = false,
+                hasDitEngineExecutable = false,
+                hasAppBundledMnnJni = false,
+                hasAppBundledQnnJni = false,
+                hasSystemQnnHtpSo = false,
+                hasSystemOpenClSo = false
+            )
+            val falsePositiveCompatibility = detector.evaluateModelCompatibility(
+                model = testModelSpec,
+                hardware = unownedServerHardware,
+                hasVerifiedWeightsOnDisk = true
+            )
+            assertEquals(
+                "An unrelated /tokenize endpoint cannot prove MyAI owns the correct model runtime",
+                ModelCompatibilityStatus.MISSING_RUNTIME,
+                falsePositiveCompatibility.compatibilityStatus
+            )
+            assertEquals(ComputeBackend.NONE, unownedServerHardware.verifiedExecutableBackend)
+            assertFalse(falsePositiveCompatibility.readinessMatrix.canLoadModel)
+
             val directBackend = orchestrator.synthesizer.startOrVerifyBackendSession(
                 model = testModelSpec,
                 localModelDir = downloadManager.getModelDir(testModelSpec.id),
