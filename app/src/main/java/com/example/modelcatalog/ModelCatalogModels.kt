@@ -370,12 +370,15 @@ data class HardwareProfile(
     val environmentTypeLabel: String
         get() = if (isEmulator) "Máy ảo Android ($socModel)" else "Thiết bị vật lý ($socModel)"
 
+    /**
+     * Backend verified from binaries owned by this APK. A reachable Local Dream
+     * port is diagnostic only: it does not prove process ownership or model identity.
+     */
     val verifiedExecutableBackend: ComputeBackend
         get() = when {
             hasNativeCoreExecutable && isQualcommSnapdragon && hasAppBundledQnnJni -> ComputeBackend.QNN_HTP_NPU
             hasNativeCoreExecutable && hasAppBundledMnnJni && hasSystemOpenClSo -> ComputeBackend.MNN_OPENCL_GPU
             hasNativeCoreExecutable && hasAppBundledMnnJni -> ComputeBackend.MNN_ARM_CPU
-            isLocalDreamHttpServerReachable -> ComputeBackend.LOCAL_DREAM_HTTP
             else -> ComputeBackend.NONE
         }
 }
