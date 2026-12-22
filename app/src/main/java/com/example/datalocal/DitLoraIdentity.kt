@@ -23,7 +23,7 @@ internal object DitLoraIdentity {
 
         val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
             .matchEntire(leaf)?.groupValues?.get(1)?.plus(".safetensors")
-        return if (duplicateBase in f23gAliases) F23G_FILE else null
+        return if (duplicateBase != null && duplicateBase in f23gAliases) F23G_FILE else null
     }
 
     fun isF23g(fileName: String): Boolean = canonicalF23gFileName(fileName) != null
