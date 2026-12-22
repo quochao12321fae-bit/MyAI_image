@@ -6,12 +6,58 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cctype>
+#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <vector>
 
 #include "DitEngine.h"
 #include "Pipeline.hpp"
+
+namespace {
+std::string canonical_dit_lora_file(std::string file_name) {
+  const auto separator = file_name.find_last_of("/\\");
+  if (separator != std::string::npos) file_name = file_name.substr(separator + 1);
+  std::transform(file_name.begin(), file_name.end(), file_name.begin(),
+                 [](unsigned char value) {
+                   return static_cast<char>(std::tolower(value));
+                 });
+
+  const std::string extension = ".safetensors";
+  const std::string canonical = "nsfw_qwen_21.safetensors";
+  const auto is_alias = [](const std::string &name) {
+    return name == "nsfw_qwen_lora.safetensors" ||
+           name == "nsfw-qwen-lora.safetensors";
+  };
+  if (file_name == canonical) return canonical;
+  if (is_alias(file_name)) return canonical;
+
+  if (file_name.size() > extension.size() &&
+      file_name.compare(file_name.size() - extension.size(), extension.size(),
+                        extension) == 0) {
+    const size_t stem_end = file_name.size() - extension.size();
+    const size_t suffix = file_name.rfind('_', stem_end);
+    if (suffix != std::string::npos && suffix + 1 < stem_end) {
+      const bool duplicate_index = std::all_of(
+          file_name.begin() + static_cast<std::ptrdiff_t>(suffix + 1),
+          file_name.begin() + static_cast<std::ptrdiff_t>(stem_end),
+          [](unsigned char value) { return std::isdigit(value) != 0; });
+      if (duplicate_index) {
+        const std::string duplicate_base =
+            file_name.substr(0, suffix) + extension;
+        if (duplicate_base == canonical || is_alias(duplicate_base))
+          return canonical;
+      }
+    }
+  }
+  return file_name;
+}
+
+bool is_f23g_qwen_lora(const std::string &file_name) {
+  return canonical_dit_lora_file(file_name) == "nsfw_qwen_21.safetensors";
+}
+}  // namespace
 
 // Z-Image Turbo, FLUX.2/Klein and Qwen Image 2.1, run by libdit_engine.so.
 //
@@ -145,6 +191,25 @@ class PipelineDit : public Pipeline {
           return selection.file_name == "chatrlabs-omni-lora-v0.2-bf16.safetensors";
         });
     const bool hasOmniBase = omniBase != req.loras.end();
+    const bool hasF23gLora = std::any_of(
+        req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          return is_f23g_qwen_lora(selection.file_name);
+        });
+    if (hasF23gLora) {
+      if (model_dir_name_ != "qwen_image_2_1") {
+        throw std::invalid_argument(
+            "F23G is supported only on Qwen Image 2.1 Base");
+      }
+      if (hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
+        throw std::invalid_argument(
+            "F23G has a different sampling recipe from Omni; run F23G by itself");
+      }
+      if (req.steps < 25 || std::abs(req.cfg - 1.0f) > 0.0001f ||
+          req.scheduler_type != "er_sde" || req.noise_scheduler != "beta") {
+        throw std::invalid_argument(
+            "F23G requires 25+ steps, CFG 1.0, ER-SDE sampler and Beta scheduler");
+      }
+    }
     if (hasOmniBase && model_dir_name_ != "qwen_image_2_1" &&
         model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
       throw std::invalid_argument(
@@ -278,7 +343,11 @@ class PipelineDit : public Pipeline {
     // the requested recipe with Euler: that changes the published schedule.
     // The stock Qwen Image 2.1 Turbo checkpoint remains on its separate Euler sigma table.
     std::string effectiveSampleMethod = "euler";
-    if (hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
+    if (hasF23gLora) {
+      // The request was preflighted against the exact F23G recipe above.
+      // Do not let the generic Qwen Base Euler default overwrite ER-SDE.
+      effectiveSampleMethod = "er_sde";
+    } else if (hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
       effectiveSampleMethod = "er_sde";
     } else if ((model_dir_name_ == "qwen_image_2_1_omni" ||
                 model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
