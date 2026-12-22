@@ -1861,16 +1861,24 @@ private fun AdvancedParametersSheetContent(
             text = "Số bước suy luận (Steps): ${config.steps} (Mặc định model: ${p.defaultSteps})",
             style = MaterialTheme.typography.labelLarge
         )
-        Slider(
-            value = config.steps.toFloat(),
-            onValueChange = { onStepsChange(it.toInt()) },
-            valueRange = p.minSteps.toFloat()..p.maxSteps.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = MyAiTextPrimary,
-                activeTrackColor = MyAiChampagneGold,
-                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+        if (p.minSteps < p.maxSteps) {
+            Slider(
+                value = config.steps.coerceIn(p.minSteps, p.maxSteps).toFloat(),
+                onValueChange = { onStepsChange(it.toInt()) },
+                valueRange = p.minSteps.toFloat()..p.maxSteps.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = MyAiTextPrimary,
+                    activeTrackColor = MyAiChampagneGold,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
             )
-        )
+        } else {
+            Text(
+                text = "Checkpoint này sử dụng lịch suy luận cố định ${p.defaultSteps} bước.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         Text(
             text = "Guidance Scale (CFG): ${String.format("%.1f", config.guidanceScale)}",
