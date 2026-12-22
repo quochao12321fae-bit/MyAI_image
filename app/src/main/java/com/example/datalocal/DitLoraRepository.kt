@@ -219,7 +219,7 @@ class DitLoraRepository(private val modelDir: File) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
             val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
-            updated += ManagedDitLora(destination.name, true, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
+            updated += ManagedDitLora(destination.name, false, initialStrength.coerceIn(MIN_STRENGTH, MAX_STRENGTH), destination.length())
             save(updated)
             return destination.name
         } catch (error: Exception) {
