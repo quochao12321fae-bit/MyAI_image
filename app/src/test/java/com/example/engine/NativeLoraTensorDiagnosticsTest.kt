@@ -100,6 +100,7 @@ class NativeLoraTensorDiagnosticsTest {
         assertEquals(64, report?.appliedTensorCount)
         assertEquals(64, report?.compatibleTensorCount)
         assertEquals(listOf("transformer_blocks.0.attn.to_q.lora_up"), report?.unmatchedTensorNames)
+        assertEquals(1, report?.unmatchedTensorCount)
         assertFalse(report?.fullyApplied == true)
         assertEquals("partially_applied", report?.status)
     }
