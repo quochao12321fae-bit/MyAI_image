@@ -133,16 +133,24 @@ internal data class NativeLoraTensorStats(
     val compatibleTensorCount: Int,
     val skippedTensorCount: Int,
     val totalTensorCount: Int,
-    val unmatchedTensorNames: List<String> = emptyList()
+    val unmatchedTensorNames: List<String> = emptyList(),
+    val unmatchedTensorKeyCount: Int = 0
 ) {
+    // Prefer the native unmatched-key counter when present. The applied/compatible
+    // counters alone can report a false full pass if source keys were not mapped.
     val unmatchedTensorCount: Int
-        get() = (compatibleTensorCount - appliedTensorCount).coerceAtLeast(0)
+        get() = maxOf(
+            (compatibleTensorCount - appliedTensorCount).coerceAtLeast(0),
+            unmatchedTensorKeyCount
+        )
     val hasAnyAppliedTensor: Boolean
         get() = appliedTensorCount > 0
     val fullyApplied: Boolean
         get() = appliedTensorCount > 0 &&
             appliedTensorCount == compatibleTensorCount &&
-            skippedTensorCount == 0
+            skippedTensorCount == 0 &&
+            unmatchedTensorCount == 0 &&
+            unmatchedTensorNames.isEmpty()
     val status: String
         get() = when {
             appliedTensorCount <= 0 -> "no_tensors_applied"
@@ -174,24 +182,25 @@ internal fun parseNativeLoraTensorStats(
     )
 
     val unmatchedNamesPattern = Regex(
-        """\[MyAI-LoRA\] unmatched tensor keys=\d+; samples=(.*); lora_file_path\s*=\s*(.+)$""",
+        """\[MyAI-LoRA\] unmatched tensor keys=(\d+); samples=(.*); lora_file_path\s*=\s*(.+)$""",
         RegexOption.IGNORE_CASE
     )
 
-    fun matchingUnmatchedNames(): List<String> =
+    fun matchingUnmatched(): Pair<Int, List<String>> =
         entries.asSequence()
             .filter { it.tag == "sd_core" }
             .mapNotNull { entry ->
                 val match = unmatchedNamesPattern.find(entry.message) ?: return@mapNotNull null
-                val path = match.groupValues[2].trim().trim('"')
+                val path = match.groupValues[3].trim().trim('"')
                 val leaf = path.substringAfterLast('/').substringAfterLast('\\')
                 if (leaf != fileName) return@mapNotNull null
-                val names = match.groupValues[1].split(" | ").map { it.trim() }.filter { it.isNotEmpty() }
-                entry.timestampMs to names
+                val count = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                val names = match.groupValues[2].split(" | ").map { it.trim() }.filter { it.isNotEmpty() }
+                entry.timestampMs to (count to names)
             }
             .maxByOrNull { it.first }
             ?.second
-            .orEmpty()
+            ?: (0 to emptyList())
 
     fun matchingStats(pattern: Regex): Pair<Int, Int>? =
         entries.asSequence()
@@ -211,12 +220,14 @@ internal fun parseNativeLoraTensorStats(
 
     val applied = matchingStats(appliedPattern) ?: return null
     val skipped = matchingStats(skippedPattern)
+    val (unmatchedKeyCount, unmatchedNames) = matchingUnmatched()
     return NativeLoraTensorStats(
         appliedTensorCount = applied.first,
         compatibleTensorCount = applied.second,
         skippedTensorCount = skipped?.first ?: 0,
         totalTensorCount = skipped?.second ?: applied.second,
-        unmatchedTensorNames = matchingUnmatchedNames()
+        unmatchedTensorNames = unmatchedNames,
+        unmatchedTensorKeyCount = unmatchedKeyCount
     )
 }
 
