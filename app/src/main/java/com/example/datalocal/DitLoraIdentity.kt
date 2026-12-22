@@ -13,7 +13,7 @@ internal object DitLoraIdentity {
     fun canonicalF23gFileName(fileName: String): String? {
         val leaf = fileName.substringAfterLast('/').substringAfterLast('\\')
             .lowercase(java.util.Locale.ROOT)
-        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\\.safetensors$""")
+        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
             .matchEntire(leaf)?.groupValues?.get(1)?.plus(".safetensors")
         val candidate = duplicateBase ?: leaf
         return when (candidate) {
