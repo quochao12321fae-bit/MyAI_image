@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE)
+@Config(sdk = [35], manifest = Config.NONE)
 class DitLoraRepositoryTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
