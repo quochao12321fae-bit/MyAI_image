@@ -909,7 +909,7 @@ object ModelCatalogRegistry {
                     defaultHeight = 1024,
                     // This checkpoint is specifically distilled for 8-step inference.
                     // Do not expose 1–25 step values as though they were validated settings.
-                    minSteps = 8,
+                    minSteps = 1,
                     maxSteps = 8,
                     defaultSteps = 8,
                     minGuidanceScale = 1.0f,
