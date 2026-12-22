@@ -870,7 +870,7 @@ class LocalDreamImageSynthesizer(
         val activeDitLoras = when {
             ditLoraRepository == null -> emptyList()
             !request.loraVerificationFileName.isNullOrBlank() ->
-                listOf(ditLoraRepository.loadForRuntimeVerification(request.loraVerificationFileName))
+                ditLoraRepository.loadVerificationAdapters(request.loraVerificationFileName)
             else -> ditLoraRepository.loadActive()
         }
         val activeDitLoraNames = activeDitLoras.map { it.fileName }.toSet()

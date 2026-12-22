@@ -178,6 +178,34 @@ class DitLoraRepository(
         )
     }
 
+    /**
+     * Return the selected candidate plus any model-recipe companions required for a valid test.
+     * Every returned adapter is passed to native and must independently achieve full tensor coverage.
+     */
+    @Synchronized
+    fun loadVerificationAdapters(fileName: String): List<ManagedDitLora> {
+        val candidate = loadForRuntimeVerification(fileName)
+        val normalized = fileName.lowercase()
+        val omniBase = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+        val turboFiles = setOf(
+            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+        )
+        val requiredName = when {
+            modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
+                normalized in turboFiles -> omniBase
+            modelDir.name == "qwen_image_2_1_turbo" &&
+                normalized == "q2.1_id_lora.safetensors" -> "Q2.1_Quality_lora.safetensors"
+            else -> null
+        } ?: return listOf(candidate)
+
+        val actualName = loraDir.listFiles().orEmpty()
+            .firstOrNull { it.isFile && it.name.equals(requiredName, ignoreCase = true) }
+            ?.name ?: requiredName
+        val companion = loadForRuntimeVerification(actualName, strength = 1.0f)
+        return listOf(candidate, companion)
+    }
+
     /** Promote only a real image result with complete native tensor coverage. */
     @Synchronized
     fun markRuntimeVerified(

@@ -659,6 +659,37 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun qwenTurboLoraVerificationIncludesRequiredRecipeCompanions() {
+        val root = createTempDir(prefix = "myai-lora-recipe-probe-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val omni = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+            val turbo = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
+            writeMinimalPeftAdapter(File(shared, omni))
+            writeMinimalPeftAdapter(File(shared, turbo))
+            val base = DitLoraRepository(File(root, "qwen_image_2_1").apply { mkdirs() }, shared)
+            assertEquals(
+                listOf(turbo, omni),
+                base.loadVerificationAdapters(turbo).map { it.fileName }
+            )
+
+            val quality = "Q2.1_Quality_lora.safetensors"
+            val identity = "Q2.1_id_lora.safetensors"
+            writeMinimalPeftAdapter(File(shared, quality))
+            writeMinimalPeftAdapter(File(shared, identity))
+            val turboModel = DitLoraRepository(
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
+                shared
+            )
+            val identityRecipe = turboModel.loadVerificationAdapters(identity)
+            assertEquals(listOf(identity, quality), identityRecipe.map { it.fileName })
+            assertEquals(1.0f, identityRecipe[1].strength)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun runtimeVerificationIsInvalidatedWhenAdapterBytesChange() {
         val root = createTempDir(prefix = "myai-lora-hash-invalidation-")
         try {

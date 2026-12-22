@@ -1970,10 +1970,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             sharedLoraDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
         )
         return try {
-            val verificationCandidate = withContext(Dispatchers.IO) {
-                repository.loadForRuntimeVerification(fileName)
+            val verificationAdapters = withContext(Dispatchers.IO) {
+                repository.loadVerificationAdapters(fileName)
             }
-            _statusBannerMessage.value = "Đang test $fileName trên $modelId: nạp LoRA và sinh ảnh cục bộ."
+            val verificationCandidate = verificationAdapters.first()
+            _statusBannerMessage.value = "Đang test $fileName trên $modelId: nạp adapter và các LoRA phụ bắt buộc, sau đó sinh ảnh cục bộ."
             _isGenerating.value = true
             _generationProgress.value = null
             _loadingModelId.value = modelId
@@ -2059,37 +2060,50 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             }
             val loras = receipt.optJSONArray("loras")
                 ?: throw IllegalStateException("Inference receipt không có báo cáo LoRA.")
-            val report = (0 until loras.length())
-                .mapNotNull { loras.optJSONObject(it) }
-                .firstOrNull { it.optString("file") == fileName }
-                ?: throw IllegalStateException("Không có native tensor report cho $fileName.")
-            val counts = report.optJSONObject("native_tensor_counts")
-                ?: throw IllegalStateException("Native không báo số tensor cho $fileName.")
-            val applied = counts.optInt("applied", 0)
-            val compatible = counts.optInt("compatible", 0)
-            val total = counts.optInt("total", 0)
-            val skipped = counts.optInt("skipped", 0)
-            val unmatched = report.optJSONArray("unmatched_tensor_names")?.length() ?: 0
-            if (report.optString("native_tensor_status") != "all_compatible_tensors_applied" ||
-                !report.optBoolean("fully_applied", false) ||
-                !report.optBoolean("runtime_inference_verified", false) ||
-                applied <= 0 || applied != compatible || total != compatible ||
-                skipped != 0 || unmatched != 0) {
-                throw IllegalStateException(
-                    "LoRA không vượt qua tensor test: applied=$applied/$total, compatible=$compatible, skipped=$skipped, unmatched=$unmatched."
-                )
+            val nativeReports = (0 until loras.length()).mapNotNull { loras.optJSONObject(it) }
+            val verifiedResults = verificationAdapters.map { adapter ->
+                val report = nativeReports.firstOrNull { it.optString("file") == adapter.fileName }
+                    ?: throw IllegalStateException("Không có native tensor report cho ${adapter.fileName}.")
+                val counts = report.optJSONObject("native_tensor_counts")
+                    ?: throw IllegalStateException("Native không báo số tensor cho ${adapter.fileName}.")
+                val applied = counts.optInt("applied", 0)
+                val compatible = counts.optInt("compatible", 0)
+                val total = counts.optInt("total", 0)
+                val skipped = counts.optInt("skipped", 0)
+                val unmatched = report.optJSONArray("unmatched_tensor_names")?.length() ?: 0
+                if (report.optString("native_tensor_status") != "all_compatible_tensors_applied" ||
+                    !report.optBoolean("fully_applied", false) ||
+                    !report.optBoolean("runtime_inference_verified", false) ||
+                    applied <= 0 || applied != compatible || total != compatible ||
+                    skipped != 0 || unmatched != 0) {
+                    throw IllegalStateException(
+                        "LoRA ${adapter.fileName} không vượt qua tensor test: applied=$applied/$total, compatible=$compatible, skipped=$skipped, unmatched=$unmatched."
+                    )
+                }
+                adapter to Triple(applied, compatible, total)
             }
             withContext(Dispatchers.IO) {
-                repository.markRuntimeVerified(
-                    fileName, imageSha256, applied, compatible, skipped,
-                    expectedAdapterSha256 = verificationCandidate.verifiedSha256
-                )
+                verifiedResults.forEach { (adapter, stats) ->
+                    repository.markRuntimeVerified(
+                        adapter.fileName, imageSha256, stats.first, stats.second, 0,
+                        expectedAdapterSha256 = adapter.verifiedSha256
+                    )
+                }
             }
+            val targetStats = verifiedResults.first { it.first.fileName == fileName }.second
+            val applied = targetStats.first
+            val compatible = targetStats.second
+            val total = targetStats.third
             EngineDiagnosticLogger.info(
                 "DitLoRATest",
-                "PASS real inference; model=$modelId; lora=$fileName; image=${output.imageFile.name}; tensors=$applied/$total; imageSha256=$imageSha256."
+                "PASS real inference; model=$modelId; loras=${verificationAdapters.joinToString { it.fileName }}; image=${output.imageFile.name}; targetTensors=$applied/$total; imageSha256=$imageSha256."
             )
-            _statusBannerMessage.value = "LoRA PASS: $fileName · $modelId · native áp dụng $applied/$total tensor, không bỏ sót."
+            val companionCount = verificationAdapters.size - 1
+            _statusBannerMessage.value = if (companionCount > 0) {
+                "LoRA PASS: $fileName và $companionCount adapter phụ · $modelId · tensor native đầy đủ."
+            } else {
+                "LoRA PASS: $fileName · $modelId · native áp dụng $applied/$total tensor, không bỏ sót."
+            }
             refreshDiagnosticLogs()
             Result.success(Unit)
         } catch (error: Exception) {
