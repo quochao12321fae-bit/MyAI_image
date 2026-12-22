@@ -45,6 +45,20 @@ import kotlin.math.roundToInt
  * context, not an invalid token limit. Missing max_length remains compatible
  * with older fixed-length backends (77 tokens).
  */
+internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
+    val data = JSONObject(body)
+    val count = data.getInt("count")
+    val reportedLimit = if (data.has("max_length") && !data.isNull("max_length")) {
+        data.getInt("max_length")
+    } else {
+        77
+    }
+    if (count < 0 || reportedLimit < 0) {
+        throw IllegalStateException("Local Dream trả token count không hợp lệ.")
+    }
+    return count to reportedLimit.takeIf { it > 0 }
+}
+
 /**
  * Select the native edit input contract by task, not just by model family.
  * Qwen/Klein IMAGE_TO_IMAGE must provide an init image so denoise_strength
@@ -58,19 +72,6 @@ internal fun shouldSendNativeReferenceImages(
     "qwen21", "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
     "krea2turbo" -> true
     else -> false
-}
-internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
-    val data = JSONObject(body)
-    val count = data.getInt("count")
-    val reportedLimit = if (data.has("max_length") && !data.isNull("max_length")) {
-        data.getInt("max_length")
-    } else {
-        77
-    }
-    if (count < 0 || reportedLimit < 0) {
-        throw IllegalStateException("Local Dream trả token count không hợp lệ.")
-    }
-    return count to reportedLimit.takeIf { it > 0 }
 }
 
 data class DiagnosticLogEntry(
