@@ -25,6 +25,16 @@
 #include "stb_image_resize2.h"
 #include "stb_image_write.h"
 
+struct LoraApplicationResult {
+  std::string file_name;
+  float requested_weight = 1.0f;
+  uint32_t applied_tensors = 0;
+  uint32_t compatible_tensors = 0;
+  uint32_t skipped_incompatible_tensors = 0;
+  uint32_t total_tensors = 0;
+  bool native_report_available = false;
+};
+
 struct GenerationResult {
   std::vector<uint8_t> image_data;
   int width;
@@ -32,6 +42,9 @@ struct GenerationResult {
   int channels;
   int generation_time_ms;
   int first_step_time_ms;
+  // Native tensor-level application report for the LoRAs in this request.
+  // This is tensor coverage, not a pixel-change percentage.
+  std::vector<LoraApplicationResult> lora_applications;
 };
 
 inline std::string base64_encode(const std::string &in) {
