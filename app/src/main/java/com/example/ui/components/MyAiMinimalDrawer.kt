@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import com.example.ui.theme.MyAiChampagneGold
 import com.example.ui.theme.MyAiGoldDeep
 import com.example.ui.theme.MyAiGoldTint
 import com.example.ui.theme.MyAiDarkGoldTint
+import com.example.ui.theme.MyAiErrorRed
 import com.example.ui.theme.MyAiDarkBackground
 import com.example.ui.theme.MyAiTextPrimary
 import com.example.ui.uiCopy
