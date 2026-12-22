@@ -349,7 +349,9 @@ class DitLoraRepository(private val modelDir: File) {
 
             if (key.endsWith(".alpha")) {
                 val alphaBase = key.removeSuffix(".alpha")
-                peftAlpha[alphaBase] = tensor
+                if (peftAlpha.put(alphaBase, tensor) != null) {
+                    throw IOException("LoRA có tensor alpha bị trùng: " + alphaBase)
+                }
                 // Keep a normalized copy for native-format adapters too. PEFT
                 // adapters consume the scalar through peftAlpha when paired.
                 auxiliary[key.removePrefix("lora.")] = tensor
@@ -365,25 +367,50 @@ class DitLoraRepository(private val modelDir: File) {
             }
             if (peftSuffix != null) {
                 val base = key.removeSuffix(peftSuffix)
-                if (peftSuffix.contains("lora_A")) peftA[base] = tensor else peftB[base] = tensor
+                val destination = if (peftSuffix.contains("lora_A")) peftA else peftB
+                if (destination.put(base, tensor) != null) {
+                    throw IOException("LoRA có tensor A/B bị trùng: " + base)
+                }
                 continue
             }
 
             val nativeKey = key.removePrefix("lora.")
+            val downSuffix = when {
+                nativeKey.endsWith(".lora_down.weight") -> ".lora_down.weight"
+                nativeKey.endsWith(".lora_down") -> ".lora_down"
+                else -> null
+            }
+            val upSuffix = when {
+                nativeKey.endsWith(".lora_up.weight") -> ".lora_up.weight"
+                nativeKey.endsWith(".lora_up") -> ".lora_up"
+                else -> null
+            }
             when {
-                nativeKey.endsWith(".lora_down.weight") ->
-                    nativeDown[nativeKey.removeSuffix(".weight")] = tensor
-                nativeKey.endsWith(".lora_up.weight") ->
-                    nativeUp[nativeKey.removeSuffix(".weight")] = tensor
-                nativeKey.endsWith(".lora_down") -> nativeDown[nativeKey] = tensor
-                nativeKey.endsWith(".lora_up") -> nativeUp[nativeKey] = tensor
-                nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") ->
-                    auxiliary[nativeKey] = tensor
+                downSuffix != null -> {
+                    val base = nativeKey.removeSuffix(downSuffix)
+                    if (base.isBlank() || nativeDown.put(base, tensor) != null) {
+                        throw IOException("LoRA có tensor lora_down bị trùng hoặc thiếu tên module: " + key)
+                    }
+                }
+                upSuffix != null -> {
+                    val base = nativeKey.removeSuffix(upSuffix)
+                    if (base.isBlank() || nativeUp.put(base, tensor) != null) {
+                        throw IOException("LoRA có tensor lora_up bị trùng hoặc thiếu tên module: " + key)
+                    }
+                }
+                nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") -> {
+                    if (auxiliary.put(nativeKey, tensor) != null) {
+                        throw IOException("LoRA có tensor scale/alpha bị trùng: " + key)
+                    }
+                }
                 else -> throw IOException("Định dạng LoRA chưa được hỗ trợ: " + key)
             }
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
+            if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
+                throw IOException("Không trộn tensor PEFT A/B và native down/up trong cùng một LoRA.")
+            }
             if (DitLoraTensorFormat.QWEN_DIFFUSERS_PEFT !in modelAdapter.supportedFormats) {
                 throw IOException("Định dạng Diffusers/PEFT chưa được hỗ trợ cho ${modelAdapter.architectureLabel}.")
             }
@@ -414,7 +441,11 @@ class DitLoraRepository(private val modelDir: File) {
 
                 peftAlpha[base]?.let { alphaTensor ->
                     validatePeftAlphaShape(base, alphaTensor)
-                    normalized.put("lora." + module + ".weight.alpha", alphaTensor)
+                    val alphaName = "lora." + module + ".weight.alpha"
+                    if (normalized.has(alphaName)) {
+                        throw IOException("Tensor alpha bị trùng sau chuẩn hóa: " + base)
+                    }
+                    normalized.put(alphaName, alphaTensor)
                 }
             }
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
@@ -432,8 +463,13 @@ class DitLoraRepository(private val modelDir: File) {
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
-            normalized.put("lora." + base, downTensor)
-            normalized.put("lora." + base.removeSuffix(".lora_down") + ".lora_up", upTensor)
+            val downName = "lora." + base + ".lora_down"
+            val upName = "lora." + base + ".lora_up"
+            if (normalized.has(downName) || normalized.has(upName)) {
+                throw IOException("Tên tensor native LoRA bị trùng sau chuẩn hóa: " + base)
+            }
+            normalized.put(downName, downTensor)
+            normalized.put(upName, upTensor)
         }
         auxiliary.forEach { (name, tensor) -> normalized.put("lora." + name, tensor) }
         if (normalized.length() <= 1) {

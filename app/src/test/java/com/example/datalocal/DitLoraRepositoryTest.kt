@@ -206,4 +206,66 @@ class DitLoraRepositoryTest {
         }
         assertTrue(error.message.orEmpty().contains("Z-Image"))
     }
+
+    @Test
+    fun nativeDownUpTensorPairsNormalizeToTheSameModuleKey() {
+        val modelDir = temporaryFolder.newFolder("qwen_image_2_1")
+        val repository = DitLoraRepository(modelDir)
+        val file = File(temporaryFolder.root, "native-qwen-lora.safetensors")
+        val moduleA = "model.diffusion_model.transformer_blocks.0.attn.to_q.weight"
+        val moduleB = "model.diffusion_model.transformer_blocks.0.attn.to_k.weight"
+        writeSafetensors(
+            file,
+            listOf(
+                Tensor("lora.$moduleA.lora_down.weight", listOf(2, 3), 0, 24),
+                Tensor("lora.$moduleA.lora_up.weight", listOf(4, 2), 24, 56),
+                Tensor("$moduleB.lora_down", listOf(2, 3), 56, 80),
+                Tensor("$moduleB.lora_up", listOf(4, 2), 80, 112)
+            ),
+            payloadSize = 112
+        )
+
+        repository.validateSafetensorsLoraHeader(file)
+        val header = repository.readSafetensorsHeader(file).second
+        assertTrue(header.has("lora.$moduleA.lora_down"))
+        assertTrue(header.has("lora.$moduleA.lora_up"))
+        assertTrue(header.has("lora.$moduleB.lora_down"))
+        assertTrue(header.has("lora.$moduleB.lora_up"))
+        assertFalse(header.has("lora.$moduleA.lora_down.weight"))
+    }
+
+    @Test
+    fun nativeDownAndUpMustTargetTheSameModule() {
+        val modelDir = temporaryFolder.newFolder("qwen_image_2_1")
+        val repository = DitLoraRepository(modelDir)
+        val file = File(temporaryFolder.root, "mismatched-native-lora.safetensors")
+        writeSafetensors(
+            file,
+            listOf(
+                Tensor("lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down", listOf(2, 3), 0, 24),
+                Tensor("lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_up", listOf(4, 2), 24, 56)
+            ),
+            payloadSize = 56
+        )
+        assertThrows(IOException::class.java) { repository.validateSafetensorsLoraHeader(file) }
+    }
+
+    @Test
+    fun mixedPeftAndNativeTensorFormatsAreRejected() {
+        val modelDir = temporaryFolder.newFolder("qwen_image_2_1")
+        val repository = DitLoraRepository(modelDir)
+        val file = File(temporaryFolder.root, "mixed-format-lora.safetensors")
+        val module = "base_model.model.transformer.transformer_blocks.0.attn.to_q"
+        writeSafetensors(
+            file,
+            listOf(
+                Tensor(module + ".lora_A.default.weight", listOf(2, 3), 0, 24),
+                Tensor(module + ".lora_B.default.weight", listOf(4, 2), 24, 56),
+                Tensor("lora.model.diffusion_model.transformer_blocks.1.attn.to_q.weight.lora_down", listOf(2, 3), 56, 80),
+                Tensor("lora.model.diffusion_model.transformer_blocks.1.attn.to_q.weight.lora_up", listOf(4, 2), 80, 112)
+            ),
+            payloadSize = 112
+        )
+        assertThrows(IOException::class.java) { repository.validateSafetensorsLoraHeader(file) }
+    }
 }
