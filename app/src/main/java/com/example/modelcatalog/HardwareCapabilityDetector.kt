@@ -221,25 +221,21 @@ class HardwareCapabilityDetector(private val context: Context) {
         val isDitModel = model.requiresSm8750ForDit
         val isQnnNpuModel = model.requiresVerifiedQnnContextBinary && !isDitModel
 
-        // Distinguish between:
-        // - Runtime binary present on disk (hasNativeCoreExecutable / hasDitEngineExecutable) -> Ready to start on-demand
-        // - Runtime already running on port 8081 (isLocalDreamHttpServerReachable) -> Running
-        // - Neither -> Runtime not installed yet
+        // MyAI starts and owns its native Local Dream process on a private port.
+        // A reachable 8081 endpoint may belong to another app/model; it cannot establish
+        // process ownership or model identity and must never satisfy runtime compatibility.
         val hasRequiredRuntime = when {
-            hardware.isLocalDreamHttpServerReachable -> true
-            // A matching Local Dream runtime is the authority; SoC tier is advisory only.
             isDitModel -> hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
             isQnnNpuModel -> hardware.hasNativeCoreExecutable &&
                 (hardware.hasSystemQnnHtpSo || hardware.hasAppBundledQnnJni)
-            isCpuMnnModel -> hardware.hasNativeCoreExecutable || hardware.hasAppBundledMnnJni
+            isCpuMnnModel -> hardware.hasNativeCoreExecutable
             else -> hardware.hasNativeCoreExecutable
         }
 
         // minRamMb is advisory metadata; do not block models before Local Dream tries loading.
         val storageOk = hasVerifiedWeightsOnDisk || hardware.freeStorageMb >= requiredStorageMb
-        val canRunCpuGpu = isCpuMnnModel && (hardware.hasNativeCoreExecutable || hardware.hasAppBundledMnnJni || hardware.isLocalDreamHttpServerReachable)
-        val canRunNpu = (isQnnNpuModel || isDitModel) &&
-            (hardware.hasNativeCoreExecutable || hardware.isLocalDreamHttpServerReachable)
+        val canRunCpuGpu = isCpuMnnModel && hardware.hasNativeCoreExecutable
+        val canRunNpu = (isQnnNpuModel || isDitModel) && hardware.hasNativeCoreExecutable
 
         val readinessMatrix = ModelReadinessMatrix(
             canDownload = hasValidUrl,
@@ -250,7 +246,7 @@ class HardwareCapabilityDetector(private val context: Context) {
         )
 
         // 1. Check ABI compatibility
-        if (!hardware.isArm64Supported && !hardware.isLocalDreamHttpServerReachable) {
+        if (!hardware.isArm64Supported) {
             return ModelEvaluationResult(
                 spec = model,
                 compatibilityStatus = ModelCompatibilityStatus.INCOMPATIBLE_ABI,
@@ -266,8 +262,7 @@ class HardwareCapabilityDetector(private val context: Context) {
         // Hardware generation is advisory; allow the matching Local Dream runtime to attempt the model.
 
         // Do not incorrectly say "missing C++" if the APK contains core but Android did not extract it.
-        if (!hardware.hasNativeCoreExecutable && hardware.hasNativeCorePackaged &&
-            !hardware.isLocalDreamHttpServerReachable) {
+        if (!hardware.hasNativeCoreExecutable && hardware.hasNativeCorePackaged) {
             return ModelEvaluationResult(
                 spec = model,
                 compatibilityStatus = ModelCompatibilityStatus.RUNTIME_PACKAGED_NOT_EXTRACTED,
@@ -280,8 +275,7 @@ class HardwareCapabilityDetector(private val context: Context) {
             )
         }
 
-        if (isDitModel && hardware.hasNativeCoreExecutable && !hardware.hasDitEngineExecutable &&
-            !hardware.isLocalDreamHttpServerReachable) {
+        if (isDitModel && hardware.hasNativeCoreExecutable && !hardware.hasDitEngineExecutable) {
             return ModelEvaluationResult(
                 spec = model,
                 compatibilityStatus = ModelCompatibilityStatus.MISSING_DIT_RUNTIME,
@@ -293,8 +287,7 @@ class HardwareCapabilityDetector(private val context: Context) {
                 recommendedAlternativeReason = fallbackReason
             )
         }
-        if (isQnnNpuModel && hardware.hasNativeCoreExecutable && !hardware.hasAppBundledQnnJni &&
-            !hardware.isLocalDreamHttpServerReachable) {
+        if (isQnnNpuModel && hardware.hasNativeCoreExecutable && !hardware.hasAppBundledQnnJni && !hardware.hasSystemQnnHtpSo) {
             return ModelEvaluationResult(
                 spec = model,
                 compatibilityStatus = ModelCompatibilityStatus.MISSING_QNN_RUNTIME,
@@ -307,7 +300,7 @@ class HardwareCapabilityDetector(private val context: Context) {
             )
         }
 
-        // 3. Check native runtime executable (libstable_diffusion_core.so / libdit_engine.so) or Local Dream HTTP 8081
+        // 3. Check the native runtime binaries owned and launched by MyAI.
         if (!hasRequiredRuntime) {
             val missingBinary = if (isDitModel && !hardware.hasDitEngineExecutable) {
                 "libstable_diffusion_core.so, libdit_engine.so"
@@ -318,7 +311,7 @@ class HardwareCapabilityDetector(private val context: Context) {
                 spec = model,
                 compatibilityStatus = ModelCompatibilityStatus.MISSING_RUNTIME,
                 activeOrRecommendedBackend = ComputeBackend.NONE,
-                compatibilityReason = "Chưa cài đặt native runtime ($missingBinary) trong APK và cổng Local Dream (8081) chưa hoạt động.",
+                compatibilityReason = "Chưa cài đặt native runtime ($missingBinary) cần thiết trong APK/tệp runtime của MyAI.",
                 runtimeFailureReason = RuntimeFailureReason.MISSING_NATIVE_JNI_SO,
                 readinessMatrix = readinessMatrix,
                 recommendedAlternativeModelId = fallbackId,
@@ -342,7 +335,7 @@ class HardwareCapabilityDetector(private val context: Context) {
 
         // 5. Compatible!
         val backend = when {
-            hardware.isLocalDreamHttpServerReachable && !hardware.hasNativeCoreExecutable -> ComputeBackend.LOCAL_DREAM_HTTP
+            !hardware.hasNativeCoreExecutable -> ComputeBackend.NONE
             isDitModel || isQnnNpuModel -> ComputeBackend.QNN_HTP_NPU
             hardware.hasSystemOpenClSo -> ComputeBackend.MNN_OPENCL_GPU
             else -> ComputeBackend.MNN_ARM_CPU
