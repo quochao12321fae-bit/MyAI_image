@@ -105,4 +105,97 @@ class DitSamplingRecipeTest {
         assertEquals("simple", recipe.noiseScheduler)
     }
 
+    @Test
+    fun `F23G raises short Base requests to 25 steps and uses ER-SDE Beta CFG one`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 21,
+            requestedCfg = 5.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasF23gLora = true
+        )
+        assertEquals(25, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("beta", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `F23G preserves a requested step count above its minimum`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 32,
+            requestedCfg = 7.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasF23gLora = true
+        )
+        assertEquals(32, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("beta", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `F23G is rejected on a non Base checkpoint`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1_turbo",
+                requestedSteps = 25,
+                requestedCfg = 1.0f,
+                requestedSampler = "er_sde",
+                hasOmniTurbo8 = false,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = false,
+                hasF23gLora = true
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác.",
+            error?.message
+        )
+    }
+
+    @Test
+    fun `F23G is not combined with Omni recipe adapters`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1",
+                requestedSteps = 25,
+                requestedCfg = 1.0f,
+                requestedSampler = "er_sde",
+                hasOmniTurbo8 = false,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = true,
+                hasF23gLora = true
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "F23G chưa có recipe ghép với Omni. Hãy chạy riêng F23G hoặc tắt F23G khi dùng Omni.",
+            error?.message
+        )
+    }
+
+    @Test
+    fun `Base default recipe is unchanged when F23G is disabled`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 21,
+            requestedCfg = 5.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false
+        )
+        assertEquals(21, recipe.steps)
+        assertEquals(5.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
 }
