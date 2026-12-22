@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import com.example.datalocal.DitLoraAdapterRegistry
 import com.example.datalocal.DitLoraRepository
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
@@ -796,13 +797,26 @@ class LocalDreamImageSynthesizer(
             put("preview_format", "jpeg")
 
             if (isDit) {
-                val activeLoras = DitLoraRepository(session.modelDir).loadActive()
-                if (activeLoras.isNotEmpty()) {
-                    put("loras", org.json.JSONArray().apply {
-                        activeLoras.forEach { lora ->
-                            put(JSONObject().put("file", lora.fileName).put("weight", lora.strength.toDouble()))
-                        }
-                    })
+                val loraRepository = DitLoraRepository(session.modelDir)
+                val loraAdapter = DitLoraAdapterRegistry.forModel(request.model.id)
+                if (!loraAdapter.runtimeEnabled) {
+                    val hasRequestedLoras = loraRepository.isUseLoraEnabled() &&
+                        loraRepository.list().any { it.enabled }
+                    if (hasRequestedLoras) {
+                        EngineDiagnosticLogger.warn(
+                            "DiTLora",
+                            "Bỏ qua LoRA đã bật cho ${request.model.displayName}: ${loraAdapter.statusMessage}"
+                        )
+                    }
+                } else {
+                    val activeLoras = loraRepository.loadActive()
+                    if (activeLoras.isNotEmpty()) {
+                        put("loras", org.json.JSONArray().apply {
+                            activeLoras.forEach { lora ->
+                                put(JSONObject().put("file", lora.fileName).put("weight", lora.strength.toDouble()))
+                            }
+                        })
+                    }
                 }
             }
 

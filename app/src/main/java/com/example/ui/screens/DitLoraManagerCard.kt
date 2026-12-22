@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.example.datalocal.DitLoraAdapterRegistry
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
@@ -125,6 +126,7 @@ private val DIT_LORA_CATALOG = listOf(
 fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val adapterProfile = remember(modelId) { DitLoraAdapterRegistry.forModel(modelId) }
     val repository = remember(modelId, modelsRootDir) {
         DitLoraRepository(File(modelsRootDir, modelId))
     }
@@ -163,6 +165,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     }
 
     fun persistAdapters(updated: List<ManagedDitLora>) {
+        if (!adapterProfile.runtimeEnabled) { status = adapterProfile.statusMessage; return }
         adapters = updated
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { repository.save(updated) } }
@@ -171,6 +174,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
     }
 
     fun setMasterSwitch(enabled: Boolean) {
+        if (!adapterProfile.runtimeEnabled) { status = adapterProfile.statusMessage; return }
         scope.launch {
             busy = true
             status = null
@@ -254,6 +258,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (!adapterProfile.runtimeEnabled) {
+                    Text(adapterProfile.statusMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
 
             Row(
@@ -274,7 +281,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 Switch(
                     checked = useLoras,
                     onCheckedChange = ::setMasterSwitch,
-                    enabled = !busy,
+                    enabled = !busy && adapterProfile.runtimeEnabled,
                     modifier = Modifier.padding(start = 12.dp)
                 )
             }
@@ -317,7 +324,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                         )
                         Button(
                             onClick = ::downloadSelectedCatalogEntries,
-                            enabled = !busy && selectedDownloadCount > 0
+                            enabled = !busy && adapterProfile.runtimeEnabled && selectedDownloadCount > 0
                         ) {
                             Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
                         }
@@ -347,7 +354,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                                         selectedCatalogFileNames - entry.fileName
                                                     }
                                                 },
-                                                enabled = !busy && !isAlreadyInstalled
+                                                enabled = !busy && adapterProfile.runtimeEnabled && !isAlreadyInstalled
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
@@ -379,7 +386,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                     if (entry.downloadUrl == null && entry.infoUrl != null) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
-                                            enabled = !busy,
+                                            enabled = !busy && adapterProfile.runtimeEnabled,
                                             modifier = Modifier.align(Alignment.End)
                                         ) { Text("Mở trang nguồn") }
                                     }
@@ -406,7 +413,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                 }
                 OutlinedButton(
                     onClick = { picker.launch(arrayOf("application/octet-stream", "*/*")) },
-                    enabled = !busy
+                    enabled = !busy && adapterProfile.runtimeEnabled
                 ) {
                     Text(if (busy) "Đang xử lý…" else "Thêm LoRA")
                 }
@@ -437,7 +444,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         }
                                     )
                                 },
-                                enabled = !busy
+                                enabled = !busy && adapterProfile.runtimeEnabled
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(adapter.fileName, style = MaterialTheme.typography.bodyMedium)
@@ -462,7 +469,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         }
                                     }
                                 },
-                                enabled = !busy
+                                enabled = !busy && adapterProfile.runtimeEnabled
                             ) {
                                 Text("Xóa")
                             }
@@ -493,7 +500,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy
+                            enabled = !busy && adapterProfile.runtimeEnabled
                         )
                     }
                 }

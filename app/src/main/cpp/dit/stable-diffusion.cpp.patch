@@ -100,15 +100,22 @@ index d05f88b..ea99966 100644
      ggml_tensor* try_forward_upscale(GGMLRunnerContext* ctx,
                                       ggml_tensor* x,
                                       int upscale_factor,
-@@ -1652,3 +1652,3 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1649,8 +1649,8 @@ void StableDiffusionGGML::lora_stat() {
+     if (!runtime_lora_models.empty()) {
+         LOG_INFO("runtime_lora_models:");
          for (auto& lora_model : runtime_lora_models) {
 -            lora_model.model->stat();
 +            lora_model.model->stat(true);
          }
+     }
+ }
 diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
 --- a/src/stable-diffusion.cpp
 +++ b/src/stable-diffusion.cpp
-@@ -1,14 +1,17 @@
+@@ -713,14 +713,17 @@
  SD_API bool generate_image(sd_ctx_t* sd_ctx,
                             const sd_img_gen_params_t* params,
                             sd_image_t** images_out,

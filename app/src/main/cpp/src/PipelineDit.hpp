@@ -106,6 +106,9 @@ class PipelineDit : public Pipeline {
   GenerationResult generate(GenerationRequest &req,
                             const ProgressCallback &progress_callback) override {
     if (!ctx_ || !api_) throw std::runtime_error("DiT engine not initialized");
+    if (!req.loras.empty() && kind_ != DIT_MODEL_QWEN_IMAGE_2_1) {
+      throw std::invalid_argument("Runtime LoRA adapter is not registered for this DiT architecture");
+    }
     if (req.prompt.empty()) throw std::invalid_argument("Prompt empty");
     if (safety_interpreter_ && !safety_session_)
       throw std::runtime_error("SafetyChecker missing");
@@ -373,7 +376,7 @@ class PipelineDit : public Pipeline {
       return false;
     }
     std::string path = trimLogValue(message.substr(pathPos + pathMarker.size()));
-    const size_t lineEnd = path.find_first_of("\\r\\n");
+    const size_t lineEnd = path.find_first_of("\r\n");
     if (lineEnd != std::string::npos) path.resize(lineEnd);
     fileName = std::filesystem::path(path).filename().string();
     return !fileName.empty();

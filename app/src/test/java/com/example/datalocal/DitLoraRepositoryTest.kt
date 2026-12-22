@@ -169,4 +169,39 @@ class DitLoraRepositoryTest {
             output.fd.sync()
         }
     }
+
+    @Test
+    fun onlyRegisteredQwen21ModelsEnableTheDiTLoraRuntime() {
+        assertTrue(DitLoraAdapterRegistry.forModel("qwen_image_2_1").runtimeEnabled)
+        assertTrue(DitLoraAdapterRegistry.forModel("qwen_image_2_1_turbo").runtimeEnabled)
+        assertFalse(DitLoraAdapterRegistry.forModel("flux2_klein_4b").runtimeEnabled)
+        assertFalse(DitLoraAdapterRegistry.forModel("flux2_klein_9b").runtimeEnabled)
+        assertFalse(DitLoraAdapterRegistry.forModel("flux3_image_klein").runtimeEnabled)
+        assertFalse(DitLoraAdapterRegistry.forModel("z_image_turbo").runtimeEnabled)
+        assertFalse(DitLoraAdapterRegistry.forModel("krea_2_turbo").runtimeEnabled)
+        assertFalse(DitLoraAdapterRegistry.forModel("unknown_dit").runtimeEnabled)
+    }
+
+    @Test
+    fun unsupportedArchitectureNeverReturnsActiveLoras() {
+        val modelDir = temporaryFolder.newFolder("flux2_klein_4b")
+        val loraDir = File(modelDir, "loras").apply { mkdirs() }
+        File(loraDir, "candidate.safetensors").writeBytes(ByteArray(512))
+        val repository = DitLoraRepository(modelDir)
+        repository.save(listOf(ManagedDitLora("candidate.safetensors", true, 1.0f, 512L)))
+        repository.setUseLoraEnabled(true)
+        assertTrue(repository.loadActive().isEmpty())
+    }
+
+    @Test
+    fun unsupportedArchitectureRejectsSafetensorsBeforeNativeLoading() {
+        val modelDir = temporaryFolder.newFolder("z_image_turbo")
+        val repository = DitLoraRepository(modelDir)
+        val malformed = File(temporaryFolder.root, "not-a-lora.safetensors")
+        malformed.writeText("invalid")
+        val error = assertThrows(IOException::class.java) {
+            repository.validateSafetensorsLoraHeader(malformed)
+        }
+        assertTrue(error.message.orEmpty().contains("Z-Image"))
+    }
 }
