@@ -47,6 +47,7 @@ private data class DitLoraCatalogEntry(
     val downloadUrl: String? = null,
     val infoUrl: String? = null,
     val initialStrength: Float = 1.0f,
+    val expectedSha256: String? = null,
     val modelIds: Set<String> = emptySet()
 )
 
@@ -70,11 +71,12 @@ private val DIT_LORA_CATALOG = listOf(
         category = "Không kiểm duyệt",
         title = "Oliver577 NSFW — TheseAlpacas V2",
         fileName = "NSFW-Qwen-by-TheseAlpacas-V2.safetensors",
-        fileInfo = "79.7 MB · PEFT LoRA · Qwen Image 2.1 Base · strength khởi điểm 0.8",
+        fileInfo = "79.7 MB · PEFT LoRA · Base native / Turbo experimental · strength 0.8",
         description = "LoRA gốc được tác giả hướng dẫn dùng với Qwen/Qwen-Image-2.1; khuyến nghị 25+ bước, CFG 3–5, er_sde + beta và trigger nsfw. Cho phép tải riêng vào thư mục Qwen Base và Qwen Turbo để THỬ NGHIỆM, nhưng Turbo là thử nghiệm ngoài khuyến nghị của tác giả (Turbo 8 bước có thể không đủ bước để LoRA phát huy). Tải xong vẫn tắt; chỉ được đưa vào Cài đặt nhanh sau khi tạo ảnh thực tế thành công và xác nhận có tác động trên chính checkpoint đó.",
         downloadUrl = "https://huggingface.co/Kutches/Qwen/resolve/main/NSFW-Qwen-by-TheseAlpacas-V2.safetensors?download=true",
         infoUrl = "https://huggingface.co/Oliver577/NSFW-Qwen-by-TheseAlpacas-V2",
         initialStrength = 0.8f,
+        expectedSha256 = "83aba822ad8ee10a1e836828f5088259d93bce7b5f3419b46dbc0258c2be46a9",
         modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
@@ -211,7 +213,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                             repository.downloadFromUrl(
                                 entry.downloadUrl!!,
                                 entry.fileName,
-                                entry.initialStrength
+                                entry.initialStrength,
+                                entry.expectedSha256
                             )
                         }
                         completed += entry.fileName
