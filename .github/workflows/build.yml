@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - myai-next-localdream
+      - feature/qwen21-uncensored-models
   workflow_dispatch:
 
 permissions:
