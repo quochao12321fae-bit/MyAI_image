@@ -88,9 +88,9 @@ class ExampleUnitTest {
         val qwenBase = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1)!!
         assertEquals("Base keeps its 20-step default", 20, qwenBase.parameterSpec.defaultSteps)
         assertEquals("Base keeps its supported 25-step ceiling", 25, qwenBase.parameterSpec.maxSteps)
-        assertEquals("Turbo default remains 8 steps", 8, qwen.parameterSpec.defaultSteps)
-        assertEquals("Turbo must not expose a 1-25 step slider for an 8-step distilled checkpoint", 8, qwen.parameterSpec.minSteps)
-        assertEquals("Turbo must not expose steps beyond its validated 8-step schedule", 8, qwen.parameterSpec.maxSteps)
+        assertEquals("Turbo default remains 8 steps", 8, qwen!!.parameterSpec.defaultSteps)
+        assertEquals("Turbo must not expose a 1-25 step slider for an 8-step distilled checkpoint", 8, qwen!!.parameterSpec.minSteps)
+        assertEquals("Turbo must not expose steps beyond its validated 8-step schedule", 8, qwen!!.parameterSpec.maxSteps)
 
         // 6. Verify multi-field search queries
         val queries = listOf(
