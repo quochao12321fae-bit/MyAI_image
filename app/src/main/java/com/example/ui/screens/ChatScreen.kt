@@ -2005,7 +2005,7 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (activeSpec.runtimeFamily == com.example.modelcatalog.ModelRuntimeFamily.DIT_NPU) {
+        if (activeSpec.id in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 "CHỈNH LoRA",
@@ -2457,9 +2457,7 @@ private fun DitLoraQuickControlsCard(
     var busy by remember(modelId) { mutableStateOf(false) }
     var status by remember(modelId) { mutableStateOf<String?>(null) }
     var refreshTick by remember(modelId) { mutableIntStateOf(0) }
-    val verifiedAdapters = adapters.filter { it.runtimeSupported && it.runtimeVerified }
-    val enabledCount = adapters.count { it.enabled }
-    val selectedCount = verifiedAdapters.count { it.enabled }
+    val selectedCount = adapters.count { it.enabled }
 
     LaunchedEffect(repository, refreshTick) {
         val loaded = withContext(Dispatchers.IO) {
@@ -2467,14 +2465,6 @@ private fun DitLoraQuickControlsCard(
         }
         adapters = loaded.first
         useLoras = loaded.second
-    }
-
-    LaunchedEffect(status) {
-        val message = status
-        if (!message.isNullOrBlank()) {
-            kotlinx.coroutines.delay(4_000)
-            if (status == message) status = null
-        }
     }
 
     fun persist(updated: List<ManagedDitLora>) {
@@ -2494,10 +2484,6 @@ private fun DitLoraQuickControlsCard(
     }
 
     fun setMaster(enabled: Boolean) {
-        if (enabled && verifiedAdapters.isEmpty()) {
-            status = "Chưa có LoRA vượt qua kiểm thử ảnh thật và native tensor. Hãy kiểm tra trong chi tiết model trước."
-            return
-        }
         scope.launch {
             busy = true
             try {
@@ -2513,10 +2499,6 @@ private fun DitLoraQuickControlsCard(
     }
 
     fun toggleAdapter(adapter: ManagedDitLora, enabled: Boolean) {
-        if (!adapter.runtimeSupported || !adapter.runtimeVerified) {
-            status = "LoRA chưa vượt qua kiểm thử ảnh thật trên model này."
-            return
-        }
         if (adapter.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE) {
             status = adapter.compatibilityMessage
             return
@@ -2593,31 +2575,19 @@ private fun DitLoraQuickControlsCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("LoRA đã tải", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("$modelName · $enabledCount bật · $selectedCount PASS đang chọn / ${verifiedAdapters.size} PASS", style = MaterialTheme.typography.labelSmall,
+                    Text("$modelName · $selectedCount/${adapters.size} đang chọn", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy)
+                Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
             }
-            if (verifiedAdapters.isEmpty()) {
-                val pendingCount = adapters.size
+            if (adapters.isEmpty()) {
                 Text(
-                    if (pendingCount == 0) {
-                        "Chưa có LoRA đã vượt qua kiểm thử. Mở chi tiết model trong Quản lý model để nhập và chạy test ảnh thật."
-                    } else {
-                        "$pendingCount LoRA đang chờ kiểm thử hoặc chưa có mapping runtime. Chúng không được đưa vào Quick Settings."
-                    },
+                    "Chưa có LoRA trên thiết bị. Tải adapter trong Cài đặt → Quản lý LoRA.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                adapters.firstOrNull { !it.runtimeSupported }?.let { pending ->
-                    Text(
-                        pending.runtimeSupportMessage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
             } else {
-                verifiedAdapters.forEachIndexed { index, adapter ->
+                adapters.forEachIndexed { index, adapter ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(

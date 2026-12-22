@@ -1952,178 +1952,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /**
-     * Runs a real local image generation with exactly one candidate LoRA.
-     * Promotion requires a valid image plus complete native tensor coverage.
-     */
-    suspend fun testDitLoraRuntime(modelId: String, fileName: String): Result<Unit> {
-        if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
-            activeGenerationJob?.isActive == true) {
-            return Result.failure(IllegalStateException("Không thể kiểm thử LoRA khi model đang bận."))
-        }
-        val spec = ModelCatalogRegistry.findById(modelId)
-            ?: return Result.failure(IllegalArgumentException("Không tìm thấy model $modelId."))
-        if (spec.runtimeFamily != ModelRuntimeFamily.DIT_NPU) {
-            return Result.failure(IllegalArgumentException("LoRA test chỉ dành cho model DiT."))
-        }
-        val repository = DitLoraRepository(
-            modelDir = File(downloadManager.modelsRootDir, modelId),
-            sharedLoraDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
-        )
-        return try {
-            val verificationAdapters = withContext(Dispatchers.IO) {
-                repository.loadVerificationAdapters(fileName)
-            }
-            val verificationCandidate = verificationAdapters.first()
-            _statusBannerMessage.value = "Đang test $fileName trên $modelId: nạp adapter và các LoRA phụ bắt buộc, sau đó sinh ảnh cục bộ."
-            _isGenerating.value = true
-            _generationProgress.value = null
-            _loadingModelId.value = modelId
-
-            val verifyReport = withContext(Dispatchers.IO) {
-                downloadManager.verifyModelInstallationOnDisk(spec)
-            }
-            if (!verifyReport.isValid) {
-                throw IllegalStateException(
-                    verifyReport.failureReason ?: "Model chưa cài đủ file để chạy LoRA test."
-                )
-            }
-            val hardware = hardwareDetector.inspectDevice()
-            _hardwareProfile.value = hardware
-            val engine = engineOrchestrator.getEngineForModel(spec)
-            val preferredBackend = resolvePreferredBackend(appSettings.value.backendSelectionMode)
-            val loadResult = engineOrchestrator.ensureModelLoaded(spec, preferredBackend)
-            _loadingModelId.value = null
-            if (loadResult.isFailure) {
-                throw loadResult.exceptionOrNull()
-                    ?: IllegalStateException("Không nạp được model để kiểm thử LoRA.")
-            }
-            _loadedSession.value = loadResult.getOrNull()
-
-            val request = GenerationRequest(
-                model = spec,
-                prompt = "A single red ceramic vase on a wooden table, clean studio product photography, neutral background, sharp focus.",
-                width = 512,
-                height = 512,
-                steps = spec.parameterSpec.defaultSteps,
-                guidanceScale = spec.parameterSpec.defaultGuidanceScale,
-                seed = 42424242L,
-                sampler = spec.parameterSpec.defaultSampler,
-                qualityMode = "LoRA runtime verification",
-                loraVerificationFileName = fileName
-            )
-            EngineDiagnosticLogger.info(
-                "DitLoRATest",
-                "Start real inference test; model=$modelId; lora=$fileName; seed=42424242; size=512x512."
-            )
-            val result = engine.generateImage(request) { progress ->
-                _generationProgress.value = progress
-            }
-            if (result.isFailure) {
-                throw result.exceptionOrNull() ?: IllegalStateException("Inference test thất bại.")
-            }
-            val output = result.getOrThrow()
-            if (!output.imageFile.isFile || output.imageFile.length() <= 8L) {
-                throw IllegalStateException("Backend không tạo được ảnh đầu ra hợp lệ.")
-            }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(output.imageFile.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IllegalStateException("Ảnh test không giải mã được hoặc kích thước không hợp lệ.")
-            }
-            val receiptFile = File(
-                output.imageFile.parentFile,
-                output.imageFile.nameWithoutExtension + ".provenance.json"
-            )
-            if (!receiptFile.isFile) {
-                throw IllegalStateException("Thiếu inference receipt; không thể chứng minh LoRA đã được native áp dụng.")
-            }
-            val receipt = org.json.JSONObject(receiptFile.readText())
-            if (receipt.optString("model_id") != modelId) {
-                throw IllegalStateException("Inference receipt thuộc model khác; không thể xác minh LoRA.")
-            }
-            val imageSha256 = receipt.optString("image_sha256")
-            val actualImageSha256 = withContext(Dispatchers.IO) {
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                output.imageFile.inputStream().use { stream ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        digest.update(buffer, 0, count)
-                    }
-                }
-                digest.digest().joinToString("") { "%02x".format(it) }
-            }
-            if (!imageSha256.matches(Regex("(?i)^[0-9a-f]{64}$")) ||
-                !imageSha256.equals(actualImageSha256, ignoreCase = true)) {
-                throw IllegalStateException("SHA-256 ảnh đầu ra không khớp inference receipt.")
-            }
-            val loras = receipt.optJSONArray("loras")
-                ?: throw IllegalStateException("Inference receipt không có báo cáo LoRA.")
-            val nativeReports = (0 until loras.length()).mapNotNull { loras.optJSONObject(it) }
-            val verifiedResults = verificationAdapters.map { adapter ->
-                val report = nativeReports.firstOrNull { it.optString("file") == adapter.fileName }
-                    ?: throw IllegalStateException("Không có native tensor report cho ${adapter.fileName}.")
-                val counts = report.optJSONObject("native_tensor_counts")
-                    ?: throw IllegalStateException("Native không báo số tensor cho ${adapter.fileName}.")
-                val applied = counts.optInt("applied", 0)
-                val compatible = counts.optInt("compatible", 0)
-                val total = counts.optInt("total", 0)
-                val skipped = counts.optInt("skipped", 0)
-                val unmatched = report.optJSONArray("unmatched_tensor_names")?.length() ?: 0
-                if (report.optString("native_tensor_status") != "all_compatible_tensors_applied" ||
-                    !report.optBoolean("fully_applied", false) ||
-                    !report.optBoolean("runtime_inference_verified", false) ||
-                    applied <= 0 || applied != compatible || total != compatible ||
-                    skipped != 0 || unmatched != 0) {
-                    throw IllegalStateException(
-                        "LoRA ${adapter.fileName} không vượt qua tensor test: applied=$applied/$total, compatible=$compatible, skipped=$skipped, unmatched=$unmatched."
-                    )
-                }
-                adapter to Triple(applied, compatible, total)
-            }
-            withContext(Dispatchers.IO) {
-                verifiedResults.forEach { (adapter, stats) ->
-                    repository.markRuntimeVerified(
-                        adapter.fileName, imageSha256, stats.first, stats.second, 0,
-                        expectedAdapterSha256 = adapter.verifiedSha256
-                    )
-                }
-            }
-            val targetStats = verifiedResults.first { it.first.fileName == fileName }.second
-            val applied = targetStats.first
-            val compatible = targetStats.second
-            val total = targetStats.third
-            EngineDiagnosticLogger.info(
-                "DitLoRATest",
-                "PASS real inference; model=$modelId; loras=${verificationAdapters.joinToString { it.fileName }}; image=${output.imageFile.name}; targetTensors=$applied/$total; imageSha256=$imageSha256."
-            )
-            val companionCount = verificationAdapters.size - 1
-            _statusBannerMessage.value = if (companionCount > 0) {
-                "LoRA PASS: $fileName và $companionCount adapter phụ · $modelId · tensor native đầy đủ."
-            } else {
-                "LoRA PASS: $fileName · $modelId · native áp dụng $applied/$total tensor, không bỏ sót."
-            }
-            refreshDiagnosticLogs()
-            Result.success(Unit)
-        } catch (error: Exception) {
-            EngineDiagnosticLogger.error(
-                "DitLoRATest",
-                "FAIL real inference; model=$modelId; lora=$fileName; reason=${error.message}"
-            )
-            _statusBannerMessage.value = "LoRA FAIL: $fileName · $modelId · ${error.message ?: "không xác minh được native tensor"}"
-            refreshDiagnosticLogs()
-            Result.failure(error)
-        } finally {
-            _loadingModelId.value = null
-            _isGenerating.value = false
-            _generationProgress.value = null
-        }
-    }
-
-    /**
-     * Remove one shared DiT LoRA from every model's selection file and managed
-     * storage. This operation is blocked while image/model work is active.
+     * Remove one Qwen LoRA from app-managed storage and every Qwen model's
+     * selection file. This operation is blocked while image/model work is active.
      */
     suspend fun deleteLoraFromAppStorage(fileName: String): Result<Long> {
         if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
@@ -2131,10 +1961,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             return Result.failure(IllegalStateException("Không thể xóa LoRA khi model đang nạp, tạo ảnh hoặc upscale."))
         }
         return try {
-            val ditModels = ModelCatalogRegistry.allModels
-                .filter { it.runtimeFamily == ModelRuntimeFamily.DIT_NPU }
-            val primaryModel = ditModels.firstOrNull()
-                ?: return Result.failure(IllegalStateException("Không tìm thấy model DiT để quản lý thư viện LoRA."))
+            val qwenModels = ModelCatalogRegistry.allModels
+                .filter { it.localDreamBackendType == "qwen21" }
+            val primaryModel = qwenModels.firstOrNull()
+                ?: return Result.failure(IllegalStateException("Không tìm thấy model Qwen để quản lý thư viện LoRA."))
             val sharedDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
             val bytesFreed = withContext(Dispatchers.IO) {
                 DitLoraRepository(
