@@ -838,18 +838,6 @@ class LocalDreamImageSynthesizer(
             }
             val data = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             return parsePromptTokenCountResponse(data.toString())
-        } catch (error: Exception) {
-            if (loraSnapshot.isNotEmpty()) {
-                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
-                val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
-                    .ifBlank { "no native LoRA tensor evidence" }
-                EngineDiagnosticLogger.error(
-                    "DitLoRA",
-                    "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
-                        "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
-                )
-            }
-            throw error
         } finally {
             conn.disconnect()
         }
@@ -1350,6 +1338,19 @@ class LocalDreamImageSynthesizer(
                 memoryPeakMb = request.model.minRamMb,
                 engineDiagnosticLog = diagLog
             )
+        } catch (error: Exception) {
+            if (loraSnapshot.isNotEmpty()) {
+                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
+                val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
+                    .ifBlank { "no native LoRA tensor evidence" }
+                EngineDiagnosticLogger.error(
+                    "DitLoRA",
+                    "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
+                        "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
+                )
+            }
+            throw error
+        }
         } finally {
             conn.disconnect()
         }
