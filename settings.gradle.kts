@@ -1,4 +1,13 @@
 pluginManagement {
+  resolutionStrategy {
+    eachPlugin {
+      // Resolve the Kotlin Compose compiler implementation directly from Maven Central.
+      // This avoids relying on the Gradle Plugin Portal marker lookup during CI.
+      if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
+        useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
+      }
+    }
+  }
   repositories {
     google {
       content {
