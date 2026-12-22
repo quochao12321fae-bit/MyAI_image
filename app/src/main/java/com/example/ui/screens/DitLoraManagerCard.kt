@@ -469,7 +469,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File) 
                                         }
                                     }
                                 },
-                                enabled = !busy && adapterProfile.runtimeEnabled
+                                // Removing an obsolete adapter is safe even when runtime loading is disabled.
+                                enabled = !busy
                             ) {
                                 Text("Xóa")
                             }

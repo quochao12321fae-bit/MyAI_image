@@ -174,6 +174,8 @@ class DitLoraRepositoryTest {
     fun onlyRegisteredQwen21ModelsEnableTheDiTLoraRuntime() {
         assertTrue(DitLoraAdapterRegistry.forModel("qwen_image_2_1").runtimeEnabled)
         assertTrue(DitLoraAdapterRegistry.forModel("qwen_image_2_1_turbo").runtimeEnabled)
+        assertEquals("Qwen Image 2.1 Base", DitLoraAdapterRegistry.forModel("qwen_image_2_1").architectureLabel)
+        assertEquals("Qwen Image 2.1 Turbo", DitLoraAdapterRegistry.forModel("qwen_image_2_1_turbo").architectureLabel)
         assertFalse(DitLoraAdapterRegistry.forModel("flux2_klein_4b").runtimeEnabled)
         assertFalse(DitLoraAdapterRegistry.forModel("flux2_klein_9b").runtimeEnabled)
         assertFalse(DitLoraAdapterRegistry.forModel("flux3_image_klein").runtimeEnabled)
