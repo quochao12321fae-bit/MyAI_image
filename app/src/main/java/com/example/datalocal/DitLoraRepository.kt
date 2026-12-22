@@ -29,6 +29,7 @@ data class ManagedDitLora(
 
 /** Per-model private storage and validation for imported DiT LoRA adapters. */
 class DitLoraRepository(private val modelDir: File) {
+    private val modelAdapter = DitLoraAdapterRegistry.forModel(modelDir.name)
     private val loraDir = File(modelDir, "loras")
     private val configFile = File(loraDir, CONFIG_FILE_NAME)
 
@@ -70,7 +71,7 @@ class DitLoraRepository(private val modelDir: File) {
 
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
-        if (!isUseLoraEnabled()) return emptyList()
+        if (!modelAdapter.runtimeEnabled || !isUseLoraEnabled()) return emptyList()
         return list().filter { it.enabled }
     }
 
@@ -325,6 +326,7 @@ class DitLoraRepository(private val modelDir: File) {
     }
 
     internal fun validateSafetensorsLoraHeader(file: File) {
+        if (!modelAdapter.runtimeEnabled) throw IOException(modelAdapter.statusMessage)
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
@@ -382,8 +384,8 @@ class DitLoraRepository(private val modelDir: File) {
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_turbo")) {
-                throw IOException("LoRA Diffusers/PEFT này chỉ hỗ trợ họ model Qwen Image 2.1.")
+            if (DitLoraTensorFormat.QWEN_DIFFUSERS_PEFT !in modelAdapter.supportedFormats) {
+                throw IOException("Định dạng Diffusers/PEFT chưa được hỗ trợ cho ${modelAdapter.architectureLabel}.")
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
@@ -396,7 +398,7 @@ class DitLoraRepository(private val modelDir: File) {
             peftA.forEach { (base, downTensor) ->
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
-                val module = normalizeQwenPeftModule(base)
+                val module = modelAdapter.normalizePeftModule(base)
                 // stable-diffusion.cpp appends ".lora_down/.lora_up" to the
                 // complete base tensor name, including its ".weight" suffix.
                 // stable-diffusion.cpp looks up adapter tensors with a leading
@@ -419,6 +421,9 @@ class DitLoraRepository(private val modelDir: File) {
             return
         }
 
+        if (DitLoraTensorFormat.STABLE_DIFFUSION_CPP !in modelAdapter.supportedFormats) {
+            throw IOException("Định dạng LoRA native chưa được đăng ký cho ${modelAdapter.architectureLabel}.")
+        }
         if (nativeDown.isEmpty() || nativeDown.keys != nativeUp.keys) {
             throw IOException("LoRA phải có đủ cặp tensor lora_down/lora_up hoặc lora_A/lora_B.")
         }
@@ -435,15 +440,6 @@ class DitLoraRepository(private val modelDir: File) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
         rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
-    }
-
-    private fun normalizeQwenPeftModule(original: String): String {
-        var module = original.removePrefix("base_model.model.")
-        if (module.startsWith("transformer.")) module = module.removePrefix("transformer.")
-        if (!module.startsWith("transformer_blocks.") || module.contains('/') || module.contains("..")) {
-            throw IOException("Tensor PEFT không thuộc transformer Qwen Image 2.1: " + original)
-        }
-        return "model.diffusion_model." + module
     }
 
     private fun validatePeftAlphaShape(base: String, alphaTensor: JSONObject) {
