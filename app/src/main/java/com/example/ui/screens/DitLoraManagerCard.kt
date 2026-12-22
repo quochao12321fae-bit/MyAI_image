@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
@@ -443,10 +442,9 @@ fun DitLoraManagerCard(
     val progressFlow = remember(modelId) { MutableStateFlow<DitLoraDownloadProgress?>(null) }
     val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
-    val selectedCount = adapters.count { it.enabled && it.runtimeSupported && it.runtimeVerified }
-    val enabledAnatomyCount = adapters.count {
-        it.enabled && it.runtimeSupported && it.runtimeVerified && isAnatomyLoraFile(it.fileName)
-    }
+    val selectedCount = adapters.count { it.enabled }
+    val verifiedEnabledCount = adapters.count { it.enabled && it.runtimeSupported && it.runtimeVerified }
+    val enabledAnatomyCount = adapters.count { it.enabled && isAnatomyLoraFile(it.fileName) }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
@@ -461,7 +459,15 @@ fun DitLoraManagerCard(
         if (loaded.third.isNotEmpty()) {
             status = "Đã kiểm tra và kích hoạt lại LoRA giải phẫu đã cài từ phiên bản MyAI trước: " +
                 loaded.third.joinToString()
-            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+
+        }
+    }
+
+    LaunchedEffect(status) {
+        val message = status
+        if (!message.isNullOrBlank()) {
+            kotlinx.coroutines.delay(4_000)
+            if (status == message) status = null
         }
     }
 
@@ -482,14 +488,14 @@ fun DitLoraManagerCard(
                     repository.runtimeAdapterSupported()
                 }
                 status = if (runtimeSupported) {
-                    "Đã nhập $importedName cho $modelName ở trạng thái OFF. Hãy chạy Test ảnh thật và xác minh native tensor trước khi bật."
+                    "Đã nhập $importedName cho $modelName ở trạng thái OFF. Nhấn Test ảnh thật để xác minh native tensor trước khi bật."
                 } else {
-                    "Đã nhập $importedName vào thư viện của $modelName. Runtime LoRA đang khóa vì kiến trúc này chưa có mapping riêng được xác minh."
+                    "Đã nhập $importedName cho $modelName ở trạng thái OFF. Nhấn Test ảnh thật để dò mapping trên native; chưa PASS thì không được sử dụng."
                 }
-                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+
             } catch (error: Exception) {
                 status = error.message ?: "Không nhập được LoRA."
-                Toast.makeText(context, "Nhập LoRA thất bại: " + status, Toast.LENGTH_LONG).show()
+
             } finally {
                 busy = false
             }
@@ -599,7 +605,7 @@ fun DitLoraManagerCard(
                     }
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
-                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+
             } finally {
                 progressFlow.value = null
                 busy = false
@@ -694,7 +700,7 @@ fun DitLoraManagerCard(
                     }
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
-                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+
             } finally {
                 progressFlow.value = null
                 busy = false
@@ -1032,7 +1038,7 @@ fun DitLoraManagerCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Các adapter đã nạp", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        selectedCount.toString() + "/" + adapters.size + " adapter được chọn",
+                        "$selectedCount đang bật · $verifiedEnabledCount PASS · ${adapters.size} tổng",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1098,7 +1104,7 @@ fun DitLoraManagerCard(
                                             adapters.none { it.fileName.equals(qualityName, true) && it.enabled }) 2 else 1
                                         if (enablingIdNeedsQuality) {
                                             status = "Cần tải Q2.1_Quality_lora.safetensors trước khi bật Mayradai ID."
-                                        } else if (enabled && !adapter.enabled && selectedCount + extraSlots > 8) {
+                                        } else if (enabled && !adapter.enabled && verifiedEnabledCount + extraSlots > 8) {
                                             status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
                                         } else {
                                             val fusalFamily = setOf(
@@ -1151,37 +1157,46 @@ fun DitLoraManagerCard(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 when {
-                                    !adapter.runtimeSupported -> Text(
-                                        "Chưa có mapping runtime",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
                                     adapter.runtimeVerified -> Text(
-                                        "Đã test ảnh thật",
+                                        "PASS · Ảnh thật + toàn bộ tensor native",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    else -> OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true
-                                                try {
-                                                    val result = onVerifyLora(modelId, adapter.fileName)
-                                                    adapters = withContext(Dispatchers.IO) { repository.list() }
-                                                    status = if (result.isSuccess) {
-                                                        "PASS: ${adapter.fileName} đã tạo ảnh thật và native áp dụng đủ tensor."
-                                                    } else {
-                                                        "FAIL: ${result.exceptionOrNull()?.message ?: "LoRA chưa vượt qua test."}"
-                                                    }
-                                                } catch (error: Exception) {
-                                                    status = error.message ?: "LoRA test thất bại."
-                                                } finally {
-                                                    busy = false
+                                    adapter.runtimeSupported -> Text(
+                                        "Có runtime adapter · chờ test trên model này",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                    else -> Text(
+                                        "Mapping chưa PASS · test dò trực tiếp trên native",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            status = "Đang gửi prompt test và nạp ${adapter.fileName} vào $modelName…"
+                                            try {
+                                                val result = onVerifyLora(modelId, adapter.fileName)
+                                                adapters = withContext(Dispatchers.IO) { repository.list() }
+                                                status = if (result.isSuccess) {
+                                                    "PASS: ${adapter.fileName} đã tạo ảnh thật và native áp dụng đủ tensor."
+                                                } else {
+                                                    "FAIL: ${result.exceptionOrNull()?.message ?: "LoRA chưa vượt qua test."}"
                                                 }
+                                            } catch (error: Exception) {
+                                                status = error.message ?: "LoRA test thất bại."
+                                            } finally {
+                                                busy = false
                                             }
-                                        },
-                                        enabled = !busy && !isRuntimeBusy
-                                    ) { Text("Test ảnh thật") }
+                                        }
+                                    },
+                                    enabled = !busy && !isRuntimeBusy &&
+                                        adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE
+                                ) {
+                                    Text(if (adapter.runtimeVerified) "Test lại" else "Test ảnh thật")
                                 }
                                 OutlinedButton(
                                     onClick = {

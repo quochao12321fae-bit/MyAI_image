@@ -2458,6 +2458,7 @@ private fun DitLoraQuickControlsCard(
     var status by remember(modelId) { mutableStateOf<String?>(null) }
     var refreshTick by remember(modelId) { mutableIntStateOf(0) }
     val verifiedAdapters = adapters.filter { it.runtimeSupported && it.runtimeVerified }
+    val enabledCount = adapters.count { it.enabled }
     val selectedCount = verifiedAdapters.count { it.enabled }
 
     LaunchedEffect(repository, refreshTick) {
@@ -2466,6 +2467,14 @@ private fun DitLoraQuickControlsCard(
         }
         adapters = loaded.first
         useLoras = loaded.second
+    }
+
+    LaunchedEffect(status) {
+        val message = status
+        if (!message.isNullOrBlank()) {
+            kotlinx.coroutines.delay(4_000)
+            if (status == message) status = null
+        }
     }
 
     fun persist(updated: List<ManagedDitLora>) {
@@ -2584,7 +2593,7 @@ private fun DitLoraQuickControlsCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("LoRA đã tải", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("$modelName · $selectedCount/${verifiedAdapters.size} đã test đang chọn", style = MaterialTheme.typography.labelSmall,
+                    Text("$modelName · $enabledCount bật · $selectedCount PASS đang chọn / ${verifiedAdapters.size} PASS", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy)

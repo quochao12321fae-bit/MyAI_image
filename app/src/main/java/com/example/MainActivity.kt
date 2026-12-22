@@ -190,7 +190,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     // Auto-dismiss transient status notifications; changing the message restarts the timer.
     LaunchedEffect(statusBanner) {
         if (!statusBanner.isNullOrBlank()) {
-            delay(4_500)
+            delay(4_000)
             viewModel.dismissBanner()
         }
     }

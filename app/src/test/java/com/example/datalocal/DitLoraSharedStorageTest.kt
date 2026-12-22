@@ -630,7 +630,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun unverifiedQwenAdapterIsRejectedEvenWhenLegacySettingsSayEnabled() {
+    fun unverifiedLegacyEnabledAdapterIsSkippedWithoutBlockingBaseGeneration() {
         val root = createTempDir(prefix = "myai-unverified-lora-gate-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -649,9 +649,10 @@ class DitLoraSharedStorageTest {
                     .put(file.name, JSONObject().put("enabled", true).put("strength", 1.0))
                     .toString()
             )
-            val failure = runCatching { repository.loadActive() }.exceptionOrNull()
-            assertTrue(failure is java.io.IOException)
-            assertTrue(failure?.message.orEmpty().contains("chưa vượt qua inference test"))
+            assertTrue(
+                "A stale enabled flag must not prevent base image generation",
+                repository.loadActive().isEmpty()
+            )
         } finally {
             root.deleteRecursively()
         }
@@ -680,7 +681,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun nonQwenDitCanManageSafetensorsButCannotReachNativeRuntimeWithoutItsOwnAdapter() {
+    fun nonQwenDitCanProbeAndPromoteOnlyAfterExactNativeEvidence() {
         val root = createTempDir(prefix = "myai-dit-runtime-registry-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -693,6 +694,8 @@ class DitLoraSharedStorageTest {
             assertFalse(installed.runtimeSupported)
             assertFalse(installed.enabled)
             assertTrue(installed.runtimeSupportMessage.contains("Z-Image"))
+            assertTrue(com.example.datalocal.DitLoraAdapterRegistry.canProbe("z_image_turbo"))
+            assertFalse(com.example.datalocal.DitLoraAdapterRegistry.canProbe("unregistered_dit"))
             val assessments = repository.analyzeModelTargets(file.name)
             assertEquals(1, assessments.size)
             assertEquals("z_image_turbo", assessments.single().modelId)
@@ -704,9 +707,17 @@ class DitLoraSharedStorageTest {
                     .put(file.name, JSONObject().put("enabled", true).put("strength", 1.0))
                     .toString()
             )
-            val failure = runCatching { repository.loadActive() }.exceptionOrNull()
-            assertTrue(failure is java.io.IOException)
-            assertTrue(failure?.message.orEmpty().contains("chưa được bật"))
+            val candidate = repository.loadForRuntimeVerification(file.name)
+            assertEquals(file.name, candidate.fileName)
+            assertTrue(repository.loadActive().isEmpty())
+
+            markRuntimeVerified(repository, listOf(file.name))
+            val promoted = repository.list().single()
+            assertTrue(promoted.runtimeSupported)
+            assertTrue(promoted.runtimeVerified)
+            repository.save(listOf(promoted.copy(enabled = true)))
+            repository.setUseLoraEnabled(true)
+            assertEquals(listOf(file.name), repository.loadActive().map { it.fileName })
         } finally {
             root.deleteRecursively()
         }

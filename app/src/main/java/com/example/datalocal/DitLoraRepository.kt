@@ -107,6 +107,13 @@ class DitLoraRepository(
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
+                val storedVerifiedHash = settings?.optString("verified_sha256").orEmpty()
+                val exactRuntimePass = settings?.optBoolean("runtime_verified", false) == true &&
+                    storedVerifiedHash.matches(Regex("(?i)^[0-9a-f]{64}$")) &&
+                    sha256File(file).equals(storedVerifiedHash, ignoreCase = true) &&
+                    modelDir.name == settings?.optString("verified_model_id")
+                val runtimeSupportedForFile = architectureAdapter.runtimeEnabled ||
+                    (exactRuntimePass && settings?.optBoolean("runtime_supported", false) == true)
                 ManagedDitLora(
                     fileName = file.name,
                     enabled = savedEnabled &&
@@ -123,15 +130,11 @@ class DitLoraRepository(
                             "Tự tắt vì thiếu adapter bắt buộc của cặp LoRA."
                         else -> compatibility.second
                     },
-                    runtimeSupported = architectureAdapter.runtimeEnabled,
-                    runtimeSupportMessage = architectureAdapter.statusMessage,
-                    runtimeVerified = settings?.let { savedSettings ->
-                        val storedHash = savedSettings.optString("verified_sha256").orEmpty()
-                        savedSettings.optBoolean("runtime_verified", false) &&
-                            storedHash.matches(Regex("(?i)^[0-9a-f]{64}$")) &&
-                            sha256File(file).equals(storedHash, ignoreCase = true) &&
-                            modelDir.name == savedSettings.optString("verified_model_id")
-                    } ?: false,
+                    runtimeSupported = runtimeSupportedForFile,
+                    runtimeSupportMessage = if (exactRuntimePass && runtimeSupportedForFile && !architectureAdapter.runtimeEnabled) {
+                        "Đã xác minh native trên đúng model và đúng SHA-256 adapter."
+                    } else architectureAdapter.statusMessage,
+                    runtimeVerified = exactRuntimePass && runtimeSupportedForFile,
                     verifiedSha256 = settings?.optString("verified_sha256").orEmpty(),
                     verifiedImageSha256 = settings?.optString("verified_image_sha256").orEmpty(),
                     verifiedAtMs = settings?.optLong("verified_at_ms", 0L) ?: 0L,
@@ -151,7 +154,7 @@ class DitLoraRepository(
     /** Return one adapter for a controlled real-image inference test, bypassing only the user's OFF switches. */
     @Synchronized
     fun loadForRuntimeVerification(fileName: String, strength: Float = 1.0f): ManagedDitLora {
-        DitLoraAdapterRegistry.requireRuntime(modelDir.name)
+        DitLoraAdapterRegistry.requireProbe(modelDir.name)
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         val file = File(loraDir, fileName)
         if (!isInsideLoraDirectory(file) || !file.isFile) {
@@ -170,7 +173,8 @@ class DitLoraRepository(
             compatibilityStatus = compatibility.first,
             compatibilityMessage = compatibility.second,
             runtimeSupported = true,
-            runtimeSupportMessage = architectureAdapter.statusMessage
+            runtimeSupportMessage = architectureAdapter.statusMessage,
+            verifiedSha256 = sha256File(file)
         )
     }
 
@@ -181,9 +185,10 @@ class DitLoraRepository(
         imageSha256: String,
         appliedTensors: Int,
         compatibleTensors: Int,
-        skippedTensors: Int
+        skippedTensors: Int,
+        expectedAdapterSha256: String? = null
     ) {
-        DitLoraAdapterRegistry.requireRuntime(modelDir.name)
+        DitLoraAdapterRegistry.requireProbe(modelDir.name)
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         if (appliedTensors <= 0 || appliedTensors != compatibleTensors || skippedTensors != 0) {
             throw IOException("Từ chối xác minh LoRA: native tensor coverage không đầy đủ.")
@@ -196,11 +201,17 @@ class DitLoraRepository(
             throw IOException("Không tìm thấy LoRA cần xác minh.")
         }
         validateSafetensorsLoraHeader(file)
+        val currentAdapterSha256 = sha256File(file)
+        if (!expectedAdapterSha256.isNullOrBlank() &&
+            !currentAdapterSha256.equals(expectedAdapterSha256, ignoreCase = true)) {
+            throw IOException("Tệp LoRA đã thay đổi trong lúc test; kết quả không thể xác minh.")
+        }
         val payload = readSavedSettings()
         val item = payload.optJSONObject(fileName) ?: JSONObject()
         item.put("enabled", false)
+        item.put("runtime_supported", true)
         item.put("runtime_verified", true)
-        item.put("verified_sha256", sha256File(file))
+        item.put("verified_sha256", currentAdapterSha256)
         item.put("verified_image_sha256", imageSha256.lowercase())
         item.put("verified_at_ms", System.currentTimeMillis())
         item.put("verified_model_id", modelDir.name)
@@ -212,10 +223,16 @@ class DitLoraRepository(
     }
 
     @Synchronized
-    fun runtimeAdapterSupported(): Boolean = architectureAdapter.runtimeEnabled
+    fun runtimeAdapterSupported(): Boolean =
+        architectureAdapter.runtimeEnabled || list().any { it.runtimeSupported && it.runtimeVerified }
 
     @Synchronized
-    fun runtimeAdapterStatus(): String = architectureAdapter.statusMessage
+    fun runtimeAdapterStatus(): String {
+        val promoted = list().firstOrNull { it.runtimeSupported && it.runtimeVerified }
+        return if (promoted != null && !architectureAdapter.runtimeEnabled) {
+            "Đã xác minh mapping native trên ${modelDir.name} bằng inference thật."
+        } else architectureAdapter.statusMessage
+    }
 
     @Synchronized
     fun setUseLoraEnabled(enabled: Boolean) {
@@ -248,16 +265,10 @@ class DitLoraRepository(
     @Synchronized
     fun loadActive(): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
-        val active = list().filter { it.enabled && it.strength > 0.0f }
-        if (active.isNotEmpty()) {
-            DitLoraAdapterRegistry.requireRuntime(modelDir.name)
-            val unverified = active.firstOrNull { !it.runtimeVerified }
-            if (unverified != null) {
-                throw IOException(
-                    "LoRA ${unverified.fileName} chưa vượt qua inference test trên ${modelDir.name}. " +
-                        "Chỉ LoRA có ảnh đầu ra hợp lệ và native tensor coverage đầy đủ mới được nạp."
-                )
-            }
+        // Legacy or stale enabled flags must not block plain image generation.
+        // Only adapters proven on this exact model and exact file bytes reach native.
+        val active = list().filter {
+            it.enabled && it.strength > 0.0f && it.runtimeSupported && it.runtimeVerified
         }
         // The native DiT ABI and upstream engine accept at most eight adapters.
         // Enforce the same limit here so users get an actionable error before
@@ -364,6 +375,7 @@ class DitLoraRepository(
                 payload.put(item.fileName, JSONObject()
                     .put("enabled", item.enabled && item.runtimeSupported && item.runtimeVerified && dependencyReady)
                     .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble())
+                    .put("runtime_supported", item.runtimeSupported)
                     .put("runtime_verified", item.runtimeVerified && item.runtimeSupported)
                     .put("verified_sha256", item.verifiedSha256)
                     .put("verified_image_sha256", item.verifiedImageSha256)

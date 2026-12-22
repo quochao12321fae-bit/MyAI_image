@@ -41,35 +41,35 @@ private class Flux2Klein4BAdapter : PendingDitLoraAdapter() {
     override val modelIds = setOf("flux2_klein_4b")
     override val architectureLabel = "FLUX.2 Klein 4B"
     override val statusMessage =
-        "Runtime LoRA đang khóa: cần mapping tensor/shape riêng cho FLUX.2 Klein 4B và kiểm thử ảnh thật."
+        "Mapping FLUX.2 Klein 4B chưa được xác minh. Nhấn Test ảnh thật để dò tensor native trên đúng checkpoint; chỉ PASS đầy đủ mới được dùng."
 }
 
 private class Flux2Klein9BAdapter : PendingDitLoraAdapter() {
     override val modelIds = setOf("flux2_klein_9b")
     override val architectureLabel = "FLUX.2 Klein 9B"
     override val statusMessage =
-        "Runtime LoRA đang khóa: không dùng lại mapping Klein 4B cho checkpoint 9B nếu chưa xác minh tensor/shape."
+        "Mapping FLUX.2 Klein 9B chưa được xác minh riêng. Nhấn Test ảnh thật để dò tensor trên checkpoint 9B; không dùng mapping 4B thay thế."
 }
 
 private class Flux3KleinAdapter : PendingDitLoraAdapter() {
     override val modelIds = setOf("flux3_image_klein")
     override val architectureLabel = "FLUX.3 Image Klein"
     override val statusMessage =
-        "Runtime LoRA đang khóa: FLUX.3 cần mapping transformer riêng và kiểm thử inference trên đúng checkpoint."
+        "Mapping FLUX.3 chưa được xác minh. Có thể chạy Test ảnh thật để kiểm tra tensor trên đúng checkpoint; chưa PASS thì không được dùng."
 }
 
 private class ZImageTurboAdapter : PendingDitLoraAdapter() {
     override val modelIds = setOf("z_image_turbo")
     override val architectureLabel = "Z-Image Turbo"
     override val statusMessage =
-        "Runtime LoRA đang khóa: cần xác minh namespace transformer, block mapping và shape riêng của Z-Image Turbo."
+        "Mapping Z-Image Turbo chưa được xác minh. Nhấn Test ảnh thật để kiểm tra namespace/block/shape bằng native trên đúng model; chỉ PASS đầy đủ mới được dùng."
 }
 
 private class Krea2TurboAdapter : PendingDitLoraAdapter() {
     override val modelIds = setOf("krea_2_turbo")
     override val architectureLabel = "Krea 2 Turbo"
     override val statusMessage =
-        "Runtime LoRA đang khóa: cần xác minh mapping các expert/MoE và shape riêng của Krea 2 Turbo."
+        "Mapping Krea 2 Turbo chưa được xác minh. Nhấn Test ảnh thật để kiểm tra expert/MoE và shape bằng native; chỉ PASS đầy đủ mới được dùng."
 }
 
 private class UnknownDitLoraAdapter : PendingDitLoraAdapter() {
@@ -90,6 +90,16 @@ object DitLoraAdapterRegistry {
         adapters.firstOrNull { modelId in it.modelIds } ?: unknownAdapter
 
     fun supportsRuntime(modelId: String): Boolean = forModel(modelId).runtimeEnabled
+
+    /** Probe is allowed only for architectures explicitly registered in this app. */
+    fun canProbe(modelId: String): Boolean = adapters.any { modelId in it.modelIds }
+
+    fun requireProbe(modelId: String) {
+        if (!canProbe(modelId)) {
+            val adapter = forModel(modelId)
+            throw IOException("Không có probe contract cho ${adapter.architectureLabel}: ${adapter.statusMessage}")
+        }
+    }
 
     fun statusMessage(modelId: String): String = forModel(modelId).statusMessage
 

@@ -1970,7 +1970,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             sharedLoraDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
         )
         return try {
-            withContext(Dispatchers.IO) { repository.loadForRuntimeVerification(fileName) }
+            val verificationCandidate = withContext(Dispatchers.IO) {
+                repository.loadForRuntimeVerification(fileName)
+            }
+            _statusBannerMessage.value = "Đang test $fileName trên $modelId: nạp LoRA và sinh ảnh cục bộ."
             _isGenerating.value = true
             _generationProgress.value = null
             _loadingModelId.value = modelId
@@ -2034,7 +2037,26 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 throw IllegalStateException("Thiếu inference receipt; không thể chứng minh LoRA đã được native áp dụng.")
             }
             val receipt = org.json.JSONObject(receiptFile.readText())
+            if (receipt.optString("model_id") != modelId) {
+                throw IllegalStateException("Inference receipt thuộc model khác; không thể xác minh LoRA.")
+            }
             val imageSha256 = receipt.optString("image_sha256")
+            val actualImageSha256 = withContext(Dispatchers.IO) {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                output.imageFile.inputStream().use { stream ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            if (!imageSha256.matches(Regex("(?i)^[0-9a-f]{64}$")) ||
+                !imageSha256.equals(actualImageSha256, ignoreCase = true)) {
+                throw IllegalStateException("SHA-256 ảnh đầu ra không khớp inference receipt.")
+            }
             val loras = receipt.optJSONArray("loras")
                 ?: throw IllegalStateException("Inference receipt không có báo cáo LoRA.")
             val report = (0 until loras.length())
@@ -2045,21 +2067,29 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 ?: throw IllegalStateException("Native không báo số tensor cho $fileName.")
             val applied = counts.optInt("applied", 0)
             val compatible = counts.optInt("compatible", 0)
+            val total = counts.optInt("total", 0)
             val skipped = counts.optInt("skipped", 0)
+            val unmatched = report.optJSONArray("unmatched_tensor_names")?.length() ?: 0
             if (report.optString("native_tensor_status") != "all_compatible_tensors_applied" ||
                 !report.optBoolean("fully_applied", false) ||
-                applied <= 0 || applied != compatible || skipped != 0) {
+                !report.optBoolean("runtime_inference_verified", false) ||
+                applied <= 0 || applied != compatible || total != compatible ||
+                skipped != 0 || unmatched != 0) {
                 throw IllegalStateException(
-                    "LoRA không vượt qua tensor test: applied=$applied/$compatible, skipped=$skipped."
+                    "LoRA không vượt qua tensor test: applied=$applied/$total, compatible=$compatible, skipped=$skipped, unmatched=$unmatched."
                 )
             }
             withContext(Dispatchers.IO) {
-                repository.markRuntimeVerified(fileName, imageSha256, applied, compatible, skipped)
+                repository.markRuntimeVerified(
+                    fileName, imageSha256, applied, compatible, skipped,
+                    expectedAdapterSha256 = verificationCandidate.verifiedSha256
+                )
             }
             EngineDiagnosticLogger.info(
                 "DitLoRATest",
-                "PASS real inference; model=$modelId; lora=$fileName; image=${output.imageFile.name}; tensors=$applied/$compatible; imageSha256=$imageSha256."
+                "PASS real inference; model=$modelId; lora=$fileName; image=${output.imageFile.name}; tensors=$applied/$total; imageSha256=$imageSha256."
             )
+            _statusBannerMessage.value = "LoRA PASS: $fileName · $modelId · native áp dụng $applied/$total tensor, không bỏ sót."
             refreshDiagnosticLogs()
             Result.success(Unit)
         } catch (error: Exception) {
@@ -2067,6 +2097,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 "DitLoRATest",
                 "FAIL real inference; model=$modelId; lora=$fileName; reason=${error.message}"
             )
+            _statusBannerMessage.value = "LoRA FAIL: $fileName · $modelId · ${error.message ?: "không xác minh được native tensor"}"
             refreshDiagnosticLogs()
             Result.failure(error)
         } finally {
