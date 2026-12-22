@@ -907,8 +907,10 @@ object ModelCatalogRegistry {
                     supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
                     defaultWidth = 1024,
                     defaultHeight = 1024,
-                    minSteps = 1,
-                    maxSteps = 25,
+                    // This checkpoint is specifically distilled for 8-step inference.
+                    // Do not expose 1–25 step values as though they were validated settings.
+                    minSteps = 8,
+                    maxSteps = 8,
                     defaultSteps = 8,
                     minGuidanceScale = 1.0f,
                     maxGuidanceScale = 5.0f,
