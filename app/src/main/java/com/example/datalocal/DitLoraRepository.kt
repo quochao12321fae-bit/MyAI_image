@@ -647,7 +647,7 @@ class DitLoraRepository(
         when (canonicalAnatomyFileName(file.name)) {
             "nsfw_qwen_21.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "f23gg / TheseAlpacas: Qwen Image 2.1 Base בלבד. MyAI áp dụng recipe 25+ bước, CFG 1.0, ER-SDE + Beta. Vẫn cần native tensor coverage và A/B trên thiết bị; recipe không chứng minh adapter đã áp dụng đủ tensor."
+                    "f23gg / TheseAlpacas: Qwen Image 2.1 Base. MyAI áp dụng recipe 25+ bước, CFG 1.0, ER-SDE + Beta. Vẫn cần native tensor coverage và A/B trên thiết bị; recipe không chứng minh adapter đã áp dụng đủ tensor."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "F23G được công bố cho Qwen Image 2.1 Base; không bật trên Turbo hoặc checkpoint khác."
             }
