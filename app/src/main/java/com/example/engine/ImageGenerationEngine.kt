@@ -65,6 +65,16 @@ data class ImageEditRequest(
     val inpaintMaskNormalizedRect: RectF? = null // Normalized [0..1] region for INPAINT_MASK
 )
 
+data class LoraApplicationReport(
+    val fileName: String,
+    val requestedWeight: Float,
+    val appliedTensors: Int,
+    val compatibleTensors: Int,
+    val skippedIncompatibleTensors: Int,
+    val totalTensors: Int,
+    val nativeReportAvailable: Boolean
+)
+
 data class GenerationOutput(
     val imageFile: File,
     val thumbnailFile: File,
@@ -77,7 +87,8 @@ data class GenerationOutput(
     val backendUsed: ComputeBackend,
     val durationMs: Long,
     val memoryPeakMb: Int,
-    val engineDiagnosticLog: String
+    val engineDiagnosticLog: String,
+    val loraApplicationReports: List<LoraApplicationReport> = emptyList()
 )
 
 interface ImageGenerationEngine {
