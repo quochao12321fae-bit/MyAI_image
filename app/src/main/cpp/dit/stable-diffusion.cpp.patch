@@ -5,7 +5,7 @@ index 8f585ba..6909a9c 100644
 @@ -32,6 +32,11 @@ public:
          if (vae_downsample) {
              auto conv = std::dynamic_pointer_cast<Conv2d>(blocks["conv"]);
-
+ 
 +            // Keep this conv on the direct kernel when possible: accelerated
 +            // backends may store its weight in a layout only that kernel reads.
 +            if (ggml_tensor* out = conv->try_forward_downsample2(ctx, x)) {
@@ -29,7 +29,7 @@ index d05f88b..ea99966 100644
 @@ -505,6 +506,44 @@ public:
          return try_forward_upscale(ctx, x, upscale_factor) != nullptr;
      }
-
+ 
 +    // Stride-2, unpadded 3x3 conv applied to x after a (0,1,0,1) zero pad, as
 +    // in the VAE encoder downsample. The HMX direct kernel only runs stride 1,
 +    // so compute the stride-1, pad-1 conv of the unpadded x and keep odd
@@ -73,7 +73,7 @@ index d05f88b..ea99966 100644
                                           ggml_tensor* residual,
 @@ -515,6 +554,28 @@ public:
      }
-
+ 
  private:
 +    // Hexagon repacks eligible F16 1x1/3x3 weights into the HMX tile layout at
 +    // upload time, and only the direct conv kernel reads that layout. A fallback
@@ -116,14 +116,14 @@ diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
                             const sd_img_gen_params_t* params,
                             sd_image_t** images_out,
                             int* num_images_out) {
-     if (images_out != nullptr)
-         *images_out = nullptr;
-     if (num_images_out != nullptr)
-         *num_images_out = 0;
-     if (sd_ctx == nullptr || sd_ctx->sd == nullptr || params == nullptr) {
-         return false;
-     }
-     StableDiffusionGGML::ExecutionScope execution(*sd_ctx->sd);
+    if (images_out != nullptr)
+        *images_out = nullptr;
+    if (num_images_out != nullptr)
+        *num_images_out = 0;
+    if (sd_ctx == nullptr || sd_ctx->sd == nullptr || params == nullptr) {
+        return false;
+    }
+    StableDiffusionGGML::ExecutionScope execution(*sd_ctx->sd);
 -    return execution.ready && sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
 +    if (!execution.ready) return false;
 +    const bool generated = sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
