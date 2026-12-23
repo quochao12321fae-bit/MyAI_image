@@ -39,7 +39,8 @@ private data class ImportedAbyssPart(
 fun TransformerLabScreen(
     modelsRootDir: File,
     onOpenDrawer: () -> Unit,
-    onGoBack: () -> Unit
+    onGoBack: () -> Unit,
+    onReloadModel: (String) -> Unit
 ) {
     BackHandler(onBack = onGoBack)
     val context = LocalContext.current
@@ -170,6 +171,11 @@ fun TransformerLabScreen(
                                 }) { Text("Áp dụng thay thế") }
                             }
                             if (part?.active == true) {
+                                Button(onClick = {
+                                    message = "Đang nạp lại " + (model?.displayName ?: modelId) +
+                                        " để kiểm tra component bằng native backend..."
+                                    onReloadModel(modelId)
+                                }) { Text("Nạp lại & kiểm tra") }
                                 OutlinedButton(onClick = {
                                     AbyssComponentRuntime.deactivateComponent(context, modelId, spec.slot)
                                     val updated = part.copy(active = false)
