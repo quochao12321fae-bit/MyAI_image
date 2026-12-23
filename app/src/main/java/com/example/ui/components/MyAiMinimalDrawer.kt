@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.datalocal.ConversationEntity
+import com.example.ui.theme.myAiInputContainerColor
 import com.example.ui.theme.MyAiErrorRed
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
@@ -535,7 +536,7 @@ private fun DrawerSearchField(
     val hasQuery = value.isNotBlank()
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = myAiInputContainerColor(),
         border = BorderStroke(
             width = 1.dp,
             color = if (hasQuery) myAiAccentColor() else MaterialTheme.colorScheme.outline
