@@ -20,7 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.MyAiEmptyStateCard
 import com.example.ui.components.MyAiTopBar
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
+import com.example.ui.theme.myAiAccentColor
 import com.example.ui.uiCopy
 
 /** Explicitly honest feature pages: the application has no scheduler or plugin installer yet. */
@@ -78,7 +79,7 @@ fun MyAiFeatureStatusScreen(
                         OutlinedButton(
                             onClick = onGoSettings,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MyAiChampagneGold)
+                            border = BorderStroke(1.dp, myAiAccentColor())
                         ) {
                             Text(uiCopy(language, "Mở cài đặt", "Open Settings", "打开设置"))
                         }
