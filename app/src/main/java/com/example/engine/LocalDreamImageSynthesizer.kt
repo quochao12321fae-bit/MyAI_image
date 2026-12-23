@@ -327,6 +327,25 @@ class LocalDreamImageSynthesizer(
         if (!outputThumbsDir.exists()) outputThumbsDir.mkdirs()
     }
 
+    /**
+     * A model ID match alone is insufficient after the Component Laboratory
+     * changes the active overlay. Only reuse a live native session when its
+     * exact runtime directory matches the profile currently selected in ABYSS.
+     */
+    fun isCurrentSessionUsingSelectedProfile(model: AiModelSpec, baseModelDir: File): Boolean {
+        val current = activeBackendSession ?: return false
+        val expected = runCatching {
+            appContext?.let {
+                AbyssComponentRuntime.expectedRuntimeDirectory(it, model, baseModelDir)
+            } ?: baseModelDir
+        }.getOrNull() ?: return false
+        return current.modelId == model.id &&
+            current.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
+            runCatching { current.modelDir.canonicalPath == expected.canonicalPath }.getOrDefault(false) &&
+            embeddedProcess?.isAlive == true &&
+            pingHealthEndpoint(current.endpointPort)
+    }
+
     suspend fun startOrVerifyBackendSession(
         model: AiModelSpec,
         localModelDir: File,
