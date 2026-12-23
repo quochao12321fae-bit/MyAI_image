@@ -1,0 +1,319 @@
+package com.example.modelcatalog
+
+import android.content.Context
+import android.system.Os
+import org.json.JSONObject
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+
+data class AbyssRuntimeOverlay(
+    val directory: File,
+    val replacements: Map<String, String>
+)
+
+/**
+ * Creates isolated runtime model directories. The installed model directory is
+ * never modified: untouched files are symlinked from the original directory.
+ */
+object AbyssComponentRuntime {
+    private const val PREFS = "abyss_component_profiles"
+    private const val MAX_HEADER = 64L * 1024L * 1024L
+
+    fun activateImportedComponent(context: Context, model: AiModelSpec, slot: ModelComponentSlot): Result<Unit> =
+        runCatching {
+            val target = ModelComponentCatalog.targetFileName(model, slot)
+                ?: error("Thành phần " + slot.label + " không có file runtime trong model này.")
+            val item = readItem(context, model.id, slot) ?: error("Chưa có tệp nhập cho " + slot.label + ".")
+            val source = verifySource(context, model.id, item)
+            require(source.extension.equals(File(target).extension, true)) {
+                "Sai định dạng cho " + slot.label + ": cần ." + File(target).extension +
+                    ", nhận ." + source.extension + "."
+            }
+            validateFile(source, target)
+            item.put("active", true)
+            saveItem(context, model.id, slot, item)
+        }
+
+    fun deactivateComponent(context: Context, modelId: String, slot: ModelComponentSlot) {
+        val item = readItem(context, modelId, slot) ?: return
+        item.put("active", false)
+        saveItem(context, modelId, slot, item)
+    }
+
+    fun deactivateAll(context: Context, modelId: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = runCatching { JSONObject(prefs.getString(modelId, null) ?: "{}") }
+            .getOrDefault(JSONObject())
+        ModelComponentSlot.entries.forEach { root.optJSONObject(it.name)?.put("active", false) }
+        prefs.edit().putString(modelId, root.toString()).apply()
+    }
+
+    fun prepareRuntimeDirectory(context: Context, model: AiModelSpec, baseDir: File): Result<AbyssRuntimeOverlay> =
+        runCatching {
+            require(baseDir.isDirectory) { "Không tìm thấy thư mục model gốc: " + baseDir.absolutePath }
+            val profile = readProfile(context, model.id)
+            val replacements = linkedMapOf<String, File>()
+            val displayNames = linkedMapOf<String, String>()
+
+            ModelComponentSlot.entries.forEach { slot ->
+                val item = profile.optJSONObject(slot.name) ?: return@forEach
+                if (!item.optBoolean("active", false)) return@forEach
+                val target = ModelComponentCatalog.targetFileName(model, slot)
+                    ?: error("Hồ sơ đang bật " + slot.label + ", nhưng model không có slot này.")
+                val original = File(baseDir, target)
+                require(original.isFile) { "Thiếu component gốc " + target + " để đối chiếu." }
+                val source = verifySource(context, model.id, item)
+                require(source.extension.equals(original.extension, true)) {
+                    "Sai định dạng component " + slot.label + ": " + source.name +
+                        " không thay thế được " + original.name + "."
+                }
+                validateAgainstBase(source, original, model, slot)
+                replacements[target] = source
+                displayNames[target] = source.name
+            }
+
+            if (replacements.isEmpty()) return@runCatching AbyssRuntimeOverlay(baseDir, emptyMap())
+
+            val signature = buildString {
+                append(model.id)
+                replacements.toSortedMap().forEach { (target, file) ->
+                    append('|').append(target).append('=').append(sha256(file))
+                }
+            }
+            val fingerprint = sha256(signature.toByteArray()).take(20)
+            val overlayDir = File(context.filesDir, "abyss/runtime/" + model.id + "/" + fingerprint)
+
+            if (!overlayDir.isDirectory) {
+                check(overlayDir.mkdirs() || overlayDir.isDirectory) {
+                    "Không tạo được thư mục runtime thay thế."
+                }
+                try {
+                    val files = baseDir.listFiles() ?: error("Không đọc được danh sách file model gốc.")
+                    files.forEach { original ->
+                        val source = replacements[original.name] ?: original
+                        Os.symlink(source.absolutePath, File(overlayDir, original.name).absolutePath)
+                    }
+                    replacements.keys.forEach { name ->
+                        require(File(overlayDir, name).exists()) { "Không ánh xạ được file runtime " + name + "." }
+                    }
+                } catch (error: Throwable) {
+                    overlayDir.deleteRecursively()
+                    throw error
+                }
+            } else {
+                replacements.forEach { (name, source) ->
+                    val link = File(overlayDir, name)
+                    require(link.exists() && link.canonicalFile == source.canonicalFile) {
+                        "Ánh xạ runtime " + name + " không còn khớp hồ sơ đã chọn."
+                    }
+                }
+            }
+            AbyssRuntimeOverlay(overlayDir, displayNames)
+        }
+
+    private fun readProfile(context: Context, modelId: String): JSONObject {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(modelId, null) ?: "{}"
+        return JSONObject(raw)
+    }
+
+    private fun readItem(context: Context, modelId: String, slot: ModelComponentSlot): JSONObject? =
+        readProfile(context, modelId).optJSONObject(slot.name)
+
+    private fun saveItem(context: Context, modelId: String, slot: ModelComponentSlot, item: JSONObject) {
+        val root = readProfile(context, modelId)
+        root.put(slot.name, item)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(modelId, root.toString()).apply()
+    }
+
+    private fun verifySource(context: Context, modelId: String, item: JSONObject): File {
+        val source = File(item.getString("path")).canonicalFile
+        val safeRoot = File(context.filesDir, "abyss/components/" + modelId).canonicalFile
+        require(source.path.startsWith(safeRoot.path + File.separator)) {
+            "Component nằm ngoài vùng lưu trữ riêng của ABYSS."
+        }
+        require(source.isFile && source.length() > 0L) { "Không tìm thấy tệp component đã nhập." }
+        require(item.optLong("bytes", -1L) == source.length()) {
+            "Kích thước file component đã thay đổi sau khi nhập."
+        }
+        val expectedHash = item.optString("sha256")
+        require(expectedHash.matches(Regex("[0-9a-fA-F]{64}")) && sha256(source).equals(expectedHash, true)) {
+            "SHA-256 không khớp; ABYSS từ chối nạp file."
+        }
+        return source
+    }
+
+    private fun validateFile(file: File, targetName: String) {
+        require(file.isFile && file.length() >= 512L) { "File component rỗng hoặc quá nhỏ." }
+        when (File(targetName).extension.lowercase()) {
+            "safetensors" -> readSafeTensorShapes(file)
+            "gguf" -> readGgufHeader(file)
+            "json" -> {
+                val root = JSONObject(file.readText(Charsets.UTF_8))
+                require(root.optJSONObject("model")?.optJSONObject("vocab")?.length()?.let { it > 0 } == true) {
+                    "JSON không chứa vocabulary tokenizer hợp lệ."
+                }
+            }
+            "mnn", "bin" -> Unit // Native backend startup performs the graph/context validation.
+            else -> error("ABYSS chưa hỗ trợ định dạng ." + File(targetName).extension + ".")
+        }
+    }
+
+    private fun validateAgainstBase(candidate: File, original: File, model: AiModelSpec, slot: ModelComponentSlot) {
+        val minimum = model.requiredWeightFiles.firstOrNull { it.fileName == original.name }
+            ?.minValidSizeBytes?.coerceAtLeast(1L) ?: 1L
+        require(candidate.length() >= minimum) {
+            "File thay thế cho " + slot.label + " nhỏ hơn giới hạn tối thiểu của component gốc."
+        }
+        validateFile(candidate, original.name)
+        when (original.extension.lowercase()) {
+            "safetensors" -> require(readSafeTensorShapes(candidate) == readSafeTensorShapes(original)) {
+                "Sai component " + slot.label + ": tên tensor hoặc shape không trùng model gốc."
+            }
+            "gguf" -> {
+                val base = readGgufHeader(original)
+                val replacement = readGgufHeader(candidate)
+                require(base.version == replacement.version && base.tensorCount == replacement.tensorCount) {
+                    "GGUF không cùng cấu trúc: model gốc có " + base.tensorCount +
+                        " tensor, file mới có " + replacement.tensorCount + "."
+                }
+                require(base.architecture == null || base.architecture == replacement.architecture) {
+                    "Sai kiến trúc GGUF: cần " + base.architecture + ", nhận " +
+                        (replacement.architecture ?: "không xác định") + "."
+                }
+            }
+            "json" -> require(readTokenizerVocab(candidate) == readTokenizerVocab(original)) {
+                "Tokenizer có vocabulary/token ID khác model gốc; từ chối thay thế."
+            }
+        }
+    }
+
+    private fun readSafeTensorShapes(file: File): Map<String, List<Int>> {
+        RandomAccessFile(file, "r").use { raf ->
+            require(raf.length() >= 10L) { "Safetensors header quá ngắn." }
+            val prefix = ByteArray(8)
+            raf.readFully(prefix)
+            val size = ByteBuffer.wrap(prefix).order(ByteOrder.LITTLE_ENDIAN).long
+            require(size in 2L..MAX_HEADER && 8L + size < raf.length()) { "Safetensors header size không hợp lệ." }
+            val bytes = ByteArray(size.toInt())
+            raf.readFully(bytes)
+            val json = JSONObject(String(bytes, StandardCharsets.UTF_8))
+            val result = sortedMapOf<String, List<Int>>()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (key == "__metadata__") continue
+                val tensor = json.optJSONObject(key) ?: error("Tensor " + key + " không hợp lệ.")
+                val shape = tensor.optJSONArray("shape") ?: error("Tensor " + key + " thiếu shape.")
+                val offsets = tensor.optJSONArray("data_offsets") ?: error("Tensor " + key + " thiếu data_offsets.")
+                require(shape.length() in 1..16 && offsets.length() == 2) { "Tensor " + key + " có header sai." }
+                val dims = (0 until shape.length()).map { shape.getInt(it) }
+                require(dims.all { it > 0 }) { "Tensor " + key + " có shape không hợp lệ." }
+                result[key] = dims
+            }
+            require(result.isNotEmpty()) { "Safetensors không chứa tensor." }
+            return result
+        }
+    }
+
+    private data class GgufHeader(val version: Int, val tensorCount: Long, val architecture: String?)
+
+    private fun readGgufHeader(file: File): GgufHeader {
+        RandomAccessFile(file, "r").use { raf ->
+            require(raf.length() >= 24L) { "GGUF header quá ngắn." }
+            val magic = ByteArray(4)
+            raf.readFully(magic)
+            require(String(magic, StandardCharsets.US_ASCII) == "GGUF") { "Sai magic header: file không phải GGUF." }
+            val bytes = ByteArray(20)
+            raf.readFully(bytes)
+            val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val version = header.int
+            val tensors = header.long
+            val metadata = header.long
+            require(version in 2..3 && tensors in 1L..10_000_000L && metadata in 0L..1_000_000L) {
+                "GGUF version hoặc số lượng tensor/metadata không hợp lệ."
+            }
+            var architecture: String? = null
+            repeat(metadata.toInt()) {
+                val key = readGgufString(raf)
+                val typeBytes = ByteArray(4)
+                raf.readFully(typeBytes)
+                val type = ByteBuffer.wrap(typeBytes).order(ByteOrder.LITTLE_ENDIAN).int
+                if (key == "general.architecture" && type == 8) architecture = readGgufString(raf)
+                else skipGgufValue(raf, type, 0)
+            }
+            return GgufHeader(version, tensors, architecture)
+        }
+    }
+
+    private fun readGgufString(raf: RandomAccessFile): String {
+        val bytes = ByteArray(8)
+        raf.readFully(bytes)
+        val length = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).long
+        require(length in 0L..MAX_HEADER && length <= raf.length() - raf.filePointer) {
+            "GGUF string length không hợp lệ."
+        }
+        val value = ByteArray(length.toInt())
+        raf.readFully(value)
+        return String(value, StandardCharsets.UTF_8)
+    }
+
+    private fun skipGgufValue(raf: RandomAccessFile, type: Int, depth: Int) {
+        require(depth <= 2) { "GGUF metadata array lồng nhau không hợp lệ." }
+        val byteCount = when (type) {
+            0, 1, 7 -> 1L
+            2, 3 -> 2L
+            4, 5, 6 -> 4L
+            10, 11, 12 -> 8L
+            8 -> { readGgufString(raf); 0L }
+            9 -> {
+                val header = ByteArray(12)
+                raf.readFully(header)
+                val buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+                val elementType = buffer.int
+                val count = buffer.long
+                require(count in 0L..10_000_000L) { "GGUF metadata array quá lớn." }
+                repeat(count.toInt()) { skipGgufValue(raf, elementType, depth + 1) }
+                0L
+            }
+            else -> error("GGUF metadata type " + type + " chưa được hỗ trợ.")
+        }
+        if (byteCount > 0L) {
+            require(raf.filePointer + byteCount <= raf.length()) { "GGUF metadata bị cắt cụt." }
+            raf.seek(raf.filePointer + byteCount)
+        }
+    }
+
+    private fun readTokenizerVocab(file: File): Map<String, Int> {
+        val root = JSONObject(file.readText(Charsets.UTF_8))
+        val vocab = root.optJSONObject("model")?.optJSONObject("vocab") ?: error("Tokenizer thiếu model.vocab.")
+        val result = sortedMapOf<String, Int>()
+        val keys = vocab.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            result[key] = vocab.getInt(key)
+        }
+        require(result.isNotEmpty()) { "Tokenizer vocabulary rỗng." }
+        return result
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sha256(value: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(value).joinToString("") { "%02x".format(it) }
+}
