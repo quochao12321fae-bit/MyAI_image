@@ -1,6 +1,6 @@
-# My AI — On-Device Snapdragon NPU Image Generation & Editing Studio
+# ABYSS — Modular On-Device AI Image Generation & Editing Studio
 
-**My AI** là ứng dụng tạo và chỉnh sửa hình ảnh bằng AI ưu tiên chạy trực tiếp trên thiết bị Android (**Local-First, Private-by-Default**), lấy cảm hứng từ trải nghiệm hội thoại tối giản của ChatGPT với bảng màu chuẩn Đen – Trắng – Xám (`#000000`, `#FFFFFF`, `#202020`, `#808080`, `#F2F2F2`).
+**ABYSS** là ứng dụng tạo và chỉnh sửa hình ảnh bằng AI ưu tiên chạy trực tiếp trên thiết bị Android, được tách độc lập từ bản MyAI đã build thành công (**Local-First, Private-by-Default**), lấy cảm hứng từ trải nghiệm hội thoại tối giản của ChatGPT với hệ thống giao diện kế thừa từ MyAI và bảng màu chuẩn Đen – Trắng – Xám (`#000000`, `#FFFFFF`, `#202020`, `#808080`, `#F2F2F2`).
 
 ---
 
