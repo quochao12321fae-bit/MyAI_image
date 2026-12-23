@@ -624,7 +624,7 @@ fun FullScreenImageDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = Color.Black,
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -632,16 +632,16 @@ fun FullScreenImageDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF101010))
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = Color.White)
+                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Text(
                         text = if (showOriginalReference) "Ảnh gốc" else "Xem ảnh",
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
@@ -667,7 +667,7 @@ fun FullScreenImageDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(Color.Black)
+                        .background(MaterialTheme.colorScheme.background)
                         .pointerInput(image.id, showOriginalReference) {
                             detectTapGestures(
                                 onDoubleTap = {
@@ -701,7 +701,7 @@ fun FullScreenImageDialog(
                     )
                     if (imageScale > 1.01f) {
                         Surface(
-                            color = Color(0x99000000),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
                         ) {
