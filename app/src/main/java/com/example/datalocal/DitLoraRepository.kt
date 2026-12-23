@@ -452,7 +452,63 @@ class DitLoraRepository(
             throw IOException("Không tạo được thư mục LoRA của model.")
         }
 
-        val destination = uniqueDestination(sanitizeFileName(suggestedFileName))
+        val safeName = sanitizeFileName(suggestedFileName)
+        val expectedHash = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }
+        if (expectedHash != null && !expectedHash.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
+            throw IOException("SHA-256 khai báo cho LoRA không hợp lệ.")
+        }
+
+        // Make download idempotent across Settings/Chat repository instances.
+        // A curated filename with different casing or a duplicate suffix is the
+        // same adapter identity; do not create name_1/name_2 copies on repeat taps.
+        val requestedIdentity = DitLoraIdentity.canonicalFileName(safeName)
+        val existingCandidates = loraDir.listFiles().orEmpty()
+            .filter { existing ->
+                existing.isFile &&
+                    existing.extension.equals("safetensors", ignoreCase = true) &&
+                    DitLoraIdentity.canonicalFileName(existing.name) == requestedIdentity
+            }
+            .sortedBy { it.name.length }
+        if (existingCandidates.isNotEmpty()) {
+            var lastValidationFailure: Exception? = null
+            for (existing in existingCandidates) {
+                try {
+                    if (existing.length() < MIN_FILE_BYTES || existing.length() > MAX_FILE_BYTES) {
+                        throw IOException("Tệp LoRA hiện có không đạt giới hạn dung lượng.")
+                    }
+                    validateSafetensorsLoraHeader(existing)
+                    if (expectedHash != null) {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        existing.inputStream().buffered().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        val actual = digest.digest().joinToString("") {
+                            "%02x".format(it.toInt() and 0xff)
+                        }
+                        if (!actual.equals(expectedHash, ignoreCase = true)) {
+                            throw IOException("SHA-256 của LoRA đã có trên thiết bị không khớp catalog.")
+                        }
+                    }
+                    onProgress?.invoke(existing.length(), existing.length())
+                    return existing.name
+                } catch (error: Exception) {
+                    lastValidationFailure = error
+                }
+            }
+            throw IOException(
+                "Đã có LoRA cùng tên trong thư viện nhưng tệp không vượt qua xác minh. " +
+                    "Hãy xóa bản lỗi trong Quản lý LoRA rồi tải lại. " +
+                    (lastValidationFailure?.message ?: ""),
+                lastValidationFailure
+            )
+        }
+
+        val destination = uniqueDestination(safeName)
         val part = File(loraDir, destination.name + ".part")
         var published = false
         var connection: HttpURLConnection? = null
@@ -513,10 +569,7 @@ class DitLoraRepository(
             if (expectedLength >= 0L && copied != expectedLength) {
                 throw IOException("Tệp tải về chưa đầy đủ. Hãy thử tải lại.")
             }
-            expectedSha256?.takeIf { it.isNotBlank() }?.let { expected ->
-                if (!expected.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
-                    throw IOException("SHA-256 khai báo cho LoRA không hợp lệ.")
-                }
+            expectedHash?.let { expected ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 part.inputStream().buffered().use { input ->
                     val buffer = ByteArray(64 * 1024)
