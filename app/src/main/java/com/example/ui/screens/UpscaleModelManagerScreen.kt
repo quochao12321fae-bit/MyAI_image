@@ -54,9 +54,6 @@ import androidx.compose.ui.unit.dp
 import com.example.engine.LocalDreamUpscalerManager
 import com.example.modelcatalog.HardwareProfile
 import com.example.ui.components.myAiPrimaryButtonColors
-import com.example.ui.theme.myAiAccentColor()
-import com.example.ui.theme.myAiAccentContentColor()
-import com.example.ui.theme.myAiSelectedContainerColor()
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
