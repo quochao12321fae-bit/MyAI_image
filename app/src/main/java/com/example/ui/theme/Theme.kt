@@ -84,6 +84,15 @@ fun myAiAccentContentColor(): Color = MaterialTheme.colorScheme.onSurface
 @Composable
 fun myAiSelectedContainerColor(): Color = MaterialTheme.colorScheme.primaryContainer
 
+/** Input controls are white in Light and #303030 in Dark. */
+@Composable
+fun myAiInputContainerColor(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.45f) {
+        MyAiDarkSurfaceVariant
+    } else {
+        MyAiSurfaceWhite
+    }
+
 /** Sidebar surface is intentionally distinct from cards in both themes. */
 @Composable
 fun myAiSidebarColor(): Color =
