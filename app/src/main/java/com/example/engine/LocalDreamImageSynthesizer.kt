@@ -1119,6 +1119,10 @@ class LocalDreamImageSynthesizer(
                             put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
                         } finally { scaledRef.recycle() }
                     }
+                    if (maskRect != null) {
+                        val maskBmp = createMaskBitmap(width, height, maskRect)
+                        try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                    }
                 } else {
                     if (refs.size != 1) throw IllegalArgumentException(
                         "Chế độ ảnh gốc/Mask chỉ nhận đúng một ảnh; hiện có ${refs.size} ảnh. Hãy bỏ bớt ảnh hoặc tắt mask."
