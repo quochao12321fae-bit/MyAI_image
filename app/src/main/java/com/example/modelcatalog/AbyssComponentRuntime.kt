@@ -42,7 +42,7 @@ object AbyssComponentRuntime {
             "Sai định dạng cho " + slot.label + ": cần ." + File(target).extension +
                 ", nhận ." + source.extension + "."
         }
-        validateAgainstBase(source, original, model, slot)
+        validateCandidateForRuntime(source, original.name, slot)
         item.put("active", true)
         saveItem(context, model.id, slot, item)
     }
@@ -131,7 +131,7 @@ object AbyssComponentRuntime {
                     "Sai định dạng component " + slot.label + ": " + source.name +
                         " không thay thế được " + original.name + "."
                 }
-                validateAgainstBase(source, original, model, slot)
+                validateCandidateForRuntime(source, original.name, slot)
                 replacements[target] = source
                 replacementHashes[target] = item.getString("sha256").lowercase()
                 displayNames[target] = source.name
@@ -250,6 +250,20 @@ object AbyssComponentRuntime {
             "mnn", "bin" -> Unit // Native backend startup performs the graph/context validation.
             else -> error("ABYSS chưa hỗ trợ định dạng ." + File(targetName).extension + ".")
         }
+    }
+
+    /**
+     * Deliberately does not compare the replacement with the installed model's
+     * tensor names, shapes, dtype, or architecture. ABYSS lets the selected native
+     * backend attempt to load and execute it; backend startup/inference is the
+     * authoritative compatibility test. This method only checks file integrity
+     * and basic container/header validity to avoid passing corrupt files onward.
+     */
+    private fun validateCandidateForRuntime(candidate: File, targetName: String, slot: ModelComponentSlot) {
+        require(candidate.isFile && candidate.length() >= 512L) {
+            "File thay thế cho " + slot.label + " rỗng hoặc quá nhỏ để đọc."
+        }
+        validateFile(candidate, targetName)
     }
 
     private fun validateAgainstBase(candidate: File, original: File, model: AiModelSpec, slot: ModelComponentSlot) {
