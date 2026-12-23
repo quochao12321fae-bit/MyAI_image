@@ -564,14 +564,21 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   {"first_step_time_ms", result.first_step_time_ms}};
               std::string ev = "event: complete\ndata: " + c.dump() + "\n\n";
               auto send_start = std::chrono::high_resolution_clock::now();
-              sink.write(ev.c_str(), ev.size());
+              const bool complete_sent =
+                  sink.is_writable() && sink.write(ev.c_str(), ev.size());
               auto send_end = std::chrono::high_resolution_clock::now();
               std::cout
                   << "Image send time: "
                   << std::chrono::duration_cast<std::chrono::milliseconds>(
                          send_end - send_start)
                          .count()
-                  << "ms, size: " << ev.size() << " bytes\n";
+                  << "ms, size: " << ev.size()
+                  << " bytes, sink_write=" << (complete_sent ? "ok" : "failed")
+                  << "\\n";
+              if (!complete_sent) {
+                throw std::runtime_error(
+                    "Client disconnected or chunked write failed while sending complete event");
+              }
               sink.done();
               return true;
             } catch (const std::exception &e) {
