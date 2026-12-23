@@ -61,7 +61,7 @@ internal object DitLoraIdentity {
         if (leaf in f23gAliases) return F23G_FILE
         if (leaf in curatedFiles) return leaf
 
-        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\\.safetensors$""")
+        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
             .matchEntire(leaf)?.groupValues?.get(1)?.plus(".safetensors")
         return when {
             duplicateBase != null && duplicateBase in f23gAliases -> F23G_FILE
