@@ -929,7 +929,19 @@ object ModelCatalogRegistry {
                 isPhotorealisticSpecialized = true,
                 requiresVerifiedQnnContextBinary = true,
                 requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
-                requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES),
+                // Pin both official transformer variants. A partial or wrong large
+                // checkpoint must never be accepted only because it is larger than 16 KB.
+                requiredWeightFiles = ditPackageWeightFiles(QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES).map { file ->
+                    when (file.fileName) {
+                        "dit.safetensors" -> file.copy(
+                            expectedSha256 = "e76adc43f2b3e9bd70455583d717bbdba2670c78bfd7421cf155b779e340cbac"
+                        )
+                        "dit-convrot.safetensors" -> file.copy(
+                            expectedSha256 = "1ea2e40d3cdac4eb06a05bcd0dbeaf67f131ba01d3ed0519708ca61a6efed29e"
+                        )
+                        else -> file
+                    }
+                },
                 verifiedCompatibleDevices = listOf("Snapdragon 8 Elite (SM8750) 16GB RAM"),
                 searchKeywords = listOf("qwen", "qwen_image_2_1_turbo", "qwen21", "dit", "turbo", "local dream"),
                 parameterSpec = ModelParameterSpec(
