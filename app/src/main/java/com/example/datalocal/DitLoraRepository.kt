@@ -19,6 +19,7 @@ import java.net.URL
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 enum class DitLoraCompatibilityStatus { VERIFIED, EXPERIMENTAL, UNKNOWN, INCOMPATIBLE }
 
@@ -53,7 +54,7 @@ class DitLoraRepository(
     val libraryRevision: StateFlow<Long> = sharedLibraryRevision.asStateFlow()
 
     private fun notifyLibraryChanged() {
-        sharedLibraryRevision.value = sharedLibraryRevision.value + 1L
+        sharedLibraryRevision.update { it + 1L }
     }
 
     init {
@@ -494,6 +495,9 @@ class DitLoraRepository(
                         }
                     }
                     onProgress?.invoke(existing.length(), existing.length())
+                    // Existing files may predate this app session or have been
+                    // imported by another surface; still notify all open screens.
+                    notifyLibraryChanged()
                     return existing.name
                 } catch (error: Exception) {
                     lastValidationFailure = error
