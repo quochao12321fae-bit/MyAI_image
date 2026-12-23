@@ -1273,7 +1273,20 @@ class LocalDreamImageSynthesizer(
 
             // Parse native per-adapter counters only from this generation's log window.
             // If the backend does not report them, retain an explicit UNKNOWN state.
-            val generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+            var generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+            // The backend stdout reader runs on its own thread. Give it a short drain window
+            // after the completed SSE event so native per-adapter counters are not missed.
+            if (loraSnapshot.isNotEmpty()) {
+                val evidenceDeadline = SystemClock.elapsedRealtime() + 750L
+                while (SystemClock.elapsedRealtime() < evidenceDeadline) {
+                    val missingReport = loraSnapshot.any { lora ->
+                        parseNativeLoraTensorStats(generationNativeLogs, lora.fileName) == null
+                    }
+                    if (!missingReport) break
+                    delay(50)
+                    generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+                }
+            }
             val nativeLoraReports = loraSnapshot.associate { lora ->
                 lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
             }
@@ -1383,7 +1396,7 @@ class LocalDreamImageSynthesizer(
             )
         } catch (error: Exception) {
             if (loraSnapshot.isNotEmpty()) {
-                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
+                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
                 val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
                     .ifBlank { "no native LoRA tensor evidence" }
                 EngineDiagnosticLogger.error(
