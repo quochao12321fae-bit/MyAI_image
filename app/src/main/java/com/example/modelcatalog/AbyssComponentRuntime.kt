@@ -85,7 +85,9 @@ object AbyssComponentRuntime {
                 }
             }
             val fingerprint = sha256(signature.toByteArray()).take(20)
-            val overlayDir = File(context.filesDir, "abyss/runtime/" + model.id + "/" + fingerprint)
+            // Keep model.id as the final path segment: PipelineDit and native
+            // model-specific recipes identify Qwen Base/Turbo from model_dir.name.
+            val overlayDir = File(context.filesDir, "abyss/runtime/" + fingerprint + "/" + model.id)
 
             if (!overlayDir.isDirectory) {
                 check(overlayDir.mkdirs() || overlayDir.isDirectory) {
