@@ -718,7 +718,7 @@ fun FullScreenImageDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF101010))
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -744,7 +744,7 @@ fun FullScreenImageDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF101010))
+                        .background(MaterialTheme.colorScheme.surface)
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -800,7 +800,7 @@ fun FullScreenImageDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF101010))
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
