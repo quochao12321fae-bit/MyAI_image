@@ -100,7 +100,7 @@ import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.myaiString
-import com.example.ui.theme.MyAiErrorRed
+import com.example.ui.theme.MaterialTheme.colorScheme.error
 import com.example.ui.theme.myAiAccentColor
 import com.example.ui.theme.myAiAccentContentColor
 import com.example.ui.theme.myAiSelectedContainerColor
@@ -377,9 +377,9 @@ fun GalleryScreen(
                                     onClick = { confirmDelete = true },
                                     enabled = selectedImages.isNotEmpty()
                                 ) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = MyAiErrorRed)
+                                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.width(4.dp))
-                                    Text(myaiString(R.string.action_delete, lang), color = MyAiErrorRed)
+                                    Text(myaiString(R.string.action_delete, lang), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -650,14 +650,14 @@ fun FullScreenImageDialog(
                         Icon(
                             Icons.Outlined.Info,
                             contentDescription = if (showImageInfo) "Ẩn thông tin ảnh" else "Thông tin ảnh",
-                            tint = if (showImageInfo) myAiAccentColor() else Color.White
+                            tint = if (showImageInfo) myAiAccentColor() else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (image.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Yêu thích",
-                            tint = if (image.isFavorite) myAiAccentColor() else Color.White
+                            tint = if (image.isFavorite) myAiAccentColor() else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -707,7 +707,7 @@ fun FullScreenImageDialog(
                         ) {
                             Text(
                                 text = "Zoom ${String.format(Locale.getDefault(), "%.1f", imageScale)}× • Chạm hai lần để đặt lại",
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
@@ -754,7 +754,7 @@ fun FullScreenImageDialog(
                     TextButton(onClick = onSaveToDevice) {
                         Icon(Icons.Outlined.Download, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
-                        Text("Lưu ảnh", color = Color.White)
+                        Text("Lưu ảnh", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = onUpscale, enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X") {
                         if (isUpscaling) {
@@ -763,26 +763,26 @@ fun FullScreenImageDialog(
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
                         }
                         Spacer(Modifier.width(4.dp))
-                        Text(if (image.editMode == "AI_UPSCALE_4X") "Đã upscale" else "Upscale", color = Color.White)
+                        Text(if (image.editMode == "AI_UPSCALE_4X") "Đã upscale" else "Upscale", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = onShare) {
                         Icon(Icons.Outlined.Share, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
-                        Text("Chia sẻ", color = Color.White)
+                        Text("Chia sẻ", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) }) {
                         Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
-                        Text("Biến thể", color = Color.White)
+                        Text("Biến thể", color = MaterialTheme.colorScheme.onSurface)
                     }
                     if (image.id > 0L) {
                         TextButton(onClick = onOpenConversation) {
                             Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = myAiAccentColor())
                             Spacer(Modifier.width(4.dp))
-                            Text("Hội thoại", color = Color.White)
+                            Text("Hội thoại", color = MaterialTheme.colorScheme.onSurface)
                         }
                         IconButton(onClick = onDelete) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Xóa ảnh", tint = MyAiErrorRed)
+                            Icon(Icons.Outlined.Delete, contentDescription = "Xóa ảnh", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                     TextButton(
@@ -793,7 +793,7 @@ fun FullScreenImageDialog(
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
-                        Text("Chép prompt", color = Color.White)
+                        Text("Chép prompt", color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
 
@@ -807,12 +807,12 @@ fun FullScreenImageDialog(
                     ) {
                         Text(
                             text = upscaleStatusMessage,
-                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed else Color.White,
+                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = onDismissUpscaleStatus, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Đóng thông báo", tint = Color.White)
+                            Icon(Icons.Outlined.Close, contentDescription = "Đóng thông báo", tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
