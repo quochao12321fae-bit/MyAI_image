@@ -299,7 +299,7 @@ class ExampleRobolectricTest {
             assertTrue("An unowned HTTP server must never be accepted as an active model",
                 directBackend.isFailure)
             assertTrue("Rejection must explain that the native backend is not My AI-owned",
-                directBackend.exceptionOrNull()?.message?.contains("My AI sở hữu") == true)
+                directBackend.exceptionOrNull()?.message?.contains("ABYSS sở hữu") == true)
 
             val sessionRes = orchestrator.ensureModelLoaded(testModelSpec)
             assertTrue("Loading must refuse an unverified external backend", sessionRes.isFailure)
