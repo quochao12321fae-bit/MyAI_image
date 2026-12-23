@@ -98,6 +98,7 @@ fun MyAiBrandWordmark(
         color = myColor,
         maxLines = 1,
         softWrap = false,
+        textAlign = TextAlign.Center,
         overflow = TextOverflow.Clip
     )
 }
