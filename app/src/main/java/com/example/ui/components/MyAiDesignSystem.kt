@@ -104,14 +104,14 @@ fun MyAiBrandWordmark(
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
-            color = myAiAccentColor(),
+            color = myColor,
             maxLines = 1
         )
     }
 }
 
 /**
- * Geometric 'M' Monogram badge in the White – Champagne Gold – Black design language.
+ * Geometric 'M' Monogram badge in the White – Gray – Black design language.
  * Renders crisp vector paths at any Dp size (16dp to 96dp) without bitmap blur.
  */
 @Composable
@@ -123,7 +123,7 @@ fun MyAiMonogramBadge(
     val bgColor = if (inverted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
     val borderColor = myAiAccentColor()
     val primaryStroke = if (inverted) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurface
-    val goldAccent = myAiAccentColor()
+    val neutralAccent = myAiAccentColor()
     val cornerRadius = (size.value * 0.28f).dp
 
     Surface(
@@ -155,7 +155,7 @@ fun MyAiMonogramBadge(
                 )
             )
 
-            // Champagne Gold diamond/apex accent above the center valley of M
+            // Neutral diamond/apex detail above the center valley of M
             val diamondCenter = Offset(w * 0.50f, h * 0.22f)
             val r = (w * 0.11f).coerceAtLeast(2.0f)
             val diamondPath = Path().apply {
@@ -165,7 +165,7 @@ fun MyAiMonogramBadge(
                 lineTo(diamondCenter.x - r * 0.85f, diamondCenter.y)
                 close()
             }
-            drawPath(path = diamondPath, color = goldAccent)
+            drawPath(path = diamondPath, color = neutralAccent)
         }
     }
 }
