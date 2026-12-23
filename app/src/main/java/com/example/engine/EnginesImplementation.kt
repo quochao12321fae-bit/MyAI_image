@@ -538,7 +538,10 @@ class EngineOrchestrator(
         }
 
         val currentSession = activeEngine?.getLoadedSession()
-        if (currentSession != null && currentSession.modelId == model.id) {
+        if (currentSession != null &&
+            currentSession.modelId == model.id &&
+            synthesizer.isCurrentSessionUsingSelectedProfile(model, modelDir)
+        ) {
             com.example.vlm.VlmExecutionGate.transitionTo(
                 com.example.vlm.ModelSlotState.IDLE,
                 ownerId = model.id,
