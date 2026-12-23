@@ -297,11 +297,12 @@ class PipelineDit : public Pipeline {
       mask_gray = planarMaskToGray(req.mask_data_full, req.width, req.height);
 
     // Unified generation/edit models consume clean, separately VAE-encoded
-    // references (and Qwen also sends them through its VLM). The cropped base
-    // is reference 1, followed by the user's extra references. A mask or a
-    // denoise strength below 1 additionally starts from the base as an init
-    // latent. At strength 1 without a mask, the base stays reference-only and
-    // the complete schedule runs.
+    // references (and Qwen also sends them through its VLM). Explicit
+    // reference_images keep their source aspect ratios and are authoritative;
+    // when none are supplied, the init image is also used as reference 1.
+    // A mask or denoise strength below 1 additionally starts from init_rgb as
+    // an init latent. At strength 1 without a mask, the base stays reference-only
+    // and the complete schedule runs.
     const bool native_edit =
         isNativeEditModel() && (!req.reference_images.empty() || req.img2img);
     const bool edit_from_base =
