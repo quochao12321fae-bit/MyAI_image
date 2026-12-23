@@ -126,7 +126,7 @@ fun TransformerLabScreen(
                         message = "Đang nạp lại " + (model?.displayName ?: modelId) +
                             " để kiểm tra toàn bộ component đang bật bằng native backend..."
                         onReloadModel(modelId)
-                    }) { Text("Nạp lại model & kiểm tra tất cả") }
+                    }) { Text("Nạp lại model & kiểm tra backend") }
                 }
                 if (!message.isNullOrBlank()) {
                     Spacer(Modifier.height(6.dp))
@@ -157,7 +157,7 @@ fun TransformerLabScreen(
                             Text("Dung lượng: " + part.bytes + " bytes", style = MaterialTheme.typography.labelSmall)
                             Text("SHA-256: " + part.sha256, style = MaterialTheme.typography.labelSmall)
                             Text(
-                                if (part.active) "ĐANG BẬT • Runtime sẽ dùng file thay thế sau khi nạp lại model"
+                                if (part.active) "PROFILE THAY THẾ ĐÃ CHỌN • Chưa xác minh backend"
                                 else if (part.integrityVerified) "SHA-256 đạt • Chưa bật thay thế"
                                 else "Chưa xác minh toàn vẹn • Chưa bật thay thế",
                                 style = MaterialTheme.typography.labelSmall
