@@ -923,7 +923,12 @@ class LocalDreamImageSynthesizer(
         // Snapshot the exact enabled adapters before choosing a sampling recipe.
         // This makes the UI selection, JSON payload, metadata and native steps agree.
         val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
-        val activeDitLoraNames = activeDitLoras.map { it.fileName }.toSet()
+        // Recipe selection uses stable curated identities, not the storage filename.
+        // Duplicate imports may carry a numeric suffix while the native file path must
+        // still point at the exact physical file on disk.
+        val activeDitLoraNames = activeDitLoras
+            .map { com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) }
+            .toSet()
         val hasF23gLora = activeDitLoras.any { DitLoraIdentity.isF23g(it.fileName) }
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
