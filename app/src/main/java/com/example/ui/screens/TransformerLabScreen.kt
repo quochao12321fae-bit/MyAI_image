@@ -36,7 +36,11 @@ private data class ImportedAbyssPart(
 )
 
 @Composable
-fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
+fun TransformerLabScreen(
+    modelsRootDir: File,
+    onOpenDrawer: () -> Unit,
+    onGoBack: () -> Unit
+) {
     BackHandler(onBack = onGoBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -146,14 +150,19 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
                                     val selectedModel = model
                                     if (selectedModel != null) scope.launch {
                                         val result = withContext(Dispatchers.IO) {
-                                            AbyssComponentRuntime.activateImportedComponent(context, selectedModel, spec.slot)
+                                            AbyssComponentRuntime.activateImportedComponent(
+                                                context,
+                                                selectedModel,
+                                                File(modelsRootDir, selectedModel.id),
+                                                spec.slot
+                                            )
                                         }
                                         result.onSuccess {
                                             val updated = part.copy(active = true, integrityVerified = true)
                                             parts = parts + (spec.slot to updated)
                                             persistParts(context, selectedModel.id, parts)
-                                            message = "Đã bật thay thế " + spec.slot.label +
-                                                ". Cần nạp lại model để backend kiểm tra khả năng nạp file."
+                                            message = "Đã đối chiếu cấu trúc và bật thay thế " + spec.slot.label +
+                                                ". Hãy nạp lại model để native backend xác minh khả năng chạy."
                                         }.onFailure {
                                             message = "Từ chối áp dụng: " + (it.message ?: "không rõ nguyên nhân")
                                         }
