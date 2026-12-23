@@ -80,11 +80,7 @@ fun MyAiBrandWordmark(
     description: String = "My AI",
     fontSize: TextUnit = 18.sp
 ) {
-    val myColor = if (MaterialTheme.colorScheme.background.luminance() < 0.45f) {
-        Color.White
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val myColor = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
