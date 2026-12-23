@@ -1101,7 +1101,6 @@ class DitLoraRepository(
         val nativeAuxiliaryBases = mutableMapOf<String, MutableSet<String>>()
         auxiliary.forEach { (name, tensor) ->
             val kind = when {
-                name.endsWith(".alpha") -> "alpha"
                 name.endsWith(".scale") -> "scale"
                 else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
             }
@@ -1110,10 +1109,20 @@ class DitLoraRepository(
                 throw IOException("Tensor " + kind + " không có cặp lora_down/lora_up: " + name)
             }
             val kinds = nativeAuxiliaryBases.getOrPut(base) { mutableSetOf() }
-            if (!kinds.add(kind) || kinds.size > 1) {
-                throw IOException("Một module LoRA không được chứa đồng thời alpha và scale: " + base)
+            if (!kinds.add(kind)) {
+                throw IOException("Tensor metadata native bị trùng: " + name)
             }
             normalized.put("lora." + name, tensor)
+        }
+        peftAlpha.forEach { (storedBase, tensor) ->
+            val base = storedBase.removePrefix("lora.")
+            if (base !in nativeDown) {
+                throw IOException("Tensor alpha không có cặp lora_down/lora_up: " + storedBase)
+            }
+            if (nativeAuxiliaryBases.getOrPut(base) { mutableSetOf() }.contains("scale")) {
+                throw IOException("Một module LoRA không được chứa đồng thời alpha và scale: " + base)
+            }
+            normalized.put("lora." + base + ".alpha", tensor)
         }
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
@@ -1168,14 +1177,12 @@ class DitLoraRepository(
         // accepts only concrete module paths that the runtime actually builds.
         val rootModules = setOf(
             "img_in",
-            "txt_in.text_norm",
             "txt_in.in_layer",
             "txt_in.out_layer",
             "time_text_embed.timestep_embedder.linear_1",
             "time_text_embed.timestep_embedder.linear_2",
             "modulation.1",
             "norm_out.linear",
-            "norm_out.norm",
             "proj_out"
         )
         if (module in rootModules) {
