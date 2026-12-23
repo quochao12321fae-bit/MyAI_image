@@ -675,7 +675,7 @@ fun ChatScreen(
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
                     showEditStrength = activeSpec.localDreamBackendType != "qwen21" ||
-                        generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
+                        generationConfig.editMode != ModelTaskCapability.MULTI_REFERENCE,
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
                     canUndoMask = canUndoMask,
                     canRedoMask = canRedoMask,
