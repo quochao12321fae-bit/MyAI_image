@@ -18,6 +18,12 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google()
+    // Maven Central occasionally rate-limits GitHub-hosted CI runners (HTTP 429).
+    // Use Google's hosted Central mirror first, while retaining Central as fallback.
+    maven {
+      name = "GoogleHostedMavenCentralMirror"
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
   }
 }
