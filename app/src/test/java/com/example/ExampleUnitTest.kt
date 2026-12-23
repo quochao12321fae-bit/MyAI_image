@@ -144,7 +144,8 @@ class ExampleUnitTest {
             )
         }
         val krea = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_KREA_2_TURBO)!!
-        assertTrue(krea.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
+        assertTrue(krea.capabilities.contains(ModelTaskCapability.TEXT_TO_IMAGE))
+        assertFalse("Upstream Krea 2 Turbo is text-to-image only", krea.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
         assertEquals(1, krea.parameterSpec.maxReferenceImages)
 
         val klein = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX2_KLEIN_4B)!!
