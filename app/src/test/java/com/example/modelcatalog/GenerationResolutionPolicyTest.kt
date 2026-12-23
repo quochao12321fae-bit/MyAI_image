@@ -29,7 +29,7 @@ class GenerationResolutionPolicyTest {
 
     @Test
     fun sd15SupportsCustomPortraitAndLandscapeDimensionsWithinItsCatalogLimit() {
-        val sd15 = requireNotNull(ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_SD_15))
+        val sd15 = requireNotNull(ModelCatalogRegistry.allModels.firstOrNull { it.localDreamBackendType == "sd15cpu" })
         assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sd15))
         assertFalse(GenerationResolutionPolicy.supportsHighResolution(sd15))
         assertEquals(768, GenerationResolutionPolicy.maxDimension(sd15))
@@ -43,7 +43,7 @@ class GenerationResolutionPolicyTest {
 
     @Test
     fun sdxlSupportsCustomDimensionsButDoesNotExposeDitHighResolutionPresets() {
-        val sdxl = requireNotNull(ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_SDXL))
+        val sdxl = requireNotNull(ModelCatalogRegistry.allModels.firstOrNull { it.localDreamBackendType == "sdxl" })
         assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sdxl))
         assertFalse(GenerationResolutionPolicy.supportsHighResolution(sdxl))
         assertEquals(1024, GenerationResolutionPolicy.maxDimension(sdxl))
