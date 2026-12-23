@@ -1739,8 +1739,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     current.copy(referenceAttachments = emptyList())
                 }
             }?.onFailure { err ->
-                EngineDiagnosticLogger.error("GeneratePipeline", "Inference thất bại: ${err.message}")
-                _statusBannerMessage.value = err.message ?: "Tạo ảnh thất bại."
+                val failureType = err.javaClass.simpleName.ifBlank { "UnknownError" }
+                val failureDetail = err.message?.takeIf { it.isNotBlank() }
+                EngineDiagnosticLogger.error(
+                    "GeneratePipeline",
+                    "Inference thất bại [$failureType]: ${failureDetail ?: "không có message"}\n${err.stackTraceToString()}"
+                )
+                _statusBannerMessage.value = failureDetail?.let { "Tạo ảnh thất bại ($failureType): $it" }
+                    ?: "Tạo ảnh thất bại ($failureType). Mở Nhật ký chẩn đoán để xem stack trace."
             }
 
             _isGenerating.value = false

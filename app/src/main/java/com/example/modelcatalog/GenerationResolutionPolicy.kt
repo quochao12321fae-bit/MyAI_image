@@ -8,8 +8,10 @@ package com.example.modelcatalog
 object GenerationResolutionPolicy {
     private val ditBackendTypes = setOf("zimage", "klein", "qwen21", "krea2turbo")
     private val customDimensionBackendTypes = ditBackendTypes + setOf(
-        "sd15cpu", "sd15npu", "sdxl", "sdxlmnn"
+        "sd15cpu", "sdxl", "sdxlmnn"
     )
+    private val sd15NpuBaseResolution = 512 to 512
+    private val sd15CpuBasePresets = listOf(128 to 128, 256 to 256)
 
     private val highResolutionDitPresets = listOf(
         1152 to 1536, // 3:4 portrait, 1.5K long edge
@@ -29,13 +31,18 @@ object GenerationResolutionPolicy {
     fun supportsHighResolution(model: AiModelSpec): Boolean =
         model.localDreamBackendType in ditBackendTypes
 
-    fun maxDimension(model: AiModelSpec): Int =
-        model.parameterSpec.supportedResolutions
+    fun maxDimension(model: AiModelSpec): Int {
+        if (model.localDreamBackendType == "sd15npu") return 512
+        return model.parameterSpec.supportedResolutions
             .maxOfOrNull { (width, height) -> maxOf(width, height) }
             ?.coerceAtLeast(128)
             ?: if (supportsHighResolution(model)) 2048 else 1024
+    }
 
     fun maxPixelCount(model: AiModelSpec): Long {
+        if (model.localDreamBackendType == "sd15npu") {
+            return sd15NpuBaseResolution.first.toLong() * sd15NpuBaseResolution.second.toLong()
+        }
         val catalogArea = model.parameterSpec.supportedResolutions.maxOfOrNull { (width, height) ->
             width.toLong() * height.toLong()
         }
@@ -70,10 +77,18 @@ object GenerationResolutionPolicy {
     }
 
     fun presets(model: AiModelSpec): List<Pair<Int, Int>> {
-        val candidates = if (supportsHighResolution(model)) {
-            model.parameterSpec.supportedResolutions + highResolutionDitPresets
-        } else {
-            model.parameterSpec.supportedResolutions
+        val candidates = when (model.localDreamBackendType) {
+            // MyAI currently launches SD1.5 NPU without the upstream --patch
+            // argument, so only the base 512x512 UNet is actually loadable.
+            "sd15npu" -> listOf(sd15NpuBaseResolution)
+            // Local Dream CPU/GPU UNet is dynamically resized and accepts
+            // multiple-of-8 dimensions. These are its common square presets.
+            "sd15cpu" -> model.parameterSpec.supportedResolutions + sd15CpuBasePresets
+            else -> if (supportsHighResolution(model)) {
+                model.parameterSpec.supportedResolutions + highResolutionDitPresets
+            } else {
+                model.parameterSpec.supportedResolutions
+            }
         }
         val maxEdge = maxDimension(model)
         val maxPixels = maxPixelCount(model)
@@ -98,12 +113,19 @@ object GenerationResolutionPolicy {
         height: Int,
         requireCatalogPreset: Boolean = false
     ): String? {
+        val backendType = model.localDreamBackendType
         val maxEdge = maxDimension(model)
         if (width < 128 || height < 128) {
             return "Chiều rộng và chiều cao tối thiểu là 128 px."
         }
         if (width > maxEdge || height > maxEdge) {
             return "${model.displayName} hỗ trợ cạnh tối đa ${maxEdge} px theo cấu hình hiện tại."
+        }
+        if (backendType == "sd15npu" && (width to height) != sd15NpuBaseResolution) {
+            return "SD1.5 NPU trong MyAI hiện chỉ nạp UNet gốc 512×512. Kích thước khác cần resolution patch và khởi chạy lại native engine; luồng đó chưa được tích hợp."
+        }
+        if (backendType == "sdxl" && maxOf(width, height) != 1024) {
+            return "SDXL NPU luôn xuất ảnh với cạnh dài 1024 px. Hãy nhập tỷ lệ dọc/ngang có cạnh dài bằng 1024."
         }
         if (supportsCustomDimensions(model)) {
             if (width % 8 != 0 || height % 8 != 0) {

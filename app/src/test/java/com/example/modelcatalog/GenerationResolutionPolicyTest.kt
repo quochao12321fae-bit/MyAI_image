@@ -46,7 +46,35 @@ class GenerationResolutionPolicyTest {
         assertNotNull(GenerationResolutionPolicy.validate(sd15, 768, 768))
         assertNotNull(GenerationResolutionPolicy.validate(sd15, 776, 768))
         assertNotNull(GenerationResolutionPolicy.validate(sd15, 800, 768))
+        assertTrue(GenerationResolutionPolicy.presets(sd15).contains(128 to 128))
+        assertTrue(GenerationResolutionPolicy.presets(sd15).contains(256 to 256))
         assertFalse(GenerationResolutionPolicy.presets(sd15).any { maxOf(it.first, it.second) > 768 })
+    }
+
+    @Test
+    fun sd15NpuOnlyExposesBaseResolutionUntilMyAiLoadsResolutionPatches() {
+        val sd15Npu = requireNotNull(
+            ModelCatalogRegistry.allModels.firstOrNull { it.localDreamBackendType == "sd15npu" }
+        )
+        assertFalse(GenerationResolutionPolicy.supportsCustomDimensions(sd15Npu))
+        assertEquals(512, GenerationResolutionPolicy.maxDimension(sd15Npu))
+        assertEquals(512L * 512L, GenerationResolutionPolicy.maxPixelCount(sd15Npu))
+        assertEquals(listOf(512 to 512), GenerationResolutionPolicy.presets(sd15Npu))
+        assertNull(GenerationResolutionPolicy.validate(sd15Npu, 512, 512))
+        assertNotNull(GenerationResolutionPolicy.validate(sd15Npu, 512, 256))
+    }
+
+    @Test
+    fun sdxlMnnRetainsDynamicCustomDimensionsWhileSdxlNpuUsesFixedLongEdge() {
+        val sdxlNpu = requireNotNull(
+            ModelCatalogRegistry.allModels.firstOrNull { it.localDreamBackendType == "sdxl" }
+        )
+        val sdxlMnn = sdxlNpu.copy(localDreamBackendType = "sdxlmnn")
+
+        assertNull(GenerationResolutionPolicy.validate(sdxlNpu, 1024, 688))
+        assertNotNull(GenerationResolutionPolicy.validate(sdxlNpu, 768, 768))
+        assertNull(GenerationResolutionPolicy.validate(sdxlMnn, 768, 768))
+        assertNull(GenerationResolutionPolicy.validate(sdxlMnn, 1024, 768))
     }
 
     @Test
@@ -59,7 +87,8 @@ class GenerationResolutionPolicyTest {
         assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 1024))
         assertNull(GenerationResolutionPolicy.validate(sdxl, 768, 1024))
         assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 768))
-        assertNull(GenerationResolutionPolicy.validate(sdxl, 768, 768))
+        assertNotNull(GenerationResolutionPolicy.validate(sdxl, 768, 768))
+        assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 688))
         assertNotNull(GenerationResolutionPolicy.validate(sdxl, 1032, 1024))
         assertNotNull(GenerationResolutionPolicy.validate(sdxl, 1024, 1032))
         assertFalse(GenerationResolutionPolicy.presets(sdxl).any { maxOf(it.first, it.second) > 1024 })

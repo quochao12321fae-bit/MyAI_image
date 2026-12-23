@@ -979,10 +979,11 @@ fun ChatScreen(
 private fun alignResolutionToEight(value: Double): Int =
     (((value / 8.0) + 0.5).toInt() * 8).coerceAtLeast(128)
 
-private fun resolutionPresetTier(width: Int, height: Int): String = when (maxOf(width, height)) {
+private fun resolutionPresetTier(width: Int, height: Int): String = when (val edge = maxOf(width, height)) {
     in 2000..Int.MAX_VALUE -> "2K"
     in 1500..1999 -> "1.5K"
-    else -> "1K"
+    in 960..1499 -> "1K"
+    else -> "${edge}px"
 }
 
 private fun resolutionOrientation(width: Int, height: Int): String = when {
@@ -2175,13 +2176,20 @@ private fun AdvancedParametersSheetContent(
                 }
             }
             Text(
-                "Vuông tối đa ${maxSquareDimension}×${maxSquareDimension}px; dọc/ngang có thể chọn preset phía trên hoặc nhập riêng. Mỗi cạnh từ 128 đến ${maxModelEdge}px, bội số 8 và tổng pixel không vượt ngân sách model.",
+                when (activeSpec.localDreamBackendType) {
+                    "sdxl" -> "SDXL NPU luôn giữ cạnh dài 1024px. Hãy nhập cạnh dài 1024 và cạnh ngắn là bội số 8 để chọn tỷ lệ; khung vuông là 1024×1024."
+                    else -> "Vuông tối đa ${maxSquareDimension}×${maxSquareDimension}px; dọc/ngang có thể chọn preset phía trên hoặc nhập riêng. Mỗi cạnh từ 128 đến ${maxModelEdge}px, bội số 8 và tổng pixel không vượt ngân sách model."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
             Text(
-                "Model này chỉ nhận các độ phân giải preset đã khai báo.",
+                if (activeSpec.localDreamBackendType == "sd15npu") {
+                    "SD1.5 NPU hiện chỉ hỗ trợ 512×512. Kích thước cao hơn cần resolution patch cho UNet; MyAI chưa tích hợp chọn patch và nạp lại engine."
+                } else {
+                    "Model này chỉ nhận các độ phân giải preset đã khai báo."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

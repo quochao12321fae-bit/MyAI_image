@@ -262,6 +262,12 @@ object ModelCatalogRegistry {
         maxReferenceImages = 1
     )
 
+    // MyAI currently starts SD1.5 NPU without Local Dream's optional --patch argument.
+    // Keep the NPU catalog limited to the base UNet until patch switching is wired end-to-end.
+    private val sd15NpuParameterSpec = sd15ParameterSpec.copy(
+        supportedResolutions = listOf(512 to 512)
+    )
+
     private val sdxlStandardParameterSpec = ModelParameterSpec(
         supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768),
         defaultWidth = 1024,
@@ -1046,7 +1052,7 @@ object ModelCatalogRegistry {
                 requiredWeightFiles = sd15NpuWeightFiles(),
                 verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
                 searchKeywords = listOf("absolutereality", "sd15", "qnn", "npu", "snapdragon", "realistic"),
-                parameterSpec = sd15ParameterSpec,
+                parameterSpec = sd15NpuParameterSpec,
                 engineId = "engine_local_dream"
             ),
             AiModelSpec(
@@ -1089,7 +1095,7 @@ object ModelCatalogRegistry {
                 requiredWeightFiles = sd15NpuWeightFiles(),
                 verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
                 searchKeywords = listOf("chilloutmix", "sd15", "qnn", "npu", "snapdragon", "portrait"),
-                parameterSpec = sd15ParameterSpec,
+                parameterSpec = sd15NpuParameterSpec,
                 engineId = "engine_local_dream"
             ),
             AiModelSpec(
@@ -1132,7 +1138,7 @@ object ModelCatalogRegistry {
                 requiredWeightFiles = sd15NpuWeightFiles(),
                 verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
                 searchKeywords = listOf("anythingv5", "anything", "anime", "sd15", "qnn", "npu", "snapdragon"),
-                parameterSpec = sd15ParameterSpec,
+                parameterSpec = sd15NpuParameterSpec,
                 engineId = "engine_local_dream"
             ),
             AiModelSpec(
@@ -1175,7 +1181,7 @@ object ModelCatalogRegistry {
                 requiredWeightFiles = sd15NpuWeightFiles(),
                 verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
                 searchKeywords = listOf("qteamix", "chibi", "anime", "sd15", "qnn", "npu"),
-                parameterSpec = sd15ParameterSpec,
+                parameterSpec = sd15NpuParameterSpec,
                 engineId = "engine_local_dream"
             ),
             AiModelSpec(
@@ -1218,7 +1224,7 @@ object ModelCatalogRegistry {
                 requiredWeightFiles = sd15NpuWeightFiles(),
                 verifiedCompatibleDevices = listOf("Snapdragon 888 / 8 Gen 1 / 8 Gen 2 / 8 Gen 3 / 8 Elite (Hexagon V68+)"),
                 searchKeywords = listOf("cuteyukimix", "anime", "sd15", "qnn", "npu"),
-                parameterSpec = sd15ParameterSpec,
+                parameterSpec = sd15NpuParameterSpec,
                 engineId = "engine_local_dream"
             )
         ) + listOf(

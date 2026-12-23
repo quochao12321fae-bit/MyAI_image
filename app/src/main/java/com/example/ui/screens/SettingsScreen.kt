@@ -178,9 +178,10 @@ fun SettingsScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            parameters.supportedResolutions.filter { (w, h) ->
-                                w <= settings.maxResolutionCap && h <= settings.maxResolutionCap
-                            }.forEach { (w, h) ->
+                            selectedModel?.spec?.let(GenerationResolutionPolicy::presets).orEmpty()
+                                .filter { (w, h) ->
+                                    w <= settings.maxResolutionCap && h <= settings.maxResolutionCap
+                                }.forEach { (w, h) ->
                                 val selected = generationConfig.width == w && generationConfig.height == h
                                 FilterChip(
                                     selected = selected,
@@ -585,11 +586,13 @@ fun SettingsScreen(
                     ) {
                         Text(l("Độ phân giải tối đa", "Maximum resolution", "最高分辨率"), style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val selectedBackendType = selectedModel?.spec?.localDreamBackendType
                             val modelMaxDimension = selectedModel?.spec?.let(GenerationResolutionPolicy::maxDimension) ?: 1024
-                            val caps = if (selectedDitModel != null) {
-                                listOf(512, 768, 1024, 1536, 2048)
-                            } else {
-                                listOf(512, 768, 1024)
+                            val caps = when {
+                                selectedBackendType == "sd15npu" -> listOf(512)
+                                selectedBackendType == "sdxl" -> listOf(1024)
+                                selectedDitModel != null -> listOf(512, 768, 1024, 1536, 2048)
+                                else -> listOf(512, 768, 1024)
                             }.filter { it <= modelMaxDimension }
                             caps.forEach { cap ->
                                 val selected = settings.maxResolutionCap == cap
