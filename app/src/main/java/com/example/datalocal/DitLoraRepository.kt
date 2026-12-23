@@ -936,9 +936,16 @@ class DitLoraRepository(
         val peftA = linkedMapOf<String, JSONObject>()
         val peftB = linkedMapOf<String, JSONObject>()
         val peftAlpha = linkedMapOf<String, JSONObject>()
+        val peftAdapterNames = linkedMapOf<String, String>()
         val nativeDown = linkedMapOf<String, JSONObject>()
         val nativeUp = linkedMapOf<String, JSONObject>()
         val auxiliary = linkedMapOf<String, JSONObject>()
+        fun putUnique(target: MutableMap<String, JSONObject>, name: String, tensor: JSONObject) {
+            if (target.containsKey(name)) {
+                throw IOException("Safetensors chứa tensor trùng khóa sau chuẩn hóa: " + name)
+            }
+            target[name] = tensor
+        }
         val keys = header.keys()
 
         while (keys.hasNext()) {
@@ -952,23 +959,33 @@ class DitLoraRepository(
 
             if (key.endsWith(".alpha")) {
                 val alphaBase = key.removeSuffix(".alpha")
-                peftAlpha[alphaBase] = tensor
+                putUnique(peftAlpha, alphaBase, tensor)
+                validateAdapterScalar(alphaBase, tensor)
                 // Keep a normalized copy for native-format adapters too. PEFT
                 // adapters consume the scalar through peftAlpha when paired.
-                auxiliary[key.removePrefix("lora.")] = tensor
+                putUnique(auxiliary, key.removePrefix("lora."), tensor)
                 continue
             }
 
-            // Accept common PEFT/Diffusers spellings, including adapters whose
-            // module prefix is omitted (lora_A.weight / lora_B.weight).
-            // PEFT permits adapter names between lora_A/lora_B and .weight.
-            // Accept the default adapter and named adapters without assuming a
-            // specific adapter name; the matching A/B module stem is still exact.
-            val peftMatch = Regex("""^(.*)\.(lora_A|lora_B)(?:\.[A-Za-z0-9_-]+)?\.weight$""")
+            // Capture the PEFT adapter name instead of discarding it. Two named
+            // adapters for one module must never be paired or overwritten silently.
+            val peftMatch = Regex("""^(.*)\.(lora_A|lora_B)(?:\.([A-Za-z0-9_-]+))?\.weight$""")
                 .matchEntire(key)
             if (peftMatch != null) {
                 val base = peftMatch.groupValues[1]
-                if (peftMatch.groupValues[2] == "lora_A") peftA[base] = tensor else peftB[base] = tensor
+                val factor = peftMatch.groupValues[2]
+                val adapterName = peftMatch.groupValues[3].ifBlank { "default" }
+                val previousName = peftAdapterNames[base]
+                if (previousName != null && previousName != adapterName) {
+                    throw IOException(
+                        "Không thể ghép PEFT adapter khác tên cho cùng module " + base +
+                            " (đã có " + previousName + ", gặp " + adapterName + ")."
+                    )
+                }
+                peftAdapterNames[base] = adapterName
+                val destination = if (factor == "lora_A") peftA else peftB
+                putUnique(destination, base, tensor)
+                validateFloatingAdapterTensor(key, tensor)
                 continue
             }
             if (key == "lora_A.weight" || key == "lora_B.weight") {
@@ -979,25 +996,54 @@ class DitLoraRepository(
             // module stem, never by tensor order or by another LoRA file.
             val nativeKey = key.removePrefix("lora.")
             when {
-                nativeKey.endsWith(".lora_down.weight") ->
-                    nativeDown[nativeKey.removeSuffix(".lora_down.weight") + ".weight"] = tensor
-                nativeKey == "lora_down.weight" -> nativeDown["weight"] = tensor
-                nativeKey.endsWith(".lora_up.weight") ->
-                    nativeUp[nativeKey.removeSuffix(".lora_up.weight") + ".weight"] = tensor
-                nativeKey == "lora_up.weight" -> nativeUp["weight"] = tensor
-                nativeKey.endsWith(".lora_down") ->
-                    nativeDown[nativeKey.removeSuffix(".lora_down")] = tensor
-                nativeKey == "lora_down" -> nativeDown[""] = tensor
-                nativeKey.endsWith(".lora_up") ->
-                    nativeUp[nativeKey.removeSuffix(".lora_up")] = tensor
-                nativeKey == "lora_up" -> nativeUp[""] = tensor
-                nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") ->
-                    auxiliary[nativeKey] = tensor
+                nativeKey.endsWith(".lora_down.weight") -> {
+                    val name = nativeKey.removeSuffix(".lora_down.weight") + ".weight"
+                    putUnique(nativeDown, name, tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey == "lora_down.weight" -> {
+                    putUnique(nativeDown, "weight", tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey.endsWith(".lora_up.weight") -> {
+                    val name = nativeKey.removeSuffix(".lora_up.weight") + ".weight"
+                    putUnique(nativeUp, name, tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey == "lora_up.weight" -> {
+                    putUnique(nativeUp, "weight", tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey.endsWith(".lora_down") -> {
+                    val name = nativeKey.removeSuffix(".lora_down")
+                    putUnique(nativeDown, name, tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey == "lora_down" -> {
+                    putUnique(nativeDown, "", tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey.endsWith(".lora_up") -> {
+                    val name = nativeKey.removeSuffix(".lora_up")
+                    putUnique(nativeUp, name, tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey == "lora_up" -> {
+                    putUnique(nativeUp, "", tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey.endsWith(".alpha") || nativeKey.endsWith(".scale") -> {
+                    putUnique(auxiliary, nativeKey, tensor)
+                    validateAdapterScalar(key, tensor)
+                }
                 else -> throw IOException("Định dạng LoRA chưa được hỗ trợ: " + key)
             }
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
+            if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty() || auxiliary.isNotEmpty()) {
+                throw IOException("Một file LoRA không được trộn tensor PEFT và native trong cùng checkpoint.")
+            }
             if (modelDir.name !in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_turbo",
                     "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
@@ -1086,9 +1132,8 @@ class DitLoraRepository(
     private fun normalizeQwenPeftModule(original: String): String {
         var module = original.trim('.')
 
-        // Safetensors exported by Diffusers, PEFT, ai-toolkit and ComfyUI
-        // may prepend different wrappers around the same Qwen transformer path.
-        // Remove only known wrappers; never translate text-encoder/VAE modules.
+        // Remove only known Diffusers/PEFT wrappers. Never translate text
+        // encoders, VAE, or arbitrary nested modules into Qwen DiT weights.
         val wrappers = listOf(
             "base_model.model.",
             "base_model.",
@@ -1105,24 +1150,35 @@ class DitLoraRepository(
             }
         }
 
-        // Some exporters retain a fully-qualified native model prefix. Keep
-        // only a recognized Qwen transformer block after validating the wrapper.
-        val blockMarkers = listOf("transformer_blocks.")
-        val marker = blockMarkers
-            .mapNotNull { candidate ->
-                val index = module.indexOf(candidate)
-                if (index >= 0) Triple(index, candidate, module.substring(0, index)) else null
-            }
-            .minByOrNull { it.first }
-
-        if (marker == null) {
-            throw IOException(
-                "Tensor PEFT không thuộc block Transformer Qwen Image 2.1 (không tìm thấy transformer_blocks): " +
-                    original
-            )
+        // Qwen Image 2.1 has valid projection modules outside its transformer
+        // blocks. This list mirrors the pinned QwenImage21Model graph and
+        // accepts only concrete module paths that the runtime actually builds.
+        val rootModules = setOf(
+            "img_in",
+            "txt_in.text_norm",
+            "txt_in.in_layer",
+            "txt_in.out_layer",
+            "time_text_embed.timestep_embedder.linear_1",
+            "time_text_embed.timestep_embedder.linear_2",
+            "modulation.1",
+            "norm_out.linear",
+            "norm_out.norm",
+            "proj_out"
+        )
+        if (module in rootModules) {
+            return "model.diffusion_model." + module
         }
 
-        val (index, blockPrefix, wrapperPrefix) = marker
+        // Some exporters retain a fully-qualified native model prefix. Keep
+        // only transformer_blocks.N paths after validating the wrapper chain.
+        val blockMarker = "transformer_blocks."
+        val index = module.indexOf(blockMarker)
+        if (index < 0) {
+            throw IOException(
+                "Tensor PEFT không thuộc module Qwen Image 2.1 được hỗ trợ: " + original
+            )
+        }
+        val wrapperPrefix = module.substring(0, index)
         val wrapperParts = wrapperPrefix.removeSuffix(".")
             .split('.').filter { it.isNotBlank() }
         val allowedWrappers = setOf("model", "diffusion_model", "transformer", "base_model")
@@ -1131,18 +1187,27 @@ class DitLoraRepository(
         }
 
         module = module.substring(index)
-        val blockPattern = Regex(
-            """^transformer_blocks\.\d+\..+$"""
-        )
-        if (!blockPattern.matches(module) ||
-            !module.startsWith(blockPrefix) ||
-            module.contains('/') ||
-            module.contains("..")
-        ) {
+        val blockPattern = Regex("""^transformer_blocks\.\d+\..+$""")
+        if (!blockPattern.matches(module) || module.contains('/') || module.contains("..")) {
             throw IOException("Đường dẫn tensor không đúng cấu trúc block Qwen: " + original)
         }
-
         return "model.diffusion_model." + module
+    }
+
+    private fun validateFloatingAdapterTensor(name: String, tensor: JSONObject) {
+        val dtype = tensor.optString("dtype", "")
+        if (dtype !in FLOAT_ADAPTER_DTYPES) {
+            throw IOException("Tensor LoRA phải dùng dtype số thực được hỗ trợ: " + name + " (" + dtype + ").")
+        }
+    }
+
+    private fun validateAdapterScalar(name: String, tensor: JSONObject) {
+        val shape = tensor.optJSONArray("shape")
+            ?: throw IOException("Tensor alpha/scale thiếu shape: " + name)
+        if (shape.length() > 1 || (shape.length() == 1 && shape.optLong(0, -1L) != 1L)) {
+            throw IOException("Tensor alpha/scale phải là scalar: " + name)
+        }
+        validateFloatingAdapterTensor(name, tensor)
     }
 
     private fun validatePeftAlphaShape(base: String, alphaTensor: JSONObject) {
@@ -1162,6 +1227,8 @@ class DitLoraRepository(
         downTensor: JSONObject,
         upTensor: JSONObject
     ) {
+        validateFloatingAdapterTensor(base + " lora_down", downTensor)
+        validateFloatingAdapterTensor(base + " lora_up", upTensor)
         val downShape = downTensor.optJSONArray("shape")
         val upShape = upTensor.optJSONArray("shape")
         if (downShape == null || upShape == null || downShape.length() != 2 || upShape.length() != 2) {
