@@ -31,7 +31,7 @@
     <string name="feedback_accurate">Đúng yêu cầu</string>
     <string name="feedback_inaccurate">Sai mô tả</string>
     <string name="gallery_delete_title">Xóa ảnh đã chọn?</string>
-    <string name="gallery_delete_warning">Chỉ xóa ảnh do My AI quản lý. Số ảnh</string>
+    <string name="gallery_delete_warning">Chỉ xóa ảnh do ABYSS quản lý. Số ảnh</string>
     <string name="gallery_deselect_all">Bỏ chọn tất cả</string>
     <string name="gallery_favorites">Yêu thích</string>
     <string name="action_share">Chia sẻ</string>
