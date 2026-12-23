@@ -81,29 +81,15 @@ fun MyAiBrandWordmark(
     fontSize: TextUnit = 18.sp
 ) {
     val myColor = MaterialTheme.colorScheme.primary
-    Row(
+    Text(
+        text = "ABYSS",
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "ABYSS",
-            fontSize = fontSize,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
-            color = myColor,
-            maxLines = 1
-        )
-        Spacer(Modifier.width(0.dp))
-        Text(
-            text = "",
-            fontSize = fontSize,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
-            color = myColor,
-            maxLines = 1
-        )
-    }
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.1.sp,
+        color = myColor,
+        maxLines = 1
+    )
 }
 
 /**
