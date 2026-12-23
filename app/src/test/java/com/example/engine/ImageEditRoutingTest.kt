@@ -13,6 +13,11 @@ class ImageEditRoutingTest {
     }
 
     @Test
+    fun `Qwen inpaint also uses clean native references plus mask init`() {
+        assertTrue(shouldSendNativeReferenceImages("qwen21", ModelTaskCapability.INPAINT_MASK))
+    }
+
+    @Test
     fun `Klein image to image keeps init latent path`() {
         assertFalse(shouldSendNativeReferenceImages("klein", ModelTaskCapability.IMAGE_TO_IMAGE))
     }
