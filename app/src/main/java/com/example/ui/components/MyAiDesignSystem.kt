@@ -122,7 +122,7 @@ fun MyAiMonogramBadge(
 ) {
     val bgColor = if (inverted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
     val borderColor = myAiAccentColor()
-    val primaryStroke = if (inverted) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurface
+    val primaryStroke = if (inverted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
     val neutralAccent = myAiAccentColor()
     val cornerRadius = (size.value * 0.28f).dp
 
@@ -487,10 +487,10 @@ fun myAiFilterChipBorder(selected: Boolean, enabled: Boolean = true) = FilterChi
 
 @Composable
 fun myAiSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedThumbColor = MyAiSurfaceWhite,
-    checkedTrackColor = MaterialTheme.colorScheme.onSurface,
-    checkedBorderColor = myAiAccentColor(),
-    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+    checkedTrackColor = MaterialTheme.colorScheme.primary,
+    checkedBorderColor = MaterialTheme.colorScheme.primary,
+    uncheckedThumbColor = MaterialTheme.colorScheme.surface,
     uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
     uncheckedBorderColor = MaterialTheme.colorScheme.outline
 )
