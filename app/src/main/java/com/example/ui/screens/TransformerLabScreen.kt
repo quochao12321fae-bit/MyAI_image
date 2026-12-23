@@ -231,21 +231,26 @@ private fun importPart(context: Context, uri: Uri, modelId: String, slot: ModelC
     val target = File(folder, System.currentTimeMillis().toString() + "_" + safeName)
     val digest = MessageDigest.getInstance("SHA-256")
     var total = 0L
-    resolver.openInputStream(uri)?.use { input ->
-        target.outputStream().buffered().use { output ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                total += count
-                require(total <= 20L * 1024L * 1024L * 1024L) { "Tệp vượt giới hạn 20 GB." }
-                digest.update(buffer, 0, count)
-                output.write(buffer, 0, count)
+    try {
+        resolver.openInputStream(uri)?.use { input ->
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 20L * 1024L * 1024L * 1024L) { "Tệp vượt giới hạn 20 GB." }
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                }
             }
-        }
-    } ?: error("Không mở được tệp đã chọn.")
-    require(total > 0L) { "Tệp rỗng." }
-    return ImportedAbyssPart(safeName, target.absolutePath, total, digest.digest().joinToString("") { "%02x".format(it) })
+        } ?: error("Không mở được tệp đã chọn.")
+        require(total > 0L) { "Tệp rỗng." }
+        return ImportedAbyssPart(safeName, target.absolutePath, total, digest.digest().joinToString("") { "%02x".format(it) })
+    } catch (error: Throwable) {
+        target.delete()
+        throw error
+    }
 }
 
 private fun verifyPart(part: ImportedAbyssPart): ImportedAbyssPart? {
