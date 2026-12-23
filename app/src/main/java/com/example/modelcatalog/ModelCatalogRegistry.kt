@@ -982,9 +982,10 @@ object ModelCatalogRegistry {
                 minSnapdragonTier = 3,
                 requiresSm8750ForDit = true,
                 supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                // Upstream Local Dream v3.0.0-alpha.6 describes Krea 2 Turbo
+                // as text-to-image only; do not advertise an unverified edit path.
                 capabilities = setOf(
-                    ModelTaskCapability.TEXT_TO_IMAGE,
-                    ModelTaskCapability.IMAGE_TO_IMAGE
+                    ModelTaskCapability.TEXT_TO_IMAGE
                 ),
                 expectedLatencyLabel = "8–15s / 8 steps (Hexagon HTP SM8750+)",
                 qualityRating = 5,
