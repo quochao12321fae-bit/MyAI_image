@@ -218,6 +218,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
     val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
 
+    fun dismissUpscaleStatusMessage() {
+        _upscaleStatusMessage.value = null
+    }
+
     val installedModelsRepository = InstalledModelsRepository(downloadManager)
     private val maskEditHistory = MaskEditHistory()
     private val _canUndoMask = MutableStateFlow(false)

@@ -194,6 +194,12 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
             viewModel.dismissBanner()
         }
     }
+    LaunchedEffect(upscaleStatusMessage) {
+        if (!upscaleStatusMessage.isNullOrBlank()) {
+            delay(4_000)
+            viewModel.dismissUpscaleStatusMessage()
+        }
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -409,7 +415,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
             onDelete = { viewModel.deleteGalleryImage(activeModalImage) },
             onUpscale = { viewModel.upscaleGalleryImage(activeModalImage) },
             isUpscaling = isUpscaling,
-            upscaleStatusMessage = upscaleStatusMessage
+            upscaleStatusMessage = upscaleStatusMessage,
+            onDismissUpscaleStatus = viewModel::dismissUpscaleStatusMessage
         )
     }
 }

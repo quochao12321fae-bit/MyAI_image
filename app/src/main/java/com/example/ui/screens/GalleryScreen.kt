@@ -585,7 +585,8 @@ fun FullScreenImageDialog(
     onDelete: () -> Unit,
     onUpscale: () -> Unit,
     isUpscaling: Boolean,
-    upscaleStatusMessage: String?
+    upscaleStatusMessage: String?,
+    onDismissUpscaleStatus: () -> Unit
 ) {
     val context = LocalContext.current
     var showOriginalReference by remember { mutableStateOf(false) }
@@ -797,12 +798,23 @@ fun FullScreenImageDialog(
                 }
 
                 if (!upscaleStatusMessage.isNullOrBlank()) {
-                    Text(
-                        text = upscaleStatusMessage,
-                        color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed else Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFF101010)).padding(horizontal = 14.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF101010))
+                            .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = upscaleStatusMessage,
+                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed else Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismissUpscaleStatus, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Đóng thông báo", tint = Color.White)
+                        }
+                    }
                 }
 
                 if (showImageInfo) {
