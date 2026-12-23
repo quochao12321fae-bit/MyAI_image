@@ -61,12 +61,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.datalocal.ConversationEntity
-import com.example.ui.theme.MyAiDarkBackground
 import com.example.ui.theme.MyAiErrorRed
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
 import com.example.ui.theme.myAiAccentContentColor
 import com.example.ui.theme.myAiSelectedContainerColor
+import com.example.ui.theme.myAiSidebarColor
 import com.example.viewmodel.MainDestination
 
 /**
@@ -174,7 +174,7 @@ fun MyAiMinimalDrawer(
         modifier = Modifier
             .widthIn(max = 320.dp)
             .fillMaxWidth(0.84f),
-        drawerContainerColor = MaterialTheme.colorScheme.surface,
+        drawerContainerColor = myAiSidebarColor(),
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp,
         drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
@@ -371,10 +371,9 @@ fun MyAiMinimalDrawer(
                 } else {
                     items(recent, key = { it.id }) { conv ->
                         val active = conv.id == activeConversationId && activeDestination == MainDestination.CHAT
-                        val dark = MaterialTheme.colorScheme.background == MyAiDarkBackground
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (active) (if (dark) myAiSelectedContainerColor() else myAiSelectedContainerColor()) else Color.Transparent,
+                            color = if (active) myAiSelectedContainerColor() else Color.Transparent,
                             border = if (active) BorderStroke(1.dp, myAiAccentColor()) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -485,10 +484,9 @@ private fun DrawerItem(
     tag: String,
     onClick: () -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background == MyAiDarkBackground
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) (if (dark) myAiSelectedContainerColor() else myAiSelectedContainerColor()) else Color.Transparent,
+        color = if (selected) myAiSelectedContainerColor() else Color.Transparent,
         border = if (selected) BorderStroke(1.dp, myAiAccentColor()) else null,
         modifier = Modifier
             .fillMaxWidth()
