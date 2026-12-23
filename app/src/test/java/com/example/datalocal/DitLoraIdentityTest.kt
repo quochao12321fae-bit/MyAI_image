@@ -44,6 +44,28 @@ class DitLoraIdentityTest {
     }
 
     @Test
+    fun `catalog installed lookup is case insensitive and handles duplicate suffixes`() {
+        assertTrue(
+            DitLoraIdentity.isInstalled(
+                "Q2.1_Quality_lora.safetensors",
+                listOf("q2.1_quality_lora.safetensors")
+            )
+        )
+        assertTrue(
+            DitLoraIdentity.isInstalled(
+                "FemaleNudityHelper_-_Qwen_2.1.safetensors",
+                listOf("femalenudityhelper_-_qwen_2.1_1.safetensors")
+            )
+        )
+        assertFalse(
+            DitLoraIdentity.isInstalled(
+                "Q2.1_id_lora.safetensors",
+                listOf("Q2.1_Quality_lora.safetensors")
+            )
+        )
+    }
+
+    @Test
     fun `known file identities are case insensitive but preserve unknown names only as leaves`() {
         assertEquals(
             "chatrlabs-omni-lora-v0.2-bf16.safetensors",
