@@ -674,6 +674,8 @@ fun ChatScreen(
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
+                    showEditStrength = activeSpec.localDreamBackendType != "qwen21" ||
+                        generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
                     canUndoMask = canUndoMask,
                     canRedoMask = canRedoMask,
@@ -1639,6 +1641,7 @@ private fun ReferenceAttachmentsStrip(
     supportedCapabilities: Set<ModelTaskCapability>,
     selectedEditMode: ModelTaskCapability,
     editStrength: Float,
+    showEditStrength: Boolean = true,
     inpaintMaskRect: android.graphics.RectF,
     canUndoMask: Boolean = false,
     canRedoMask: Boolean = false,
@@ -1741,26 +1744,28 @@ private fun ReferenceAttachmentsStrip(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Độ mạnh biến đổi: ${String.format("%.2f", editStrength)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(140.dp)
-                    )
-                    Slider(
-                        value = editStrength,
-                        onValueChange = onEditStrengthChange,
-                        valueRange = 0.15f..0.95f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.onSurface,
-                            activeTrackColor = myAiAccentColor(),
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
+                if (showEditStrength) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Độ mạnh biến đổi: ${String.format("%.2f", editStrength)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.width(140.dp)
+                        )
+                        Slider(
+                            value = editStrength,
+                            onValueChange = onEditStrengthChange,
+                            valueRange = 0.15f..0.95f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.onSurface,
+                                activeTrackColor = myAiAccentColor(),
+                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 if (selectedEditMode == ModelTaskCapability.INPAINT_MASK) {
