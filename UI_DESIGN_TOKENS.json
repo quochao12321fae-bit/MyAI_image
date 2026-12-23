@@ -1,24 +1,74 @@
 {
-  "project": "MyAI Premium Minimal UI V2",
-  "version": "2026-10-30",
-  "style": "white-gold-black-quiet-luxury",
+  "project": "MyAI Neutral Minimal UI",
+  "version": "2026-12-23",
+  "style": "white-gray-black",
   "colors": {
-    "background": "#FAF9F6",
-    "surface": "#FFFFFF",
-    "surfaceSubtle": "#F4F2ED",
-    "textPrimary": "#191919",
-    "textSecondary": "#66645F",
-    "textMuted": "#89867F",
-    "gold": "#C6A365",
-    "goldDeep": "#715325",
-    "goldTint": "#F5EEDF",
-    "border": "#E8E5DE",
-    "success": "#237653",
-    "warning": "#9B6819",
-    "error": "#B64040",
-    "scrim": "#591A1918"
+    "light": {
+      "background": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "surfaceSubtle": "#F7F7F8",
+      "sidebar": "#F9F9FA",
+      "textPrimary": "#202123",
+      "textSecondary": "#343541",
+      "textMuted": "#8E8E93",
+      "border": "#E5E5E5",
+      "primaryButton": "#202123",
+      "primaryButtonText": "#FFFFFF",
+      "icon": "#555555",
+      "selected": "#F0F0F0",
+      "hover": "#F0F0F0"
+    },
+    "dark": {
+      "background": "#212121",
+      "surface": "#2B2B2B",
+      "surfaceSubtle": "#303030",
+      "sidebar": "#171717",
+      "input": "#303030",
+      "textPrimary": "#FFFFFF",
+      "textSecondary": "#ECECEC",
+      "textMuted": "#A0A0A0",
+      "border": "#404040",
+      "primaryButton": "#FFFFFF",
+      "primaryButtonText": "#202123",
+      "icon": "#D1D1D1",
+      "selected": "#383838",
+      "hover": "#383838"
+    },
+    "semantic": {
+      "success": "#237653",
+      "warning": "#9B6819",
+      "error": "#B64040",
+      "scrim": "#59000000"
+    }
   },
-  "spacingDp": [4, 8, 12, 16, 20, 24, 32],
+  "rgbProgress": {
+    "allowedLocations": [
+      "generation_header",
+      "active_generation_card"
+    ],
+    "colors": [
+      "#E34B4B",
+      "#FF963D",
+      "#FFD84A",
+      "#54B978",
+      "#35B8C8",
+      "#4F83E8",
+      "#9A64D8"
+    ],
+    "animated": true,
+    "respectAndroidAnimatorDurationScale": true,
+    "determinateSource": "GenerationProgress.progressFraction",
+    "indeterminateHeader": true
+  },
+  "spacingDp": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32
+  ],
   "radiusDp": {
     "chip": 999,
     "input": 24,
@@ -36,26 +86,22 @@
     "caption": 12
   },
   "touchTargetMinDp": 48,
-  "iconDp": {
-    "nav": 22,
-    "action": 22,
-    "small": 18
-  },
-  "bordersDp": {
-    "default": 1
-  },
-  "shadows": "subtle-only",
   "animationsMs": {
     "press": 150,
     "transition": 220
   },
   "dimensionsDp": {
-    "headerHeight": [56, 64],
+    "headerHeight": [
+      56,
+      64
+    ],
     "drawerMaxWidth": 320,
     "drawerScreenMaxRatio": 0.84,
-    "drawerItemMinHeight": 48,
-    "modelPickerMaxWidth": 160,
-    "screenHorizontalPadding": [16, 20],
+    "modelPickerMaxWidth": 172,
+    "screenHorizontalPadding": [
+      16,
+      20
+    ],
     "keyboardVisualGapMax": 8
   },
   "uxConstraints": {
