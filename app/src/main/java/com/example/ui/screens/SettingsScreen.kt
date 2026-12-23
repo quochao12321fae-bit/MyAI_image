@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -317,30 +319,20 @@ fun SettingsScreen(
             // 1. GIAO DIỆN
             item {
                 SettingsSectionCard(title = l("Hiển thị và ngôn ngữ", "Appearance and language", "外观与语言")) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(l("Chủ đề", "Theme", "主题"), style = MaterialTheme.typography.bodyMedium)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThemeModePreference.entries.forEach { mode ->
-                                val selected = settings.themeMode == mode
-                                FilterChip(
-                                    selected = selected,
+                                ThemeModePreviewTile(
+                                    mode = mode,
+                                    selected = settings.themeMode == mode,
+                                    label = when (mode) {
+                                        ThemeModePreference.LIGHT -> l("Sáng", "Light", "浅色")
+                                        ThemeModePreference.DARK -> l("Tối", "Dark", "深色")
+                                        ThemeModePreference.SYSTEM -> l("Hệ thống", "System", "系统")
+                                    },
                                     onClick = { viewModel.setThemeMode(mode) },
-                                    colors = myAiFilterChipColors(),
-                                    border = myAiFilterChipBorder(selected = selected),
-                                    label = {
-                                        Text(
-                                            when (mode.name) {
-                                                "DARK" -> l("Tối", "Dark", "深色")
-                                                "LIGHT" -> l("Sáng", "Light", "浅色")
-                                                else -> l("Hệ thống", "System", "系统")
-                                            }
-                                        )
-                                    }
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -981,6 +973,125 @@ private fun CompactSettingToggleRow(
             colors = myAiSwitchColors(),
             modifier = Modifier.testTag(testTag)
         )
+    }
+}
+
+@Composable
+private fun ThemeModePreviewTile(
+    mode: ThemeModePreference,
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dark = when (mode) {
+        ThemeModePreference.DARK -> true
+        ThemeModePreference.LIGHT -> false
+        ThemeModePreference.SYSTEM -> isSystemInDarkTheme()
+    }
+    val previewBackground = if (dark) Color(0xFF212121) else Color(0xFFFFFFFF)
+    val previewSurface = if (dark) Color(0xFF2B2B2B) else Color(0xFFFFFFFF)
+    val previewSubtle = if (dark) Color(0xFF303030) else Color(0xFFF7F7F8)
+    val previewText = if (dark) Color(0xFFECECEC) else Color(0xFF202123)
+    val previewMuted = if (dark) Color(0xFFA0A0A0) else Color(0xFF8E8E93)
+    val previewBorder = if (dark) Color(0xFF404040) else Color(0xFFE5E5E5)
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag("settings_theme_preview_${mode.name.lowercase()}"),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) myAiAccentColor() else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(previewBackground)
+                    .padding(7.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .width(23.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(previewText)
+                        )
+                        Box(
+                            Modifier
+                                .width(13.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(previewMuted)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(
+                            Modifier
+                                .width(20.dp)
+                                .height(22.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(previewSurface)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.9f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(previewText)
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.62f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(previewMuted)
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(previewSubtle)
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1
+            )
+            // Keep the preview's own outline color tied to the sample palette.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(previewBorder)
+            )
+        }
     }
 }
 
