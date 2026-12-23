@@ -274,11 +274,11 @@ enum class LocalDreamConnectionMode(val label: String) {
 data class ActiveLocalDreamBackendSession(
     val modelId: String,
     val modelDir: File,
-    val baseModelDir: File = modelDir,
     val backendTypeFlag: String,
     val connectionMode: LocalDreamConnectionMode,
     val endpointPort: Int,
-    val activeBackend: ComputeBackend
+    val activeBackend: ComputeBackend,
+    val baseModelDir: File = modelDir
 )
 
 data class LocalDreamUpscaleResult(
