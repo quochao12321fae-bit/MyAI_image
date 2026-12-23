@@ -14,6 +14,7 @@ import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
 import com.example.modelcatalog.AiModelSpec
+import com.example.modelcatalog.AbyssComponentRuntime
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelTaskCapability
@@ -334,9 +335,27 @@ class LocalDreamImageSynthesizer(
         isArm64Device: Boolean = true
     ): Result<ActiveLocalDreamBackendSession> = withContext(Dispatchers.IO) {
         val port = backendPort
+        val overlayResult = appContext?.let {
+            AbyssComponentRuntime.prepareRuntimeDirectory(it, model, localModelDir)
+        } ?: Result.success(com.example.modelcatalog.AbyssRuntimeOverlay(localModelDir, emptyMap()))
+        if (overlayResult.isFailure) {
+            val detail = overlayResult.exceptionOrNull()?.message ?: "không xác định"
+            appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
+            val reason = "ABYSS đã từ chối component thay thế cho " + model.displayName +
+                " và tự tắt các override. Model gốc không bị sửa. Nguyên nhân: " + detail
+            EngineDiagnosticLogger.error("AbyssComponent", reason)
+            return@withContext Result.failure(IllegalStateException(reason, overlayResult.exceptionOrNull()))
+        }
+        val runtimeOverlay = overlayResult.getOrThrow()
+        val runtimeModelDir = runtimeOverlay.directory
+        val replacementSummary = runtimeOverlay.replacements.entries.joinToString { it.key + " <= " + it.value }
+        if (runtimeOverlay.replacements.isNotEmpty()) {
+            EngineDiagnosticLogger.info("AbyssComponent", "Đang thử nạp component thay thế: " + replacementSummary)
+        }
         val current = activeBackendSession
         if (current != null &&
             current.modelId == model.id &&
+            current.modelDir.canonicalPath == runtimeModelDir.canonicalPath &&
             current.endpointPort == port &&
             current.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
             embeddedProcess?.isAlive == true &&
@@ -389,7 +408,7 @@ class LocalDreamImageSynthesizer(
                 EngineDiagnosticLogger.error("LocalDreamBackend", reason)
                 return@withContext Result.failure(IllegalStateException(reason))
             }
-            if (ditTransformerSpec != null && !File(localModelDir, ditTransformerSpec.fileName).isFile) {
+            if (ditTransformerSpec != null && !File(runtimeModelDir, ditTransformerSpec.fileName).isFile) {
                 val reason = "Thiếu transformer đã chọn cho ${model.displayName}: ${ditTransformerSpec.fileName}."
                 EngineDiagnosticLogger.error("LocalDreamBackend", reason)
                 return@withContext Result.failure(IllegalStateException(reason))
@@ -398,7 +417,7 @@ class LocalDreamImageSynthesizer(
             val cmd = mutableListOf(
                 nativeExec.absolutePath,
                 "--type", model.localDreamBackendType,
-                "--model_dir", localModelDir.absolutePath,
+                "--model_dir", runtimeModelDir.absolutePath,
                 "--port", port.toString()
             )
             // Match upstream BackendService's separate DiT and QNN search paths.
@@ -407,10 +426,10 @@ class LocalDreamImageSynthesizer(
             } else if (model.localDreamBackendType !in setOf("sd15cpu", "sdxlmnn")) {
                 cmd += listOf("--lib_dir", libDir.absolutePath)
             }
-            if (File(localModelDir, "V_PRED").isFile) cmd += "--use_v_pred"
+            if (File(runtimeModelDir, "V_PRED").isFile) cmd += "--use_v_pred"
             if (ditTransformerSpec?.fileName == "dit-convrot.safetensors") {
                 cmd += "--dit_convrot"
-            } else if (requiresDit && File(localModelDir, "dit-convrot.safetensors").exists()) {
+            } else if (requiresDit && File(runtimeModelDir, "dit-convrot.safetensors").exists()) {
                 EngineDiagnosticLogger.warn(
                     "LocalDreamBackend",
                     "Bỏ qua dit-convrot.safetensors cũ cho ${model.displayName}; catalog đang chọn ${ditTransformerSpec?.fileName}."
@@ -486,7 +505,7 @@ class LocalDreamImageSynthesizer(
                 if (healthy) {
                     val session = ActiveLocalDreamBackendSession(
                         modelId = model.id,
-                        modelDir = localModelDir,
+                        modelDir = runtimeModelDir,
                         backendTypeFlag = model.localDreamBackendType,
                         connectionMode = LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS,
                         endpointPort = port,
@@ -513,19 +532,41 @@ class LocalDreamImageSynthesizer(
                     }
                     EngineDiagnosticLogger.error("LocalDreamBackend", reason)
                     stopEmbeddedProcess()
+                    if (runtimeOverlay.replacements.isNotEmpty()) {
+                        appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
+                        val componentFailure = "ABYSS không nạp được component thay thế: " + replacementSummary +
+                            ". Đã tự động tắt thay thế; file model gốc vẫn nguyên vẹn. Chi tiết backend: " + reason
+                        EngineDiagnosticLogger.error("AbyssComponent", componentFailure)
+                        return@withContext Result.failure(IllegalStateException(componentFailure))
+                    }
                     return@withContext Result.failure(IllegalStateException(reason))
                 }
             } catch (e: Exception) {
                 stopEmbeddedProcess()
-                EngineDiagnosticLogger.error("LocalDreamBackend", "Lỗi khởi chạy libstable_diffusion_core.so: ${e.message}")
+                EngineDiagnosticLogger.error("LocalDreamBackend", "Lỗi khởi chạy libstable_diffusion_core.so: " + e.message)
+                if (runtimeOverlay.replacements.isNotEmpty()) {
+                    appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
+                    val componentFailure = "ABYSS không thể khởi chạy model với component thay thế: " +
+                        replacementSummary + ". Đã tự động tắt thay thế; file model gốc vẫn nguyên vẹn. " +
+                        "Nguyên nhân: " + (e.message ?: e.javaClass.simpleName)
+                    EngineDiagnosticLogger.error("AbyssComponent", componentFailure)
+                    return@withContext Result.failure(IllegalStateException(componentFailure, e))
+                }
                 return@withContext Result.failure(e)
             }
         }
 
         // Fail closed: the external HTTP endpoint cannot prove its model ID.
         // /tokenize only proves the presence of a tokenizer, not that the right model is loaded.
-        val reason = "Không có backend native do My AI sở hữu cho '${model.displayName}'. " +
-            "Đã tắt tự kết nối Local Dream ngoài để tránh tạo ảnh bằng model sai."
+        val reason = "Không có backend native do ABYSS sở hữu cho '" + model.displayName +
+            "'. Đã tắt tự kết nối Local Dream ngoài để tránh tạo ảnh bằng model sai."
+        if (runtimeOverlay.replacements.isNotEmpty()) {
+            appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
+            val componentFailure = "Không thể kiểm tra runtime cho component thay thế: " +
+                replacementSummary + ". Đã tắt thay thế vì không có backend native để xác minh."
+            EngineDiagnosticLogger.error("AbyssComponent", componentFailure)
+            return@withContext Result.failure(IllegalStateException(componentFailure))
+        }
         EngineDiagnosticLogger.error("LocalDreamBackend", reason)
         Result.failure(IllegalStateException(reason))
     }
