@@ -70,6 +70,12 @@ internal object DitLoraIdentity {
         }
     }
 
+    /** Case-insensitive, duplicate-suffix-aware membership check for UI/catalog state. */
+    fun isInstalled(catalogFileName: String, installedFileNames: Collection<String>): Boolean {
+        val expected = canonicalFileName(catalogFileName)
+        return installedFileNames.any { canonicalFileName(it) == expected }
+    }
+
     fun canonicalF23gFileName(fileName: String): String? =
         canonicalFileName(fileName).takeIf { it == F23G_FILE }
 
