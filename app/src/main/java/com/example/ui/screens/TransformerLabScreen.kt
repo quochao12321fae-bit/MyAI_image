@@ -175,21 +175,29 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
                                     scope.launch {
                                         val checked = withContext(Dispatchers.IO) { verifyPart(part) }
                                         if (checked != null) {
-                                            parts = parts + (spec.slot to checked)
-                                            persistParts(context, model!!.id, parts)
+                                            val selectedModelId = model!!.id
+                                            val safeChecked = if (checked.integrityVerified) checked else checked.copy(active = false)
+                                            if (!checked.integrityVerified) {
+                                                AbyssComponentRuntime.deactivateComponent(context, selectedModelId, spec.slot)
+                                            }
+                                            parts = parts + (spec.slot to safeChecked)
+                                            persistParts(context, selectedModelId, parts)
                                             message = if (checked.integrityVerified)
-                                                "SHA-256 hợp lệ. Chưa chứng minh component tương thích hoặc chạy được."
-                                            else "SHA-256 không khớp. Không sử dụng tệp này."
+                                                "SHA-256 hợp lệ. Kiểm tra kiến trúc/runtime sẽ diễn ra khi nạp lại model."
+                                            else "SHA-256 không khớp. Đã tắt thay thế; file này sẽ không được nạp."
                                         } else {
                                             message = "Không tìm thấy tệp đã nhập hoặc kích thước không khớp."
                                         }
                                     }
                                 }) { Text("Kiểm tra SHA-256") }
                                 TextButton(onClick = {
-                                    File(part.path).delete()
+                                    if (part.active) AbyssComponentRuntime.deactivateComponent(context, modelId, spec.slot)
+                                    val deleted = File(part.path).delete()
                                     parts = parts - spec.slot
                                     persistParts(context, model!!.id, parts)
-                                    message = "Đã gỡ tệp khỏi hồ sơ ABYSS; model gốc không bị ảnh hưởng."
+                                    message = if (deleted || !File(part.path).exists())
+                                        "Đã gỡ tệp khỏi hồ sơ ABYSS; model gốc không bị ảnh hưởng."
+                                    else "Đã gỡ tệp khỏi hồ sơ nhưng không xóa được bản lưu trên bộ nhớ."
                                 }) { Text("Gỡ") }
                             }
                         }
