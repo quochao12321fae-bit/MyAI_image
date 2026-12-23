@@ -296,9 +296,12 @@ object AbyssComponentRuntime {
             }
         }
         val shapeMismatch = expected.keys.firstOrNull { expected[it]?.shape != actual[it]?.shape }
-        require(shapeMismatch == null) {
-            "Tensor shape không khớp tại " + shapeMismatch + ": model gốc " +
-                expected[shapeMismatch]?.shape + ", file thay thế " + actual[shapeMismatch]?.shape + "."
+        if (shapeMismatch != null) {
+            error(
+                "Tensor shape không khớp tại " + shapeMismatch + ": model gốc " +
+                    expected.getValue(shapeMismatch).shape + ", file thay thế " +
+                    actual.getValue(shapeMismatch).shape + "."
+            )
         }
 
         // The current Z-Image Turbo backend already consumes FP8 E4M3FN weights.
@@ -307,10 +310,12 @@ object AbyssComponentRuntime {
         val dtypeMismatch = expected.keys.firstOrNull { key ->
             !compatibleDtype(expected.getValue(key).dtype, actual.getValue(key).dtype)
         }
-        require(dtypeMismatch == null) {
-            "Dtype không được backend xác nhận tương thích tại tensor " + dtypeMismatch +
-                ": gốc " + expected[dtypeMismatch]?.dtype + ", thay thế " +
-                actual[dtypeMismatch]?.dtype + ". Không tự động chuyển đổi dtype."
+        if (dtypeMismatch != null) {
+            error(
+                "Dtype không được backend xác nhận tương thích tại tensor " + dtypeMismatch +
+                    ": gốc " + expected.getValue(dtypeMismatch).dtype + ", thay thế " +
+                    actual.getValue(dtypeMismatch).dtype + ". Không tự động chuyển đổi dtype."
+            )
         }
     }
 
