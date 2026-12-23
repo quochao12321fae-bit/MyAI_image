@@ -363,7 +363,7 @@ class ExampleRobolectricTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val port = server.address.port
         server.createContext("/tokenize") { exchange ->
-            val body = "{\\"count\\":3,\\"max_length\\":77}".toByteArray(Charsets.UTF_8)
+            val body = """{"count":3,"max_length":77}""".toByteArray(Charsets.UTF_8)
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
