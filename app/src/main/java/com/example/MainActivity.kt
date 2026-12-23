@@ -83,6 +83,7 @@ import com.example.ui.screens.HistoryAndMemoryScreen
 import com.example.ui.screens.MyAiFeatureStatusScreen
 import com.example.ui.screens.ModelManagerScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TransformerLabScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.uiCopy
 import com.example.viewmodel.MainDestination
@@ -227,6 +228,10 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                 onExplore = {
                     scope.launch { drawerState.close() }
                     viewModel.navigateTo(MainDestination.MODELS)
+                },
+                onComponents = {
+                    scope.launch { drawerState.close() }
+                    viewModel.navigateTo(MainDestination.COMPONENTS)
                 },
                 onHistory = {
                     scope.launch { drawerState.close() }
@@ -374,6 +379,11 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                                     selectedFilter = modelFilter,
                                     searchQuery = modelSearchQuery,
                                     onOpenDrawer = { scope.launch { drawerState.open() } }
+                                )
+
+                                MainDestination.COMPONENTS -> TransformerLabScreen(
+                                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                                    onGoBack = { viewModel.navigateTo(MainDestination.CHAT) }
                                 )
 
                                 MainDestination.SCHEDULED, MainDestination.PLUGINS -> MyAiFeatureStatusScreen(
