@@ -54,13 +54,16 @@ import androidx.compose.ui.unit.dp
 import com.example.engine.LocalDreamUpscalerManager
 import com.example.modelcatalog.HardwareProfile
 import com.example.ui.components.myAiPrimaryButtonColors
-import com.example.ui.theme.MyAiChampagneGold
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.myAiAccentColor()
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import java.io.File
 
 @Composable
@@ -118,7 +121,7 @@ fun UpscaleModelManagerScreen(
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MyAiChampagneGold.copy(alpha = 0.58f)),
+                border = BorderStroke(1.dp, myAiAccentColor().copy(alpha = 0.58f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -128,13 +131,13 @@ fun UpscaleModelManagerScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(13.dp),
-                            color = MyAiGoldTint,
+                            color = myAiSelectedContainerColor(),
                             modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.Memory,
                                 contentDescription = null,
-                                tint = MyAiGoldDeep,
+                                tint = myAiAccentContentColor(),
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -162,13 +165,13 @@ fun UpscaleModelManagerScreen(
                         "Model mặc định: $selectedModelName",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MyAiGoldDeep
+                        color = myAiAccentContentColor()
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Outlined.Security,
                             contentDescription = null,
-                            tint = MyAiGoldDeep,
+                            tint = myAiAccentContentColor(),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -220,7 +223,7 @@ fun UpscaleModelManagerScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(
                     width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) MyAiChampagneGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                    color = if (isSelected) myAiAccentColor() else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -238,7 +241,7 @@ fun UpscaleModelManagerScreen(
                             Text(
                                 spec.bestFor,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MyAiGoldDeep,
+                                color = myAiAccentContentColor(),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -290,14 +293,14 @@ fun UpscaleModelManagerScreen(
                         )
                         if (progress == null) {
                             LinearProgressIndicator(
-                                color = MyAiChampagneGold,
+                                color = myAiAccentColor(),
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
                             LinearProgressIndicator(
                                 progress = { progress },
-                                color = MyAiChampagneGold,
+                                color = myAiAccentColor(),
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
                             )
@@ -381,10 +384,10 @@ fun UpscaleModelManagerScreen(
                                     enabled = !isSelected && downloadingId == null && !isBusy,
                                     colors = if (isSelected) {
                                         ButtonDefaults.buttonColors(
-                                            containerColor = MyAiGoldTint,
-                                            contentColor = MyAiGoldDeep,
-                                            disabledContainerColor = MyAiGoldTint,
-                                            disabledContentColor = MyAiGoldDeep
+                                            containerColor = myAiSelectedContainerColor(),
+                                            contentColor = myAiAccentContentColor(),
+                                            disabledContainerColor = myAiSelectedContainerColor(),
+                                            disabledContentColor = myAiAccentContentColor()
                                         )
                                     } else myAiPrimaryButtonColors(),
                                     modifier = Modifier.weight(1f).testTag("select_upscaler_${spec.id}")
@@ -417,7 +420,7 @@ fun UpscaleModelManagerScreen(
                 Text(
                     statusMessage.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MyAiGoldDeep,
+                    color = myAiAccentContentColor(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
                 )
             }
@@ -436,7 +439,7 @@ fun UpscaleModelManagerScreen(
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MyAiChampagneGold.copy(alpha = 0.58f)),
+                border = BorderStroke(1.dp, myAiAccentColor().copy(alpha = 0.58f)),
                 modifier = Modifier.fillMaxWidth().testTag("upscale_qwen_lora_entry")
             ) {
                 Column(
@@ -447,7 +450,7 @@ fun UpscaleModelManagerScreen(
                         Icon(
                             Icons.Outlined.Memory,
                             contentDescription = null,
-                            tint = MyAiGoldDeep,
+                            tint = myAiAccentContentColor(),
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(9.dp))
@@ -483,28 +486,28 @@ fun UpscaleModelManagerScreen(
                             enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1",
                             border = BorderStroke(
                                 1.dp,
-                                if (loraTargetModelId == "qwen_image_2_1") MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                if (loraTargetModelId == "qwen_image_2_1") myAiAccentColor() else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
-                            Text("Qwen Base", color = if (loraTargetModelId == "qwen_image_2_1") MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
+                            Text("Qwen Base", color = if (loraTargetModelId == "qwen_image_2_1") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
                         }
                         OutlinedButton(
                             onClick = { loraTargetModelId = "qwen_image_2_1_turbo" },
                             enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1_turbo",
                             border = BorderStroke(
                                 1.dp,
-                                if (loraTargetModelId == "qwen_image_2_1_turbo") MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                if (loraTargetModelId == "qwen_image_2_1_turbo") myAiAccentColor() else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
-                            Text("Qwen Turbo", color = if (loraTargetModelId == "qwen_image_2_1_turbo") MyAiGoldDeep else MaterialTheme.colorScheme.onSurface)
+                            Text("Qwen Turbo", color = if (loraTargetModelId == "qwen_image_2_1_turbo") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     OutlinedButton(
                         onClick = { showQwenLoraManager = !showQwenLoraManager },
                         modifier = Modifier.fillMaxWidth().testTag("toggle_upscale_qwen_lora_manager"),
-                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                        border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Text(if (showQwenLoraManager) "Thu gọn quản lý LoRA" else "Mở quản lý và tải LoRA")
                     }
@@ -593,12 +596,12 @@ private fun ModelMeta(label: String, value: String, modifier: Modifier = Modifie
 @Composable
 private fun ModelStatePill(label: String, positive: Boolean, warning: Boolean) {
     val background = when {
-        positive -> MyAiGoldTint
+        positive -> myAiSelectedContainerColor()
         warning -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val foreground = when {
-        positive -> MyAiGoldDeep
+        positive -> myAiAccentContentColor()
         warning -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
