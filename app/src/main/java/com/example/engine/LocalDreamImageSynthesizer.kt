@@ -352,6 +352,40 @@ class LocalDreamImageSynthesizer(
         if (runtimeOverlay.replacements.isNotEmpty()) {
             EngineDiagnosticLogger.info("AbyssComponent", "Đang thử nạp component thay thế: " + replacementSummary)
         }
+
+        suspend fun rejectOverrideAndRestoreBase(
+            detail: String,
+            cause: Throwable? = null
+        ): Result<ActiveLocalDreamBackendSession> {
+            appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
+            val stopResult = stopEmbeddedProcess()
+            val restored = if (stopResult.isSuccess) {
+                startOrVerifyBackendSession(
+                    model = model,
+                    localModelDir = localModelDir,
+                    selectedBackend = selectedBackend,
+                    isEmulatorEnvironment = isEmulatorEnvironment,
+                    isArm64Device = isArm64Device
+                )
+            } else {
+                Result.failure(stopResult.exceptionOrNull() ?: IllegalStateException("Không dừng được phiên thử component."))
+            }
+            val message = buildString {
+                append("ABYSS từ chối component thay thế: ")
+                append(replacementSummary)
+                append(". Nguyên nhân: ")
+                append(detail)
+                if (restored.isSuccess) {
+                    append(". Đã tự khôi phục và nạp lại model gốc thành công; hãy nạp lại model trong giao diện để tiếp tục.")
+                } else {
+                    append(". Đã tắt toàn bộ override; file gốc không bị sửa. Model gốc chưa nạp lại được: ")
+                    append(restored.exceptionOrNull()?.message ?: "không rõ nguyên nhân")
+                }
+            }
+            EngineDiagnosticLogger.error("AbyssComponent", message)
+            return Result.failure(IllegalStateException(message, cause))
+        }
+
         val current = activeBackendSession
         if (current != null &&
             current.modelId == model.id &&
@@ -533,11 +567,7 @@ class LocalDreamImageSynthesizer(
                     EngineDiagnosticLogger.error("LocalDreamBackend", reason)
                     stopEmbeddedProcess()
                     if (runtimeOverlay.replacements.isNotEmpty()) {
-                        appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
-                        val componentFailure = "ABYSS không nạp được component thay thế: " + replacementSummary +
-                            ". Đã tự động tắt thay thế; file model gốc vẫn nguyên vẹn. Chi tiết backend: " + reason
-                        EngineDiagnosticLogger.error("AbyssComponent", componentFailure)
-                        return@withContext Result.failure(IllegalStateException(componentFailure))
+                        return@withContext rejectOverrideAndRestoreBase(reason)
                     }
                     return@withContext Result.failure(IllegalStateException(reason))
                 }
@@ -545,12 +575,10 @@ class LocalDreamImageSynthesizer(
                 stopEmbeddedProcess()
                 EngineDiagnosticLogger.error("LocalDreamBackend", "Lỗi khởi chạy libstable_diffusion_core.so: " + e.message)
                 if (runtimeOverlay.replacements.isNotEmpty()) {
-                    appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
-                    val componentFailure = "ABYSS không thể khởi chạy model với component thay thế: " +
-                        replacementSummary + ". Đã tự động tắt thay thế; file model gốc vẫn nguyên vẹn. " +
-                        "Nguyên nhân: " + (e.message ?: e.javaClass.simpleName)
-                    EngineDiagnosticLogger.error("AbyssComponent", componentFailure)
-                    return@withContext Result.failure(IllegalStateException(componentFailure, e))
+                    return@withContext rejectOverrideAndRestoreBase(
+                        e.message ?: e.javaClass.simpleName,
+                        e
+                    )
                 }
                 return@withContext Result.failure(e)
             }
