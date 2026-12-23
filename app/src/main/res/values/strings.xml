@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MyAI Next</string>
+    <string name="app_name">ABYSS</string>
     <string name="nav_new_chat">Chat mới</string>
     <string name="nav_history">Lịch sử</string>
     <string name="nav_gallery">Thư viện ảnh</string>
@@ -21,7 +21,7 @@
     <string name="preflight_title">Duyệt yêu cầu tạo ảnh</string>
     <string name="preflight_prompt">Mô tả cuối cùng gửi đến AI</string>
     <string name="preflight_negative">Chi tiết không muốn xuất hiện (tùy chọn)</string>
-    <string name="preflight_no_ai">Kiểm tra thủ công: Chưa có model LLM/VLM suy luận thật. My AI sẽ không tự ý thêm người, vật hoặc nội dung không được duyệt.</string>
+    <string name="preflight_no_ai">Kiểm tra thủ công: Chưa có model LLM/VLM suy luận thật. ABYSS sẽ không tự ý thêm người, vật hoặc nội dung không được duyệt.</string>
     <string name="preflight_use_references">Dùng ảnh tham khảo đã chọn</string>
     <string name="preflight_reference_warning">Tắt để tạo ảnh mới. Các ảnh tham khảo được kiểm tra nội dung trước và sau khi duyệt.</string>
     <string name="preflight_model_label">Model và thông số</string>
