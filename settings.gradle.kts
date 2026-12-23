@@ -1,8 +1,7 @@
 pluginManagement {
   repositories {
-    // Resolve Kotlin/Compose marker plugins from the Plugin Portal first.
-    // Google and Maven Central remain available as fallbacks for Android and Kotlin plugins.
-    gradlePluginPortal()
+    // Android Gradle Plugin markers and implementations are hosted by Google Maven.
+    // Keep Plugin Portal and Maven Central as fallbacks for Kotlin and third-party plugins.
     google {
       content {
         includeGroupByRegex("com\\.android.*")
@@ -10,6 +9,7 @@ pluginManagement {
         includeGroupByRegex("androidx.*")
       }
     }
+    gradlePluginPortal()
     mavenCentral()
   }
 }
