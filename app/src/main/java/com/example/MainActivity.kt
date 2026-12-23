@@ -100,56 +100,58 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val startup by startupViewModel.state.collectAsStateWithLifecycle()
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (startup.ready) {
-                val settings by viewModel.appSettings.collectAsStateWithLifecycle()
-                val darkTheme = when (settings.themeMode) {
-                    ThemeModePreference.DARK -> true
-                    ThemeModePreference.LIGHT -> false
-                    ThemeModePreference.SYSTEM -> isSystemInDarkTheme()
-                }
-                val deviceContext = LocalContext.current
-                val deviceConfig = LocalConfiguration.current
-                val localeTag = when (settings.appLanguage) {
-                    "Tiếng Việt" -> "vi"
-                    "English" -> "en"
-                    "简体中文" -> "zh-CN"
-                    else -> null
-                }
-                val translatedConfig = remember(deviceConfig, localeTag) {
-                    Configuration(deviceConfig).apply {
-                        localeTag?.let { setLocale(Locale.forLanguageTag(it)) }
+            val settings by viewModel.appSettings.collectAsStateWithLifecycle()
+            val darkTheme = when (settings.themeMode) {
+                ThemeModePreference.DARK -> true
+                ThemeModePreference.LIGHT -> false
+                ThemeModePreference.SYSTEM -> isSystemInDarkTheme()
+            }
+
+            MyApplicationTheme(darkTheme = darkTheme) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (startup.ready) {
+                        val deviceContext = LocalContext.current
+                        val deviceConfig = LocalConfiguration.current
+                        val localeTag = when (settings.appLanguage) {
+                            "Tiếng Việt" -> "vi"
+                            "English" -> "en"
+                            "简体中文" -> "zh-CN"
+                            else -> null
+                        }
+                        val translatedConfig = remember(deviceConfig, localeTag) {
+                            Configuration(deviceConfig).apply {
+                                localeTag?.let { setLocale(Locale.forLanguageTag(it)) }
+                            }
+                        }
+                        val translatedContext = remember(deviceContext, translatedConfig) {
+                            deviceContext.createConfigurationContext(translatedConfig)
+                        }
+                        // Keep translated resources, but preserve the Activity in the
+                        // ContextWrapper chain so AndroidX owner lookups still work.
+                        val activityAwareContext = remember(deviceContext, translatedContext) {
+                            object : android.content.ContextWrapper(deviceContext) {
+                                override fun getResources(): android.content.res.Resources =
+                                    translatedContext.resources
+                            }
+                        }
+                        CompositionLocalProvider(
+                            LocalContext provides activityAwareContext,
+                            LocalConfiguration provides translatedConfig,
+                            LocalActivityResultRegistryOwner provides this@MainActivity
+                        ) {
+                            MyAiAppRoot(viewModel = viewModel)
+                        }
                     }
-                }
-                val translatedContext = remember(deviceContext, translatedConfig) {
-                    deviceContext.createConfigurationContext(translatedConfig)
-                }
-                // Keep translated resources, but preserve the Activity in the
-                // ContextWrapper chain so AndroidX owner lookups still work.
-                val activityAwareContext = remember(deviceContext, translatedContext) {
-                    object : android.content.ContextWrapper(deviceContext) {
-                        override fun getResources(): android.content.res.Resources =
-                            translatedContext.resources
+
+                    // The splash is inside the same persisted app theme as every screen.
+                    // Its percentage still comes from real startup milestones, not a timer.
+                    AnimatedVisibility(
+                        visible = !startup.ready,
+                        enter = EnterTransition.None,
+                        exit = fadeOut(animationSpec = tween(durationMillis = 420))
+                    ) {
+                        MyAiSplashScreen(startup) { startupViewModel.retry() }
                     }
-                }
-                CompositionLocalProvider(
-                    LocalContext provides activityAwareContext,
-                    LocalConfiguration provides translatedConfig,
-                    LocalActivityResultRegistryOwner provides this@MainActivity
-                ) {
-                    MyApplicationTheme(darkTheme = darkTheme) {
-                        MyAiAppRoot(viewModel = viewModel)
-                    }
-                }
-                }
-                // Allow the verified 100% state to appear while the splash fades out.
-                // This is a visual exit transition, not a simulated loading timer.
-                AnimatedVisibility(
-                    visible = !startup.ready,
-                    enter = EnterTransition.None,
-                    exit = fadeOut(animationSpec = tween(durationMillis = 420))
-                ) {
-                    MyAiSplashScreen(startup) { startupViewModel.retry() }
                 }
             }
         }
