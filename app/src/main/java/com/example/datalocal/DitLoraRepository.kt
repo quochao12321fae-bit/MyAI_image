@@ -81,7 +81,7 @@ class DitLoraRepository(
                 val compatibility = compatibilityFor(file)
                 val installedNames = loraDir.listFiles().orEmpty()
                     .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-                    .map { it.name }.toSet()
+                    .map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
                 val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
                 val turboFiles = setOf(
                     "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
@@ -91,10 +91,11 @@ class DitLoraRepository(
                 // checkpoint is the untouched Qwen base, so it needs Omni v0.2 plus
                 // exactly one Turbo companion when using the 8/4-step recipe.
                 val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
+                val fileIdentity = DitLoraIdentity.canonicalFileName(file.name)
                 val needsOmniCompanion = modelDir.name in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
-                ) && file.name in turboFiles && omniBaseFile !in installedNames
-                val hasBrokenPair = (file.name == omniBaseFile && isMergedOmniCheckpoint) ||
+                ) && fileIdentity in turboFiles && omniBaseFile !in installedNames
+                val hasBrokenPair = (fileIdentity == omniBaseFile && isMergedOmniCheckpoint) ||
                     needsOmniCompanion
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
@@ -173,7 +174,16 @@ class DitLoraRepository(
         }?.let {
             throw IOException("Không thể áp dụng ${it.fileName}: ${it.compatibilityMessage}")
         }
-        val activeNames = active.map { it.fileName }.toSet()
+        val activeNames = active.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+        val duplicateIdentities = active.groupBy { DitLoraIdentity.canonicalFileName(it.fileName) }
+            .filterValues { it.size > 1 }
+        if (duplicateIdentities.isNotEmpty()) {
+            throw IOException(
+                "Có nhiều bản sao của cùng một LoRA đang được bật: " +
+                    duplicateIdentities.keys.joinToString() +
+                    ". Chỉ bật một bản để tránh áp dụng cùng adapter nhiều lần."
+            )
+        }
         val turbo8File = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
         val turbo4File = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
         val selectedTurboAdapters = activeNames.intersect(setOf(turbo8File, turbo4File))
@@ -196,15 +206,21 @@ class DitLoraRepository(
         }
         if (modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
             "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeNames) {
-            val omni = active.first { it.fileName == "chatrlabs-omni-lora-v0.2-bf16.safetensors" }
+            val omni = active.first {
+                DitLoraIdentity.canonicalFileName(it.fileName) == "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+            }
             if (kotlin.math.abs(omni.strength - 1.0f) > 0.0001f) {
                 throw IOException("Omni v0.2 yêu cầu strength 1.00 để giữ đúng recipe đã công bố.")
             }
         }
         // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
         // Do not silently run a materially different single-adapter configuration.
-        if (modelDir.name == "qwen_image_2_1_turbo" && active.any { it.fileName.equals("q2.1_id_lora.safetensors", ignoreCase = true) }) {
-            val quality = active.firstOrNull { it.fileName.equals("q2.1_quality_lora.safetensors", ignoreCase = true) }
+        if (modelDir.name == "qwen_image_2_1_turbo" &&
+            active.any { DitLoraIdentity.canonicalFileName(it.fileName) == "q2.1_id_lora.safetensors" }
+        ) {
+            val quality = active.firstOrNull {
+                DitLoraIdentity.canonicalFileName(it.fileName) == "q2.1_quality_lora.safetensors"
+            }
                 ?: throw IOException("Mayradai ID cần bật đồng thời Q2.1_Quality_lora.safetensors trên Qwen Turbo.")
             if (kotlin.math.abs(quality.strength - 1.0f) > 0.0001f) {
                 throw IOException("Mayradai ID yêu cầu Quality LoRA ở strength 1.00; hiện tại là " + quality.strength + ".")
@@ -248,7 +264,9 @@ class DitLoraRepository(
             MANAGER_SETTINGS_KEY,
             oldSettings.optJSONObject(MANAGER_SETTINGS_KEY) ?: JSONObject().put("enabled", false)
         )
-        val selectedNames = items.filter { it.enabled }.map { it.fileName }.toSet()
+        val selectedNames = items.filter { it.enabled }
+            .map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+        val currentFileIdentities = currentFiles.keys.map { DitLoraIdentity.canonicalFileName(it) }.toSet()
         val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
         val turboFiles = setOf(
             "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
@@ -258,9 +276,10 @@ class DitLoraRepository(
             if (currentFiles.containsKey(item.fileName) && isSafeBaseName(item.fileName)) {
                 // On the untouched RaymondJ checkpoint, never persist an active Turbo
                 // adapter without its Omni v0.2 companion already installed and selected.
+                val itemIdentity = DitLoraIdentity.canonicalFileName(item.fileName)
                 val dependencyReady = modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") ||
-                    item.fileName !in turboFiles ||
-                    (currentFiles.containsKey(omniBaseFile) && omniBaseFile in selectedNames)
+                    itemIdentity !in turboFiles ||
+                    (omniBaseFile in currentFileIdentities && omniBaseFile in selectedNames)
                 payload.put(item.fileName, JSONObject()
                     .put("enabled", item.enabled && dependencyReady)
                     .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble()))
@@ -285,19 +304,33 @@ class DitLoraRepository(
             stream.write(payload.toString(2).toByteArray(StandardCharsets.UTF_8))
             stream.fd.sync()
         }
-        if (configFile.exists() && !configFile.delete()) {
+        // Keep a recoverable copy until the new config has been published.
+        // Deleting the old config before renaming the temporary file could lose
+        // every per-model LoRA selection if the second rename failed.
+        val backup = File(configParent, CONFIG_FILE_NAME + ".backup")
+        if (backup.exists() && !backup.delete()) {
             tmp.delete()
-            throw IOException("Không thay được cấu hình LoRA cũ.")
+            throw IOException("Không dọn được bản sao cấu hình LoRA cũ.")
+        }
+        val hadPreviousConfig = configFile.exists()
+        if (hadPreviousConfig && !configFile.renameTo(backup)) {
+            tmp.delete()
+            throw IOException("Không thể tạo bản sao an toàn của cấu hình LoRA cũ.")
         }
         if (!tmp.renameTo(configFile)) {
+            if (hadPreviousConfig && backup.exists() && !backup.renameTo(configFile)) {
+                throw IOException("Không lưu được cấu hình mới và không khôi phục được cấu hình cũ.")
+            }
             tmp.delete()
-            throw IOException("Không lưu được cấu hình LoRA.")
+            throw IOException("Không lưu được cấu hình LoRA mới; cấu hình cũ đã được giữ lại.")
         }
+        // The new file is now in place; backup cleanup is best effort and does
+        // not turn a successful settings write into a reported failure.
+        if (backup.exists()) backup.delete()
     }
 
     private fun canonicalAnatomyFileName(fileName: String): String {
-        val normalized = fileName.lowercase()
-        DitLoraIdentity.canonicalF23gFileName(normalized)?.let { return it }
+        val normalized = DitLoraIdentity.canonicalFileName(fileName)
         val known = setOf(
             "nsfw_qwen_21.safetensors", "tumblr_2.1_v3.safetensors",
             "genitalia-anatomy-2.1-v1.safetensors", "femalenudityhelper_-_qwen_2.1.safetensors",
@@ -517,17 +550,26 @@ class DitLoraRepository(
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         val target = File(loraDir, fileName)
         if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
-        // The adapter bytes are shared. Remove this model's selection first, and
-        // only unlink the shared payload when no sibling model config references it.
-        save(list().filterNot { it.fileName == fileName })
-        val referencedBySibling = modelDir.parentFile?.listFiles().orEmpty()
+        // The adapter bytes are shared. Inspect every sibling config before
+        // changing this model's selection or unlinking the shared payload.
+        // A corrupt/unreadable sibling config must fail closed: it may still
+        // reference this adapter, so deleting it would break that model.
+        val siblingConfigs = modelDir.parentFile?.listFiles().orEmpty()
             .filter { it.isDirectory && it.name != modelDir.name }
             .map { File(it, CONFIG_FILE_NAME) }
             .filter { it.isFile }
-            .any { config ->
-                runCatching { JSONObject(config.readText(StandardCharsets.UTF_8)).has(fileName) }
-                    .getOrDefault(false)
+        val referencedBySibling = siblingConfigs.any { config ->
+            val saved = try {
+                JSONObject(config.readText(StandardCharsets.UTF_8))
+            } catch (error: Exception) {
+                throw IOException(
+                    "Không thể xác minh cấu hình LoRA của ${config.parentFile?.name}; giữ nguyên adapter dùng chung.",
+                    error
+                )
             }
+            saved.has(fileName)
+        }
+        save(list().filterNot { it.fileName == fileName })
         if (!referencedBySibling && target.exists() && !target.delete()) {
             throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
         }
@@ -694,7 +736,7 @@ class DitLoraRepository(
                     "Adapter này chỉ dành cho họ Qwen Image 2.1."
             }
         }
-        val curated = when (file.name.lowercase()) {
+        val curated = when (DitLoraIdentity.canonicalFileName(file.name)) {
             "q2.1_quality_lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" ->
                     Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
@@ -833,7 +875,14 @@ class DitLoraRepository(
 
     private fun readSavedSettings(): JSONObject {
         if (!configFile.isFile) return JSONObject()
-        return runCatching { JSONObject(configFile.readText(StandardCharsets.UTF_8)) }.getOrDefault(JSONObject())
+        return try {
+            JSONObject(configFile.readText(StandardCharsets.UTF_8))
+        } catch (error: Exception) {
+            throw IOException(
+                "Không đọc được cấu hình LoRA của ${modelDir.name}; giữ nguyên file và không ghi đè cấu hình lỗi.",
+                error
+            )
+        }
     }
 
     private fun queryDisplayName(context: Context, uri: Uri): String {
