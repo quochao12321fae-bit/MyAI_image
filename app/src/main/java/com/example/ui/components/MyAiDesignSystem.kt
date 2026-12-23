@@ -56,19 +56,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import com.example.ui.theme.MyAiBorderWarm
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
 import com.example.ui.theme.MyAiErrorTint
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
 import com.example.ui.theme.MyAiSuccessGreen
 import com.example.ui.theme.MyAiSuccessTint
 import com.example.ui.theme.MyAiSurfaceSubtle
 import com.example.ui.theme.MyAiSurfaceWhite
-import com.example.ui.theme.MyAiTextMuted
-import com.example.ui.theme.MyAiTextPrimary
-import com.example.ui.theme.MyAiTextSecondary
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
 import com.example.ui.theme.MyAiWarningAmber
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.ui.theme.MyAiWarningTint
 
 /**
@@ -86,7 +89,7 @@ fun MyAiBrandWordmark(
     val myColor = if (MaterialTheme.colorScheme.background.luminance() < 0.45f) {
         Color.White
     } else {
-        MyAiTextPrimary
+        MaterialTheme.colorScheme.onSurface
     }
     Row(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
@@ -107,7 +110,7 @@ fun MyAiBrandWordmark(
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
-            color = MyAiChampagneGold,
+            color = myAiAccentColor(),
             maxLines = 1
         )
     }
@@ -123,10 +126,10 @@ fun MyAiMonogramBadge(
     size: Dp = 32.dp,
     inverted: Boolean = false
 ) {
-    val bgColor = if (inverted) MyAiTextPrimary else MaterialTheme.colorScheme.surface
-    val borderColor = MyAiChampagneGold
+    val bgColor = if (inverted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
+    val borderColor = myAiAccentColor()
     val primaryStroke = if (inverted) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurface
-    val goldAccent = MyAiChampagneGold
+    val goldAccent = myAiAccentColor()
     val cornerRadius = (size.value * 0.28f).dp
 
     Surface(
@@ -360,9 +363,9 @@ private fun SegmentedPillOption(
     testTag: String
 ) {
     val bg = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
-    val border = if (selected) BorderStroke(1.dp, MyAiChampagneGold) else null
+    val border = if (selected) BorderStroke(1.dp, myAiAccentColor()) else null
     val textColor = when {
-        !enabled -> MyAiTextMuted
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
         selected -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -386,7 +389,7 @@ private fun SegmentedPillOption(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(MyAiChampagneGold)
+                        .background(myAiAccentColor())
                 )
             }
             Text(
@@ -414,7 +417,7 @@ fun MyAiStatusBadge(
     modifier: Modifier = Modifier
 ) {
     val (bg, border, fg) = when (tone) {
-        MyAiBadgeTone.GOLD_ACTIVE -> Triple(MyAiGoldTint, MyAiChampagneGold, MyAiGoldDeep)
+        MyAiBadgeTone.GOLD_ACTIVE -> Triple(myAiSelectedContainerColor(), myAiAccentColor(), myAiAccentContentColor())
         MyAiBadgeTone.SUCCESS -> Triple(MyAiSuccessTint, MyAiSuccessGreen.copy(alpha = 0.45f), MyAiSuccessGreen)
         MyAiBadgeTone.WARNING -> Triple(MyAiWarningTint, MyAiWarningAmber.copy(alpha = 0.45f), MyAiWarningAmber)
         MyAiBadgeTone.ERROR -> Triple(MyAiErrorTint, MyAiErrorRed.copy(alpha = 0.45f), MyAiErrorRed)
@@ -441,7 +444,7 @@ fun MyAiStatusBadge(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (tone == MyAiBadgeTone.GOLD_ACTIVE) MyAiChampagneGold else MyAiSuccessGreen)
+                        .background(if (tone == MyAiBadgeTone.GOLD_ACTIVE) myAiAccentColor() else MyAiSuccessGreen)
                 )
             }
             Text(
@@ -473,9 +476,9 @@ fun myAiFilterChipColors(): SelectableChipColors = FilterChipDefaults.filterChip
     containerColor = MaterialTheme.colorScheme.surfaceVariant,
     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
     iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    selectedContainerColor = MyAiGoldTint,
-    selectedLabelColor = MyAiTextPrimary,
-    selectedLeadingIconColor = MyAiGoldDeep
+    selectedContainerColor = myAiSelectedContainerColor(),
+    selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+    selectedLeadingIconColor = myAiAccentContentColor()
 )
 
 @Composable
@@ -483,7 +486,7 @@ fun myAiFilterChipBorder(selected: Boolean, enabled: Boolean = true) = FilterChi
     enabled = enabled,
     selected = selected,
     borderColor = MaterialTheme.colorScheme.outline,
-    selectedBorderColor = MyAiChampagneGold,
+    selectedBorderColor = myAiAccentColor(),
     borderWidth = 1.dp,
     selectedBorderWidth = 1.dp
 )
@@ -491,9 +494,9 @@ fun myAiFilterChipBorder(selected: Boolean, enabled: Boolean = true) = FilterChi
 @Composable
 fun myAiSwitchColors(): SwitchColors = SwitchDefaults.colors(
     checkedThumbColor = MyAiSurfaceWhite,
-    checkedTrackColor = MyAiTextPrimary,
-    checkedBorderColor = MyAiChampagneGold,
-    uncheckedThumbColor = MyAiTextSecondary,
+    checkedTrackColor = MaterialTheme.colorScheme.onSurface,
+    checkedBorderColor = myAiAccentColor(),
+    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
     uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
     uncheckedBorderColor = MaterialTheme.colorScheme.outline
 )
@@ -503,7 +506,7 @@ fun myAiPrimaryButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
     containerColor = MaterialTheme.colorScheme.primary,
     contentColor = MaterialTheme.colorScheme.onPrimary,
     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-    disabledContentColor = MyAiTextMuted
+    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
 )
 
 @Composable
@@ -530,15 +533,15 @@ fun MyAiEmptyStateCard(
             if (icon != null) {
                 Surface(
                     shape = CircleShape,
-                    color = MyAiGoldTint,
-                    border = BorderStroke(1.dp, MyAiChampagneGold),
+                    color = myAiSelectedContainerColor(),
+                    border = BorderStroke(1.dp, myAiAccentColor()),
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = MyAiGoldDeep,
+                            tint = myAiAccentContentColor(),
                             modifier = Modifier.size(22.dp)
                         )
                     }
