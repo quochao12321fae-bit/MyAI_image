@@ -68,12 +68,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.modelcatalog.AiModelSpec
+import com.example.modelcatalog.AbyssModelPackageImporter
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.HuggingFaceArchitecture
 import com.example.modelcatalog.HuggingFaceModelImportPlan
@@ -102,6 +104,8 @@ import com.example.viewmodel.ModelFilterCategory
 import com.example.viewmodel.ModelManagerTab
 import com.example.viewmodel.MyAiViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ModelManagerScreen(
@@ -131,7 +135,9 @@ fun ModelManagerScreen(
     var manifestJsonDraft by remember { mutableStateOf("") }
 
     var showHuggingFaceDialog by remember { mutableStateOf(false) }
-    var showLocalImportDialog by remember { mutableStateOf(false) }
+    var packageImportBusy by remember { mutableStateOf(false) }
+    var packageImportMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var huggingFaceRepositoryUrl by remember { mutableStateOf("") }
     var huggingFaceAccessToken by remember { mutableStateOf("") }
     var huggingFaceArchitecture by remember { mutableStateOf(HuggingFaceArchitecture.SD15) }
@@ -148,6 +154,30 @@ fun ModelManagerScreen(
         pendingImportSpec = null
         if (uris.isNotEmpty() && spec != null) {
             viewModel.importLocalModelUris(spec, uris)
+        }
+    }
+
+    val packageImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            coroutineScope.launch {
+                packageImportBusy = true
+                packageImportMessage = "Đang nhập và phân loại tệp model..."
+                val result = withContext(Dispatchers.IO) {
+                    AbyssModelPackageImporter.importUris(context, uris)
+                }
+                packageImportBusy = false
+                packageImportMessage = result.fold(
+                    onSuccess = { imported ->
+                        imported.message + " Mã gói: " + imported.packageId +
+                            if (imported.unclassifiedFiles.isNotEmpty()) {
+                                " • Chưa phân loại: " + imported.unclassifiedFiles.joinToString { it.name }
+                            } else ""
+                    },
+                    onFailure = { "Nhập model thất bại: " + (it.message ?: "Lỗi không xác định") }
+                )
+            }
         }
     }
 
@@ -309,7 +339,7 @@ fun ModelManagerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        onClick = { showLocalImportDialog = true },
+                        onClick = { packageImportLauncher.launch(arrayOf("*/*")) },
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
@@ -338,11 +368,22 @@ fun ModelManagerScreen(
                     }
                 }
                 Text(
-                    "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
+                    "Chọn một hoặc nhiều tệp model hoặc gói ZIP. ABYSS tự nhận diện thành phần mà không cần chọn tên model.",
                     modifier = Modifier.padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (packageImportBusy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                }
+                packageImportMessage?.let { message ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Text(message, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
 
                 Row(
                     modifier = Modifier
@@ -525,55 +566,6 @@ fun ModelManagerScreen(
                 viewModel.selectActiveModel(altId)
             },
             onDismiss = { viewModel.openModelDetail(null) }
-        )
-    }
-
-    if (showLocalImportDialog) {
-        val importableSpecs = allEvaluatedModels
-            .map { it.spec }
-            .filter { it.requiredWeightFiles.isNotEmpty() }
-        AlertDialog(
-            onDismissRequest = { showLocalImportDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Nhập model từ thiết bị", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        "Chọn model đích trước khi mở bộ chọn tệp. Model nhiều thành phần cần chọn đủ các tệp còn thiếu trong một lần hoặc dùng gói ZIP.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    importableSpecs.forEach { spec ->
-                        OutlinedButton(
-                            onClick = {
-                                pendingImportSpec = spec
-                                showLocalImportDialog = false
-                                importFileLauncher.launch(arrayOf("*/*"))
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(spec.displayName, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${spec.requiredWeightFiles.size} thành phần · ${spec.fileFormat} · RAM tối thiểu ${spec.minRamMb} MB",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLocalImportDialog = false }) { Text("Đóng") }
-            }
         )
     }
 
