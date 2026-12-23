@@ -19,7 +19,7 @@ class LowMemoryRetryParametersTest {
         assertEquals(1152, retry.width)
         assertEquals(1536, retry.height)
         assertEquals(20, retry.steps)
-        assertEquals(1.0f, retry.guidanceScale)
+        assertEquals(1.0f, retry.guidanceScale, 0.0001f)
         assertEquals(0.75, retry.width.toDouble() / retry.height.toDouble(), 0.0001)
         assertEquals(0, retry.width % 8)
         assertEquals(0, retry.height % 8)
@@ -38,7 +38,7 @@ class LowMemoryRetryParametersTest {
         assertEquals(1536, retry.width)
         assertEquals(1536, retry.height)
         assertEquals(8, retry.steps)
-        assertEquals(1.0f, retry.guidanceScale)
+        assertEquals(1.0f, retry.guidanceScale, 0.0001f)
     }
 
     @Test
@@ -61,6 +61,6 @@ class LowMemoryRetryParametersTest {
         assertTrue(retry.width <= 384)
         assertTrue(retry.height <= 384)
         assertEquals(8, retry.steps)
-        assertEquals(1.0f, retry.guidanceScale)
+        assertEquals(1.0f, retry.guidanceScale, 0.0001f)
     }
 }
