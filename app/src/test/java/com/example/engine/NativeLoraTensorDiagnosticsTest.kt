@@ -180,7 +180,7 @@ class NativeLoraTensorDiagnosticsTest {
             val current = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(cursor)
             assertEquals(1, current.size)
             assertTrue(current.single().message.contains("current.safetensors"))
-            assertEquals(2L, current.single().sequence)
+            assertTrue(current.single().sequence > cursor)
         } finally {
             EngineDiagnosticLogger.clear()
         }

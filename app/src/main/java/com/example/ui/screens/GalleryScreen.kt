@@ -141,6 +141,7 @@ internal fun isConfirmedFullLoraApplication(
     appliedTensorCount: Int?,
     compatibleTensorCount: Int?,
     unmatchedTensorCount: Int?,
+    unmatchedTensorNames: List<String>,
     skippedTensorCount: Int?,
     totalTensorCount: Int?
 ): Boolean {
@@ -151,8 +152,8 @@ internal fun isConfirmedFullLoraApplication(
     val totalCount = totalTensorCount ?: return false
     return fullyApplied == true && applied == true &&
         appliedCount > 0 && compatibleCount > 0 &&
-        appliedCount == compatibleCount && unmatchedCount == 0 && skippedCount == 0 &&
-        totalCount == compatibleCount + skippedCount
+        appliedCount == compatibleCount && unmatchedCount == 0 && unmatchedTensorNames.isEmpty() &&
+        skippedCount == 0 && totalCount == compatibleCount + skippedCount
 }
 
 private fun readImageProvenance(imagePath: String, expectedModelId: String): ImageProvenanceUi? = runCatching {
@@ -927,6 +928,7 @@ private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
         appliedTensorCount = applied,
         compatibleTensorCount = compatible,
         unmatchedTensorCount = unmatched,
+        unmatchedTensorNames = lora.unmatchedTensorNames,
         skippedTensorCount = lora.skippedTensorCount,
         totalTensorCount = total
     )

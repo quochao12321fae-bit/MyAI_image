@@ -14,6 +14,7 @@ class LoraApplicationSummaryTest {
                 appliedTensorCount = 64,
                 compatibleTensorCount = 64,
                 unmatchedTensorCount = 0,
+                unmatchedTensorNames = emptyList(),
                 skippedTensorCount = 0,
                 totalTensorCount = 64
             )
@@ -29,6 +30,23 @@ class LoraApplicationSummaryTest {
                 appliedTensorCount = 64,
                 compatibleTensorCount = 64,
                 unmatchedTensorCount = 0,
+                unmatchedTensorNames = emptyList(),
+                skippedTensorCount = 0,
+                totalTensorCount = 64
+            )
+        )
+    }
+
+    @Test
+    fun anUnmatchedTensorNamePreventsFullApplicationEvenWhenItsCountIsZero() {
+        assertFalse(
+            isConfirmedFullLoraApplication(
+                fullyApplied = true,
+                applied = true,
+                appliedTensorCount = 64,
+                compatibleTensorCount = 64,
+                unmatchedTensorCount = 0,
+                unmatchedTensorNames = listOf("transformer_blocks.0.attn.to_q.lora_up"),
                 skippedTensorCount = 0,
                 totalTensorCount = 64
             )
@@ -44,6 +62,7 @@ class LoraApplicationSummaryTest {
                 appliedTensorCount = 64,
                 compatibleTensorCount = 64,
                 unmatchedTensorCount = 1,
+                unmatchedTensorNames = listOf("tensor.key"),
                 skippedTensorCount = 0,
                 totalTensorCount = 64
             )
