@@ -146,6 +146,19 @@ object AbyssComponentRuntime {
                     "Không tạo được thư mục runtime thay thế."
                 }
                 try {
+                    // DiT LoRA selection config is model-specific. Ensure it exists
+                    // before linking so every overlay fingerprint shares the exact
+                    // same selection settings file rather than creating one in an
+                    // isolated overlay directory.
+                    if (model.localDreamBackendType in setOf("klein", "zimage", "qwen21", "krea2turbo")) {
+                        val selectionConfig = File(baseDir, "myai_lora_selection.json")
+                        if (!selectionConfig.exists()) {
+                            selectionConfig.writeText("{}", Charsets.UTF_8)
+                        }
+                        require(selectionConfig.isFile) {
+                            "Không thể tạo file cấu hình lựa chọn LoRA dùng chung của model."
+                        }
+                    }
                     val files = baseDir.listFiles() ?: error("Không đọc được danh sách file model gốc.")
                     files.forEach { original ->
                         val source = replacements[original.name] ?: original
