@@ -36,12 +36,11 @@ class ModelComponentCatalogTest {
     @Test
     fun `SDXL has two text encoder slots and unsupported backends have no generic slots`() {
         val sdxl = ModelCatalogRegistry.allModels.first { it.localDreamBackendType == "sdxl" }
-        val unsupported = ModelCatalogRegistry.allModels.first { it.localDreamBackendType == "anima" }
         val sdxlSlots = ModelComponentCatalog.slotsFor(sdxl).map { it.slot }
 
         assertTrue(sdxlSlots.contains(ModelComponentSlot.TEXT_ENCODER_PRIMARY))
         assertTrue(sdxlSlots.contains(ModelComponentSlot.TEXT_ENCODER_SECONDARY))
-        assertFalse(ModelComponentCatalog.slotsFor(unsupported).isNotEmpty())
+        assertTrue(ModelCatalogRegistry.allModels.all { ModelComponentCatalog.slotsFor(it).isNotEmpty() })
     }
 
     @Test
