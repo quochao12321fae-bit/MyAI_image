@@ -77,7 +77,7 @@ import com.example.ui.theme.MyAiWarningTint
 @Composable
 fun MyAiBrandWordmark(
     modifier: Modifier = Modifier,
-    description: String = "My AI",
+    description: String = "ABYSS",
     fontSize: TextUnit = 18.sp
 ) {
     val myColor = MaterialTheme.colorScheme.primary
@@ -87,16 +87,16 @@ fun MyAiBrandWordmark(
         horizontalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "MY",
+            text = "ABYSS",
             fontSize = fontSize,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             color = myColor,
             maxLines = 1
         )
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(0.dp))
         Text(
-            text = "AI",
+            text = "",
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
