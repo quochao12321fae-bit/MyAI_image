@@ -39,7 +39,9 @@ object AbyssModelPackageImporter {
                     ?.takeIf { it.isNotBlank() } ?: ("import_" + index + ".bin")
                 val safeName = displayName.substringAfterLast("/").substringAfterLast("\\")
                     .replace(Regex("[^A-Za-z0-9._-]"), "_").take(160).ifBlank { "import_" + index + ".bin" }
-                val target = File(root, "%03d_%s".format(index, safeName))
+                val sourceDir = File(root, "source_%03d".format(index))
+                check(sourceDir.mkdirs() || sourceDir.isDirectory) { "Không tạo được thư mục tệp nguồn." }
+                val target = File(sourceDir, safeName)
                 var total = 0L
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().buffered().use { output ->
@@ -125,7 +127,7 @@ object AbyssModelPackageImporter {
                 val entry = input.nextEntry ?: break
                 entries++
                 require(entries <= MAX_ARCHIVE_ENTRIES) { "ZIP vượt giới hạn " + MAX_ARCHIVE_ENTRIES + " mục." }
-                val relative = entry.name.replace('\\\\', '/')
+                val relative = entry.name.replace('\\', '/')
                 require(relative.isNotBlank() && !relative.startsWith("/") &&
                     relative.split("/").none { it == ".." || it.isBlank() }) {
                     "ZIP chứa đường dẫn không an toàn: " + entry.name
