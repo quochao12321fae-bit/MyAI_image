@@ -750,7 +750,7 @@ fun SettingsScreen(
                     ) {
                         Text(l("Phiên bản ứng dụng", "App version", "应用版本"), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "My AI v2.51.0 (Local Dream)",
+                            "ABYSS v1.0.0 (Local Dream)",
                             style = MaterialTheme.typography.labelMedium,
                             color = myAiAccentContentColor(),
                             fontWeight = FontWeight.SemiBold
@@ -831,7 +831,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "• Lớp My AI: Không có danh sách từ khóa cấm ẩn (hardcoded blocklist) và không làm mờ ảnh đầu ra. Prompt chỉ được kiểm tra hoặc nối thêm khi bạn bật công tắc tương ứng.",
+                        "• Lớp ABYSS: Không có danh sách từ khóa cấm ẩn (hardcoded blocklist) và không làm mờ ảnh đầu ra. Prompt chỉ được kiểm tra hoặc nối thêm khi bạn bật công tắc tương ứng.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
