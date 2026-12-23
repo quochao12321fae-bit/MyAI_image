@@ -790,6 +790,15 @@ class LocalDreamImageSynthesizer(
     fun ownsRunningModel(modelId: String): Boolean =
         activeBackendSession?.modelId == modelId && embeddedProcess?.isAlive == true
 
+    /** True only while the native process owned by this synthesizer is still alive. */
+    fun isEmbeddedProcessAlive(): Boolean = embeddedProcess?.isAlive == true
+
+    /** Exit code is available only after the owned process has terminated. */
+    fun embeddedProcessExitCode(): Int? {
+        val process = embeddedProcess ?: return null
+        return if (process.isAlive) null else runCatching { process.exitValue() }.getOrNull()
+    }
+
     /** Stops only the native process started by this application. Never kills an unknown PID. */
     fun stopEmbeddedProcess(): Result<Unit> {
         val ownedProcess = embeddedProcess
@@ -1113,6 +1122,8 @@ class LocalDreamImageSynthesizer(
 
         var persistedOutput: GenerationOutput? = null
         var generationStage = "gửi yêu cầu tới Local Dream"
+        var lastSseEvent = "none"
+        var httpStatus = -1
         try {
             val bodyBytes = payload.toString().toByteArray(Charsets.UTF_8)
             conn.outputStream.use { out ->
@@ -1121,6 +1132,7 @@ class LocalDreamImageSynthesizer(
             }
 
             val code = conn.responseCode
+            httpStatus = code
             if (code !in 200..299) {
                 val errBody = runCatching {
                     conn.errorStream?.bufferedReader()?.readText()
@@ -1152,6 +1164,7 @@ class LocalDreamImageSynthesizer(
                     when (event.optString("type")) {
                         "progress" -> {
                             val step = event.optInt("step", 1)
+                            lastSseEvent = "progress:" + step + "/" + event.optInt("total_steps", totalSteps)
                             val total = event.optInt("total_steps", totalSteps).coerceAtLeast(1)
                             finalStepsExecuted = total
                             if (step == 1 || step == total || step % 5 == 0) {
@@ -1170,6 +1183,7 @@ class LocalDreamImageSynthesizer(
                         }
 
                         "complete" -> {
+                            lastSseEvent = "complete"
                             generationStage = "đang giải mã dữ liệu ảnh của sự kiện complete"
                             val imgBase64 = event.getString("image")
                             val outW = event.optInt("width", width)
@@ -1197,6 +1211,7 @@ class LocalDreamImageSynthesizer(
                         }
 
                         "error" -> {
+                            lastSseEvent = "error"
                             val backendErr = event.optString("message", "Lỗi không xác định từ Local Dream Backend.")
                             throw IllegalStateException(backendErr)
                         }
@@ -1433,6 +1448,31 @@ class LocalDreamImageSynthesizer(
                 engineDiagnosticLog = diagLog
             )
         } catch (error: Exception) {
+            if (error is java.io.EOFException) {
+                val processAlive = embeddedProcess?.isAlive
+                val exitCode = embeddedProcessExitCode()
+                val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
+                    .asReversed()
+                    .asSequence()
+                    .filter { it.tag == "sd_core" }
+                    .takeLast(25)
+                    .joinToString(" || ") { it.message.replace('\n', ' ').take(240) }
+                    .ifBlank { "no sd_core stdout/stderr captured" }
+                val activeLoras = loraSnapshot.joinToString { it.fileName + "@" + it.strength }
+                    .ifBlank { "none" }
+                EngineDiagnosticLogger.error(
+                    "LocalDreamTransport",
+                    "Unexpected SSE EOF; model=" + request.model.id +
+                        "; backend=" + session.backendTypeFlag +
+                        "; http=" + httpStatus +
+                        "; stage=" + generationStage +
+                        "; last_event=" + lastSseEvent +
+                        "; native_process_alive=" + processAlive +
+                        "; native_exit_code=" + (exitCode?.toString() ?: "unknown") +
+                        "; loras=" + activeLoras +
+                        "; native_tail=" + nativeTail
+                )
+            }
             val committed = persistedOutput
             if (committed != null) {
                 val detail = "Ảnh đã được lưu và xác thực tại ${committed.imageFile.absolutePath}; " +
