@@ -50,8 +50,7 @@ class DitLoraRepository(
     private val configFile = File(modelDir, CONFIG_FILE_NAME)
 
     /** Shared revision invalidates cached adapter lists across Settings and Chat screens. */
-    val libraryRevision: StateFlow<Long>
-        get() = sharedLibraryRevision.asStateFlow()
+    val libraryRevision: StateFlow<Long> = sharedLibraryRevision.asStateFlow()
 
     private fun notifyLibraryChanged() {
         sharedLibraryRevision.value = sharedLibraryRevision.value + 1L
