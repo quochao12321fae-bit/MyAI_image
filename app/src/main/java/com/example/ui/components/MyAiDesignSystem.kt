@@ -49,6 +49,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -84,11 +87,18 @@ fun MyAiBrandWordmark(
     Text(
         text = "ABYSS",
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.1.sp,
+        style = TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.2f,
+            letterSpacing = 0.25.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false)
+        ),
         color = myColor,
-        maxLines = 1
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip
     )
 }
 
@@ -248,7 +258,7 @@ fun MyAiTopBar(
                     MyAiLineIcon(MyAiLineIconType.MENU, modifier = Modifier.size(20.dp))
                 }
                 if (showMonogram) {
-                    MyAiBrandWordmark(modifier = Modifier.size(width = 72.dp, height = 28.dp), fontSize = 17.sp)
+                    MyAiBrandWordmark(modifier = Modifier.height(28.dp), fontSize = 17.sp)
                     Spacer(Modifier.width(8.dp))
                 } else {
                     Spacer(Modifier.width(4.dp))
