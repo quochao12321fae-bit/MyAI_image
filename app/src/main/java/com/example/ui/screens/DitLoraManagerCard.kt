@@ -456,7 +456,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
         }
     }
 
-    LaunchedEffect(repository) {
+    LaunchedEffect(repository, libraryRevision) {
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val migrated = repository.activatePreviouslyInstalledAnatomyAdapters()
