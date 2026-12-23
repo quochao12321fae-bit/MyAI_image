@@ -140,15 +140,18 @@ import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
 import com.example.ui.myaiString
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
 import com.example.ui.theme.MyAiSuccessGreen
 import com.example.ui.theme.MyAiSurfaceWhite
-import com.example.ui.theme.MyAiTextMuted
-import com.example.ui.theme.MyAiTextPrimary
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
 import com.example.ui.uiCopy
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.viewmodel.GenerationConfigUiState
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
@@ -362,7 +365,7 @@ fun ChatScreen(
         }
         if (isGenerating) {
             LinearProgressIndicator(
-                color = MyAiChampagneGold,
+                color = myAiAccentColor(),
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -579,7 +582,7 @@ fun ChatScreen(
                             .testTag("jump_to_latest_button"),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        border = BorderStroke(1.dp, myAiAccentColor()),
                         tonalElevation = 1.dp,
                         shadowElevation = 2.dp
                     ) {
@@ -637,7 +640,7 @@ fun ChatScreen(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, MyAiChampagneGold, RoundedCornerShape(10.dp))
+                                .border(1.dp, myAiAccentColor(), RoundedCornerShape(10.dp))
                         )
                     }
                     Text(
@@ -654,7 +657,7 @@ fun ChatScreen(
                     TextButton(onClick = { showEditOptions = !showEditOptions }) {
                         Text(
                             text = label("Chỉnh sửa", "Edit", "编辑"),
-                            color = MyAiGoldDeep,
+                            color = myAiAccentContentColor(),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -710,13 +713,13 @@ fun ChatScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MyAiGoldTint,
-                            border = BorderStroke(1.dp, MyAiChampagneGold)
+                            color = myAiSelectedContainerColor(),
+                            border = BorderStroke(1.dp, myAiAccentColor())
                         ) {
                             Text(
                                 text = label("Internet bật", "Web active", "联网已开启"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MyAiGoldDeep,
+                                color = myAiAccentContentColor(),
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
@@ -731,7 +734,7 @@ fun ChatScreen(
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(
                         width = 1.dp,
-                        color = if (hasDraft) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                        color = if (hasDraft) myAiAccentColor() else MaterialTheme.colorScheme.outline
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -803,7 +806,7 @@ fun ChatScreen(
                                             Icon(
                                                 Icons.Outlined.AddPhotoAlternate,
                                                 contentDescription = null,
-                                                tint = MyAiGoldDeep
+                                                tint = myAiAccentContentColor()
                                             )
                                         },
                                         onClick = {
@@ -819,7 +822,7 @@ fun ChatScreen(
                                             Icon(
                                                 Icons.Outlined.CameraAlt,
                                                 contentDescription = null,
-                                                tint = MyAiGoldDeep
+                                                tint = myAiAccentContentColor()
                                             )
                                         },
                                         onClick = {
@@ -850,7 +853,7 @@ fun ChatScreen(
                                             Icon(
                                                 Icons.Outlined.PhotoLibrary,
                                                 contentDescription = null,
-                                                tint = MyAiGoldDeep
+                                                tint = myAiAccentContentColor()
                                             )
                                         },
                                         onClick = {
@@ -909,10 +912,10 @@ fun ChatScreen(
                             } else {
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (hasDraft) MyAiTextPrimary else MaterialTheme.colorScheme.surfaceVariant,
+                                    color = if (hasDraft) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
                                     border = BorderStroke(
                                         width = 1.dp,
-                                        color = if (hasDraft) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                        color = if (hasDraft) myAiAccentColor() else MaterialTheme.colorScheme.outline
                                     ),
                                     modifier = Modifier
                                         .size(42.dp)
@@ -921,7 +924,7 @@ fun ChatScreen(
                                         .testTag("submit_generate_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        MyAiLineIcon(MyAiLineIconType.SEND, tint = if (hasDraft) MyAiSurfaceWhite else MyAiTextMuted, modifier = Modifier.size(18.dp))
+                                        MyAiLineIcon(MyAiLineIconType.SEND, tint = if (hasDraft) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -1307,7 +1310,7 @@ private fun ChatMessageCard(
                                 modifier = Modifier
                                     .size(72.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .border(1.dp, MyAiChampagneGold, RoundedCornerShape(10.dp))
+                                    .border(1.dp, myAiAccentColor(), RoundedCornerShape(10.dp))
                             )
                         }
                     }
@@ -1365,15 +1368,15 @@ private fun ChatMessageCard(
                             onClick = { onRateImage(true) },
                             border = BorderStroke(
                                 1.dp,
-                                if (userFeedback == true) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                if (userFeedback == true) myAiAccentColor() else MaterialTheme.colorScheme.outline
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (userFeedback == true) MyAiGoldTint else MaterialTheme.colorScheme.surface,
+                                containerColor = if (userFeedback == true) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surface,
                                 contentColor = MaterialTheme.colorScheme.onSurface
                             ),
                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.THUMBS_UP, tint = if (userFeedback == true) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                            MyAiLineIcon(MyAiLineIconType.THUMBS_UP, tint = if (userFeedback == true) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = myaiString(R.string.feedback_accurate, selectedLanguage) +
@@ -1385,15 +1388,15 @@ private fun ChatMessageCard(
                             onClick = { onRateImage(false) },
                             border = BorderStroke(
                                 1.dp,
-                                if (userFeedback == false) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                if (userFeedback == false) myAiAccentColor() else MaterialTheme.colorScheme.outline
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (userFeedback == false) MyAiGoldTint else MaterialTheme.colorScheme.surface,
+                                containerColor = if (userFeedback == false) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surface,
                                 contentColor = MaterialTheme.colorScheme.onSurface
                             ),
                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.THUMBS_DOWN, tint = if (userFeedback == false) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                            MyAiLineIcon(MyAiLineIconType.THUMBS_DOWN, tint = if (userFeedback == false) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = myaiString(R.string.feedback_inaccurate, selectedLanguage) +
@@ -1423,14 +1426,14 @@ private fun ChatMessageCard(
                                 message.generatedImageId != null &&
                                 (!message.generatedImagePath.isNullOrBlank() || !message.thumbnailPath.isNullOrBlank()) &&
                                 message.editMode != "AI_UPSCALE_4X",
-                            border = BorderStroke(1.dp, MyAiChampagneGold),
+                            border = BorderStroke(1.dp, myAiAccentColor()),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
                             if (isUpscaling && isUpscaleTarget) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.7.dp, color = MyAiGoldDeep)
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.7.dp, color = myAiAccentContentColor())
                             } else {
-                                MyAiLineIcon(MyAiLineIconType.UPSCALE, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                                MyAiLineIcon(MyAiLineIconType.UPSCALE, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -1445,7 +1448,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.MAGIC, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.MAGIC, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Sửa tiếp", "Edit again", "继续编辑"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1455,7 +1458,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.REFRESH, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.REFRESH, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Biến thể", "Variation", "生成变体"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1465,7 +1468,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.DOWNLOAD, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.DOWNLOAD, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Lưu", "Save", "保存"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1475,7 +1478,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.SHARE, tint = MyAiGoldDeep, modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiLineIconType.SHARE, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Chia sẻ", "Share", "分享"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1508,7 +1511,7 @@ private fun ActiveGenerationProgressCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MyAiChampagneGold),
+        border = BorderStroke(1.dp, myAiAccentColor()),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1547,7 +1550,7 @@ private fun ActiveGenerationProgressCard(
             Spacer(modifier = Modifier.height(8.dp))
             LinearProgressIndicator(
                 progress = { progress.progressFraction.coerceIn(0f, 1f) },
-                color = MyAiChampagneGold,
+                color = myAiAccentColor(),
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1573,7 +1576,7 @@ private fun ResearchResultCard(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MyAiChampagneGold),
+        border = BorderStroke(1.dp, myAiAccentColor()),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1588,7 +1591,7 @@ private fun ResearchResultCard(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 LinearProgressIndicator(
-                    color = MyAiChampagneGold,
+                    color = myAiAccentColor(),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1762,8 +1765,8 @@ private fun ReferenceAttachmentsStrip(
                         onValueChange = onEditStrengthChange,
                         valueRange = 0.15f..0.95f,
                         colors = SliderDefaults.colors(
-                            thumbColor = MyAiTextPrimary,
-                            activeTrackColor = MyAiChampagneGold,
+                            thumbColor = MaterialTheme.colorScheme.onSurface,
+                            activeTrackColor = myAiAccentColor(),
                             inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                         ),
                         modifier = Modifier.weight(1f)
@@ -1792,8 +1795,8 @@ private fun ReferenceAttachmentsStrip(
                             },
                             valueRange = 0.05f..0.55f,
                             colors = SliderDefaults.colors(
-                                thumbColor = MyAiTextPrimary,
-                                activeTrackColor = MyAiChampagneGold,
+                                thumbColor = MaterialTheme.colorScheme.onSurface,
+                                activeTrackColor = myAiAccentColor(),
                                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                             ),
                             modifier = Modifier.weight(1f)
@@ -2011,7 +2014,7 @@ private fun AdvancedParametersSheetContent(
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onClose) {
-                Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                Text("Đóng", color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -2205,8 +2208,8 @@ private fun AdvancedParametersSheetContent(
             onValueChange = { onStepsChange(it.toInt()) },
             valueRange = p.minSteps.toFloat()..p.maxSteps.toFloat(),
             colors = SliderDefaults.colors(
-                thumbColor = MyAiTextPrimary,
-                activeTrackColor = MyAiChampagneGold,
+                thumbColor = MaterialTheme.colorScheme.onSurface,
+                activeTrackColor = myAiAccentColor(),
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
             )
         )
@@ -2220,8 +2223,8 @@ private fun AdvancedParametersSheetContent(
             onValueChange = onCfgChange,
             valueRange = p.minGuidanceScale..p.maxGuidanceScale,
             colors = SliderDefaults.colors(
-                thumbColor = MyAiTextPrimary,
-                activeTrackColor = MyAiChampagneGold,
+                thumbColor = MaterialTheme.colorScheme.onSurface,
+                activeTrackColor = myAiAccentColor(),
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
             )
         )
