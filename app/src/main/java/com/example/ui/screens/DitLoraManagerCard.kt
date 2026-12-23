@@ -438,6 +438,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
     var importAnalysis by remember(modelId) { mutableStateOf<List<com.example.datalocal.DitLoraModelAssessment>>(emptyList()) }
     val progressFlow = remember(modelId) { MutableStateFlow<DitLoraDownloadProgress?>(null) }
     val downloadProgress by progressFlow.collectAsState()
+    val libraryRevision by repository.libraryRevision.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
     val selectedCount = adapters.count { it.enabled && it.strength > 0.0f }
     val enabledAnatomyCount = adapters.count {
@@ -863,17 +864,17 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
                 val alreadyInstalled = adapters.map {
-                    com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName)
+                    DitLoraIdentity.canonicalFileName(it.fileName)
                 }.toSet()
                 val selectedDownloadCount = catalogForModel.count {
                     it.downloadUrl != null &&
                         it.fileName in selectedCatalogFileNames &&
-                        it.fileName !in alreadyInstalled
+                        DitLoraIdentity.canonicalFileName(it.fileName) !in alreadyInstalled
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Đánh dấu những adapter muốn tải. MyAI chỉ cài các tệp có định dạng đã hỗ trợ và sẽ kiểm tra Safetensors trước khi dùng.",
+                        "MyAI tải, xác minh và lưu thẳng vào thư viện LoRA dùng chung. Khi hiện “Đã tải”, adapter đã sẵn sàng để chọn/bật ở mục bên dưới hoặc trong màn tạo ảnh; không cần cài lại lần thứ hai.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -948,7 +949,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                 color = MaterialTheme.colorScheme.primary
                             )
                             categoryItems.forEach { entry ->
-                                val isAlreadyInstalled = entry.fileName in alreadyInstalled
+                                val isAlreadyInstalled = DitLoraIdentity.canonicalFileName(entry.fileName) in alreadyInstalled
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1055,7 +1056,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Các adapter đã nạp", style = MaterialTheme.typography.titleSmall)
+                    Text("LoRA đã tải và sẵn sàng sử dụng", style = MaterialTheme.typography.titleSmall)
                     Text(
                         selectedCount.toString() + "/" + adapters.size + " adapter được chọn",
                         style = MaterialTheme.typography.labelSmall,
