@@ -57,30 +57,35 @@ object AbyssComponentRuntime {
             }
             hashes[target] = hash.lowercase()
         }
-        return runtimeDirectory(context, model.id, baseDir, hashes)
+        return runtimeDirectory(context, model, baseDir, hashes)
     }
 
     private fun runtimeDirectory(
         context: Context,
-        modelId: String,
+        model: AiModelSpec,
         baseDir: File,
         replacements: Map<String, String>
     ): File {
         if (replacements.isEmpty()) return baseDir
         val signature = buildString {
-            append(modelId).append('|').append(baseDir.canonicalPath)
-            baseDir.listFiles()?.sortedBy { it.name }?.forEach { original ->
-                append("|base:").append(original.name)
+            append(model.id).append('|').append(baseDir.canonicalPath)
+            // Only catalogued weight files participate in the identity. Per-model
+            // LoRA settings and cache/marker files must not force a model reload.
+            model.requiredWeightFiles.map { it.fileName }.distinct().sorted().forEach { name ->
+                val original = File(baseDir, name)
+                append("|base:").append(name)
                     .append(':').append(original.length())
                     .append(':').append(original.lastModified())
+                    .append(':').append(original.isFile)
             }
+            append("|V_PRED:").append(File(baseDir, "V_PRED").isFile)
             replacements.toSortedMap().forEach { (target, hash) ->
                 append('|').append(target).append('=').append(hash)
             }
         }
         val fingerprint = sha256(signature.toByteArray()).take(20)
-        // The final path segment must remain modelId for native model-specific recipes.
-        return File(context.filesDir, "abyss/runtime/" + fingerprint + "/" + modelId)
+        // The final path segment must remain model.id for native model-specific recipes.
+        return File(context.filesDir, "abyss/runtime/" + fingerprint + "/" + model.id)
     }
 
     fun deactivateComponent(context: Context, modelId: String, slot: ModelComponentSlot) {
@@ -125,7 +130,7 @@ object AbyssComponentRuntime {
 
             if (replacements.isEmpty()) return@runCatching AbyssRuntimeOverlay(baseDir, emptyMap())
 
-            val overlayDir = runtimeDirectory(context, model.id, baseDir, replacementHashes)
+            val overlayDir = runtimeDirectory(context, model, baseDir, replacementHashes)
 
             if (!overlayDir.isDirectory) {
                 check(overlayDir.mkdirs() || overlayDir.isDirectory) {
