@@ -65,14 +65,13 @@ internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
  * Select the native edit input contract by task, not just by model family.
  * Qwen/Klein IMAGE_TO_IMAGE must provide an init image so denoise_strength
  * actually controls latent img2img. Their MULTI_REFERENCE task uses clean
- * reference conditioning. Krea's current edit pipeline is reference-based.
+ * reference conditioning. Krea 2 Turbo is text-to-image only in the upstream runtime.
  */
 internal fun shouldSendNativeReferenceImages(
     backendType: String,
     editMode: ModelTaskCapability
 ): Boolean = when (backendType) {
     "qwen21", "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
-    "krea2turbo" -> true
     else -> false
 }
 
@@ -1070,7 +1069,7 @@ class LocalDreamImageSynthesizer(
                 val refs = editRequest.referenceImagePaths
                 val maskRect = editRequest.inpaintMaskNormalizedRect
                 val nativeDitReferenceModel =
-                    isDit && request.model.localDreamBackendType in setOf("klein", "qwen21", "krea2turbo")
+                    isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
                 val nativeDitMaskModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
                 if (maskRect != null && isDit && !nativeDitMaskModel) {
