@@ -194,7 +194,7 @@ fun MyAiMinimalDrawer(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MyAiBrandWordmark(modifier = Modifier.size(width = 76.dp, height = 30.dp), fontSize = 17.sp)
+                MyAiBrandWordmark(modifier = Modifier.height(30.dp), fontSize = 17.sp)
                 Spacer(Modifier.weight(1f))
                 IconButton(
                     onClick = onClose,
