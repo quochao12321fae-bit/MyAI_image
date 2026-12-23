@@ -91,6 +91,7 @@ import com.example.ui.components.MyAiLineIconType
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
+import com.example.ui.theme.myAiInputContainerColor
 import com.example.ui.theme.MyAiErrorRed
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
@@ -278,8 +279,8 @@ fun ModelManagerScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedContainerColor = myAiInputContainerColor(),
+                        unfocusedContainerColor = myAiInputContainerColor(),
                         focusedBorderColor = myAiAccentColor(),
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     ),
