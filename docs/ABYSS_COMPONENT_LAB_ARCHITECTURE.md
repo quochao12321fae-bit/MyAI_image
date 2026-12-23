@@ -46,7 +46,7 @@ LoRA remains managed by the existing dedicated LoRA pipeline. A scheduler profil
 ### Static compatibility checks
 
 - Safetensors: reads the JSON header and compares tensor-name/shape maps against the original component.
-- GGUF: checks magic, supported header version, metadata layout, tensor count and the architecture metadata when present. Full runtime support remains subject to the native backend; GGUF tensor signature comparison should be extended before considering this a complete static proof.
+- GGUF: checks magic, supported header version, metadata layout, tensor count, architecture metadata when present, and the tensor-name/dimension map. Quantization/backend support is still subject to native loading.
 - Tokenizer JSON: compares exact token-to-ID vocabulary maps.
 - MNN/BIN: the Android layer does not claim full graph/context introspection; the native loader is the authoritative validation stage.
 - File extensions and catalog target filenames must match exactly. A wrong file type is rejected before activation.
@@ -57,7 +57,7 @@ LoRA remains managed by the existing dedicated LoRA pipeline. A scheduler profil
 
 When a user changes the profile, the backend session's model directory no longer matches the current overlay and the current model must be reloaded. On native startup failure, the bounded native stdout/stderr tail is included in the error and the override profile is disabled. The user can then retry the unmodified model. The native process uses the same fixed Local Dream load path as normal inference, so this is a real backend startup test, not merely a file existence check.
 
-The present flow does not yet preserve a previous live generation session while the candidate is being tested. Automatic restart of the base model after candidate failure and fixed-seed smoke inference are follow-up safeguards. Do not label a replacement "runtime-tested" until startup and smoke inference have passed.
+If candidate startup fails, ABYSS disables all active component overrides, captures the native log tail, and attempts to restart the original model directory. The original model is not modified. The replacement failure remains visible to the caller even if the base model restart succeeds. The present flow does not yet preserve the previous live generation session while the candidate is tested; fixed-seed smoke inference remains a follow-up safeguard. Do not label a replacement "runtime-tested" until startup and smoke inference have passed.
 
 ## Compatibility statuses shown to the user
 
@@ -71,10 +71,10 @@ A successful tokenizer health probe confirms that the Local Dream server is resp
 
 ## Known limits and next work
 
-- Extend GGUF parsing to compare tensor names and dimensions rather than only top-level header/architecture metadata.
+- Compare GGUF quantization metadata and validate complete tensor data ranges against the file size.
 - Validate complete Safetensors byte ranges and dtype-size contracts in addition to tensor shapes.
 - Add a fixed prompt/seed smoke inference before marking an override fully tested.
-- Automatically restart the original model directory after a replacement-load failure, while still reporting that the replacement was rejected.
+- Keep the previously active generation session live until candidate smoke inference passes (requires a second native process/port or backend-supported staged context).
 - Preserve and restore an existing active session atomically during candidate testing (requires a second native process/port or backend-supported staged context).
 - Add unit tests with real small fixture files for valid, malformed, truncated and mismatched formats.
 - Provide profile duplication, A/B comparison, latency and memory reporting after runtime validation is reliable.
@@ -84,7 +84,7 @@ A successful tokenizer health probe confirms that the Local Dream server is resp
 - **Phase A — ABYSS identity**: separate branch/application ID, in-app branding and CI workflow naming added.
 - **Phase B — Component inventory**: architecture mapping and concrete fixed-filename slots added.
 - **Phase C — Import/static checks**: SAF import, private storage, SHA-256, Safetensors tensor-shape and tokenizer vocabulary checks added; GGUF checks are partial.
-- **Phase D — Runtime overlay/load check**: isolated path overlay is wired to the Local Dream native process; native startup diagnostics and override deactivation are wired. CI verification for the latest changes is pending.
+- **Phase D — Runtime overlay/load check**: isolated path overlay is wired to the Local Dream native process; native startup diagnostics, override deactivation and original-model restart attempt are wired. CI verification for the latest changes is pending.
 - **Phase E — Profiles and comparison**: multiple named profiles, smoke inference and benchmark comparison remain future work.
 
 ## Acceptance criteria
