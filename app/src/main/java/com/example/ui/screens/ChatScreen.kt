@@ -141,8 +141,8 @@ import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
 import com.example.ui.myaiString
-import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiSuccessGreen
+import com.example.ui.theme.MaterialTheme.colorScheme.error
+import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
 import com.example.ui.theme.MyAiSurfaceWhite
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
@@ -893,7 +893,7 @@ fun ChatScreen(
                             if (isGenerating) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = MyAiErrorRed,
+                                    color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier
                                         .size(42.dp)
                                         .clip(CircleShape)
@@ -1486,7 +1486,7 @@ private fun ChatMessageCard(
                         Text(
                             text = upscaleStatusMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MyAiErrorRed
+                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1530,7 +1530,7 @@ private fun ActiveGenerationProgressCard(
                     Text(
                         text = "Hủy",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MyAiErrorRed,
+                        color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1672,7 +1672,7 @@ private fun ReferenceAttachmentsStrip(
                     fontWeight = FontWeight.SemiBold
                 )
                 TextButton(onClick = onClearAll) {
-                    Text("Xóa hết", style = MaterialTheme.typography.labelSmall, color = MyAiErrorRed)
+                    Text("Xóa hết", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 }
             }
 
