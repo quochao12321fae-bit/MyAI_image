@@ -922,7 +922,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateResolution(width: Int, height: Int) {
         val spec = ModelCatalogRegistry.findById(_activeModelId.value) ?: return
-        val isDit = GenerationResolutionPolicy.supportsCustomDimensions(spec)
+        val supportsCustomResolution = GenerationResolutionPolicy.supportsCustomDimensions(spec)
         val validationError = GenerationResolutionPolicy.validate(spec, width, height)
         if (validationError != null) {
             _statusBannerMessage.value = validationError
@@ -932,7 +932,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val currentCap = appSettings.value.maxResolutionCap
         val modelMaxDimension = GenerationResolutionPolicy.maxDimension(spec)
         val requestedCap = maxOf(width, height)
-        if (isDit && requestedCap > currentCap && requestedCap <= modelMaxDimension) {
+        if (supportsCustomResolution && requestedCap > currentCap && requestedCap <= modelMaxDimension) {
             // Raise the shared cap to the next standard tier, while preserving the
             // exact custom width/height selected for this generation.
             val nextStandardCap = listOf(512, 768, 1024, 1536, 2048)
@@ -1192,7 +1192,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 model = model,
                 width = requestedWidth,
                 height = requestedHeight,
-                requireCatalogPreset = true
+                requireCatalogPreset = false
             )
         } else null
         val exceedsAppCap = requestedWidth > effectiveCap || requestedHeight > effectiveCap

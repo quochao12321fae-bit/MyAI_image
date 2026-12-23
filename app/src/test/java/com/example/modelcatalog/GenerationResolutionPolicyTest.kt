@@ -28,28 +28,31 @@ class GenerationResolutionPolicyTest {
     }
 
     @Test
-    fun nonDitEngineKeepsItsLegacy1024BoundWhilePromptValidationCanRequireCatalogPresets() {
-        val sdLike = qwen.copy(
-            localDreamBackendType = "sdxlmnn",
-            parameterSpec = qwen.parameterSpec.copy(
-                supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768)
-            )
-        )
-        assertFalse(GenerationResolutionPolicy.supportsCustomDimensions(sdLike))
-        assertEquals(1024, GenerationResolutionPolicy.maxDimension(sdLike))
+    fun sd15SupportsCustomPortraitAndLandscapeDimensionsWithinItsCatalogLimit() {
+        val sd15 = requireNotNull(ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_SD_15))
+        assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sd15))
+        assertFalse(GenerationResolutionPolicy.supportsHighResolution(sd15))
+        assertEquals(768, GenerationResolutionPolicy.maxDimension(sd15))
+        assertNull(GenerationResolutionPolicy.validate(sd15, 768, 768))
+        assertNull(GenerationResolutionPolicy.validate(sd15, 512, 768))
+        assertNull(GenerationResolutionPolicy.validate(sd15, 768, 512))
+        assertNotNull(GenerationResolutionPolicy.validate(sd15, 776, 768))
+        assertNotNull(GenerationResolutionPolicy.validate(sd15, 800, 768))
+        assertFalse(GenerationResolutionPolicy.presets(sd15).any { maxOf(it.first, it.second) > 768 })
+    }
 
-        // A default size clamped by the app-wide 768px cap remains valid for the
-        // legacy engine path even though it is not one of the visible UI presets.
-        assertNull(GenerationResolutionPolicy.validate(sdLike, 768, 768))
-        assertNull(
-            GenerationResolutionPolicy.validate(
-                sdLike, 768, 1024, requireCatalogPreset = true
-            )
-        )
-        assertNotNull(
-            GenerationResolutionPolicy.validate(
-                sdLike, 768, 768, requireCatalogPreset = true
-            )
-        )
+    @Test
+    fun sdxlSupportsCustomDimensionsButDoesNotExposeDitHighResolutionPresets() {
+        val sdxl = requireNotNull(ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_SDXL))
+        assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sdxl))
+        assertFalse(GenerationResolutionPolicy.supportsHighResolution(sdxl))
+        assertEquals(1024, GenerationResolutionPolicy.maxDimension(sdxl))
+        assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 1024))
+        assertNull(GenerationResolutionPolicy.validate(sdxl, 768, 1024))
+        assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 768))
+        assertNull(GenerationResolutionPolicy.validate(sdxl, 768, 768))
+        assertNotNull(GenerationResolutionPolicy.validate(sdxl, 1032, 1024))
+        assertNotNull(GenerationResolutionPolicy.validate(sdxl, 1024, 1032))
+        assertFalse(GenerationResolutionPolicy.presets(sdxl).any { maxOf(it.first, it.second) > 1024 })
     }
 }

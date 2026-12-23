@@ -2043,7 +2043,8 @@ private fun AdvancedParametersSheetContent(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
-        val isDitResolutionModel = GenerationResolutionPolicy.supportsCustomDimensions(activeSpec)
+        val supportsCustomResolution = GenerationResolutionPolicy.supportsCustomDimensions(activeSpec)
+        val supportsHighResolution = GenerationResolutionPolicy.supportsHighResolution(activeSpec)
         val maxModelEdge = GenerationResolutionPolicy.maxDimension(activeSpec)
         val resolutionPresets = GenerationResolutionPolicy.presets(activeSpec)
         var widthDraft by remember(activeSpec.id, config.width, config.height) {
@@ -2090,7 +2091,7 @@ private fun AdvancedParametersSheetContent(
             }
         }
 
-        if (isDitResolutionModel) {
+        if (supportsCustomResolution) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2173,7 +2174,11 @@ private fun AdvancedParametersSheetContent(
                 }
             }
             Text(
-                "Kích thước tùy chỉnh phải từ 128px, là bội số 8 và không vượt giới hạn model. Ví dụ 1040×1040, 1152×2048 hoặc 1536×2048.",
+                if (supportsHighResolution) {
+                    "Kích thước tùy chỉnh là bội số 8, không vượt giới hạn model. Ví dụ 1040×1040, 1152×2048 hoặc 1536×2048."
+                } else {
+                    "Kích thước tùy chỉnh là bội số 8, tối đa ${maxModelEdge}px mỗi cạnh. Ví dụ 768×768, 640×1024 hoặc 1024×768."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

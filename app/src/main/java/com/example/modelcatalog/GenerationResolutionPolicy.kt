@@ -7,6 +7,9 @@ package com.example.modelcatalog
  */
 object GenerationResolutionPolicy {
     private val ditBackendTypes = setOf("zimage", "klein", "qwen21", "krea2turbo")
+    private val customDimensionBackendTypes = ditBackendTypes + setOf(
+        "sd15cpu", "sd15npu", "sdxl", "sdxlmnn"
+    )
 
     private val highResolutionDitPresets = listOf(
         1152 to 1536, // 3:4 portrait, 1.5K long edge
@@ -20,20 +23,17 @@ object GenerationResolutionPolicy {
     )
 
     fun supportsCustomDimensions(model: AiModelSpec): Boolean =
+        model.localDreamBackendType in customDimensionBackendTypes
+
+    /** Only DiT catalog entries expose the 1.5K/2K presets. */
+    fun supportsHighResolution(model: AiModelSpec): Boolean =
         model.localDreamBackendType in ditBackendTypes
 
-    fun maxDimension(model: AiModelSpec): Int {
-        if (!supportsCustomDimensions(model)) {
-            // Preserve the existing LocalDream non-DiT engine bound. The catalog
-            // presets constrain the UI, but the runtime historically accepts
-            // aligned dimensions up to 1024px after the app-wide cap is applied.
-            return 1024
-        }
-        return model.parameterSpec.supportedResolutions
+    fun maxDimension(model: AiModelSpec): Int =
+        model.parameterSpec.supportedResolutions
             .maxOfOrNull { (width, height) -> maxOf(width, height) }
             ?.coerceAtLeast(128)
-            ?: 2048
-    }
+            ?: if (supportsHighResolution(model)) 2048 else 1024
 
     fun maxPixelCount(model: AiModelSpec): Long {
         val edge = maxDimension(model).toLong()
@@ -41,7 +41,7 @@ object GenerationResolutionPolicy {
     }
 
     fun presets(model: AiModelSpec): List<Pair<Int, Int>> {
-        val candidates = if (supportsCustomDimensions(model)) {
+        val candidates = if (supportsHighResolution(model)) {
             model.parameterSpec.supportedResolutions + highResolutionDitPresets
         } else {
             model.parameterSpec.supportedResolutions
@@ -78,7 +78,7 @@ object GenerationResolutionPolicy {
         }
         if (supportsCustomDimensions(model)) {
             if (width % 8 != 0 || height % 8 != 0) {
-                return "Model DiT yêu cầu chiều rộng và chiều cao là bội số của 8 px."
+                return "Model yêu cầu chiều rộng và chiều cao là bội số của 8 px."
             }
             val pixels = width.toLong() * height.toLong()
             if (pixels > maxPixelCount(model)) {
