@@ -16,6 +16,9 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class DitLoraCompatibilityStatus { VERIFIED, EXPERIMENTAL, UNKNOWN, INCOMPATIBLE }
 
@@ -45,6 +48,14 @@ class DitLoraRepository(
     private val legacyLoraDir = File(modelDir, "loras")
     private val loraDir = sharedLoraDir ?: legacyLoraDir
     private val configFile = File(modelDir, CONFIG_FILE_NAME)
+
+    /** Shared revision invalidates cached adapter lists across Settings and Chat screens. */
+    val libraryRevision: StateFlow<Long>
+        get() = sharedLibraryRevision.asStateFlow()
+
+    private fun notifyLibraryChanged() {
+        sharedLibraryRevision.value = sharedLibraryRevision.value + 1L
+    }
 
     init {
         migrateLegacyStorage()
@@ -327,6 +338,7 @@ class DitLoraRepository(
         // The new file is now in place; backup cleanup is best effort and does
         // not turn a successful settings write into a reported failure.
         if (backup.exists()) backup.delete()
+        notifyLibraryChanged()
     }
 
     private fun canonicalAnatomyFileName(fileName: String): String {
@@ -573,6 +585,7 @@ class DitLoraRepository(
         if (!referencedBySibling && target.exists() && !target.delete()) {
             throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
         }
+        notifyLibraryChanged()
     }
 
     /**
@@ -648,6 +661,7 @@ class DitLoraRepository(
             if (!target.delete()) throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
             deletedBytes += length
         }
+        notifyLibraryChanged()
         return deletedBytes
     }
 
@@ -1396,6 +1410,7 @@ class DitLoraRepository(
     }
 
     companion object {
+        private val sharedLibraryRevision = MutableStateFlow(0L)
         private const val CONFIG_FILE_NAME = "myai_lora_selection.json"
         private const val MANAGER_SETTINGS_KEY = "__manager"
         private const val ANATOMY_ACTIVATION_MIGRATION_KEY = "anatomy_activation_migration_v1"
