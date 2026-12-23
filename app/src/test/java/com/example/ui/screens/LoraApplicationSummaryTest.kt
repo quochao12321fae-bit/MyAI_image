@@ -74,6 +74,7 @@ class LoraApplicationSummaryTest {
                 appliedTensorCount = 64,
                 compatibleTensorCount = 64,
                 unmatchedTensorCount = 0,
+                unmatchedTensorNames = emptyList(),
                 skippedTensorCount = 1,
                 totalTensorCount = 65
             )

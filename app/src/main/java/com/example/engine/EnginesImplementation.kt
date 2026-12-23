@@ -18,18 +18,36 @@ internal data class LowMemoryRetryParameters(val width: Int, val height: Int, va
 internal fun lowMemoryRetryParameters(
     backendType: String, width: Int, height: Int, steps: Int, guidanceScale: Float
 ): LowMemoryRetryParameters? {
-    if (backendType != "sd15cpu") return null
     val safeWidth = width.coerceAtLeast(128)
     val safeHeight = height.coerceAtLeast(128)
-    val scale = minOf(1f, 384f / maxOf(safeWidth, safeHeight).toFloat())
-    fun scaledDimension(value: Int): Int = ((value * scale).toInt() / 8 * 8).coerceAtLeast(128)
+    if (backendType == "sd15cpu") {
+        val scale = minOf(1f, 384f / maxOf(safeWidth, safeHeight).toFloat())
+        fun scaledDimension(value: Int): Int = ((value * scale).toInt() / 8 * 8).coerceAtLeast(128)
+        val retry = LowMemoryRetryParameters(
+            scaledDimension(safeWidth),
+            scaledDimension(safeHeight),
+            steps.coerceAtMost(8).coerceAtLeast(1),
+            1.0f
+        )
+        return retry.takeIf { it.width < width || it.height < height || it.steps < steps || guidanceScale > 1.0f }
+    }
+
+    // For DiT, reduce only the image dimensions. Turbo/Distilled samplers rely on
+    // their exact step count and CFG recipe, which must not be silently changed.
+    if (backendType !in setOf("zimage", "klein", "qwen21", "krea2turbo")) return null
+    val longestEdge = maxOf(safeWidth, safeHeight)
+    if (longestEdge <= 1024) return null
+    val targetEdge = if (longestEdge > 1536) 1536 else 1024
+    val scale = targetEdge.toFloat() / longestEdge.toFloat()
+    fun scaledDimension(value: Int): Int =
+        (((value * scale).toInt() / 8) * 8).coerceAtLeast(128)
     val retry = LowMemoryRetryParameters(
         scaledDimension(safeWidth),
         scaledDimension(safeHeight),
-        steps.coerceAtMost(8).coerceAtLeast(1),
-        1.0f
+        steps,
+        guidanceScale
     )
-    return retry.takeIf { it.width < width || it.height < height || it.steps < steps || guidanceScale > 1.0f }
+    return retry.takeIf { it.width < width || it.height < height }
 }
 
 internal fun isNativeAllocationFailure(error: Throwable): Boolean {
@@ -216,7 +234,11 @@ abstract class BaseOnDeviceEngine(
                 return Result.failure(e)
             }
             val retryRequest = request.copy(width = fallback.width, height = fallback.height, steps = fallback.steps, guidanceScale = fallback.guidanceScale)
-            EngineDiagnosticLogger.warn(engineId, "MNN cấp phát bộ nhớ thất bại; thử lại một lần ở ${retryRequest.width}x${retryRequest.height}, ${retryRequest.steps} steps, CFG=1.0.")
+            EngineDiagnosticLogger.warn(
+                engineId,
+                "Backend thiếu bộ nhớ; thử lại một lần ở ${retryRequest.width}×${retryRequest.height}, " +
+                    "${retryRequest.steps} steps, CFG=${retryRequest.guidanceScale}."
+            )
             onProgress(
                 GenerationProgress(
                     stageName = "Bộ nhớ hạn chế — tự động thử lại ở cấu hình tiết kiệm RAM",
@@ -289,8 +311,66 @@ abstract class BaseOnDeviceEngine(
             )
             Result.success(output)
         } catch (e: Exception) {
-            EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy editImage: ${e.message}")
-            Result.failure(e)
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val fallback = if (isNativeAllocationFailure(e) && request.inpaintMaskNormalizedRect == null) {
+                lowMemoryRetryParameters(
+                    request.baseRequest.model.localDreamBackendType,
+                    request.baseRequest.width,
+                    request.baseRequest.height,
+                    request.baseRequest.steps,
+                    request.baseRequest.guidanceScale
+                )
+            } else null
+            if (fallback == null) {
+                EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy editImage: ${e.message}")
+                return Result.failure(e)
+            }
+
+            val retryBaseRequest = request.baseRequest.copy(
+                width = fallback.width,
+                height = fallback.height,
+                steps = fallback.steps,
+                guidanceScale = fallback.guidanceScale
+            )
+            val retryEditRequest = request.copy(baseRequest = retryBaseRequest)
+            EngineDiagnosticLogger.warn(
+                engineId,
+                "Chỉnh ảnh thiếu bộ nhớ; thử lại ở ${fallback.width}×${fallback.height} " +
+                    "và giữ nguyên recipe ${fallback.steps} steps / CFG ${fallback.guidanceScale}."
+            )
+            onProgress(
+                GenerationProgress(
+                    stageName = "Bộ nhớ hạn chế — tự động thử lại ở kích thước thấp hơn",
+                    currentStep = 0,
+                    totalSteps = fallback.steps,
+                    progressFraction = 0.02f,
+                    activeBackend = bSession.activeBackend,
+                    elapsedMs = 0L
+                )
+            )
+            try {
+                val output = synthesizer.executeLocalDreamInference(
+                    session = bSession,
+                    request = retryBaseRequest,
+                    editRequest = retryEditRequest,
+                    cancelFlag = cancelRequested,
+                    onProgress = onProgress
+                )
+                Result.success(output)
+            } catch (retryError: Exception) {
+                if (retryError is kotlinx.coroutines.CancellationException) throw retryError
+                val memory = runCatching { hardwareDetector.inspectDevice() }.getOrNull()
+                val memoryText = memory?.let {
+                    " RAM còn trống ${it.availableRamMb} MB / ${it.totalRamMb} MB."
+                }.orEmpty()
+                val friendly = IllegalStateException(
+                    "Local Dream vẫn thiếu bộ nhớ khi chỉnh ảnh ở ${fallback.width}×${fallback.height}." +
+                        memoryText + " Hãy giải phóng RAM rồi thử lại.",
+                    retryError
+                )
+                EngineDiagnosticLogger.error(engineId, friendly.message ?: "Không đủ RAM khi chỉnh ảnh.")
+                Result.failure(friendly)
+            }
         }
     }
 
