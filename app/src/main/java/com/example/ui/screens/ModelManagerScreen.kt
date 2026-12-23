@@ -91,12 +91,15 @@ import com.example.ui.components.MyAiLineIconType
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
-import com.example.ui.theme.MyAiTextPrimary
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
 import com.example.ui.uiCopy
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.ModelFilterCategory
 import com.example.viewmodel.ModelManagerTab
@@ -220,7 +223,7 @@ fun ModelManagerScreen(
                             TabRowDefaults.SecondaryIndicator(
                                 Modifier.tabIndicatorOffset(tabPositions[visibleSelectedIndex]),
                                 height = 2.dp,
-                                color = MyAiChampagneGold
+                                color = myAiAccentColor()
                             )
                         }
                     },
@@ -264,7 +267,7 @@ fun ModelManagerScreen(
                         Text(uiCopy(appSettings.appLanguage, "Tìm mô hình", "Search models", "搜索模型"))
                     },
                     leadingIcon = {
-                        MyAiLineIcon(MyAiLineIconType.SEARCH, modifier = Modifier.size(18.dp), tint = if (searchQuery.isNotBlank()) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant)
+                        MyAiLineIcon(MyAiLineIconType.SEARCH, modifier = Modifier.size(18.dp), tint = if (searchQuery.isNotBlank()) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
@@ -281,7 +284,7 @@ fun ModelManagerScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        focusedBorderColor = MyAiChampagneGold,
+                        focusedBorderColor = myAiAccentColor(),
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     ),
                         modifier = Modifier
@@ -314,7 +317,7 @@ fun ModelManagerScreen(
                             .weight(1f)
                             .height(46.dp)
                             .testTag("local_model_import_open_button"),
-                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                        border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -330,7 +333,7 @@ fun ModelManagerScreen(
                             .weight(1f)
                             .height(46.dp)
                             .testTag("huggingface_import_open_button"),
-                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                        border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -459,7 +462,7 @@ fun ModelManagerScreen(
                                 if (searchQuery.isNotBlank()) {
                                     OutlinedButton(
                                         onClick = { viewModel.setModelSearchQuery("") },
-                                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                                        border = BorderStroke(1.dp, myAiAccentColor()),
                                         modifier = Modifier.testTag("empty_clear_search_button")
                                     ) {
                                         Text("Xóa tìm kiếm")
@@ -608,7 +611,7 @@ fun ModelManagerScreen(
                             manifestJsonDraft = ModelCatalogRegistry.exportCatalogManifestJson()
                             showManifestDialog = true
                         },
-                        border = BorderStroke(1.dp, MyAiChampagneGold)
+                        border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Text("Cập nhật Manifest JSON")
                     }
@@ -616,7 +619,7 @@ fun ModelManagerScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showHardwareSheet = false }) {
-                    Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                    Text("Đóng", color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -778,7 +781,7 @@ fun ModelManagerScreen(
                                 Icon(
                                     Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = MyAiGoldDeep,
+                                    tint = myAiAccentContentColor(),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -901,7 +904,7 @@ private fun MinimalModelCatalogCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = if (isSelectedActive) 1.5.dp else 1.dp,
-            color = if (isSelectedActive) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+            color = if (isSelectedActive) myAiAccentColor() else MaterialTheme.colorScheme.outline
         ),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier
@@ -927,7 +930,7 @@ private fun MinimalModelCatalogCard(
                             Icon(
                                 Icons.Default.Star,
                                 contentDescription = "Mặc định",
-                                tint = MyAiChampagneGold,
+                                tint = myAiAccentColor(),
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -943,7 +946,7 @@ private fun MinimalModelCatalogCard(
                         Text(
                             text = eval.experimentalWarningVi,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MyAiGoldDeep
+                            color = myAiAccentContentColor()
                         )
                     }
                 }
@@ -968,7 +971,7 @@ private fun MinimalModelCatalogCard(
                 Spacer(modifier = Modifier.height(5.dp))
                 LinearProgressIndicator(
                     progress = { (eval.downloadProgressPercent / 100f).coerceIn(0f, 1f) },
-                    color = MyAiChampagneGold,
+                    color = myAiAccentColor(),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1001,20 +1004,20 @@ private fun MinimalModelCatalogCard(
                                 enabled = eval.readinessMatrix.canLoadModel,
                                 colors = if (isSelectedActive) {
                                     ButtonDefaults.buttonColors(
-                                        containerColor = MyAiGoldTint,
-                                        contentColor = MyAiTextPrimary
+                                        containerColor = myAiSelectedContainerColor(),
+                                        contentColor = MaterialTheme.colorScheme.onSurface
                                     )
                                 } else {
                                     myAiPrimaryButtonColors()
                                 },
-                                border = if (isSelectedActive) BorderStroke(1.dp, MyAiChampagneGold) else null,
+                                border = if (isSelectedActive) BorderStroke(1.dp, myAiAccentColor()) else null,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.testTag("select_model_${spec.id}")
                             ) {
                                 Icon(
                                     Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = if (isSelectedActive) MyAiGoldDeep else MaterialTheme.colorScheme.onPrimary,
+                                    tint = if (isSelectedActive) myAiAccentContentColor() else MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1029,7 +1032,7 @@ private fun MinimalModelCatalogCard(
                             OutlinedButton(
                                 onClick = onPauseDownload,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MyAiChampagneGold),
+                                border = BorderStroke(1.dp, myAiAccentColor()),
                                 modifier = Modifier.testTag("pause_model_${spec.id}")
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1108,7 +1111,7 @@ private fun MinimalModelCatalogCard(
                     Icon(
                         Icons.Default.Info,
                         contentDescription = null,
-                        tint = MyAiGoldDeep,
+                        tint = myAiAccentContentColor(),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1155,7 +1158,7 @@ private fun ModelDetailDialog(
                         text = eval.experimentalWarningVi,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MyAiGoldDeep
+                        color = myAiAccentContentColor()
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -1180,7 +1183,7 @@ private fun ModelDetailDialog(
                 ) {
                     OutlinedButton(
                         onClick = { onSelectRecommendedAlternative(eval.recommendedAlternativeModelId) },
-                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        border = BorderStroke(1.dp, myAiAccentColor()),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Chuyển sang model tương thích (${eval.recommendedAlternativeModelId})")
@@ -1212,10 +1215,10 @@ private fun ModelDetailDialog(
                 ) {
                     OutlinedButton(
                         onClick = onImportLocalFile,
-                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        border = BorderStroke(1.dp, myAiAccentColor()),
                         modifier = Modifier.testTag("import_model_${spec.id}")
                     ) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = myAiAccentContentColor(), modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Nhập từ thiết bị")
                     }
@@ -1242,7 +1245,7 @@ private fun ModelDetailDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Đóng", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                Text("Đóng", color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
             }
         }
     )
