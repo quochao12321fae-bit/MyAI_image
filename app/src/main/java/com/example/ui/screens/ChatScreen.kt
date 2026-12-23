@@ -472,7 +472,7 @@ fun ChatScreen(
                             },
                             onCopyPrompt = { text ->
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
+                                clipboard.setPrimaryClip(ClipData.newPlainText("ABYSS Prompt", text))
                             },
                             onUpscale = { modelId, scale ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
@@ -759,7 +759,7 @@ fun ChatScreen(
                                 Box {
                                     if (draftPrompt.isEmpty()) {
                                         Text(
-                                            text = label("Nhắn My AI…", "Message My AI…", "向 My AI 发送消息…"),
+                                            text = label("Nhắn ABYSS…", "Message ABYSS…", "向 ABYSS 发送消息…"),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2179,7 +2179,7 @@ private fun AdvancedParametersSheetContent(
         } else {
             Text(
                 if (activeSpec.localDreamBackendType == "sd15npu") {
-                    "SD1.5 NPU hiện chỉ hỗ trợ 512×512. Kích thước cao hơn cần resolution patch cho UNet; MyAI chưa tích hợp chọn patch và nạp lại engine."
+                    "SD1.5 NPU hiện chỉ hỗ trợ 512×512. Kích thước cao hơn cần resolution patch cho UNet; ABYSS chưa tích hợp chọn patch và nạp lại engine."
                 } else {
                     "Model này chỉ nhận các độ phân giải preset đã khai báo."
                 },
