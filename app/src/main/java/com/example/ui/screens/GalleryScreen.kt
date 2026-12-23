@@ -100,10 +100,13 @@ import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.myaiString
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
 import java.io.File
@@ -280,10 +283,10 @@ fun GalleryScreen(
             actions = {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (selectionMode) MyAiGoldTint else MaterialTheme.colorScheme.surfaceVariant,
+                    color = if (selectionMode) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(
                         1.dp,
-                        if (selectionMode) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                        if (selectionMode) myAiAccentColor() else MaterialTheme.colorScheme.outline
                     ),
                     modifier = Modifier
                         .padding(end = 6.dp)
@@ -316,8 +319,8 @@ fun GalleryScreen(
             Column {
                 if (selectionMode) {
                     Surface(
-                        color = MyAiGoldTint,
-                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                        color = myAiSelectedContainerColor(),
+                        border = BorderStroke(1.dp, myAiAccentColor()),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -351,7 +354,7 @@ fun GalleryScreen(
                                         } else {
                                             myaiString(R.string.gallery_select_all, lang)
                                         },
-                                        color = MyAiGoldDeep,
+                                        color = myAiAccentContentColor(),
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -361,7 +364,7 @@ fun GalleryScreen(
                                     onClick = { viewModel.exportGalleryImages(selectedImages) },
                                     enabled = selectedImages.isNotEmpty()
                                 ) {
-                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = MyAiGoldDeep)
+                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = myAiAccentContentColor())
                                     Spacer(Modifier.width(4.dp))
                                     Text(myaiString(R.string.action_save, lang))
                                 }
@@ -369,7 +372,7 @@ fun GalleryScreen(
                                     onClick = { viewModel.shareGalleryImages(selectedImages) },
                                     enabled = selectedImages.isNotEmpty()
                                 ) {
-                                    Icon(Icons.Outlined.Share, contentDescription = null, tint = MyAiGoldDeep)
+                                    Icon(Icons.Outlined.Share, contentDescription = null, tint = myAiAccentContentColor())
                                     Spacer(Modifier.width(4.dp))
                                     Text(myaiString(R.string.action_share, lang))
                                 }
@@ -396,7 +399,7 @@ fun GalleryScreen(
                         Icon(
                             Icons.Outlined.Search,
                             contentDescription = null,
-                            tint = if (searchQuery.isNotBlank()) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (searchQuery.isNotBlank()) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
                     singleLine = true,
@@ -404,7 +407,7 @@ fun GalleryScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        focusedBorderColor = MyAiChampagneGold,
+                        focusedBorderColor = myAiAccentColor(),
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     ),
                     modifier = Modifier
@@ -441,7 +444,7 @@ fun GalleryScreen(
                             Icon(
                                 imageVector = if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = null,
-                                tint = if (favoritesOnly) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (favoritesOnly) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -493,7 +496,7 @@ fun GalleryScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                            color = if (isSelected) myAiAccentColor() else MaterialTheme.colorScheme.outline
                         ),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
@@ -521,8 +524,8 @@ fun GalleryScreen(
                                 if (selectionMode) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) MyAiGoldTint else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                        border = BorderStroke(1.dp, if (isSelected) MyAiChampagneGold else MaterialTheme.colorScheme.outline),
+                                        color = if (isSelected) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                        border = BorderStroke(1.dp, if (isSelected) myAiAccentColor() else MaterialTheme.colorScheme.outline),
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .padding(8.dp)
@@ -530,7 +533,7 @@ fun GalleryScreen(
                                         Icon(
                                             imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                                             contentDescription = if (isSelected) "Selected" else "Not selected",
-                                            tint = if (isSelected) MyAiGoldDeep else MaterialTheme.colorScheme.onSurface,
+                                            tint = if (isSelected) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(4.dp).size(18.dp)
                                         )
                                     }
@@ -542,14 +545,14 @@ fun GalleryScreen(
                                             .padding(6.dp)
                                             .size(32.dp)
                                             .background(
-                                                if (img.isFavorite) MyAiGoldTint else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                if (img.isFavorite) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                                                 RoundedCornerShape(10.dp)
                                             )
                                     ) {
                                         Icon(
                                             imageVector = if (img.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                             contentDescription = "Yêu thích",
-                                            tint = if (img.isFavorite) MyAiGoldDeep else MaterialTheme.colorScheme.onSurface,
+                                            tint = if (img.isFavorite) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -650,14 +653,14 @@ fun FullScreenImageDialog(
                         Icon(
                             Icons.Outlined.Info,
                             contentDescription = if (showImageInfo) "Ẩn thông tin ảnh" else "Thông tin ảnh",
-                            tint = if (showImageInfo) MyAiChampagneGold else Color.White
+                            tint = if (showImageInfo) myAiAccentColor() else Color.White
                         )
                     }
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (image.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Yêu thích",
-                            tint = if (image.isFavorite) MyAiChampagneGold else Color.White
+                            tint = if (image.isFavorite) myAiAccentColor() else Color.White
                         )
                     }
                 }
@@ -752,32 +755,32 @@ fun FullScreenImageDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onSaveToDevice) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, tint = MyAiChampagneGold)
+                        Icon(Icons.Outlined.Download, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Lưu ảnh", color = Color.White)
                     }
                     TextButton(onClick = onUpscale, enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X") {
                         if (isUpscaling) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MyAiChampagneGold)
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = myAiAccentColor())
                         } else {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiChampagneGold)
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
                         }
                         Spacer(Modifier.width(4.dp))
                         Text(if (image.editMode == "AI_UPSCALE_4X") "Đã upscale" else "Upscale", color = Color.White)
                     }
                     TextButton(onClick = onShare) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, tint = MyAiChampagneGold)
+                        Icon(Icons.Outlined.Share, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Chia sẻ", color = Color.White)
                     }
                     TextButton(onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) }) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MyAiChampagneGold)
+                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Biến thể", color = Color.White)
                     }
                     if (image.id > 0L) {
                         TextButton(onClick = onOpenConversation) {
-                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = MyAiChampagneGold)
+                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = myAiAccentColor())
                             Spacer(Modifier.width(4.dp))
                             Text("Hội thoại", color = Color.White)
                         }
@@ -791,7 +794,7 @@ fun FullScreenImageDialog(
                             clipboard.setPrimaryClip(ClipData.newPlainText("Prompt", image.prompt))
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MyAiChampagneGold)
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Chép prompt", color = Color.White)
                     }
@@ -820,7 +823,7 @@ fun FullScreenImageDialog(
                 if (showImageInfo) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MyAiChampagneGold.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, myAiAccentColor().copy(alpha = 0.7f)),
                         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
