@@ -31,7 +31,8 @@ private data class ImportedAbyssPart(
     val path: String,
     val bytes: Long,
     val sha256: String,
-    val integrityVerified: Boolean = false
+    val integrityVerified: Boolean = false,
+    val active: Boolean = false
 )
 
 @Composable
@@ -58,7 +59,7 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
                     .onSuccess { part ->
                         parts = parts + (slot to part)
                         persistParts(context, targetModelId, parts)
-                        message = "Đã nhập " + part.fileName + "; model gốc không bị thay đổi."
+                        message = "Đã nhập " + part.fileName + ". Chưa áp dụng; hãy kiểm tra rồi chọn Áp dụng thay thế."
                     }
                     .onFailure { message = "Không thể nhập tệp: " + (it.message ?: "lỗi không xác định") }
             }
@@ -129,8 +130,9 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
                             Text("Dung lượng: " + part.bytes + " bytes", style = MaterialTheme.typography.labelSmall)
                             Text("SHA-256: " + part.sha256, style = MaterialTheme.typography.labelSmall)
                             Text(
-                                if (part.integrityVerified) "Toàn vẹn: đạt • Tương thích kiến trúc/runtime: chưa xác minh"
-                                else "Toàn vẹn: chưa kiểm tra • Tương thích kiến trúc/runtime: chưa xác minh",
+                                if (part.active) "ĐANG BẬT • Runtime sẽ dùng file thay thế sau khi nạp lại model"
+                                else if (part.integrityVerified) "SHA-256 đạt • Chưa bật thay thế"
+                                else "Chưa xác minh toàn vẹn • Chưa bật thay thế",
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -139,6 +141,35 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
                                 pendingSlot = spec.slot
                                 picker.launch(arrayOf("*/*"))
                             }) { Text("Nạp từ tệp") }
+                            if (part != null && !part.active) {
+                                Button(onClick = {
+                                    val selectedModel = model
+                                    if (selectedModel != null) scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            AbyssComponentRuntime.activateImportedComponent(context, selectedModel, spec.slot)
+                                        }
+                                        result.onSuccess {
+                                            val updated = part.copy(active = true, integrityVerified = true)
+                                            parts = parts + (spec.slot to updated)
+                                            persistParts(context, selectedModel.id, parts)
+                                            message = "Đã bật thay thế " + spec.slot.label +
+                                                ". Cần nạp lại model để backend kiểm tra khả năng nạp file."
+                                        }.onFailure {
+                                            message = "Từ chối áp dụng: " + (it.message ?: "không rõ nguyên nhân")
+                                        }
+                                    }
+                                }) { Text("Áp dụng thay thế") }
+                            }
+                            if (part?.active == true) {
+                                OutlinedButton(onClick = {
+                                    AbyssComponentRuntime.deactivateComponent(context, modelId, spec.slot)
+                                    val updated = part.copy(active = false)
+                                    parts = parts + (spec.slot to updated)
+                                    persistParts(context, modelId, parts)
+                                    message = "Đã chuyển " + spec.slot.label +
+                                        " về file gốc. Cần nạp lại model để thay đổi có hiệu lực."
+                                }) { Text("Dùng file gốc") }
+                            }
                             if (part != null) {
                                 OutlinedButton(onClick = {
                                     scope.launch {
@@ -170,7 +201,7 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
                     Column(Modifier.padding(14.dp)) {
                         Text("Giới hạn hiện tại", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Bản đầu tiên hỗ trợ nhập tệp riêng và xác minh SHA-256. Chưa kích hoạt thay thế runtime. Trước khi cho phép dùng component, ABYSS phải kiểm tra tensor signature, kiến trúc, package contract và nạp thử bằng đúng backend.",
+                            "File thay thế được lưu riêng, không ghi đè model gốc. ABYSS kiểm tra định dạng, SHA-256, tensor shape (Safetensors), kiến trúc/header (GGUF) và tokenizer vocabulary trước khi bật. Khi nạp lại model, backend native sẽ thử nạp toàn bộ model; nếu thất bại, ABYSS tự tắt các override và ghi rõ log lỗi. File MNN/BIN cần được native backend xác minh.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -235,7 +266,8 @@ private fun loadParts(context: Context, modelId: String): Map<ModelComponentSlot
             slot to ImportedAbyssPart(
                 item.getString("fileName"), item.getString("path"),
                 item.getLong("bytes"), item.getString("sha256"),
-                item.optBoolean("integrityVerified", false)
+                item.optBoolean("integrityVerified", false),
+                item.optBoolean("active", false)
             )
         }.toMap()
     }.getOrDefault(emptyMap())
@@ -250,6 +282,7 @@ private fun persistParts(context: Context, modelId: String, parts: Map<ModelComp
             put("bytes", part.bytes)
             put("sha256", part.sha256)
             put("integrityVerified", part.integrityVerified)
+            put("active", part.active)
         })
     }
     context.getSharedPreferences("abyss_component_profiles", Context.MODE_PRIVATE)
