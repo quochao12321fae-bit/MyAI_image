@@ -61,14 +61,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.datalocal.ConversationEntity
-import com.example.ui.theme.MyAiChampagneGold
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
-import com.example.ui.theme.MyAiDarkGoldTint
+import com.example.ui.theme.myAiAccentColor()
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
 import com.example.ui.theme.MyAiDarkBackground
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiTextPrimary
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
 import com.example.ui.uiCopy
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.viewmodel.MainDestination
 
 /**
@@ -208,8 +211,8 @@ fun MyAiMinimalDrawer(
             // 2. Primary Action: Trò chuyện mới (Champagne Gold Tint + 1dp Gold Border)
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MyAiGoldTint,
-                border = BorderStroke(1.dp, MyAiChampagneGold),
+                color = myAiSelectedContainerColor(),
+                border = BorderStroke(1.dp, myAiAccentColor()),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -227,12 +230,12 @@ fun MyAiMinimalDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = null, tint = MyAiGoldDeep, modifier = Modifier.size(21.dp))
+                    Icon(Icons.Outlined.Edit, contentDescription = null, tint = myAiAccentContentColor(), modifier = Modifier.size(21.dp))
                     Text(
                         text = l("Trò chuyện mới", "New chat", "新对话"),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MyAiTextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -300,7 +303,7 @@ fun MyAiMinimalDrawer(
                     Text(
                         if (selectionMode) l("Hủy", "Cancel", "取消")
                         else l("Chọn", "Select", "选择"),
-                        color = MyAiGoldDeep,
+                        color = myAiAccentContentColor(),
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -330,7 +333,7 @@ fun MyAiMinimalDrawer(
                             } else {
                                 l("Chọn tất cả", "Select all", "全选")
                             },
-                            color = MyAiGoldDeep
+                            color = myAiAccentContentColor()
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -376,8 +379,8 @@ fun MyAiMinimalDrawer(
                         val dark = MaterialTheme.colorScheme.background == MyAiDarkBackground
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (active) (if (dark) MyAiDarkGoldTint else MyAiGoldTint) else Color.Transparent,
-                            border = if (active) BorderStroke(1.dp, MyAiChampagneGold) else null,
+                            color = if (active) (if (dark) myAiSelectedContainerColor() else myAiSelectedContainerColor()) else Color.Transparent,
+                            border = if (active) BorderStroke(1.dp, myAiAccentColor()) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
@@ -410,7 +413,7 @@ fun MyAiMinimalDrawer(
                                             Icons.Default.CheckBoxOutlineBlank
                                         },
                                         contentDescription = if (conv.id in selectedConversationIds) "Đã chọn" else "Chọn hội thoại",
-                                        tint = if (conv.id in selectedConversationIds) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (conv.id in selectedConversationIds) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 } else {
@@ -419,7 +422,7 @@ fun MyAiMinimalDrawer(
                                             .size(if (active) 7.dp else 5.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                if (active) MyAiChampagneGold
+                                                if (active) myAiAccentColor()
                                                 else MaterialTheme.colorScheme.outline
                                             )
                                     )
@@ -440,7 +443,7 @@ fun MyAiMinimalDrawer(
                                     Icon(
                                         Icons.Outlined.PushPin,
                                         contentDescription = if (conv.isPinned) "Bỏ ghim" else "Ghim cuộc trò chuyện",
-                                        tint = if (conv.isPinned) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (conv.isPinned) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -490,8 +493,8 @@ private fun DrawerItem(
     val dark = MaterialTheme.colorScheme.background == MyAiDarkBackground
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) (if (dark) MyAiDarkGoldTint else MyAiGoldTint) else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, MyAiChampagneGold) else null,
+        color = if (selected) (if (dark) myAiSelectedContainerColor() else myAiSelectedContainerColor()) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, myAiAccentColor()) else null,
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
@@ -512,10 +515,10 @@ private fun DrawerItem(
                         .width(3.dp)
                         .height(20.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(MyAiChampagneGold)
+                        .background(myAiAccentColor())
                 )
             }
-            Icon(imageVector = icon, contentDescription = null, tint = if (selected) MyAiGoldDeep else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = if (selected) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
@@ -542,7 +545,7 @@ private fun DrawerSearchField(
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasQuery) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+            color = if (hasQuery) myAiAccentColor() else MaterialTheme.colorScheme.outline
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -564,7 +567,7 @@ private fun DrawerSearchField(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (hasQuery) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (hasQuery) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(modifier = Modifier.weight(1f)) {
                         if (value.isEmpty()) {
                             Text(
