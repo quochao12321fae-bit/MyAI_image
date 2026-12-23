@@ -226,7 +226,18 @@ abstract class BaseOnDeviceEngine(
             Result.success(output)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            val fallback = if (isNativeAllocationFailure(e)) {
+            if (bSession.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
+                !synthesizer.isEmbeddedProcessAlive()
+            ) {
+                currentSession = null
+                backendSession = null
+                EngineDiagnosticLogger.error(
+                    engineId,
+                    "Native backend đã dừng trong lúc inference; đã vô hiệu hóa phiên READY cũ. " +
+                        "Cần nạp lại model trước lần tạo tiếp theo."
+                )
+            }
+            val fallback = if (isNativeAllocationFailure(e) && synthesizer.isEmbeddedProcessAlive()) {
                 lowMemoryRetryParameters(request.model.localDreamBackendType, request.width, request.height, request.steps, request.guidanceScale)
             } else null
             if (fallback == null) {
