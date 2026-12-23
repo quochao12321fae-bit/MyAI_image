@@ -2,7 +2,7 @@
     <string name="preflight_title">Review image request</string>
     <string name="preflight_prompt">Final prompt sent to the model</string>
     <string name="preflight_negative">Unwanted details (optional)</string>
-    <string name="preflight_no_ai">Manual review: No verified LLM/VLM reasoning engine is installed. My AI will not silently add subjects or unapproved content.</string>
+    <string name="preflight_no_ai">Manual review: No verified LLM/VLM reasoning engine is installed. ABYSS will not silently add subjects or unapproved content.</string>
     <string name="preflight_use_references">Use selected reference images</string>
     <string name="preflight_reference_warning">Turn off to generate without source images. References are checked for changes before generation.</string>
     <string name="preflight_model_label">Model and settings</string>
@@ -31,7 +31,7 @@
     <string name="status_incompatible">Not compatible</string>
     <string name="privacy_banner">Local-first • Private-by-default • Personal photos are not uploaded to the cloud</string>
     <string name="gallery_delete_title">Delete selected images?</string>
-    <string name="gallery_delete_warning">Delete My AI-managed images only. Count</string>
+    <string name="gallery_delete_warning">Delete ABYSS-managed images only. Count</string>
     <string name="gallery_deselect_all">Deselect all</string>
     <string name="gallery_favorites">Favorites</string>
     <string name="action_share">Share</string>
