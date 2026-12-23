@@ -311,7 +311,11 @@ class PipelineDit : public Pipeline {
     std::vector<int> reference_widths;
     std::vector<int> reference_heights;
     if (native_edit) {
-      if (!init_rgb.empty()) {
+      // If the client supplied explicit clean references, they are authoritative.
+      // Keep init_rgb separate for denoise/mask latent initialization; otherwise
+      // the resized init image would be duplicated as a distorted reference and
+      // the original-aspect source would be lost.
+      if (!init_rgb.empty() && req.reference_images.empty()) {
         reference_ptrs.push_back(init_rgb.data());
         reference_widths.push_back(req.width);
         reference_heights.push_back(req.height);
