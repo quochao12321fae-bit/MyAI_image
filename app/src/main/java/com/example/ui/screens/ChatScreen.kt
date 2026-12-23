@@ -141,8 +141,6 @@ import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
 import com.example.ui.myaiString
-import com.example.ui.theme.MaterialTheme.colorScheme.error
-import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
 import com.example.ui.theme.MyAiSurfaceWhite
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
