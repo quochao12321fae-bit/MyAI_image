@@ -62,16 +62,23 @@ internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
 }
 
 /**
- * Select the native reference-conditioning contract by task, not just by model family.
- * Qwen/Klein MULTI_REFERENCE use clean reference conditioning. IMAGE_TO_IMAGE
- * for Krea/Z Image and Qwen/Klein uses the generic init-image + denoise_strength
- * payload below; it must not be confused with native multi-reference conditioning.
+ * Select the model-native reference-conditioning contract by task.
+ *
+ * Qwen Image 2.1 uses its Qwen vision + VAE reference preset for both single-image
+ * IMAGE_TO_IMAGE edits and MULTI_REFERENCE. Its generic init_image path is not
+ * equivalent to the Qwen edit path. INPAINT_MASK remains image + mask + denoise.
+ *
+ * Klein keeps generic init-image img2img for IMAGE_TO_IMAGE and native clean
+ * reference conditioning for MULTI_REFERENCE. Other backends use their own
+ * generic init-image path only when the catalog advertises IMAGE_TO_IMAGE.
  */
 internal fun shouldSendNativeReferenceImages(
     backendType: String,
     editMode: ModelTaskCapability
 ): Boolean = when (backendType) {
-    "qwen21", "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
+    "qwen21" -> editMode == ModelTaskCapability.IMAGE_TO_IMAGE ||
+        editMode == ModelTaskCapability.MULTI_REFERENCE
+    "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
     else -> false
 }
 
@@ -1077,11 +1084,20 @@ class LocalDreamImageSynthesizer(
                         "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
                     )
                 }
-                if (nativeDitReferenceModel && maskRect == null &&
+                val useNativeReferenceConditioning = nativeDitReferenceModel && maskRect == null &&
                     shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode)
-                ) {
-                    // Upstream RequestParser.hpp accepts an array of Base64-encoded reference images.
-                    // Keep original aspect ratios; each image is an independent clean reference latent.
+                EngineDiagnosticLogger.info(
+                    "ImageEditRouting",
+                    "model=${request.model.id}; mode=${editRequest.editMode}; " +
+                        "contract=${if (useNativeReferenceConditioning) "native_reference_images" else "init_image"}; " +
+                        "references=${refs.size}; mask=${maskRect != null}; " +
+                        "strength=${editRequest.editStrength.coerceIn(0.05f, 0.99f)}"
+                )
+                if (useNativeReferenceConditioning) {
+                    // Qwen's preset consumes clean reference images through both its
+                    // vision encoder and VAE reference-latent path. Do not substitute
+                    // generic init_image/denoise_strength for Qwen IMAGE_TO_IMAGE.
+                    // Keep original aspect ratios; each image is an independent reference.
                     val encodedRefs = org.json.JSONArray()
                     refs.forEach { path ->
                         val bmp = BitmapFactory.decodeFile(path)
