@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.MyAiEmptyStateCard
 import com.example.ui.components.MyAiTopBar
-import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.myAiAccentColor
 import com.example.ui.uiCopy
 
