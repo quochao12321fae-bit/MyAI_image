@@ -122,6 +122,7 @@ import com.example.datalocal.ChatMessageEntity
 import com.example.datalocal.GeneratedImageEntity
 import com.example.datalocal.GenerationSkillEntity
 import com.example.datalocal.DitLoraRepository
+import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
 import com.example.datalocal.DitLoraCompatibilityStatus
 import com.example.engine.GenerationProgress
@@ -2597,6 +2598,7 @@ private fun DitLoraQuickControlsCard(
     var busy by remember(modelId) { mutableStateOf(false) }
     var status by remember(modelId) { mutableStateOf<String?>(null) }
     var refreshTick by remember(modelId) { mutableIntStateOf(0) }
+    val libraryRevision by repository.libraryRevision.collectAsState()
     val selectedCount = adapters.count { it.enabled }
 
     LaunchedEffect(status) {
@@ -2607,7 +2609,7 @@ private fun DitLoraQuickControlsCard(
         }
     }
 
-    LaunchedEffect(repository, refreshTick) {
+    LaunchedEffect(repository, refreshTick, libraryRevision) {
         val loaded = withContext(Dispatchers.IO) {
             repository.list() to repository.isUseLoraEnabled()
         }
@@ -2665,38 +2667,40 @@ private fun DitLoraQuickControlsCard(
             "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
             "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
         )
-        val installedNames = adapters.map { it.fileName }.toSet()
-        val isOmniTurbo = adapter.fileName in omniTurboFiles
+        val installedNames = adapters.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+        val adapterIdentity = DitLoraIdentity.canonicalFileName(adapter.fileName)
+        val isOmniTurbo = adapterIdentity in omniTurboFiles
         if (isOmniTurbo && enabled && isRawQwenBase &&
-            !installedNames.containsAll(setOf(omniBaseFile, adapter.fileName))) {
+            !installedNames.containsAll(setOf(omniBaseFile, adapterIdentity))) {
             status = "Qwen Base gốc cần tải cả Omni v0.2 và Turbo adapter đã chọn trước khi bật."
             return
         }
-        if (adapter.fileName == idFile && enabled && qualityFile !in installedNames) {
+        if (adapterIdentity == idFile && enabled && qualityFile !in installedNames) {
             status = "ID LoRA cần Quality LoRA đã tải trước."
             return
         }
         val proposed = adapters.map { item ->
+            val itemIdentity = DitLoraIdentity.canonicalFileName(item.fileName)
             when {
-                isOmniTurbo && item.fileName in omniTurboFiles ->
-                    item.copy(enabled = enabled && item.fileName == adapter.fileName, strength = 1.0f)
-                isOmniTurbo && isRawQwenBase && item.fileName == omniBaseFile && enabled ->
+                isOmniTurbo && itemIdentity in omniTurboFiles ->
+                    item.copy(enabled = enabled && itemIdentity == adapterIdentity, strength = 1.0f)
+                isOmniTurbo && isRawQwenBase && itemIdentity == omniBaseFile && enabled ->
                     item.copy(enabled = true, strength = 1.0f)
-                isRawQwenBase && adapter.fileName == omniBaseFile &&
-                    !enabled && item.fileName in omniTurboFiles ->
+                isRawQwenBase && adapterIdentity == omniBaseFile &&
+                    !enabled && itemIdentity in omniTurboFiles ->
                     item.copy(enabled = false)
-                adapter.fileName in fusalFamily && item.fileName in fusalFamily ->
-                    item.copy(enabled = enabled && item.fileName == adapter.fileName)
-                adapter.fileName == idFile && item.fileName == qualityFile ->
+                adapterIdentity in fusalFamily && itemIdentity in fusalFamily ->
+                    item.copy(enabled = enabled && itemIdentity == adapterIdentity)
+                adapterIdentity == idFile && itemIdentity == qualityFile ->
                     item.copy(enabled = enabled, strength = 1.0f)
-                adapter.fileName == idFile && item.fileName == idFile ->
+                adapterIdentity == idFile && itemIdentity == idFile ->
                     item.copy(enabled = enabled, strength = 0.6f)
-                adapter.fileName == qualityFile && !enabled && item.fileName == idFile ->
+                adapterIdentity == qualityFile && !enabled && itemIdentity == idFile ->
                     item.copy(enabled = false)
-                item.fileName == adapter.fileName ->
+                itemIdentity == adapterIdentity ->
                     item.copy(
                         enabled = enabled,
-                        strength = if (adapter.fileName == omniBaseFile) 1.0f else item.strength
+                        strength = if (adapterIdentity == omniBaseFile) 1.0f else item.strength
                     )
                 else -> item
             }
@@ -2722,7 +2726,7 @@ private fun DitLoraQuickControlsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("LoRA đã tải", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("LoRA đã tải và sẵn sàng chọn", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("$modelName · $selectedCount/${adapters.size} đang chọn", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -2782,7 +2786,7 @@ private fun DitLoraQuickControlsCard(
                             steps = 39,
                             enabled = !busy &&
                                 adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
-                                adapter.fileName !in setOf(
+                                DitLoraIdentity.canonicalFileName(adapter.fileName) !in setOf(
                                     "chatrlabs-omni-lora-v0.2-bf16.safetensors",
                                     "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
                                     "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
