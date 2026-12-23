@@ -181,6 +181,9 @@ object AbyssComponentRuntime {
                     "GGUF không cùng cấu trúc: model gốc có " + base.tensorCount +
                         " tensor, file mới có " + replacement.tensorCount + "."
                 }
+                require(base.tensorShapes == replacement.tensorShapes) {
+                    "GGUF sai tensor signature: tên tensor hoặc dimension không trùng component gốc."
+                }
                 require(base.architecture == null || base.architecture == replacement.architecture) {
                     "Sai kiến trúc GGUF: cần " + base.architecture + ", nhận " +
                         (replacement.architecture ?: "không xác định") + "."
@@ -220,7 +223,12 @@ object AbyssComponentRuntime {
         }
     }
 
-    private data class GgufHeader(val version: Int, val tensorCount: Long, val architecture: String?)
+    private data class GgufHeader(
+        val version: Int,
+        val tensorCount: Long,
+        val architecture: String?,
+        val tensorShapes: Map<String, List<Long>>
+    )
 
     private fun readGgufHeader(file: File): GgufHeader {
         RandomAccessFile(file, "r").use { raf ->
@@ -246,7 +254,45 @@ object AbyssComponentRuntime {
                 if (key == "general.architecture" && type == 8) architecture = readGgufString(raf)
                 else skipGgufValue(raf, type, 0)
             }
-            return GgufHeader(version, tensors, architecture)
+
+            val tensorShapes = sortedMapOf<String, List<Long>>()
+            repeat(tensors.toInt()) {
+                val name = readGgufString(raf)
+                val dimensionBytes = ByteArray(4)
+                raf.readFully(dimensionBytes)
+                val dimensions = ByteBuffer.wrap(dimensionBytes).order(ByteOrder.LITTLE_ENDIAN).int
+                require(name.isNotBlank() && dimensions in 1..4) {
+                    "GGUF tensor name hoặc số chiều không hợp lệ."
+                }
+                val shape = ArrayList<Long>(dimensions)
+                repeat(dimensions) {
+                    val dimBytes = ByteArray(8)
+                    raf.readFully(dimBytes)
+                    val dim = ByteBuffer.wrap(dimBytes).order(ByteOrder.LITTLE_ENDIAN).long
+                    require(dim > 0L) { "GGUF tensor có dimension không hợp lệ: " + name }
+                    shape.add(dim)
+                }
+                val tail = ByteArray(12)
+                raf.readFully(tail)
+                val tensorHeader = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+                val tensorType = tensorHeader.int
+                val offset = tensorHeader.long
+                require(tensorType >= 0 && offset >= 0L && offset < raf.length()) {
+                    "GGUF tensor header/offset không hợp lệ: " + name
+                }
+                require(raf.filePointer <= raf.length()) { "GGUF tensor metadata bị cắt cụt." }
+                tensorShapes[name] = shape
+            }
+            require(tensorShapes.size.toLong() == tensors) {
+                "GGUF tensor table bị thiếu hoặc trùng tên tensor."
+            }
+            val tensorDataStart = raf.filePointer
+            // Offsets are relative to the aligned tensor-data section. Require that
+            // each offset can still address bytes inside this file.
+            require(tensorShapes.isNotEmpty() && tensorDataStart < raf.length()) {
+                "GGUF không có vùng dữ liệu tensor hợp lệ."
+            }
+            return GgufHeader(version, tensors, architecture, tensorShapes)
         }
     }
 
