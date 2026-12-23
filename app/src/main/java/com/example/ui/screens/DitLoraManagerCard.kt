@@ -439,8 +439,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
     val progressFlow = remember(modelId) { MutableStateFlow<DitLoraDownloadProgress?>(null) }
     val downloadProgress by progressFlow.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
-    val selectedCount = adapters.count { it.enabled }
-    val enabledAnatomyCount = adapters.count { it.enabled && isAnatomyLoraFile(it.fileName) }
+    val selectedCount = adapters.count { it.enabled && it.strength > 0.0f }
+    val enabledAnatomyCount = adapters.count {
+        it.enabled && it.strength > 0.0f && isAnatomyLoraFile(it.fileName)
+    }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
@@ -454,16 +456,20 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
     }
 
     LaunchedEffect(repository) {
-        val loaded = withContext(Dispatchers.IO) {
-            val migrated = repository.activatePreviouslyInstalledAnatomyAdapters()
-            Triple(repository.list(), repository.isUseLoraEnabled(), migrated)
-        }
-        adapters = loaded.first
-        useLoras = loaded.second
-        if (loaded.third.isNotEmpty()) {
-            status = "Đã kiểm tra và kích hoạt lại LoRA giải phẫu đã cài từ phiên bản MyAI trước: " +
-                loaded.third.joinToString()
-            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val migrated = repository.activatePreviouslyInstalledAnatomyAdapters()
+                Triple(repository.list(), repository.isUseLoraEnabled(), migrated)
+            }
+            adapters = loaded.first
+            useLoras = loaded.second
+            if (loaded.third.isNotEmpty()) {
+                status = "Đã kiểm tra và kích hoạt lại LoRA giải phẫu đã cài từ phiên bản MyAI trước: " +
+                    loaded.third.joinToString()
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+            }
+        } catch (error: Exception) {
+            status = error.message ?: "Không đọc được cấu hình LoRA. MyAI giữ nguyên các file và không ghi đè cấu hình lỗi."
         }
     }
 
@@ -498,10 +504,21 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
     }
 
     fun persistAdapters(updated: List<ManagedDitLora>) {
+        val previous = adapters
         adapters = updated
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { repository.save(updated) } }
-                .onFailure { status = it.message ?: "Không lưu được cấu hình LoRA." }
+                .onSuccess {
+                    adapters = runCatching { withContext(Dispatchers.IO) { repository.list() } }
+                        .getOrDefault(updated)
+                }
+                .onFailure {
+                    status = it.message ?: "Không lưu được cấu hình LoRA."
+                    // Do not leave a switch/strength value looking active when
+                    // the per-model selection could not be persisted.
+                    adapters = runCatching { withContext(Dispatchers.IO) { repository.list() } }
+                        .getOrDefault(previous)
+                }
         }
     }
 
@@ -530,7 +547,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
             it.modelIds.contains(modelId) &&
                 it.downloadUrl != null &&
                 it.fileName in selectedCatalogFileNames &&
-                adapters.none { loaded -> loaded.fileName == it.fileName }
+                adapters.none { loaded ->
+                    com.example.datalocal.DitLoraIdentity.canonicalFileName(loaded.fileName) ==
+                        com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName)
+                }
         }
         if (selectedEntries.isEmpty()) {
             status = "Chọn ít nhất một LoRA có liên kết tải trực tiếp."
@@ -547,10 +567,13 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
                     "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
                 )
-                var omniBaseReady = adapters.any { it.fileName == omniBaseFile }
+                var omniBaseReady = adapters.any {
+                    com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) == omniBaseFile
+                }
                 for (entry in selectedEntries) {
+                    val entryIdentity = com.example.datalocal.DitLoraIdentity.canonicalFileName(entry.fileName)
                     if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-                        entry.fileName in turboFiles && !omniBaseReady) {
+                        entryIdentity in turboFiles && !omniBaseReady) {
                         failures += "${entry.title}: bỏ qua vì Omni v0.2 main chưa tải/xác minh thành công."
                         continue
                     }
@@ -579,7 +602,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     }
                     if (downloaded) {
                         completed += entry.fileName
-                        if (entry.fileName == omniBaseFile) omniBaseReady = true
+                        if (entryIdentity == omniBaseFile) omniBaseReady = true
                     } else {
                         failures += "${entry.title}: ${lastFailure?.message ?: "Tất cả mirror đều lỗi"}"
                     }
@@ -606,8 +629,11 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
 
     fun downloadOneCatalogEntry(entry: DitLoraCatalogEntry) {
         if (entry.downloadUrl == null || entry.fileName.isBlank()) return
-        val installedNames = adapters.map { it.fileName }.toSet()
-        if (entry.fileName in installedNames) {
+        val installedNames = adapters.map {
+            com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName)
+        }.toSet()
+        val entryIdentity = com.example.datalocal.DitLoraIdentity.canonicalFileName(entry.fileName)
+        if (entryIdentity in installedNames) {
             status = "LoRA này đã được tải."
             return
         }
@@ -622,12 +648,12 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
         )
         val requiredNames = if (
             modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-            entry.fileName in turboFiles
+            entryIdentity in turboFiles
         ) setOf(omniBaseFile, entry.fileName) else setOf(entry.fileName)
         val entriesToDownload = DIT_LORA_CATALOG.filter {
-            it.fileName in requiredNames &&
+            com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) in requiredNames &&
                 it.downloadUrl != null &&
-                it.fileName !in installedNames &&
+                com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) !in installedNames &&
                 modelId in it.modelIds
         }
         if (entriesToDownload.map { it.fileName }.toSet() != requiredNames - installedNames) {
@@ -836,7 +862,9 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
             if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
-                val alreadyInstalled = adapters.map { it.fileName }.toSet()
+                val alreadyInstalled = adapters.map {
+                    com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName)
+                }.toSet()
                 val selectedDownloadCount = catalogForModel.count {
                     it.downloadUrl != null &&
                         it.fileName in selectedCatalogFileNames &&
