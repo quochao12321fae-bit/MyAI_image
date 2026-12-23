@@ -7,8 +7,13 @@ import org.junit.Test
 
 class ImageEditRoutingTest {
     @Test
-    fun `Qwen and Klein image to image use init latent path`() {
-        assertFalse(shouldSendNativeReferenceImages("qwen21", ModelTaskCapability.IMAGE_TO_IMAGE))
+    fun `Qwen Base and Turbo image to image use Qwen native reference conditioning`() {
+        // Both checkpoints share backend type qwen21 and the native preset=qwen contract.
+        assertTrue(shouldSendNativeReferenceImages("qwen21", ModelTaskCapability.IMAGE_TO_IMAGE))
+    }
+
+    @Test
+    fun `Klein image to image keeps init latent path`() {
         assertFalse(shouldSendNativeReferenceImages("klein", ModelTaskCapability.IMAGE_TO_IMAGE))
     }
 
