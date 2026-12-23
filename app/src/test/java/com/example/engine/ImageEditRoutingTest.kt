@@ -19,12 +19,12 @@ class ImageEditRoutingTest {
     }
 
     @Test
-    fun `Krea keeps its native reference edit contract`() {
-        assertTrue(shouldSendNativeReferenceImages("krea2turbo", ModelTaskCapability.IMAGE_TO_IMAGE))
+    fun `Krea image to image uses the generic init image path`() {
+        assertFalse(shouldSendNativeReferenceImages("krea2turbo", ModelTaskCapability.IMAGE_TO_IMAGE))
     }
 
     @Test
-    fun `other backends do not enter native DiT reference route`() {
+    fun `Z Image image to image uses the generic init image path`() {
         assertFalse(shouldSendNativeReferenceImages("zimage", ModelTaskCapability.IMAGE_TO_IMAGE))
     }
 }
