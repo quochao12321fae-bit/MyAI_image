@@ -107,7 +107,7 @@ fun TransformerLabScreen(onOpenDrawer: () -> Unit, onGoBack: () -> Unit) {
             }
             item {
                 Text(
-                    "Kiến trúc: " + (ModelComponentCatalog.architectureFor(model!!)?.label ?: "Không xác định"),
+                    "Kiến trúc: " + (model?.let { ModelComponentCatalog.architectureFor(it)?.label } ?: "Không xác định"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
