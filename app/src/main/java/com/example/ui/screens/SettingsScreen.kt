@@ -82,13 +82,16 @@ import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
 import com.example.ui.theme.MyAiSurfaceWhite
-import com.example.ui.theme.MyAiTextPrimary
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
 import com.example.ui.uiCopy
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
 import kotlinx.coroutines.delay
@@ -209,8 +212,8 @@ fun SettingsScreen(
                             valueRange = parameters.minSteps.toFloat()..parameters.maxSteps.toFloat(),
                             enabled = parameters.minSteps < parameters.maxSteps && !isGenerating && switchingModelId == null,
                             colors = SliderDefaults.colors(
-                                thumbColor = MyAiTextPrimary,
-                                activeTrackColor = MyAiChampagneGold,
+                                thumbColor = MaterialTheme.colorScheme.onSurface,
+                                activeTrackColor = myAiAccentColor(),
                                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                             ),
                             modifier = Modifier
@@ -221,12 +224,12 @@ fun SettingsScreen(
                             OutlinedButton(
                                 onClick = { viewModel.setPreferredStepsForActiveModel() },
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MyAiChampagneGold)
+                                border = BorderStroke(1.dp, myAiAccentColor())
                             ) {
                                 Text(l("Lưu cho model", "Save for model", "保存到模型"))
                             }
                             TextButton(onClick = { viewModel.resetPreferredStepsForActiveModel() }) {
-                                Text(l("Mặc định", "Reset", "恢复默认"), color = MyAiGoldDeep)
+                                Text(l("Mặc định", "Reset", "恢复默认"), color = myAiAccentContentColor())
                             }
                         }
                         Text(
@@ -251,7 +254,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (loadedSession != null) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                if (loadedSession != null) myAiAccentColor() else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -260,7 +263,7 @@ fun SettingsScreen(
                             Icon(
                                 Icons.Outlined.Memory,
                                 contentDescription = null,
-                                tint = MyAiGoldDeep,
+                                tint = myAiAccentContentColor(),
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -357,7 +360,7 @@ fun SettingsScreen(
                             OutlinedButton(
                                 onClick = { langDropdown = true },
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MyAiChampagneGold),
+                                border = BorderStroke(1.dp, myAiAccentColor()),
                                 modifier = Modifier.testTag("settings_language_selector")
                             ) {
                                 Text(
@@ -426,7 +429,7 @@ fun SettingsScreen(
                             Icon(
                                 Icons.Default.Info,
                                 contentDescription = "Chi tiết bộ lọc",
-                                tint = MyAiGoldDeep,
+                                tint = myAiAccentContentColor(),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -460,7 +463,7 @@ fun SettingsScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surface,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                focusedBorderColor = MyAiChampagneGold,
+                                focusedBorderColor = myAiAccentColor(),
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier
@@ -534,7 +537,7 @@ fun SettingsScreen(
                     Text(
                         text = "Model mặc định ($installedCount/${evaluatedModels.size} đã cài • ${loadedSession?.modelName ?: "Chưa nạp"})",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MyAiGoldDeep,
+                        color = myAiAccentContentColor(),
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -620,7 +623,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = { viewModel.releaseMemoryResources() },
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MyAiChampagneGold),
+                            border = BorderStroke(1.dp, myAiAccentColor()),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(l("Giải phóng bộ nhớ", "Release memory", "释放内存"))
@@ -686,7 +689,7 @@ fun SettingsScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = MyAiChampagneGold,
+                            focusedBorderColor = myAiAccentColor(),
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline
                         )
                     )
@@ -694,7 +697,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             enabled = braveTokenDraft.isNotBlank(),
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MyAiChampagneGold),
+                            border = BorderStroke(1.dp, myAiAccentColor()),
                             onClick = {
                                 viewModel.setBraveSearchKey(braveTokenDraft)
                                 braveTokenDraft = ""
@@ -727,7 +730,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = { viewModel.exportWorkspaceBackup() },
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MyAiChampagneGold),
+                            border = BorderStroke(1.dp, myAiAccentColor()),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(l("Sao lưu dữ liệu", "Back up data", "备份数据"))
@@ -759,7 +762,7 @@ fun SettingsScreen(
                         Text(
                             "My AI v2.51.0 (Local Dream)",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MyAiGoldDeep,
+                            color = myAiAccentContentColor(),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -853,7 +856,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showFilterInfoDialog = false }) {
-                    Text(l("Đóng", "Close", "关闭"), color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                    Text(l("Đóng", "Close", "关闭"), color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -878,7 +881,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showHardwareDialog = false }) {
-                    Text(l("Đóng", "Close", "关闭"), color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                    Text(l("Đóng", "Close", "关闭"), color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -911,7 +914,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLicensesDialog = false }) {
-                    Text(l("Đóng", "Close", "关闭"), color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                    Text(l("Đóng", "Close", "关闭"), color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -947,7 +950,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLogsDialog = false }) {
-                    Text(l("Đóng", "Close", "关闭"), color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                    Text(l("Đóng", "Close", "关闭"), color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -1011,7 +1014,7 @@ private fun SettingsSectionCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = 1.dp,
-            color = if (expanded) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+            color = if (expanded) myAiAccentColor() else MaterialTheme.colorScheme.outline
         ),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth()
@@ -1027,8 +1030,8 @@ private fun SettingsSectionCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MyAiGoldTint,
-                    border = BorderStroke(1.dp, MyAiChampagneGold),
+                    color = myAiSelectedContainerColor(),
+                    border = BorderStroke(1.dp, myAiAccentColor()),
                     modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1036,7 +1039,7 @@ private fun SettingsSectionCard(
                             imageVector = icon,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = MyAiGoldDeep
+                            tint = myAiAccentContentColor()
                         )
                     }
                 }
