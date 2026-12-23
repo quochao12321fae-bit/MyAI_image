@@ -167,7 +167,7 @@ fun ModelManagerScreen(
                 uiCopy(appSettings.appLanguage, "Upscale", "Upscale", "超分")
             } else uiCopy(appSettings.appLanguage, "Mô hình AI", "AI Models", "AI 模型"),
             subtitle = if (selectedTab == ModelManagerTab.STORAGE) {
-                "Dung lượng model, LoRA và tệp được MyAI quản lý"
+                "Dung lượng model, LoRA và tệp được ABYSS quản lý"
             } else if (selectedTab == ModelManagerTab.UPSCALERS) {
                 uiCopy(
                     appSettings.appLanguage,
@@ -652,7 +652,7 @@ fun ModelManagerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "Dán URL repository. MyAI sẽ đọc danh sách file, nhận diện layout Local Dream và kiểm tra yêu cầu thiết bị trước khi cho phép tải.",
+                        "Dán URL repository. ABYSS sẽ đọc danh sách file, nhận diện layout Local Dream và kiểm tra yêu cầu thiết bị trước khi cho phép tải.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
