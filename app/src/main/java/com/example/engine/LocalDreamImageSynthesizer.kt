@@ -360,8 +360,25 @@ class LocalDreamImageSynthesizer(
         if (overlayResult.isFailure) {
             val detail = overlayResult.exceptionOrNull()?.message ?: "không xác định"
             appContext?.let { AbyssComponentRuntime.deactivateAll(it, model.id) }
-            val reason = "ABYSS đã từ chối component thay thế cho " + model.displayName +
-                " và tự tắt các override. Model gốc không bị sửa. Nguyên nhân: " + detail
+            val baseRecovery = startOrVerifyBackendSession(
+                model = model,
+                localModelDir = localModelDir,
+                selectedBackend = selectedBackend,
+                isEmulatorEnvironment = isEmulatorEnvironment,
+                isArm64Device = isArm64Device
+            )
+            val reason = buildString {
+                append("ABYSS đã từ chối component thay thế cho ")
+                append(model.displayName)
+                append(". Nguyên nhân: ").append(detail)
+                append(". Đã tắt override; model gốc không bị sửa.")
+                if (baseRecovery.isSuccess) {
+                    append(" Model gốc đã được nạp lại thành công.")
+                } else {
+                    append(" Không thể nạp lại model gốc: ")
+                    append(baseRecovery.exceptionOrNull()?.message ?: "không rõ nguyên nhân")
+                }
+            }
             EngineDiagnosticLogger.error("AbyssComponent", reason)
             return@withContext Result.failure(IllegalStateException(reason, overlayResult.exceptionOrNull()))
         }
