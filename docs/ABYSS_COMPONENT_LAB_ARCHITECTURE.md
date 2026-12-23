@@ -16,7 +16,7 @@ The launcher artwork intentionally remains the existing MyAI icon for the first 
 6. Before activation, ABYSS checks the candidate format and available structural signatures against the original file. Anything that cannot be checked is still subject to the native backend load check and must not be shown as runtime-tested.
 7. The active runtime directory is separate from the installed model directory. The backend receives this overlay directory through its existing `--model_dir` argument.
 8. Original files are linked into the overlay unchanged; only explicitly selected replacement slots resolve to imported files. No original file is renamed, overwritten, deleted, or moved.
-9. Any static validation or native startup failure disables the active overrides, reports the actual reason available from the parser/native output, and leaves the original model files untouched.
+9. Any static validation failure rejects activation; any native startup or native inference failure disables active overrides, reports the actual reason available from the parser/native output, attempts to reload the original model directory, and leaves original weight files untouched.
 10. A missing native backend cannot be treated as a successful replacement test. ABYSS fails closed rather than routing to an unverified external HTTP server.
 
 ## Component slots and real backend files
@@ -41,7 +41,7 @@ LoRA remains managed by the existing dedicated LoRA pipeline. A scheduler profil
 - Files are copied to `filesDir/abyss/components/<modelId>/<slot>/`; no source file is moved.
 - File size and SHA-256 are stored with each component profile.
 - Importing does not activate or replace a runtime component.
-- SHA mismatch disables that component override.
+- SHA mismatch disables that component override. The Apply action also validates against the installed original file for the selected model/slot before setting active=true.
 
 ### Static compatibility checks
 
@@ -55,7 +55,7 @@ LoRA remains managed by the existing dedicated LoRA pipeline. A scheduler profil
 
 `AbyssComponentRuntime.prepareRuntimeDirectory` creates a fingerprinted directory under `filesDir/abyss/runtime/<fingerprint>/<modelId>/`. The final path segment remains the original model ID because native DiT recipes inspect `model_dir.name`. It creates symlinks for original files and maps the replacement file to the exact backend filename. The backend process is launched with that overlay directory, while the original installed package remains unchanged.
 
-When a user changes the profile, the backend session's model directory no longer matches the current overlay and the current model must be reloaded. On native startup failure, the bounded native stdout/stderr tail is included in the error and the override profile is disabled. The user can then retry the unmodified model. The native process uses the same fixed Local Dream load path as normal inference, so this is a real backend startup test, not merely a file existence check. The overlay also maps the sibling `shared_dit_loras` directory back to the original shared adapter library because PipelineDit resolves LoRA adapters relative to the parent of `model_dir`.
+When a user changes the profile, the backend session's model directory no longer matches the current overlay and the current model must be reloaded. On native startup failure, the bounded native stdout/stderr tail is included in the error and the override profile is disabled. If inference itself emits a native error, unexpectedly closes the SSE stream, the process exits, or returns HTTP 5xx, ABYSS disables the override, attempts to reload the original model and reports the underlying cause. User cancellation is not treated as a component failure. The user can then retry the unmodified model. The native process uses the same fixed Local Dream load path as normal inference, so this is a real backend startup test, not merely a file existence check. The overlay also maps the sibling `shared_dit_loras` directory back to the original shared adapter library because PipelineDit resolves LoRA adapters relative to the parent of `model_dir`.
 
 If candidate startup fails, ABYSS disables all active component overrides, captures the native log tail, and attempts to restart the original model directory. The original model is not modified. The replacement failure remains visible to the caller even if the base model restart succeeds. The present flow does not yet preserve the previous live generation session while the candidate is tested; fixed-seed smoke inference remains a follow-up safeguard. Do not label a replacement "runtime-tested" until startup and smoke inference have passed.
 
@@ -83,8 +83,8 @@ A successful tokenizer health probe confirms that the Local Dream server is resp
 
 - **Phase A — ABYSS identity**: separate branch/application ID, in-app branding and CI workflow naming added.
 - **Phase B — Component inventory**: architecture mapping and concrete fixed-filename slots added.
-- **Phase C — Import/static checks**: SAF import, private storage, SHA-256, Safetensors tensor-shape and tokenizer vocabulary checks added; GGUF checks are partial.
-- **Phase D — Runtime overlay/load check**: isolated path overlay is wired to the Local Dream native process; native startup diagnostics, override deactivation and original-model restart attempt are wired. CI verification for the latest changes is pending.
+- **Phase C — Import/static checks**: SAF import, private storage, SHA-256, comparison against the selected original slot, Safetensors dtype/shape/data-range checks, GGUF tensor-name/dimension/architecture checks and tokenizer vocabulary checks added; GGUF quantization metadata and MNN/BIN graph inspection remain incomplete.
+- **Phase D — Runtime overlay/load check**: isolated path overlay is wired to Local Dream; model identity, per-model LoRA configuration and shared DiT LoRA path are preserved; native startup/inference failures deactivate overrides and attempt original-model restart. CI verification for the latest changes is pending.
 - **Phase E — Profiles and comparison**: multiple named profiles, smoke inference and benchmark comparison remain future work.
 
 ## Acceptance criteria
