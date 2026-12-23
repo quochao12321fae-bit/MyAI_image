@@ -1111,6 +1111,8 @@ class LocalDreamImageSynthesizer(
             setRequestProperty("Accept", "text/event-stream")
         }
 
+        var persistedOutput: GenerationOutput? = null
+        var generationStage = "gửi yêu cầu tới Local Dream"
         try {
             val bodyBytes = payload.toString().toByteArray(Charsets.UTF_8)
             conn.outputStream.use { out ->
@@ -1129,6 +1131,7 @@ class LocalDreamImageSynthesizer(
             var finalBitmap: Bitmap? = null
             var finalSeed: Long = request.seed
             var finalStepsExecuted = totalSteps
+            generationStage = "đang nhận luồng SSE và chờ sự kiện complete"
             EngineDiagnosticLogger.info("LocalDreamHTTP", "Đã kết nối SSE; đang chờ tiến trình sinh ảnh và VAE decode.")
 
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
@@ -1167,6 +1170,7 @@ class LocalDreamImageSynthesizer(
                         }
 
                         "complete" -> {
+                            generationStage = "đang giải mã dữ liệu ảnh của sự kiện complete"
                             val imgBase64 = event.getString("image")
                             val outW = event.optInt("width", width)
                             val outH = event.optInt("height", height)
@@ -1241,6 +1245,7 @@ class LocalDreamImageSynthesizer(
             val imageFile = File(outputImagesDir, "$fileBaseName.png")
             val thumbFile = File(outputThumbsDir, "${fileBaseName}_thumb.jpg")
 
+            generationStage = "đang lưu và xác thực ảnh PNG gốc"
             EngineDiagnosticLogger.info("LocalDreamHTTP", "Đang lưu ảnh gốc PNG ${outWidth}x${outHeight}.")
             FileOutputStream(imageFile).use { out ->
                 val compressed = resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -1254,6 +1259,7 @@ class LocalDreamImageSynthesizer(
                 "Ảnh PNG lưu ra không hợp lệ (${bounds.outWidth}x${bounds.outHeight}, mong đợi ${outWidth}x${outHeight})."
             }
 
+            generationStage = "đang tạo thumbnail (bước không bắt buộc)"
             // Thumbnail is best-effort: never discard a valid full-resolution image because
             // the device cannot allocate memory for the 256px preview.
             var thumbnailReady = false
@@ -1278,6 +1284,28 @@ class LocalDreamImageSynthesizer(
             } finally {
                 resultBitmap.recycle()
             }
+            val committedElapsedMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L)
+            val committedDiagnostic = "SOURCE=LOCAL_DREAM_BACKEND | Model=${request.model.id} | " +
+                "Backend=${session.activeBackend.displayName} | Res=${outWidth}x${outHeight} | " +
+                "Seed=$finalSeed | ArtifactPersisted=true"
+            // Once the verified full-resolution PNG exists, subsequent reporting and
+            // telemetry must not turn an already-created image into a failed generation.
+            persistedOutput = GenerationOutput(
+                imageFile = imageFile,
+                thumbnailFile = if (thumbnailReady) thumbFile else imageFile,
+                width = outWidth,
+                height = outHeight,
+                seed = finalSeed,
+                stepsExecuted = finalStepsExecuted,
+                guidanceScale = cfgScale,
+                sampler = sampleMethod,
+                backendUsed = session.activeBackend,
+                durationMs = committedElapsedMs,
+                memoryPeakMb = request.model.minRamMb,
+                engineDiagnosticLog = committedDiagnostic
+            )
+            hasPassedGenerationSmokeTest = true
+            generationStage = "đang thu thập telemetry LoRA và hoàn tất kết quả"
             EngineDiagnosticLogger.info("LocalDreamHTTP", "Ảnh gốc đã lưu và xác thực: ${imageFile.length()} bytes; thumbnail=${if (thumbnailReady) "OK" else "bỏ qua"}.")
 
 
@@ -1405,17 +1433,30 @@ class LocalDreamImageSynthesizer(
                 engineDiagnosticLog = diagLog
             )
         } catch (error: Exception) {
-            if (loraSnapshot.isNotEmpty()) {
-                val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
-                val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
-                    .ifBlank { "no native LoRA tensor evidence" }
-                EngineDiagnosticLogger.error(
-                    "DitLoRA",
-                    "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
-                        "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
+            val committed = persistedOutput
+            if (committed != null) {
+                val detail = "Ảnh đã được lưu và xác thực tại ${committed.imageFile.absolutePath}; " +
+                    "bỏ qua lỗi hậu xử lý ở bước '$generationStage': ${error.message ?: error.javaClass.simpleName}. " +
+                    "Giữ kết quả ảnh đã tạo."
+                EngineDiagnosticLogger.warn("LocalDreamHTTP", detail)
+                hasPassedGenerationSmokeTest = true
+                committed.copy(
+                    durationMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L),
+                    engineDiagnosticLog = committed.engineDiagnosticLog + " | POST_SAVE_WARNING=${error.javaClass.simpleName}"
                 )
+            } else {
+                if (loraSnapshot.isNotEmpty()) {
+                    val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+                    val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
+                        .ifBlank { "no native LoRA tensor evidence" }
+                    EngineDiagnosticLogger.error(
+                        "DitLoRA",
+                        "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
+                            "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
+                    )
+                }
+                throw error
             }
-            throw error
         } finally {
             conn.disconnect()
         }

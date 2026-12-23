@@ -1416,6 +1416,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val spec = ModelCatalogRegistry.findById(_activeModelId.value) ?: return
 
         activeGenerationJob = viewModelScope.launch {
+            // Never let a transient error banner from the previous request look like
+            // the result of the new generation.
+            _statusBannerMessage.value = null
             val verifyReport = withContext(Dispatchers.IO) {
                 downloadManager.verifyModelInstallationOnDisk(spec)
             }
@@ -1681,10 +1684,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             )
 
             finalOutputResult?.onSuccess { output ->
-                val convId = _activeConversationId.value
-                    ?: workspaceRepository.createOrGetInitialConversation(spec.id).id.also { _activeConversationId.value = it }
+                try {
+                    val convId = _activeConversationId.value
+                        ?: workspaceRepository.createOrGetInitialConversation(spec.id).id.also { _activeConversationId.value = it }
 
-                workspaceRepository.recordChatTurnAndGalleryImage(
+                    workspaceRepository.recordChatTurnAndGalleryImage(
                     conversationId = convId,
                     userPrompt = rawPrompt,
                     revisedPrompt = revisedPrompt,
@@ -1708,9 +1712,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     researchSourcesSummary = citationsSummary,
                     submittedUserMessageId = submittedUserMessageId
                 )
-                if (settings.enableExperienceMemory) {
-                    runCatching {
-                        workspaceRepository.recordGenerationExperience(
+                    if (settings.enableExperienceMemory) {
+                        runCatching {
+                            workspaceRepository.recordGenerationExperience(
                             userPrompt = rawPrompt,
                             finalApprovedPrompt = finalPromptToSend,
                             negativePrompt = effectiveNegativePrompt,
@@ -1733,10 +1737,22 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                             isMemoryEnabledSnapshot = true
                         )
                     }
-                }
-                // Prevent an old reference image from silently causing Img2Img next time.
-                _generationConfig.update { current ->
-                    current.copy(referenceAttachments = emptyList())
+                    }
+                } catch (storageError: Exception) {
+                    if (storageError is kotlinx.coroutines.CancellationException) throw storageError
+                    EngineDiagnosticLogger.error(
+                        "GalleryPersistence",
+                        "Ảnh đã tạo thành công nhưng không ghi hoàn tất Chat/Gallery: ${storageError.message ?: storageError.javaClass.simpleName}; " +
+                            "file=${output.imageFile.absolutePath}\n${storageError.stackTraceToString()}"
+                    )
+                    _statusBannerMessage.value =
+                        "Ảnh đã tạo thành công (${output.width}×${output.height}) nhưng chưa lưu hoàn tất Chat/Gallery: " +
+                            "${storageError.message ?: "lỗi cơ sở dữ liệu"}. Ảnh gốc: ${output.imageFile.name}."
+                } finally {
+                    // The request consumed these references even when only Gallery persistence failed.
+                    _generationConfig.update { current ->
+                        current.copy(referenceAttachments = emptyList())
+                    }
                 }
             }?.onFailure { err ->
                 val failureType = err.javaClass.simpleName.ifBlank { "UnknownError" }

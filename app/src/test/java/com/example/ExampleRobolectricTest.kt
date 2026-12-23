@@ -420,7 +420,11 @@ class ExampleRobolectricTest {
                 ),
                 editRequest = null,
                 cancelFlag = AtomicBoolean(false),
-                onProgress = {}
+                onProgress = { progress ->
+                    if (progress.progressFraction >= 1.0f) {
+                        throw IllegalStateException("simulated error after image persistence")
+                    }
+                }
             )
             assertTrue("A completed SSE image must be returned successfully", output.imageFile.isFile)
             assertTrue("A completed image must be non-empty", output.imageFile.length() > 8L)
