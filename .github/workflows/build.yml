@@ -1,4 +1,4 @@
-name: Build MyAI Next APK
+name: Build ABYSS APK
 
 on:
   push:
@@ -6,10 +6,12 @@ on:
       - myai-next-localdream
       - feature/qwen21-turbo-lora-validation
       - feature/qwen21-uncensored-models
+      - feature/abyss-app
   pull_request:
     branches:
       - myai-next-localdream
       - feature/qwen21-uncensored-models
+      - feature/abyss-app
   workflow_dispatch:
 
 permissions:
@@ -184,7 +186,7 @@ jobs:
       - name: Upload native Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyAI-Next-Native-Debug
+          name: ABYSS-Native-Debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -221,7 +223,7 @@ jobs:
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: MyAI-Next-Native-Signed-Release
+          name: ABYSS-Native-Signed-Release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
