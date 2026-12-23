@@ -961,9 +961,6 @@ class DitLoraRepository(
                 val alphaBase = key.removeSuffix(".alpha")
                 putUnique(peftAlpha, alphaBase, tensor)
                 validateAdapterScalar(alphaBase, tensor)
-                // Keep a normalized copy for native-format adapters too. PEFT
-                // adapters consume the scalar through peftAlpha when paired.
-                putUnique(auxiliary, key.removePrefix("lora."), tensor)
                 continue
             }
 
@@ -1041,7 +1038,7 @@ class DitLoraRepository(
         }
 
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty() || auxiliary.isNotEmpty()) {
+            if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
                 throw IOException("Một file LoRA không được trộn tensor PEFT và native trong cùng checkpoint.")
             }
             if (modelDir.name !in setOf(
@@ -1101,13 +1098,29 @@ class DitLoraRepository(
         }
         val normalized = JSONObject()
         if (metadata != null) normalized.put("__metadata__", metadata)
+        val nativeAuxiliaryBases = mutableMapOf<String, MutableSet<String>>()
+        auxiliary.forEach { (name, tensor) ->
+            val kind = when {
+                name.endsWith(".alpha") -> "alpha"
+                name.endsWith(".scale") -> "scale"
+                else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
+            }
+            val base = name.removeSuffix("." + kind)
+            if (base !in nativeDown) {
+                throw IOException("Tensor " + kind + " không có cặp lora_down/lora_up: " + name)
+            }
+            val kinds = nativeAuxiliaryBases.getOrPut(base) { mutableSetOf() }
+            if (!kinds.add(kind) || kinds.size > 1) {
+                throw IOException("Một module LoRA không được chứa đồng thời alpha và scale: " + base)
+            }
+            normalized.put("lora." + name, tensor)
+        }
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
             normalized.put("lora." + base + ".lora_down", downTensor)
             normalized.put("lora." + base + ".lora_up", upTensor)
         }
-        auxiliary.forEach { (name, tensor) -> normalized.put("lora." + name, tensor) }
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
@@ -1383,6 +1396,7 @@ class DitLoraRepository(
         private const val MAX_FILE_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HEADER_BYTES = 16L * 1024L * 1024L
         private const val MAX_ACTIVE_LORAS = 8
+        private val FLOAT_ADAPTER_DTYPES = setOf("F16", "BF16", "F32", "F64")
         private const val MIN_STRENGTH = 0.0f
         private const val MAX_STRENGTH = 2.0f
     }
