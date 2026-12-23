@@ -199,7 +199,9 @@ object AbyssComponentRuntime {
         }
     }
 
-    private fun readSafeTensorShapes(file: File): Map<String, List<Int>> {
+    private data class SafeTensorInfo(val dtype: String, val shape: List<Int>)
+
+    private fun readSafeTensorShapes(file: File): Map<String, SafeTensorInfo> {
         RandomAccessFile(file, "r").use { raf ->
             require(raf.length() >= 10L) { "Safetensors header quá ngắn." }
             val prefix = ByteArray(8)
@@ -209,7 +211,9 @@ object AbyssComponentRuntime {
             val bytes = ByteArray(size.toInt())
             raf.readFully(bytes)
             val json = JSONObject(String(bytes, StandardCharsets.UTF_8))
-            val result = sortedMapOf<String, List<Int>>()
+            val result = sortedMapOf<String, SafeTensorInfo>()
+            val dataSectionBytes = raf.length() - 8L - size
+            val byteRanges = mutableListOf<Pair<Long, Long>>()
             val keys = json.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
@@ -220,9 +224,37 @@ object AbyssComponentRuntime {
                 require(shape.length() in 1..16 && offsets.length() == 2) { "Tensor " + key + " có header sai." }
                 val dims = (0 until shape.length()).map { shape.getInt(it) }
                 require(dims.all { it > 0 }) { "Tensor " + key + " có shape không hợp lệ." }
-                result[key] = dims
+                val dtype = tensor.optString("dtype")
+                require(dtype.isNotBlank()) { "Tensor " + key + " thiếu dtype." }
+                val start = offsets.getLong(0)
+                val end = offsets.getLong(1)
+                require(start >= 0L && end >= start && end <= dataSectionBytes) {
+                    "Tensor " + key + " có data_offsets nằm ngoài file."
+                }
+                var elementCount = 1L
+                dims.forEach { dimension ->
+                    elementCount = Math.multiplyExact(elementCount, dimension.toLong())
+                }
+                val bytesPerElement = when (dtype.uppercase()) {
+                    "F64", "I64", "U64" -> 8L
+                    "F32", "I32", "U32" -> 4L
+                    "F16", "BF16", "I16", "U16" -> 2L
+                    "F8_E4M3", "F8_E4M3FN", "F8_E5M2", "I8", "U8", "BOOL" -> 1L
+                    else -> null
+                }
+                if (bytesPerElement != null) {
+                    require(end - start == Math.multiplyExact(elementCount, bytesPerElement)) {
+                        "Kích thước dữ liệu tensor " + key + " không khớp dtype/shape."
+                    }
+                }
+                byteRanges.add(start to end)
+                result[key] = SafeTensorInfo(dtype, dims)
             }
             require(result.isNotEmpty()) { "Safetensors không chứa tensor." }
+            val sortedRanges = byteRanges.sortedBy { it.first }
+            sortedRanges.zipWithNext().forEach { (left, right) ->
+                require(left.second <= right.first) { "Safetensors có vùng dữ liệu tensor chồng lấp." }
+            }
             return result
         }
     }
