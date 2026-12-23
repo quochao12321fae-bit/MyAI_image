@@ -82,12 +82,8 @@ import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
-import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.myAiAccentContentColor()
-import com.example.ui.theme.myAiSelectedContainerColor()
 import com.example.ui.theme.MyAiSurfaceWhite
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
 import com.example.ui.theme.myAiAccentContentColor
