@@ -385,7 +385,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                                     modelsRootDir = viewModel.downloadManager.modelsRootDir,
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onGoBack = { viewModel.navigateTo(MainDestination.CHAT) },
-                                    onReloadModel = viewModel::selectActiveModel
+                                    onReloadModel = viewModel::selectActiveModel,
+                                    statusBannerMessage = statusBanner
                                 )
 
                                 MainDestination.SCHEDULED, MainDestination.PLUGINS -> MyAiFeatureStatusScreen(
