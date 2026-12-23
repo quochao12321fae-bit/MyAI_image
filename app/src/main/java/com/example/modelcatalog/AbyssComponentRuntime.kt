@@ -260,9 +260,7 @@ object AbyssComponentRuntime {
         }
         validateFile(candidate, original.name)
         when (original.extension.lowercase()) {
-            "safetensors" -> require(readSafeTensorShapes(candidate) == readSafeTensorShapes(original)) {
-                "Sai component " + slot.label + ": tên tensor hoặc shape không trùng model gốc."
-            }
+            "safetensors" -> validateSafeTensorCompatibility(candidate, original, slot)
             "gguf" -> {
                 val base = readGgufHeader(original)
                 val replacement = readGgufHeader(candidate)
@@ -282,6 +280,47 @@ object AbyssComponentRuntime {
                 "Tokenizer có vocabulary/token ID khác model gốc; từ chối thay thế."
             }
         }
+    }
+
+    private fun validateSafeTensorCompatibility(candidate: File, original: File, slot: ModelComponentSlot) {
+        val expected = readSafeTensorShapes(original)
+        val actual = readSafeTensorShapes(candidate)
+        val missing = (expected.keys - actual.keys).sorted()
+        val extra = (actual.keys - expected.keys).sorted()
+        require(missing.isEmpty() && extra.isEmpty()) {
+            buildString {
+                append("Sai tensor names ở ").append(slot.label).append(".")
+                if (missing.isNotEmpty()) append(" Thiếu: ").append(missing.take(5).joinToString(", "))
+                if (extra.isNotEmpty()) append(" Dư: ").append(extra.take(5).joinToString(", "))
+                if (missing.size + extra.size > 10) append(" (còn ").append(missing.size + extra.size - 10).append(" tensor)")
+            }
+        }
+        val shapeMismatch = expected.keys.firstOrNull { expected[it]?.shape != actual[it]?.shape }
+        require(shapeMismatch == null) {
+            "Tensor shape không khớp tại " + shapeMismatch + ": model gốc " +
+                expected[shapeMismatch]?.shape + ", file thay thế " + actual[shapeMismatch]?.shape + "."
+        }
+
+        // The current Z-Image Turbo backend already consumes FP8 E4M3FN weights.
+        // Accept only the equivalent Safetensors spellings of that same FP8 format;
+        // other dtype changes remain rejected until a backend conversion path is proven.
+        val dtypeMismatch = expected.keys.firstOrNull { key ->
+            !compatibleDtype(expected.getValue(key).dtype, actual.getValue(key).dtype)
+        }
+        require(dtypeMismatch == null) {
+            "Dtype không được backend xác nhận tương thích tại tensor " + dtypeMismatch +
+                ": gốc " + expected[dtypeMismatch]?.dtype + ", thay thế " +
+                actual[dtypeMismatch]?.dtype + ". Không tự động chuyển đổi dtype."
+        }
+    }
+
+    private fun compatibleDtype(expected: String, actual: String): Boolean {
+        if (expected.equals(actual, ignoreCase = true)) return true
+        fun normalized(value: String): String = value.uppercase().replace("-", "_")
+        val a = normalized(expected)
+        val b = normalized(actual)
+        val fp8E4m3fn = setOf("F8_E4M3FN", "F8_E4M3")
+        return a in fp8E4m3fn && b in fp8E4m3fn
     }
 
     private data class SafeTensorInfo(val dtype: String, val shape: List<Int>)
