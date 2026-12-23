@@ -71,11 +71,14 @@ import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
 import com.example.ui.myaiString
-import com.example.ui.theme.MyAiChampagneGold
+import com.example.ui.theme.myAiAccentColor()
 import com.example.ui.theme.MyAiErrorRed
-import com.example.ui.theme.MyAiGoldDeep
-import com.example.ui.theme.MyAiGoldTint
+import com.example.ui.theme.myAiAccentContentColor()
+import com.example.ui.theme.myAiSelectedContainerColor()
 import com.example.ui.uiCopy
+import com.example.ui.theme.myAiAccentColor
+import com.example.ui.theme.myAiAccentContentColor
+import com.example.ui.theme.myAiSelectedContainerColor
 import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
 import java.text.SimpleDateFormat
@@ -214,7 +217,7 @@ fun HistoryAndMemoryScreen(
                 OutlinedButton(
                     onClick = { viewModel.exportWorkspaceBackup() },
                     shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, MyAiChampagneGold),
+                    border = BorderStroke(1.dp, myAiAccentColor()),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.padding(end = 4.dp)
                 ) {
@@ -222,7 +225,7 @@ fun HistoryAndMemoryScreen(
                         text = uiCopy(lang, "Sao lưu", "Backup", "备份"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MyAiGoldDeep
+                        color = myAiAccentContentColor()
                     )
                 }
             }
@@ -305,7 +308,7 @@ fun HistoryAndMemoryScreen(
                                     } else {
                                         myaiString(R.string.history_select, lang)
                                     },
-                                    color = MyAiGoldDeep,
+                                    color = myAiAccentContentColor(),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -328,7 +331,7 @@ fun HistoryAndMemoryScreen(
                                         } else {
                                             myaiString(R.string.gallery_select_all, lang)
                                         },
-                                        color = MyAiGoldDeep
+                                        color = myAiAccentContentColor()
                                     )
                                 }
                                 TextButton(
@@ -362,7 +365,7 @@ fun HistoryAndMemoryScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     TextButton(onClick = { viewModel.summarizeActiveConversation() }) {
-                                        Text("Tóm tắt phiên hiện tại", color = MyAiGoldDeep, fontWeight = FontWeight.SemiBold)
+                                        Text("Tóm tắt phiên hiện tại", color = myAiAccentContentColor(), fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -379,7 +382,7 @@ fun HistoryAndMemoryScreen(
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            focusedBorderColor = MyAiChampagneGold,
+                                            focusedBorderColor = myAiAccentColor(),
                                             unfocusedBorderColor = MaterialTheme.colorScheme.outline
                                         ),
                                         modifier = Modifier.weight(1f)
@@ -405,11 +408,11 @@ fun HistoryAndMemoryScreen(
                         val summary = summaryMap[conv.id]
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isCurrent) MyAiGoldTint else MaterialTheme.colorScheme.surface
+                                containerColor = if (isCurrent) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surface
                             ),
                             border = BorderStroke(
                                 width = if (isCurrent) 1.5.dp else 1.dp,
-                                color = if (isCurrent) MyAiChampagneGold else MaterialTheme.colorScheme.outline
+                                color = if (isCurrent) myAiAccentColor() else MaterialTheme.colorScheme.outline
                             ),
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
@@ -441,7 +444,7 @@ fun HistoryAndMemoryScreen(
                                             Icons.Default.CheckBoxOutlineBlank
                                         },
                                         contentDescription = if (conv.id in selectedConversationIds) "Selected" else "Not selected",
-                                        tint = if (conv.id in selectedConversationIds) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = if (conv.id in selectedConversationIds) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                 }
@@ -450,7 +453,7 @@ fun HistoryAndMemoryScreen(
                                         Icon(
                                             imageVector = if (isCurrent) Icons.Default.FolderSpecial else Icons.Outlined.History,
                                             contentDescription = null,
-                                            tint = if (isCurrent) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = if (isCurrent) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
@@ -488,7 +491,7 @@ fun HistoryAndMemoryScreen(
                                         Icon(
                                             Icons.Outlined.PushPin,
                                             contentDescription = if (conv.isPinned) "Bỏ ghim" else "Ghim cuộc trò chuyện",
-                                            tint = if (conv.isPinned) MyAiGoldDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = if (conv.isPinned) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     IconButton(onClick = {
@@ -544,7 +547,7 @@ fun HistoryAndMemoryScreen(
                                     text = "Trạng thái Local LLM: ${llmDiagnostics.status.labelVi}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MyAiGoldDeep
+                                    color = myAiAccentContentColor()
                                 )
                                 Text(
                                     text = llmDiagnostics.statusDetailVi,
@@ -562,7 +565,7 @@ fun HistoryAndMemoryScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        focusedBorderColor = MyAiChampagneGold,
+                                        focusedBorderColor = myAiAccentColor(),
                                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                                     ),
                                     modifier = Modifier
@@ -612,7 +615,7 @@ fun HistoryAndMemoryScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        focusedBorderColor = MyAiChampagneGold,
+                                        focusedBorderColor = myAiAccentColor(),
                                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                                     ),
                                     modifier = Modifier
@@ -693,7 +696,7 @@ fun HistoryAndMemoryScreen(
                                     Text(
                                         text = "[${fact.scope}] ${fact.category} • Ưu tiên ${fact.importanceScore}/5",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MyAiGoldDeep,
+                                        color = myAiAccentContentColor(),
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     if (fact.isForgotten) {
@@ -906,7 +909,7 @@ fun HistoryAndMemoryScreen(
                                             viewModel.updatePrompt(rec.synthesizedPrompt)
                                             viewModel.navigateTo(MainDestination.CHAT)
                                         },
-                                        border = BorderStroke(1.dp, MyAiChampagneGold),
+                                        border = BorderStroke(1.dp, myAiAccentColor()),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.align(Alignment.End)
                                     ) {
@@ -1005,7 +1008,7 @@ fun HistoryAndMemoryScreen(
                                             text = "${exp.modelDisplayName} (${exp.backendUsed}) • Kiểm tra: ${exp.evaluatorStatus}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MyAiGoldDeep
+                                            color = myAiAccentContentColor()
                                         )
                                         val ratingText = when {
                                             exp.userRating > 0 -> "Đánh giá: Đúng (+1)"
@@ -1036,7 +1039,7 @@ fun HistoryAndMemoryScreen(
                                                 viewModel.updatePrompt(exp.finalApprovedPrompt)
                                                 viewModel.navigateTo(MainDestination.CHAT)
                                             },
-                                            border = BorderStroke(1.dp, MyAiChampagneGold),
+                                            border = BorderStroke(1.dp, myAiAccentColor()),
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
                                             Text("Áp dụng lại")
