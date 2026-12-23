@@ -71,7 +71,7 @@ import com.example.ui.theme.MyAiWarningTint
 /**
  * Brand wordmark with NO bitmap background.
  * The MY letters are white in dark mode, charcoal in light mode.
- * AI remains champagne-gold. Uses the application's chosen theme, not just
+ * MY and AI always share one monochrome color. Uses the application's chosen theme, not just
  * the phone's system dark-mode toggle.
  */
 @Composable
@@ -304,8 +304,7 @@ fun MyAiTopBar(
 
 /**
  * Segmented control for Direct vs AI Analysis mode in Chat and Settings.
- * Active segment uses Pure White (#FFFFFF) surface, Champagne Gold (#C6A365) 1dp border,
- * and a subtle Champagne Gold dot.
+ * Active segment uses the theme's neutral selected surface and primary border.
  */
 @Composable
 fun MyAiSegmentedMode(
