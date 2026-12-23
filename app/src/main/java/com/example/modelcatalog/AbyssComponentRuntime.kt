@@ -101,14 +101,18 @@ object AbyssComponentRuntime {
                         require(File(overlayDir, name).exists()) { "Không ánh xạ được file runtime " + name + "." }
                     }
                 } catch (error: Throwable) {
-                    overlayDir.deleteRecursively()
+                    // Delete directory entries themselves; never recurse through a symlink
+                    // into an original model or an imported component directory.
+                    overlayDir.listFiles()?.forEach { it.delete() }
+                    overlayDir.delete()
                     throw error
                 }
             } else {
-                replacements.forEach { (name, source) ->
-                    val link = File(overlayDir, name)
-                    require(link.exists() && link.canonicalFile == source.canonicalFile) {
-                        "Ánh xạ runtime " + name + " không còn khớp hồ sơ đã chọn."
+                baseDir.listFiles()?.forEach { original ->
+                    val expected = replacements[original.name] ?: original
+                    val link = File(overlayDir, original.name)
+                    require(link.exists() && link.canonicalFile == expected.canonicalFile) {
+                        "Ánh xạ runtime " + original.name + " không còn khớp model/profile hiện tại."
                     }
                 }
             }
