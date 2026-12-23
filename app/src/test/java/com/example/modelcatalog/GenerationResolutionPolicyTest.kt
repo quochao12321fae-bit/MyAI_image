@@ -18,6 +18,10 @@ class GenerationResolutionPolicyTest {
         assertTrue(GenerationResolutionPolicy.presets(qwen).contains(1152 to 2048))
         assertNull(GenerationResolutionPolicy.validate(qwen, 1536, 2048))
         assertNull(GenerationResolutionPolicy.validate(qwen, 1152, 2048))
+        assertEquals(2048, GenerationResolutionPolicy.maxSquareDimension(qwen))
+        assertEquals("1:1", GenerationResolutionPolicy.normalizedAspectRatio(1024, 1024))
+        assertEquals("3:4", GenerationResolutionPolicy.normalizedAspectRatio(768, 1024))
+        assertEquals("4:3", GenerationResolutionPolicy.normalizedAspectRatio(1024, 768))
     }
 
     @Test
@@ -33,9 +37,13 @@ class GenerationResolutionPolicyTest {
         assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sd15))
         assertFalse(GenerationResolutionPolicy.supportsHighResolution(sd15))
         assertEquals(768, GenerationResolutionPolicy.maxDimension(sd15))
-        assertNull(GenerationResolutionPolicy.validate(sd15, 768, 768))
+        assertEquals(512L * 768L, GenerationResolutionPolicy.maxPixelCount(sd15))
+        assertEquals(624, GenerationResolutionPolicy.maxSquareDimension(sd15))
+        assertNull(GenerationResolutionPolicy.validate(sd15, 624, 624))
         assertNull(GenerationResolutionPolicy.validate(sd15, 512, 768))
         assertNull(GenerationResolutionPolicy.validate(sd15, 768, 512))
+        assertNotNull(GenerationResolutionPolicy.validate(sd15, 640, 640))
+        assertNotNull(GenerationResolutionPolicy.validate(sd15, 768, 768))
         assertNotNull(GenerationResolutionPolicy.validate(sd15, 776, 768))
         assertNotNull(GenerationResolutionPolicy.validate(sd15, 800, 768))
         assertFalse(GenerationResolutionPolicy.presets(sd15).any { maxOf(it.first, it.second) > 768 })
@@ -47,6 +55,7 @@ class GenerationResolutionPolicyTest {
         assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sdxl))
         assertFalse(GenerationResolutionPolicy.supportsHighResolution(sdxl))
         assertEquals(1024, GenerationResolutionPolicy.maxDimension(sdxl))
+        assertEquals(1024, GenerationResolutionPolicy.maxSquareDimension(sdxl))
         assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 1024))
         assertNull(GenerationResolutionPolicy.validate(sdxl, 768, 1024))
         assertNull(GenerationResolutionPolicy.validate(sdxl, 1024, 768))

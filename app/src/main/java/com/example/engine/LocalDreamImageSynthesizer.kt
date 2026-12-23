@@ -994,8 +994,7 @@ class LocalDreamImageSynthesizer(
             // SDXL's NPU graph is 1024x1024 internally; its output ratio comes from
             // aspect_ratio rather than width/height (per official Local Dream API).
             if (request.model.localDreamBackendType == "sdxl") {
-                val divisor = gcd(width, height)
-                put("aspect_ratio", "${width / divisor}:${height / divisor}")
+                put("aspect_ratio", GenerationResolutionPolicy.normalizedAspectRatio(width, height))
             }
             put("seed", request.seed)
             put("scheduler", sampleMethod)
@@ -1186,6 +1185,11 @@ class LocalDreamImageSynthesizer(
                                     decodeRawRgbOrRgbaToBitmap(decodedBytes, outW, outH, channels)
                                 }
                             }
+                            EngineDiagnosticLogger.info(
+                                "LocalDreamHTTP",
+                                "SSE complete là sự kiện kết thúc; dừng đọc luồng sau khi giải mã ảnh cuối."
+                            )
+                            break
                         }
 
                         "error" -> {
@@ -1471,17 +1475,6 @@ class LocalDreamImageSynthesizer(
             output.toByteArray()
         }
         return Base64.encodeToString(bytes, Base64.NO_WRAP)
-    }
-
-    private fun gcd(a: Int, b: Int): Int {
-        var x = a.coerceAtLeast(1)
-        var y = b.coerceAtLeast(1)
-        while (y != 0) {
-            val temp = y
-            y = x % y
-            x = temp
-        }
-        return x
     }
 
     private fun createMaskBitmap(width: Int, height: Int, normRect: RectF): Bitmap {

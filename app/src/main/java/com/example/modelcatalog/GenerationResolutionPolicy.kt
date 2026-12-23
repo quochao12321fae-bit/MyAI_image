@@ -36,8 +36,37 @@ object GenerationResolutionPolicy {
             ?: if (supportsHighResolution(model)) 2048 else 1024
 
     fun maxPixelCount(model: AiModelSpec): Long {
+        val catalogArea = model.parameterSpec.supportedResolutions.maxOfOrNull { (width, height) ->
+            width.toLong() * height.toLong()
+        }
+        if (catalogArea != null && catalogArea > 0L) return catalogArea
         val edge = maxDimension(model).toLong()
         return edge * edge
+    }
+
+    /** Largest square frame that stays inside the model's pixel budget and 8px alignment. */
+    fun maxSquareDimension(model: AiModelSpec): Int {
+        val squareEdge = kotlin.math.sqrt(maxPixelCount(model).toDouble()).toInt()
+            .coerceAtMost(maxDimension(model))
+        return if (supportsCustomDimensions(model)) {
+            (squareEdge / 8) * 8
+        } else {
+            squareEdge
+        }.coerceAtLeast(128)
+    }
+
+    /** Reduced width:height ratio used by Local Dream's SDXL aspect_ratio field. */
+    fun normalizedAspectRatio(width: Int, height: Int): String {
+        require(width > 0 && height > 0) { "Aspect ratio requires positive dimensions." }
+        var a = width
+        var b = height
+        while (b != 0) {
+            val remainder = a % b
+            a = b
+            b = remainder
+        }
+        val divisor = a.coerceAtLeast(1)
+        return "${width / divisor}:${height / divisor}"
     }
 
     fun presets(model: AiModelSpec): List<Pair<Int, Int>> {

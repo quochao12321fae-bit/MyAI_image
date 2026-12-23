@@ -15,6 +15,9 @@ import com.example.datalocal.WorkspaceRepository
 import com.example.engine.EngineDiagnosticLogger
 import com.example.engine.EngineOrchestrator
 import com.example.engine.GenerationRequest
+import com.example.engine.ActiveLocalDreamBackendSession
+import com.example.engine.LocalDreamConnectionMode
+import com.example.engine.LocalDreamImageSynthesizer
 import com.example.engine.ImageEditRequest
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
@@ -53,6 +56,7 @@ import java.io.FileOutputStream
 import java.net.InetSocketAddress
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -350,6 +354,84 @@ class ExampleRobolectricTest {
             assertEquals(ModelCatalogRegistry.ID_ABSOLUTE_REALITY_NPU, updatedConv?.lastActiveModelId)
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun `Local Dream complete event is terminal and ignores trailing SSE error`() = runBlocking {
+        val model = requireNotNull(ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_ABSOLUTE_REALITY_CPU))
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val port = server.address.port
+        server.createContext("/tokenize") { exchange ->
+            val body = "{\\"count\\":3,\\"max_length\\":77}".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/generate") { exchange ->
+            val request = JSONObject(exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            val width = request.getInt("width")
+            val height = request.getInt("height")
+            val seed = request.optLong("seed", 17L)
+            val rawRgb = ByteArray(width * height * 3) { index -> (index % 251).toByte() }
+            val encoded = Base64.encodeToString(rawRgb, Base64.NO_WRAP)
+            val sse = buildString {
+                append("data: {\\"type\\":\\"progress\\",\\"step\\":4,\\"total_steps\\":4}\\n\\n")
+                append("data: {\\"type\\":\\"complete\\",\\"image\\":\\"$encoded\\",\\"seed\\":$seed,\\"width\\":$width,\\"height\\":$height,\\"channels\\":3,\\"format\\":\\"raw\\"}\\n\\n")
+                append("data: {\\"type\\":\\"error\\",\\"message\\":\\"stale error after complete\\"}\\n\\n")
+            }.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "text/event-stream; charset=utf-8")
+            exchange.sendResponseHeaders(200, sse.size.toLong())
+            runCatching { exchange.responseBody.use { it.write(sse) } }
+        }
+        server.start()
+
+        val imagesDir = File(context.cacheDir, "complete_terminal_images").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val thumbsDir = File(context.cacheDir, "complete_terminal_thumbs").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val modelDir = File(context.cacheDir, "complete_terminal_model").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val synthesizer = LocalDreamImageSynthesizer(imagesDir, thumbsDir)
+        val session = ActiveLocalDreamBackendSession(
+            modelId = model.id,
+            modelDir = modelDir,
+            backendTypeFlag = "sd15cpu",
+            connectionMode = LocalDreamConnectionMode.EXTERNAL_LOCAL_DREAM_HTTP,
+            endpointPort = port,
+            activeBackend = ComputeBackend.MNN_ARM_CPU
+        )
+
+        try {
+            val output = synthesizer.executeLocalDreamInference(
+                session = session,
+                request = GenerationRequest(
+                    model = model,
+                    prompt = "terminal complete regression",
+                    width = 128,
+                    height = 128,
+                    steps = 4,
+                    seed = 17L
+                ),
+                editRequest = null,
+                cancelFlag = AtomicBoolean(false),
+                onProgress = {}
+            )
+            assertTrue("A completed SSE image must be returned successfully", output.imageFile.isFile)
+            assertTrue("A completed image must be non-empty", output.imageFile.length() > 8L)
+            assertEquals(128, output.width)
+            assertEquals(128, output.height)
+            assertTrue("The completed image should pass the inference smoke-test flag", synthesizer.hasPassedGenerationSmokeTest)
+        } finally {
+            server.stop(0)
+            imagesDir.deleteRecursively()
+            thumbsDir.deleteRecursively()
+            modelDir.deleteRecursively()
         }
     }
 

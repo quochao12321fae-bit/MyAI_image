@@ -36,6 +36,7 @@ import com.example.engine.EngineDiagnosticLogger
 import com.example.engine.EngineOrchestrator
 import com.example.engine.GenerationProgress
 import com.example.engine.GenerationRequest
+import com.example.engine.retainLastSuccessfulGeneration
 import com.example.engine.LocalDreamUpscalerManager
 import com.example.engine.ReferenceSourceGuard
 import com.example.engine.ImageEditRequest
@@ -1561,6 +1562,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             var currentSeed = resolvedSeed
             var forceOverlay = applyPrecisionOverlay
             var finalOutputResult: Result<com.example.engine.GenerationOutput>? = null
+            var lastSuccessfulOutput: com.example.engine.GenerationOutput? = null
             var latestComposite: com.example.engine.PrecisionCompositeResult? = null
             var latestQuality: QualityEvaluationReport? = null
 
@@ -1604,10 +1606,27 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
+                if (stepResult.isFailure) {
+                    val previousOutput = lastSuccessfulOutput
+                    if (previousOutput != null) {
+                        finalOutputResult = retainLastSuccessfulGeneration(stepResult, previousOutput)
+                        val retryError = stepResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                            ?: "lỗi không có mô tả từ backend"
+                        EngineDiagnosticLogger.warn(
+                            "QualityRetry",
+                            "Lần thử lại thất bại sau khi đã có ảnh hợp lệ; giữ ảnh thành công trước đó. error=$retryError"
+                        )
+                        _statusBannerMessage.value =
+                            "Lần thử lại gặp lỗi ($retryError); MyAI vẫn giữ và lưu ảnh thành công ở lần trước."
+                    } else {
+                        finalOutputResult = stepResult
+                    }
+                    break
+                }
                 finalOutputResult = stepResult
-                if (stepResult.isFailure) break
 
                 val out = stepResult.getOrNull()!!
+                lastSuccessfulOutput = out
                 if (forceOverlay && visualPlan != null &&
                     (visualPlan.preservedRegions.isNotEmpty() || visualPlan.exactTexts.isNotEmpty())
                 ) {

@@ -2046,6 +2046,7 @@ private fun AdvancedParametersSheetContent(
         val supportsCustomResolution = GenerationResolutionPolicy.supportsCustomDimensions(activeSpec)
         val supportsHighResolution = GenerationResolutionPolicy.supportsHighResolution(activeSpec)
         val maxModelEdge = GenerationResolutionPolicy.maxDimension(activeSpec)
+        val maxSquareDimension = GenerationResolutionPolicy.maxSquareDimension(activeSpec)
         val resolutionPresets = GenerationResolutionPolicy.presets(activeSpec)
         var widthDraft by remember(activeSpec.id, config.width, config.height) {
             mutableStateOf(config.width.toString())
@@ -2174,11 +2175,7 @@ private fun AdvancedParametersSheetContent(
                 }
             }
             Text(
-                if (supportsHighResolution) {
-                    "Kích thước tùy chỉnh là bội số 8, không vượt giới hạn model. Ví dụ 1040×1040, 1152×2048 hoặc 1536×2048."
-                } else {
-                    "Kích thước tùy chỉnh là bội số 8, tối đa ${maxModelEdge}px mỗi cạnh. Ví dụ 768×768, 640×1024 hoặc 1024×768."
-                },
+                "Vuông tối đa ${maxSquareDimension}×${maxSquareDimension}px; dọc/ngang có thể chọn preset phía trên hoặc nhập riêng. Mỗi cạnh từ 128 đến ${maxModelEdge}px, bội số 8 và tổng pixel không vượt ngân sách model.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
