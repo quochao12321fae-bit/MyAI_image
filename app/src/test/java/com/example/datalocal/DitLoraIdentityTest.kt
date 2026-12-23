@@ -22,4 +22,36 @@ class DitLoraIdentityTest {
         assertFalse(DitLoraIdentity.isF23g("other_qwen_lora.safetensors"))
         assertFalse(DitLoraIdentity.isF23g("nsfw_qwen_21.safetensors.bak"))
     }
+
+    @Test
+    fun `canonicalizes duplicate curated Qwen names used by recipes and dependencies`() {
+        assertEquals(
+            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-v0.2-8step-fp32_2.safetensors")
+        )
+        assertEquals(
+            "q2.1_id_lora.safetensors",
+            DitLoraIdentity.canonicalFileName("Q2.1_id_lora_1.safetensors")
+        )
+        assertEquals(
+            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+            DitLoraIdentity.canonicalFileName("fusal-qwen-image-2.1-v3-exact-r80_3.safetensors")
+        )
+        assertEquals(
+            "unlisted_qwen_adapter_1.safetensors",
+            DitLoraIdentity.canonicalFileName("unlisted_qwen_adapter_1.safetensors")
+        )
+    }
+
+    @Test
+    fun `known file identities are case insensitive but preserve unknown names only as leaves`() {
+        assertEquals(
+            "chatrlabs-omni-lora-v0.2-bf16.safetensors",
+            DitLoraIdentity.canonicalFileName("CHATRLABS-OMNI-LORA-V0.2-BF16.SAFETENSORS")
+        )
+        assertEquals(
+            "my_unknown_adapter.safetensors",
+            DitLoraIdentity.canonicalFileName("folder\\\\my_unknown_adapter.safetensors")
+        )
+    }
 }
