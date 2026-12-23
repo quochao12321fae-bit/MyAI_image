@@ -17,6 +17,7 @@ import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelTaskCapability
+import com.example.modelcatalog.GenerationResolutionPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -34,6 +35,7 @@ import java.net.Socket
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -78,7 +80,8 @@ data class DiagnosticLogEntry(
     val timestampMs: Long = System.currentTimeMillis(),
     val level: String, // INFO, WARN, ERROR
     val tag: String,
-    val message: String
+    val message: String,
+    val sequence: Long = 0L
 )
 
 object EngineDiagnosticLogger {
@@ -87,6 +90,7 @@ object EngineDiagnosticLogger {
     // Keep LoRA evidence in its own bounded ring. General diagnostics are capped at
     // 150 entries, which is too small for a long denoising/VAE log stream.
     private val nativeLoraEvidence = CopyOnWriteArrayList<DiagnosticLogEntry>()
+    private val nativeLoraEvidenceSequence = AtomicLong(0L)
     private const val MAX_NATIVE_LORA_EVIDENCE = 512
 
     fun info(tag: String, message: String) {
@@ -111,6 +115,14 @@ object EngineDiagnosticLogger {
             .filter { it.timestampMs >= timestampMs }
             .toList()
 
+    /** Cursor-based window avoids collisions when two generations start in the same millisecond. */
+    fun getNativeLoraEvidenceCursor(): Long = nativeLoraEvidenceSequence.get()
+
+    fun getNativeLoraEvidenceAfter(cursor: Long): List<DiagnosticLogEntry> =
+        nativeLoraEvidence.asSequence()
+            .filter { it.sequence > cursor }
+            .toList()
+
     fun clear() {
         logs.clear()
         nativeLoraEvidence.clear()
@@ -119,7 +131,8 @@ object EngineDiagnosticLogger {
     private fun append(entry: DiagnosticLogEntry) {
         logs.add(0, entry)
         if (entry.tag == "sd_core" && isNativeLoraEvidence(entry.message)) {
-            nativeLoraEvidence.add(0, entry)
+            val evidenceEntry = entry.copy(sequence = nativeLoraEvidenceSequence.incrementAndGet())
+            nativeLoraEvidence.add(0, evidenceEntry)
             while (nativeLoraEvidence.size > MAX_NATIVE_LORA_EVIDENCE) {
                 nativeLoraEvidence.removeAt(nativeLoraEvidence.lastIndex)
             }
@@ -882,11 +895,12 @@ class LocalDreamImageSynthesizer(
         onProgress: (GenerationProgress) -> Unit
     ): GenerationOutput = withContext(Dispatchers.IO) {
         val startWallClockMs = SystemClock.elapsedRealtime()
-        val diagnosticWindowStartMs = System.currentTimeMillis()
+        val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
         val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
-        val maxDimension = if (isDit) 2048 else 1024
-        val width = request.width.coerceIn(128, maxDimension)
-        val height = request.height.coerceIn(128, maxDimension)
+        val resolutionError = GenerationResolutionPolicy.validate(request.model, request.width, request.height)
+        if (resolutionError != null) throw IllegalArgumentException(resolutionError)
+        val width = request.width
+        val height = request.height
         val ditLoraRepository = if (isDit) DitLoraRepository(
             modelDir = session.modelDir,
             sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
@@ -1259,7 +1273,7 @@ class LocalDreamImageSynthesizer(
 
             // Parse native per-adapter counters only from this generation's log window.
             // If the backend does not report them, retain an explicit UNKNOWN state.
-            val generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceSince(diagnosticWindowStartMs)
+            val generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
             val nativeLoraReports = loraSnapshot.associate { lora ->
                 lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
             }

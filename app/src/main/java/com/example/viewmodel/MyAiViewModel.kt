@@ -49,6 +49,7 @@ import com.example.modelcatalog.HardwareCapabilityDetector
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelArchitectureFamily
 import com.example.modelcatalog.ModelCatalogRegistry
+import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.modelcatalog.HuggingFaceModelImporter
 import com.example.modelcatalog.HuggingFaceModelImportPlan
 import com.example.modelcatalog.HuggingFaceArchitecture
@@ -917,12 +918,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateResolution(width: Int, height: Int) {
         val spec = ModelCatalogRegistry.findById(_activeModelId.value) ?: return
-        val isDit = spec.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
-        if ((width to height) !in spec.parameterSpec.supportedResolutions) return
+        val isDit = GenerationResolutionPolicy.supportsCustomDimensions(spec)
+        val validationError = GenerationResolutionPolicy.validate(spec, width, height)
+        if (validationError != null) {
+            _statusBannerMessage.value = validationError
+            return
+        }
 
         val currentCap = appSettings.value.maxResolutionCap
+        val modelMaxDimension = GenerationResolutionPolicy.maxDimension(spec)
         val requestedCap = maxOf(width, height)
-        if (isDit && requestedCap > currentCap && requestedCap <= 2048) {
+        if (isDit && requestedCap > currentCap && requestedCap <= modelMaxDimension) {
             // Explicitly choosing a larger DiT preset is consent to raise the app-wide cap.
             // Persist the cap so settings and generation preflight agree with the selected size.
             _generationConfig.update { it.copy(width = width, height = height) }

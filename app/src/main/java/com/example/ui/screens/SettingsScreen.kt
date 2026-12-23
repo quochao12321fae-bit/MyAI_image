@@ -76,6 +76,7 @@ import com.example.engine.EngineDiagnosticLogger
 import com.example.engine.LoadedModelSession
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelEvaluationResult
+import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.ui.components.MyAiTopBar
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
@@ -584,11 +585,12 @@ fun SettingsScreen(
                     ) {
                         Text(l("Độ phân giải tối đa", "Maximum resolution", "最高分辨率"), style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val caps = if (selectedModel?.spec?.localDreamBackendType in setOf("klein", "zimage", "qwen21", "krea2turbo")) {
+                            val modelMaxDimension = selectedModel?.spec?.let(GenerationResolutionPolicy::maxDimension) ?: 1024
+                            val caps = if (selectedDitModel != null) {
                                 listOf(512, 768, 1024, 1536, 2048)
                             } else {
                                 listOf(512, 768, 1024)
-                            }
+                            }.filter { it <= modelMaxDimension }
                             caps.forEach { cap ->
                                 val selected = settings.maxResolutionCap == cap
                                 FilterChip(
@@ -601,6 +603,15 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    Text(
+                        l(
+                            "Giới hạn cạnh tối đa dựa trên cấu hình model; khả năng chạy thực tế còn phụ thuộc RAM và nhiệt độ thiết bị.",
+                            "Maximum edge follows the model profile; actual feasibility also depends on device memory and thermals.",
+                            "最大边长依据模型配置；实际运行还取决于设备内存和温度。"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(

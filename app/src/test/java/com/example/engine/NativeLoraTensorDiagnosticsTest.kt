@@ -165,6 +165,28 @@ class NativeLoraTensorDiagnosticsTest {
     }
 
     @Test
+    fun `native evidence cursor isolates the current generation`() {
+        EngineDiagnosticLogger.clear()
+        try {
+            EngineDiagnosticLogger.info(
+                "sd_core",
+                "(100 / 100) LoRA tensors have been applied, lora_file_path = /models/previous.safetensors"
+            )
+            val cursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
+            EngineDiagnosticLogger.info(
+                "sd_core",
+                "(24 / 32) LoRA tensors have been applied, lora_file_path = /models/current.safetensors"
+            )
+            val current = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(cursor)
+            assertEquals(1, current.size)
+            assertTrue(current.single().message.contains("current.safetensors"))
+            assertEquals(2L, current.single().sequence)
+        } finally {
+            EngineDiagnosticLogger.clear()
+        }
+    }
+
+    @Test
     fun reportsPartialQwenTensorCoverageAndUnmatchedSourceKeys() {
         val report = parseNativeLoraTensorStats(
             listOf(
