@@ -377,6 +377,25 @@ class LocalDreamImageSynthesizer(
                     return@withContext Result.failure(IllegalStateException(msg, e))
                 }
             } else runtimeLibsDir ?: File(nativeLibDirPath)
+            // Select the transformer variant declared by this model's resolved SoC package.
+            // Never infer the variant from mere file presence: an old alternate file can remain
+            // after an import or chipset change and silently override the intended checkpoint.
+            val ditTransformerSpec = if (requiresDit) {
+                model.requiredWeightFiles.singleOrNull {
+                    it.fileName in setOf("dit.safetensors", "dit-convrot.safetensors", "dit.gguf")
+                }
+            } else null
+            if (requiresDit && ditTransformerSpec == null) {
+                val reason = "Catalog không khai báo duy nhất transformer DiT cho ${model.displayName}."
+                EngineDiagnosticLogger.error("LocalDreamBackend", reason)
+                return@withContext Result.failure(IllegalStateException(reason))
+            }
+            if (ditTransformerSpec != null && !File(localModelDir, ditTransformerSpec.fileName).isFile) {
+                val reason = "Thiếu transformer đã chọn cho ${model.displayName}: ${ditTransformerSpec.fileName}."
+                EngineDiagnosticLogger.error("LocalDreamBackend", reason)
+                return@withContext Result.failure(IllegalStateException(reason))
+            }
+
             val cmd = mutableListOf(
                 nativeExec.absolutePath,
                 "--type", model.localDreamBackendType,
@@ -390,7 +409,14 @@ class LocalDreamImageSynthesizer(
                 cmd += listOf("--lib_dir", libDir.absolutePath)
             }
             if (File(localModelDir, "V_PRED").isFile) cmd += "--use_v_pred"
-            if (requiresDit && File(localModelDir, "dit-convrot.safetensors").isFile) cmd += "--dit_convrot"
+            if (ditTransformerSpec?.fileName == "dit-convrot.safetensors") {
+                cmd += "--dit_convrot"
+            } else if (requiresDit && File(localModelDir, "dit-convrot.safetensors").exists()) {
+                EngineDiagnosticLogger.warn(
+                    "LocalDreamBackend",
+                    "Bỏ qua dit-convrot.safetensors cũ cho ${model.displayName}; catalog đang chọn ${ditTransformerSpec?.fileName}."
+                )
+            }
             if (model.localDreamBackendType in setOf("sdxl", "sdxlmnn")) cmd += "--lowram"
             try {
                 EngineDiagnosticLogger.info(
