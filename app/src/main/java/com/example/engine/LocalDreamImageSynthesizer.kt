@@ -62,10 +62,10 @@ internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
 }
 
 /**
- * Select the native edit input contract by task, not just by model family.
- * Qwen/Klein IMAGE_TO_IMAGE must provide an init image so denoise_strength
- * actually controls latent img2img. Their MULTI_REFERENCE task uses clean
- * reference conditioning. Krea 2 Turbo is text-to-image only in the upstream runtime.
+ * Select the native reference-conditioning contract by task, not just by model family.
+ * Qwen/Klein MULTI_REFERENCE use clean reference conditioning. IMAGE_TO_IMAGE
+ * for Krea/Z Image and Qwen/Klein uses the generic init-image + denoise_strength
+ * payload below; it must not be confused with native multi-reference conditioning.
  */
 internal fun shouldSendNativeReferenceImages(
     backendType: String,
