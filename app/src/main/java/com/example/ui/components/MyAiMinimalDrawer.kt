@@ -95,7 +95,8 @@ fun MyAiMinimalDrawer(
     onSettings: () -> Unit,
     onOpenConversation: (ConversationEntity) -> Unit,
     onTogglePinConversation: (ConversationEntity) -> Unit = {},
-    onDeleteConversations: (Set<Long>) -> Unit = {}
+    onDeleteConversations: (Set<Long>) -> Unit = {},
+    onComponents: () -> Unit = {}
 ) {
     MyAiMinimalDrawer(
         conversations = conversations,
@@ -111,6 +112,7 @@ fun MyAiMinimalDrawer(
             when (destination) {
                 MainDestination.GALLERY -> onGallery()
                 MainDestination.MODELS -> onExplore()
+                MainDestination.COMPONENTS -> onComponents()
                 MainDestination.HISTORY -> onHistory()
                 MainDestination.SETTINGS -> onSettings()
                 else -> Unit
@@ -258,6 +260,16 @@ fun MyAiMinimalDrawer(
                 tag = "drawer_models"
             ) {
                 onNavigate(MainDestination.MODELS)
+                onClose()
+            }
+            Spacer(Modifier.height(4.dp))
+            DrawerItem(
+                icon = Icons.Outlined.Memory,
+                text = l("Thành phần model", "Model components", "模型组件"),
+                selected = activeDestination == MainDestination.COMPONENTS,
+                tag = "drawer_components"
+            ) {
+                onNavigate(MainDestination.COMPONENTS)
                 onClose()
             }
 
