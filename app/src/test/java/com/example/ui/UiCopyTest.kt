@@ -29,22 +29,26 @@ class UiCopyTest {
         assertEquals("设置", uiCopy("zh-CN", "Cài đặt", "Settings", "设置"))
     }
 
-    @Test fun verifiesPremiumUiV2DesignTokensAndDefaultLightTheme() {
-        assertEquals(Color(0xFFFAF9F6), MyAiBackgroundIvory)
+    @Test fun verifiesNeutralWhiteGrayBlackDesignTokensAndDefaultLightTheme() {
+        assertEquals(Color(0xFFFFFFFF), MyAiBackgroundIvory)
         assertEquals(Color(0xFFFFFFFF), MyAiSurfaceWhite)
-        assertEquals(Color(0xFFF4F2ED), MyAiSurfaceSubtle)
-        assertEquals(Color(0xFF191919), MyAiTextPrimary)
-        assertEquals(Color(0xFF66645F), MyAiTextSecondary)
-        assertEquals(Color(0xFF89867F), MyAiTextMuted)
-        assertEquals(Color(0xFFC6A365), MyAiChampagneGold)
-        assertEquals(Color(0xFF715325), MyAiGoldDeep)
-        assertEquals(Color(0xFFF5EEDF), MyAiGoldTint)
-        assertEquals(Color(0xFFE8E5DE), MyAiBorderWarm)
+        assertEquals(Color(0xFFF7F7F8), MyAiSurfaceSubtle)
+        assertEquals(Color(0xFF202123), MyAiTextPrimary)
+        assertEquals(Color(0xFF343541), MyAiTextSecondary)
+        assertEquals(Color(0xFF8E8E93), MyAiTextMuted)
+        assertEquals(Color(0xFF555555), MyAiChampagneGold)
+        assertEquals(Color(0xFF343541), MyAiGoldDeep)
+        assertEquals(Color(0xFFF0F0F0), MyAiGoldTint)
+        assertEquals(Color(0xFFE5E5E5), MyAiBorderWarm)
         assertEquals(Color(0xFF237653), MyAiSuccess)
         assertEquals(Color(0xFF9B6819), MyAiWarning)
         assertEquals(Color(0xFFB64040), MyAiError)
-        assertEquals(Color(0x591A1918), MyAiScrim)
+        assertEquals(Color(0x59000000), MyAiScrim)
         assertEquals(ThemeModePreference.LIGHT, UserAppSettings().themeMode)
+        assertEquals(
+            setOf(ThemeModePreference.LIGHT, ThemeModePreference.DARK, ThemeModePreference.SYSTEM),
+            ThemeModePreference.entries.toSet()
+        )
     }
 }
 
