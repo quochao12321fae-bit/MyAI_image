@@ -1453,7 +1453,6 @@ class LocalDreamImageSynthesizer(
                 val exitCode = embeddedProcessExitCode()
                 val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
                     .asReversed()
-                    .asSequence()
                     .filter { it.tag == "sd_core" }
                     .takeLast(25)
                     .joinToString(" || ") { it.message.replace('\n', ' ').take(240) }
