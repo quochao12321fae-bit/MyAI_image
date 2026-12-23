@@ -129,6 +129,7 @@ import com.example.engine.LoadedModelSession
 import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelEvaluationResult
 import com.example.modelcatalog.ModelTaskCapability
+import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.research.ResearchSynthesisResult
 import com.example.ui.components.MyAiMonogramBadge
 import com.example.ui.components.MyAiBrandWordmark
@@ -976,6 +977,21 @@ fun ChatScreen(
  * Displays ONLY verified installed models; never fabricates a loaded model session.
  */
 @Composable
+private fun alignResolutionToEight(value: Double): Int =
+    (((value / 8.0) + 0.5).toInt() * 8).coerceAtLeast(128)
+
+private fun resolutionPresetTier(width: Int, height: Int): String = when (maxOf(width, height)) {
+    in 2000..Int.MAX_VALUE -> "2K"
+    in 1500..1999 -> "1.5K"
+    else -> "1K"
+}
+
+private fun resolutionOrientation(width: Int, height: Int): String = when {
+    width == height -> "Vuông"
+    height > width -> "Dọc"
+    else -> "Ngang"
+}
+
 private fun InstalledModelPicker(
     models: List<ModelEvaluationResult>,
     loadedModelId: String?,
@@ -2027,24 +2043,146 @@ private fun AdvancedParametersSheetContent(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
+        val isDitResolutionModel = GenerationResolutionPolicy.supportsCustomDimensions(activeSpec)
+        val maxModelEdge = GenerationResolutionPolicy.maxDimension(activeSpec)
+        val resolutionPresets = GenerationResolutionPolicy.presets(activeSpec)
+        var widthDraft by remember(activeSpec.id, config.width, config.height) {
+            mutableStateOf(config.width.toString())
+        }
+        var heightDraft by remember(activeSpec.id, config.width, config.height) {
+            mutableStateOf(config.height.toString())
+        }
+        var lockAspectRatio by rememberSaveable(activeSpec.id) { mutableStateOf(true) }
+        var lockedAspectRatio by remember(config.width, config.height) {
+            mutableStateOf(config.width.toDouble() / config.height.coerceAtLeast(1).toDouble())
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
         Text("Độ phân giải & Tỷ lệ khung hình", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "Giới hạn theo model: tối đa ${maxModelEdge}px mỗi cạnh · ${"%.2f".format(java.util.Locale.ROOT, GenerationResolutionPolicy.maxPixelCount(activeSpec) / 1_000_000.0)} MP",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            p.supportedResolutions.forEach { (w, h) ->
+            resolutionPresets.forEach { (w, h) ->
                 val selected = config.width == w && config.height == h
                 FilterChip(
                     selected = selected,
                     onClick = { onResolutionSelect(w, h) },
                     colors = myAiFilterChipColors(),
                     border = myAiFilterChipBorder(selected = selected),
-                    label = { Text("${w}×${h}") }
+                    label = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                "${resolutionPresetTier(w, h)} · ${resolutionOrientation(w, h)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text("${w}×${h}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 )
             }
+        }
+
+        if (isDitResolutionModel) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Khóa tỷ lệ khung hình", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Bật để đổi một chiều và tự tính chiều còn lại.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = lockAspectRatio,
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            val w = widthDraft.toIntOrNull()
+                            val h = heightDraft.toIntOrNull()
+                            if (w != null && h != null && h > 0) lockedAspectRatio = w.toDouble() / h.toDouble()
+                        }
+                        lockAspectRatio = enabled
+                    },
+                    colors = myAiSwitchColors()
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = widthDraft,
+                    onValueChange = { raw ->
+                        val value = raw.filter(Char::isDigit)
+                        widthDraft = value
+                        if (lockAspectRatio) {
+                            value.toIntOrNull()?.let { width ->
+                                if (lockedAspectRatio > 0.0) {
+                                    heightDraft = alignResolutionToEight(width / lockedAspectRatio).toString()
+                                }
+                            }
+                        }
+                    },
+                    label = { Text("Rộng (px)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = heightDraft,
+                    onValueChange = { raw ->
+                        val value = raw.filter(Char::isDigit)
+                        heightDraft = value
+                        if (lockAspectRatio) {
+                            value.toIntOrNull()?.let { height ->
+                                if (lockedAspectRatio > 0.0) {
+                                    widthDraft = alignResolutionToEight(height * lockedAspectRatio).toString()
+                                }
+                            }
+                        }
+                    },
+                    label = { Text("Cao (px)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val width = widthDraft.toIntOrNull()
+                        val height = heightDraft.toIntOrNull()
+                        if (width != null && height != null) onResolutionSelect(width, height)
+                    },
+                    enabled = widthDraft.toIntOrNull() != null && heightDraft.toIntOrNull() != null
+                ) {
+                    Text("Áp dụng kích thước")
+                }
+            }
+            Text(
+                "Kích thước tùy chỉnh phải từ 128px, là bội số 8 và không vượt giới hạn model. Ví dụ 1040×1040, 1152×2048 hoặc 1536×2048.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                "Model này chỉ nhận các độ phân giải preset đã khai báo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))

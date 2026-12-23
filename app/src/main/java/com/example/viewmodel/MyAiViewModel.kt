@@ -929,13 +929,16 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val modelMaxDimension = GenerationResolutionPolicy.maxDimension(spec)
         val requestedCap = maxOf(width, height)
         if (isDit && requestedCap > currentCap && requestedCap <= modelMaxDimension) {
-            // Explicitly choosing a larger DiT preset is consent to raise the app-wide cap.
-            // Persist the cap so settings and generation preflight agree with the selected size.
+            // Raise the shared cap to the next standard tier, while preserving the
+            // exact custom width/height selected for this generation.
+            val nextStandardCap = listOf(512, 768, 1024, 1536, 2048)
+                .firstOrNull { it >= requestedCap && it <= modelMaxDimension }
+                ?: modelMaxDimension
             _generationConfig.update { it.copy(width = width, height = height) }
             viewModelScope.launch {
-                preferencesManager.setMaxResolutionCap(requestedCap)
+                preferencesManager.setMaxResolutionCap(nextStandardCap)
                 _statusBannerMessage.value =
-                    "Đã nâng giới hạn độ phân giải lên $requestedCap px để dùng kích thước đã chọn."
+                    "Đã nâng giới hạn độ phân giải lên $nextStandardCap px để dùng kích thước $width×$height."
             }
             return
         }

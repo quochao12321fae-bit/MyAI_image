@@ -109,6 +109,7 @@ import com.example.viewmodel.MyAiViewModel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.security.MessageDigest
 
 import java.util.Locale
 
@@ -134,7 +135,27 @@ private data class ImageProvenanceUi(
     val loras: List<ImageLoraProvenanceUi>
 )
 
-private fun readImageProvenance(imagePath: String): ImageProvenanceUi? = runCatching {
+internal fun isConfirmedFullLoraApplication(
+    fullyApplied: Boolean?,
+    applied: Boolean?,
+    appliedTensorCount: Int?,
+    compatibleTensorCount: Int?,
+    unmatchedTensorCount: Int?,
+    skippedTensorCount: Int?,
+    totalTensorCount: Int?
+): Boolean {
+    val appliedCount = appliedTensorCount ?: return false
+    val compatibleCount = compatibleTensorCount ?: return false
+    val unmatchedCount = unmatchedTensorCount ?: return false
+    val skippedCount = skippedTensorCount ?: return false
+    val totalCount = totalTensorCount ?: return false
+    return fullyApplied == true && applied == true &&
+        appliedCount > 0 && compatibleCount > 0 &&
+        appliedCount == compatibleCount && unmatchedCount == 0 && skippedCount == 0 &&
+        totalCount == compatibleCount + skippedCount
+}
+
+private fun readImageProvenance(imagePath: String, expectedModelId: String): ImageProvenanceUi? = runCatching {
     val imageFile = File(imagePath)
     val receiptFile = File(
         imageFile.parentFile,
@@ -144,6 +165,20 @@ private fun readImageProvenance(imagePath: String): ImageProvenanceUi? = runCatc
         return@runCatching null
     }
     val root = JSONObject(receiptFile.readText())
+    if (root.optString("model_id") != expectedModelId) return@runCatching null
+    val expectedHash = root.optString("image_sha256").lowercase(Locale.ROOT)
+    if (!expectedHash.matches(Regex("[a-f0-9]{64}"))) return@runCatching null
+    val digest = MessageDigest.getInstance("SHA-256")
+    val actualHash = imageFile.inputStream().use { stream ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }
+    if (!actualHash.equals(expectedHash, ignoreCase = true)) return@runCatching null
     val loraArray = root.optJSONArray("loras")
     val loras = buildList {
         if (loraArray != null) {
@@ -556,10 +591,10 @@ fun FullScreenImageDialog(
     var showImageInfo by remember { mutableStateOf(false) }
     var imageProvenance by remember(image.imagePath) { mutableStateOf<ImageProvenanceUi?>(null) }
     var imageProvenanceLoaded by remember(image.imagePath) { mutableStateOf(false) }
-    LaunchedEffect(showImageInfo, image.imagePath) {
+    LaunchedEffect(showImageInfo, image.imagePath, image.modelId) {
         if (showImageInfo && !imageProvenanceLoaded) {
             imageProvenance = withContext(Dispatchers.IO) {
-                readImageProvenance(image.imagePath)
+                readImageProvenance(image.imagePath, image.modelId)
             }
             imageProvenanceLoaded = true
         }
@@ -841,7 +876,8 @@ fun FullScreenImageDialog(
                                                 if (lora.submissionStatus == "sent_to_backend") "Đã gửi" else lora.submissionStatus
                                             )
                                             LoraStrengthIndicator(lora.strength)
-                                            ImageInfoLine("Tương thích model", lora.compatibilityStatus)
+                                            ImageInfoLine("Đánh giá model card", lora.compatibilityStatus)
+                                            ImageInfoLine("Native tensor status", lora.nativeTensorStatus)
                                             LoraApplicationSummary(lora)
                                             ImageInfoLine(
                                                 "Ảnh có khác biệt nhìn thấy được?",
@@ -884,17 +920,26 @@ private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
     val skipped = lora.skippedTensorCount ?: 0
     val unmatched = lora.unmatchedTensorCount
         ?: if (applied != null && compatible != null) (compatible - applied).coerceAtLeast(0) else null
-    val hasNativeCounts = applied != null && compatible != null && total != null
+    val hasNativeCounts = applied != null && compatible != null && total != null && total > 0
+    val confirmedFull = isConfirmedFullLoraApplication(
+        fullyApplied = lora.fullyApplied,
+        applied = lora.applied,
+        appliedTensorCount = applied,
+        compatibleTensorCount = compatible,
+        unmatchedTensorCount = unmatched,
+        skippedTensorCount = lora.skippedTensorCount,
+        totalTensorCount = total
+    )
 
     val statusLabel = when {
         !hasNativeCounts -> "ĐÃ GỬI FILE — CHƯA CÓ XÁC NHẬN NATIVE"
         applied == 0 -> "NATIVE CHƯA GHÉP ĐƯỢC TENSOR"
-        applied == compatible && skipped == 0 -> "NATIVE GHÉP ĐỦ TENSOR TƯƠNG THÍCH"
-        else -> "NATIVE CHỈ GHÉP ĐƯỢC MỘT PHẦN"
+        confirmedFull -> "NATIVE GHÉP ĐỦ TENSOR TƯƠNG THÍCH"
+        else -> "NATIVE CHỈ GHÉP ĐƯỢC MỘT PHẦN / CÓ KHÓA CHƯA KHỚP"
     }
     val statusColor = when {
+        confirmedFull -> MaterialTheme.colorScheme.primaryContainer
         !hasNativeCounts || applied == 0 -> MaterialTheme.colorScheme.errorContainer
-        applied == compatible && skipped == 0 -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.tertiaryContainer
     }
 
