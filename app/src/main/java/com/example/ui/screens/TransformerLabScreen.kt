@@ -40,7 +40,8 @@ fun TransformerLabScreen(
     modelsRootDir: File,
     onOpenDrawer: () -> Unit,
     onGoBack: () -> Unit,
-    onReloadModel: (String) -> Unit
+    onReloadModel: (String) -> Unit,
+    statusBannerMessage: String?
 ) {
     BackHandler(onBack = onGoBack)
     val context = LocalContext.current
@@ -53,6 +54,20 @@ fun TransformerLabScreen(
     var pendingSlot by remember { mutableStateOf<ModelComponentSlot?>(null) }
     var parts by remember(modelId) { mutableStateOf(loadParts(context, modelId)) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    // Runtime rollback updates the same persisted component profile used by this screen.
+    // Refresh its active state whenever model loading reports success or failure.
+    LaunchedEffect(modelId, statusBannerMessage) {
+        parts = loadParts(context, modelId)
+        if (!statusBannerMessage.isNullOrBlank() &&
+            (statusBannerMessage.contains("model", true) ||
+                statusBannerMessage.contains("component", true) ||
+                statusBannerMessage.contains("native", true) ||
+                statusBannerMessage.contains("chuyển model", true))
+        ) {
+            message = statusBannerMessage
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val slot = pendingSlot
