@@ -623,6 +623,84 @@ class DitLoraSharedStorageTest {
         }
     }
 
+    @Test
+    fun `duplicate Omni Turbo filename keeps dependency lock and native recipe identity`() {
+        val root = createTempDir(prefix = "myai-duplicate-omni-identity-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
+            val omniBase = "chatrlabs-omni-lora-v0.2-bf16_1.safetensors"
+            val turbo8 = "chatrlabs-omni-turbo-v0.2-8step-fp32_1.safetensors"
+            writeMinimalPeftDefaultAdapter(File(shared, turbo8))
+
+            val repository = DitLoraRepository(baseDir, shared)
+            val turboBeforeCompanion = repository.list().single()
+            assertTrue(turboBeforeCompanion.compatibilityMessage.contains("thiếu adapter bắt buộc"))
+            repository.save(listOf(turboBeforeCompanion.copy(enabled = true)))
+            repository.setUseLoraEnabled(true)
+            assertTrue("Turbo duplicate must remain locked without Omni base", repository.loadActive().isEmpty())
+
+            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            val all = repository.list()
+            repository.save(all.map { it.copy(enabled = true, strength = 1.0f) })
+            val active = repository.loadActive()
+            assertEquals(2, active.size)
+            assertEquals(
+                setOf(
+                    "chatrlabs-omni-lora-v0.2-bf16.safetensors",
+                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
+                ),
+                active.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `two active physical copies of one curated adapter are rejected before native handoff`() {
+        val root = createTempDir(prefix = "myai-duplicate-active-lora-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            writeMinimalPeftAdapter(File(shared, "Q2.1_Quality_lora.safetensors"))
+            writeMinimalPeftAdapter(File(shared, "Q2.1_Quality_lora_1.safetensors"))
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+
+            val error = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+            assertTrue(error?.message.orEmpty().contains("nhiều bản sao"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `shared LoRA deletion fails closed when a sibling selection config is unreadable`() {
+        val root = createTempDir(prefix = "myai-corrupt-sibling-config-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val fileName = "shared-delete-protection.safetensors"
+            val sharedFile = File(shared, fileName).apply { writeBytes(ByteArray(512) { 4 }) }
+            val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
+            val turboDir = File(root, "qwen_image_2_1_turbo").apply { mkdirs() }
+            File(turboDir, "myai_lora_selection.json").writeText("{broken-json")
+
+            val repository = DitLoraRepository(baseDir, shared)
+            val error = runCatching { repository.delete(fileName) }.exceptionOrNull()
+
+            assertTrue(error is java.io.IOException)
+            assertTrue(error?.message.orEmpty().contains("giữ nguyên adapter dùng chung"))
+            assertTrue("Shared file must remain if a sibling config cannot be inspected", sharedFile.isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun writeMinimalPeftDefaultAdapter(file: File) {
         // Mirrors abenzerps: transformer_blocks.N.attn.{to_q,...}.lora_{A,B}.default.weight
         val prefix = "transformer_blocks.0.attn.to_q"
