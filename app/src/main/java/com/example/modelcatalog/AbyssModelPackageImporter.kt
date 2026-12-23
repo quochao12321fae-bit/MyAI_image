@@ -70,7 +70,7 @@ object AbyssModelPackageImporter {
             val recognized = linkedMapOf<ModelComponentSlot, MutableList<File>>()
             val unclassified = mutableListOf<File>()
             expanded.forEach { file ->
-                val slot = classify(file.name)
+                val slot = classify(file)
                 if (slot == null) unclassified += file else recognized.getOrPut(slot) { mutableListOf() }.add(file)
             }
             val manifest = JSONObject().apply {
@@ -83,7 +83,7 @@ object AbyssModelPackageImporter {
                             put("relativePath", f.relativeTo(root).path)
                             put("bytes", f.length())
                             put("sha256", sha256(f))
-                            put("slot", classify(f.name)?.name ?: JSONObject.NULL)
+                            put("slot", classify(f)?.name ?: JSONObject.NULL)
                         })
                     }
                 })
@@ -102,20 +102,54 @@ object AbyssModelPackageImporter {
         }
     }
 
-    private fun classify(name: String): ModelComponentSlot? = when (name.lowercase()) {
-        "dit.safetensors", "dit-convrot.safetensors", "dit.gguf", "unet.mnn", "unet.bin" -> ModelComponentSlot.DIFFUSION_CORE
-        "llm.gguf", "clip.mnn", "clip.bin", "clip_v2.mnn" -> ModelComponentSlot.TEXT_ENCODER_PRIMARY
-        "llm_vision.gguf" -> ModelComponentSlot.VISION_ENCODER
-        "clip_2.mnn" -> ModelComponentSlot.TEXT_ENCODER_SECONDARY
-        "vae.safetensors" -> ModelComponentSlot.VAE
-        "vae_encoder.mnn", "vae_encoder.bin" -> ModelComponentSlot.VAE_ENCODER
-        "vae_decoder.mnn", "vae_decoder.bin" -> ModelComponentSlot.VAE_DECODER
-        "tokenizer.json" -> ModelComponentSlot.TOKENIZER_CONFIG
-        "pos_emb.bin" -> ModelComponentSlot.POSITION_EMBEDDINGS_PRIMARY
-        "pos_emb_2.bin" -> ModelComponentSlot.POSITION_EMBEDDINGS_SECONDARY
-        "token_emb.bin" -> ModelComponentSlot.TOKEN_EMBEDDINGS_PRIMARY
-        "token_emb_2.bin" -> ModelComponentSlot.TOKEN_EMBEDDINGS_SECONDARY
-        else -> null
+    private fun classify(file: File): ModelComponentSlot? {
+        val byName = when (file.name.lowercase()) {
+            "dit.safetensors", "dit-convrot.safetensors", "dit.gguf", "unet.mnn", "unet.bin" -> ModelComponentSlot.DIFFUSION_CORE
+            "llm.gguf", "clip.mnn", "clip.bin", "clip_v2.mnn" -> ModelComponentSlot.TEXT_ENCODER_PRIMARY
+            "llm_vision.gguf" -> ModelComponentSlot.VISION_ENCODER
+            "clip_2.mnn" -> ModelComponentSlot.TEXT_ENCODER_SECONDARY
+            "vae.safetensors" -> ModelComponentSlot.VAE
+            "vae_encoder.mnn", "vae_encoder.bin" -> ModelComponentSlot.VAE_ENCODER
+            "vae_decoder.mnn", "vae_decoder.bin" -> ModelComponentSlot.VAE_DECODER
+            "tokenizer.json" -> ModelComponentSlot.TOKENIZER_CONFIG
+            "pos_emb.bin" -> ModelComponentSlot.POSITION_EMBEDDINGS_PRIMARY
+            "pos_emb_2.bin" -> ModelComponentSlot.POSITION_EMBEDDINGS_SECONDARY
+            "token_emb.bin" -> ModelComponentSlot.TOKEN_EMBEDDINGS_PRIMARY
+            "token_emb_2.bin" -> ModelComponentSlot.TOKEN_EMBEDDINGS_SECONDARY
+            else -> null
+        }
+        if (byName != null) return byName
+        if (!file.extension.equals("safetensors", ignoreCase = true)) return null
+        return runCatching {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                require(raf.length() >= 10L)
+                val prefix = ByteArray(8)
+                raf.readFully(prefix)
+                val headerSize = java.nio.ByteBuffer.wrap(prefix)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN).long
+                require(headerSize in 2L..(64L * 1024L * 1024L) && 8L + headerSize < raf.length())
+                val header = ByteArray(headerSize.toInt())
+                raf.readFully(header)
+                val json = JSONObject(String(header, Charsets.UTF_8))
+                val keys = json.keys().asSequence().toList()
+                val lower = keys.map { it.lowercase() }
+                val isTransformer = lower.any { key ->
+                    key.contains("transformer_blocks") || key.contains("double_blocks") ||
+                        key.contains("single_blocks") || key.contains("joint_blocks") ||
+                        key.contains("x_embedder") || key.contains("img_in") ||
+                        key.contains("context_embedder") || key.contains("time_text_embed")
+                }
+                val isVae = lower.any { key ->
+                    key.startsWith("encoder.") || key.startsWith("decoder.") ||
+                        key.contains("quant_conv") || key.contains("post_quant_conv")
+                }
+                when {
+                    isTransformer -> ModelComponentSlot.DIFFUSION_CORE
+                    isVae -> ModelComponentSlot.VAE
+                    else -> null
+                }
+            }
+        }.getOrNull()
     }
 
     private fun isZip(file: File): Boolean = file.inputStream().use { it.read() == 0x50 && it.read() == 0x4b }
