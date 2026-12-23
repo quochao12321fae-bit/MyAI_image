@@ -38,6 +38,51 @@ object AbyssComponentRuntime {
             saveItem(context, model.id, slot, item)
         }
 
+    /**
+     * Computes the selected overlay path from stored hashes without reading
+     * multi-gigabyte weight files. The orchestrator uses this before reusing a
+     * same-model session so an updated profile cannot be silently ignored.
+     */
+    fun expectedRuntimeDirectory(context: Context, model: AiModelSpec, baseDir: File): File {
+        val profile = readProfile(context, model.id)
+        val hashes = sortedMapOf<String, String>()
+        ModelComponentSlot.entries.forEach { slot ->
+            val item = profile.optJSONObject(slot.name) ?: return@forEach
+            if (!item.optBoolean("active", false)) return@forEach
+            val target = ModelComponentCatalog.targetFileName(model, slot)
+                ?: error("Hồ sơ đang bật " + slot.label + " nhưng model không có file runtime tương ứng.")
+            val hash = item.optString("sha256")
+            require(hash.matches(Regex("[0-9a-fA-F]{64}"))) {
+                "Hồ sơ component " + slot.label + " thiếu SHA-256 hợp lệ."
+            }
+            hashes[target] = hash.lowercase()
+        }
+        return runtimeDirectory(context, model.id, baseDir, hashes)
+    }
+
+    private fun runtimeDirectory(
+        context: Context,
+        modelId: String,
+        baseDir: File,
+        replacements: Map<String, String>
+    ): File {
+        if (replacements.isEmpty()) return baseDir
+        val signature = buildString {
+            append(modelId).append('|').append(baseDir.canonicalPath)
+            baseDir.listFiles()?.sortedBy { it.name }?.forEach { original ->
+                append("|base:").append(original.name)
+                    .append(':').append(original.length())
+                    .append(':').append(original.lastModified())
+            }
+            replacements.toSortedMap().forEach { (target, hash) ->
+                append('|').append(target).append('=').append(hash)
+            }
+        }
+        val fingerprint = sha256(signature.toByteArray()).take(20)
+        // The final path segment must remain modelId for native model-specific recipes.
+        return File(context.filesDir, "abyss/runtime/" + fingerprint + "/" + modelId)
+    }
+
     fun deactivateComponent(context: Context, modelId: String, slot: ModelComponentSlot) {
         val item = readItem(context, modelId, slot) ?: return
         item.put("active", false)
@@ -57,6 +102,7 @@ object AbyssComponentRuntime {
             require(baseDir.isDirectory) { "Không tìm thấy thư mục model gốc: " + baseDir.absolutePath }
             val profile = readProfile(context, model.id)
             val replacements = linkedMapOf<String, File>()
+            val replacementHashes = linkedMapOf<String, String>()
             val displayNames = linkedMapOf<String, String>()
 
             ModelComponentSlot.entries.forEach { slot ->
@@ -73,21 +119,13 @@ object AbyssComponentRuntime {
                 }
                 validateAgainstBase(source, original, model, slot)
                 replacements[target] = source
+                replacementHashes[target] = item.getString("sha256").lowercase()
                 displayNames[target] = source.name
             }
 
             if (replacements.isEmpty()) return@runCatching AbyssRuntimeOverlay(baseDir, emptyMap())
 
-            val signature = buildString {
-                append(model.id)
-                replacements.toSortedMap().forEach { (target, file) ->
-                    append('|').append(target).append('=').append(sha256(file))
-                }
-            }
-            val fingerprint = sha256(signature.toByteArray()).take(20)
-            // Keep model.id as the final path segment: PipelineDit and native
-            // model-specific recipes identify Qwen Base/Turbo from model_dir.name.
-            val overlayDir = File(context.filesDir, "abyss/runtime/" + fingerprint + "/" + model.id)
+            val overlayDir = runtimeDirectory(context, model.id, baseDir, replacementHashes)
 
             if (!overlayDir.isDirectory) {
                 check(overlayDir.mkdirs() || overlayDir.isDirectory) {
