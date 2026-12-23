@@ -116,6 +116,24 @@ object AbyssComponentRuntime {
                     }
                 }
             }
+            // PipelineDit resolves shared adapters from:
+            // parent(model_dir)/shared_dit_loras/adapters. Keep that exact
+            // shared directory visible even though the model_dir is now an overlay.
+            if (model.localDreamBackendType in setOf("klein", "zimage", "qwen21", "krea2turbo")) {
+                val sharedLoraRoot = File(baseDir.parentFile, "shared_dit_loras")
+                val adapters = File(sharedLoraRoot, "adapters")
+                check(adapters.mkdirs() || adapters.isDirectory) {
+                    "Không tạo được thư viện LoRA dùng chung của DiT."
+                }
+                val overlaySharedRoot = File(overlayDir.parentFile, "shared_dit_loras")
+                if (!overlaySharedRoot.exists()) {
+                    Os.symlink(sharedLoraRoot.absolutePath, overlaySharedRoot.absolutePath)
+                } else {
+                    require(overlaySharedRoot.canonicalFile == sharedLoraRoot.canonicalFile) {
+                        "Đường dẫn LoRA dùng chung của overlay không trỏ về thư viện gốc."
+                    }
+                }
+            }
             AbyssRuntimeOverlay(overlayDir, displayNames)
         }
 
