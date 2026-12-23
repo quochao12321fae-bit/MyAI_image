@@ -28,6 +28,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "My AI"
+rootProject.name = "ABYSS"
 
 include(":app")
