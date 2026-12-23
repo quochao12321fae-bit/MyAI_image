@@ -1633,7 +1633,7 @@ class LocalDreamImageSynthesizer(
                     nativeGenerateRequestStarted &&
                     error !is kotlinx.coroutines.CancellationException &&
                     (lastSseEvent == "error" || error is java.io.EOFException ||
-                        embeddedProcess?.isAlive == false || httpStatus >= 500)
+                        embeddedProcess?.isAlive == false || httpStatus >= 500 || httpStatus < 0)
 
                 if (nativeRejectedOverlay) {
                     val detail = lastBackendError ?: error.message ?: error.javaClass.simpleName
