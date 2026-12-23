@@ -121,6 +121,13 @@ fun TransformerLabScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (parts.values.any { it.active }) {
+                    Button(onClick = {
+                        message = "Đang nạp lại " + (model?.displayName ?: modelId) +
+                            " để kiểm tra toàn bộ component đang bật bằng native backend..."
+                        onReloadModel(modelId)
+                    }) { Text("Nạp lại model & kiểm tra tất cả") }
+                }
                 if (!message.isNullOrBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(message!!, style = MaterialTheme.typography.bodySmall)
@@ -186,19 +193,15 @@ fun TransformerLabScreen(
                                 }) { Text("Áp dụng thay thế") }
                             }
                             if (part?.active == true) {
-                                Button(onClick = {
-                                    message = "Đang nạp lại " + (model?.displayName ?: modelId) +
-                                        " để kiểm tra component bằng native backend..."
-                                    onReloadModel(modelId)
-                                }) { Text("Nạp lại & kiểm tra") }
                                 OutlinedButton(onClick = {
                                     AbyssComponentRuntime.deactivateComponent(context, modelId, spec.slot)
                                     val updated = part.copy(active = false)
                                     parts = parts + (spec.slot to updated)
                                     persistParts(context, modelId, parts)
-                                    message = "Đã chuyển " + spec.slot.label +
-                                        " về file gốc. Cần nạp lại model để thay đổi có hiệu lực."
-                                }) { Text("Dùng file gốc") }
+                                    message = "Đã tắt " + spec.slot.label +
+                                        ". Đang yêu cầu nạp lại model với file gốc ở slot này..."
+                                    onReloadModel(modelId)
+                                }) { Text("Dùng file gốc & nạp lại") }
                             }
                             if (part != null) {
                                 OutlinedButton(onClick = {
@@ -228,6 +231,10 @@ fun TransformerLabScreen(
                                     message = if (deleted || !File(part.path).exists())
                                         "Đã gỡ tệp khỏi hồ sơ ABYSS; model gốc không bị ảnh hưởng."
                                     else "Đã gỡ tệp khỏi hồ sơ nhưng không xóa được bản lưu trên bộ nhớ."
+                                    if (part.active) {
+                                        message = "Đã gỡ component đang bật. Đang nạp lại model bằng file gốc..."
+                                        onReloadModel(modelId)
+                                    }
                                 }) { Text("Gỡ") }
                             }
                         }
