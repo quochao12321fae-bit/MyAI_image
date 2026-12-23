@@ -132,6 +132,7 @@ import com.example.modelcatalog.ModelTaskCapability
 import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.research.ResearchSynthesisResult
 import com.example.ui.components.MyAiMonogramBadge
+import com.example.ui.components.MyAiRgbProgressIndicator
 import com.example.ui.components.MyAiBrandWordmark
 import com.example.ui.components.MyAiLineIcon
 import com.example.ui.components.MyAiLineIconType
@@ -359,9 +360,8 @@ fun ChatScreen(
             }
         }
         if (isGenerating) {
-            LinearProgressIndicator(
-                color = myAiAccentColor(),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            MyAiRgbProgressIndicator(
+                progress = null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp)
@@ -1017,24 +1017,22 @@ private fun InstalledModelPicker(
     }
     val hasActiveLoaded = loaded != null
 
-    // MYAI_PICKER_CONTRAST_V3: explicit foreground colors for champagne-gold surfaces.
-    // The application theme may switch independently of the device's system theme.
-    val isDarkUi = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    // Picker and dropdown surfaces follow the selected application theme.
     val selectorBackground = if (hasActiveLoaded) {
-        if (isDarkUi) Color(0xFFF6F0E4) else Color(0xFFFFFDF8)
+        MaterialTheme.colorScheme.primaryContainer
     } else MaterialTheme.colorScheme.surfaceVariant
-    val selectorText = if (hasActiveLoaded) Color(0xFF1C1815)
+    val selectorText = if (hasActiveLoaded) MaterialTheme.colorScheme.onPrimaryContainer
         else MaterialTheme.colorScheme.onSurface
-    val selectorChevron = if (hasActiveLoaded) Color(0xFF5E4A2C)
+    val selectorChevron = if (hasActiveLoaded) MaterialTheme.colorScheme.onPrimaryContainer
         else MaterialTheme.colorScheme.onSurfaceVariant
-    val selectorBorder = if (hasActiveLoaded) Color(0xFFC7A15B)
+    val selectorBorder = if (hasActiveLoaded) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.outline
-    val dropdownBackground = if (isDarkUi) Color(0xFF171311) else Color(0xFFFFFFFF)
-    val dropdownBorder = if (isDarkUi) Color(0xFF30261C) else Color(0xFFE7D9BE)
-    val dropdownText = if (isDarkUi) Color(0xFFF4F0EA) else Color(0xFF191919)
-    val selectedBackground = if (isDarkUi) Color(0xFF2A2118) else Color(0xFFF7EDD8)
-    val selectedText = if (isDarkUi) Color(0xFFFFF8EF) else Color(0xFF1C1A17)
-    val selectedSecondary = if (isDarkUi) Color(0xFFD0A85F) else Color(0xFF715325)
+    val dropdownBackground = MaterialTheme.colorScheme.surface
+    val dropdownBorder = MaterialTheme.colorScheme.outline
+    val dropdownText = MaterialTheme.colorScheme.onSurface
+    val selectedBackground = MaterialTheme.colorScheme.primaryContainer
+    val selectedText = MaterialTheme.colorScheme.onPrimaryContainer
+    val selectedSecondary = MaterialTheme.colorScheme.onSurfaceVariant
 
     Box {
         Surface(
@@ -1062,8 +1060,8 @@ private fun InstalledModelPicker(
                         .clip(CircleShape)
                         .background(
                             when {
-                                loadingModelId != null -> Color(0xFFC7A15B)
-                                hasActiveLoaded -> Color(0xFF32885B)
+                                loadingModelId != null -> MaterialTheme.colorScheme.secondary
+                                hasActiveLoaded -> MaterialTheme.colorScheme.tertiary
                                 else -> MaterialTheme.colorScheme.outline
                             }
                         )
@@ -1543,14 +1541,11 @@ private fun ActiveGenerationProgressCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { progress.progressFraction.coerceIn(0f, 1f) },
-                color = myAiAccentColor(),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            MyAiRgbProgressIndicator(
+                progress = progress.progressFraction.coerceIn(0f, 1f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
