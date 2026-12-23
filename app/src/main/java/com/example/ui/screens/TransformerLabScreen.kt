@@ -79,7 +79,7 @@ fun TransformerLabScreen(
                     .onSuccess { part ->
                         parts = parts + (slot to part)
                         persistParts(context, targetModelId, parts)
-                        message = "Đã nhập " + part.fileName + ". Chưa áp dụng; hãy kiểm tra rồi chọn Áp dụng thay thế."
+                        message = "Đã nhập " + part.fileName + ". Chọn áp dụng để backend native thử nạp trực tiếp."
                     }
                     .onFailure { message = "Không thể nhập tệp: " + (it.message ?: "lỗi không xác định") }
             }
@@ -184,13 +184,13 @@ fun TransformerLabScreen(
                                             val updated = part.copy(active = true, integrityVerified = true)
                                             parts = parts + (spec.slot to updated)
                                             persistParts(context, selectedModel.id, parts)
-                                            message = "Đã đối chiếu cấu trúc và bật thay thế " + spec.slot.label +
-                                                ". Hãy nạp lại model để native backend xác minh khả năng chạy."
+                                            message = "Đã bật file thay thế " + spec.slot.label +
+                                                ". Đang yêu cầu nạp lại model; native backend sẽ trực tiếp thử chạy, không đối chiếu tensor với file gốc."
                                         }.onFailure {
-                                            message = "Từ chối áp dụng: " + (it.message ?: "không rõ nguyên nhân")
+                                            message = "Không thể bật file thay thế: " + (it.message ?: "không rõ nguyên nhân")
                                         }
                                     }
-                                }) { Text("Áp dụng thay thế") }
+                                }) { Text("Áp dụng & chạy thử") }
                             }
                             if (part?.active == true) {
                                 OutlinedButton(onClick = {
