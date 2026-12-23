@@ -141,6 +141,7 @@ import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
 import com.example.ui.components.myAiSwitchColors
 import com.example.ui.myaiString
+import com.example.ui.theme.myAiInputContainerColor
 import com.example.ui.theme.MyAiSurfaceWhite
 import com.example.ui.uiCopy
 import com.example.ui.theme.myAiAccentColor
@@ -720,11 +721,11 @@ fun ChatScreen(
                     }
                 }
 
-                // Composer Box (24dp radius, Pure White surface, 1dp warm/gold border)
+                // Composer uses the same Light/ Dark input surface token as other fields.
                 val hasDraft = draftPrompt.isNotBlank()
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = myAiInputContainerColor(),
                     border = BorderStroke(
                         width = 1.dp,
                         color = if (hasDraft) myAiAccentColor() else MaterialTheme.colorScheme.outline
