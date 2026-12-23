@@ -70,11 +70,11 @@ import com.example.ui.theme.myAiSidebarColor
 import com.example.viewmodel.MainDestination
 
 /**
- * Premium Minimal Left Drawer (White – Champagne Gold – Black).
+ * Neutral Minimal Left Drawer (White – Gray – Black).
  * Implements Section F of 01_FORM_THIET_KE_UI_UX_CHI_TIET_VI.md:
  * - Width min(320dp, 84% screen width)
  * - Header with MyAiMonogramBadge + "My AI" + 48dp Close button
- * - Primary CTA "Trò chuyện mới" with Champagne Gold tint (#F5EEDF) and 1dp #C6A365 border
+ * - Primary CTA uses a restrained neutral selected surface and theme-aware border
  * - Unified outline navigation rows ("Thư viện", "Mô hình AI") with active gold indicator
  * - Search box (#F4F2ED subtle fill, 12dp radius, 1dp border, clear button)
  * - Scrollable "Gần đây" list with active conversation highlight
@@ -203,7 +203,7 @@ fun MyAiMinimalDrawer(
 
             Spacer(Modifier.height(10.dp))
 
-            // 2. Primary Action: Trò chuyện mới (Champagne Gold Tint + 1dp Gold Border)
+            // 2. Primary Action: Trò chuyện mới (neutral selected surface and theme border)
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = myAiSelectedContainerColor(),
