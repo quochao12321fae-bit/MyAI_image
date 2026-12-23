@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "DitEngine.h"
@@ -24,15 +25,39 @@ std::string canonical_dit_lora_file(std::string file_name) {
                    return static_cast<char>(std::tolower(value));
                  });
 
-  const std::string extension = ".safetensors";
-  const std::string canonical = "nsfw_qwen_21.safetensors";
-  const auto is_alias = [](const std::string &name) {
+  static const std::unordered_set<std::string> curated_files = {
+      "q2.1_quality_lora.safetensors",
+      "q2.1_id_lora.safetensors",
+      "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+      "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+      "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+      "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors",
+      "chatrlabs-omni-lora-v0.2-bf16.safetensors",
+      "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+      "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors",
+      "nsfw_qwen_21.safetensors",
+      "tumblr_2.1_v3.safetensors",
+      "pussy_concepts_qwen_image_2.1.safetensors",
+      "femalenudityhelper_-_qwen_2.1.safetensors",
+      "genitalia-anatomy-2.1-v1.safetensors",
+      "qwen21_fullbody_pass2_fp16.safetensors",
+      "fullbody_pass2_fp16.safetensors",
+      "qwen21_fullbody.safetensors",
+      "qwen21_fullbody_pass2.safetensors",
+      "qwen-image-2.1-uncensored-lora.safetensors",
+      "qwen-image-2.1-turbo-manga-lora-v2.safetensors",
+      "tiny-london-v3.safetensors"
+  };
+  const std::string canonical_f23g = "nsfw_qwen_21.safetensors";
+  const auto is_f23g_alias = [](const std::string &name) {
     return name == "nsfw_qwen_lora.safetensors" ||
            name == "nsfw-qwen-lora.safetensors";
   };
-  if (file_name == canonical) return canonical;
-  if (is_alias(file_name)) return canonical;
+  if (file_name == canonical_f23g || is_f23g_alias(file_name))
+    return canonical_f23g;
+  if (curated_files.find(file_name) != curated_files.end()) return file_name;
 
+  const std::string extension = ".safetensors";
   if (file_name.size() > extension.size() &&
       file_name.compare(file_name.size() - extension.size(), extension.size(),
                         extension) == 0) {
@@ -46,8 +71,10 @@ std::string canonical_dit_lora_file(std::string file_name) {
       if (duplicate_index) {
         const std::string duplicate_base =
             file_name.substr(0, suffix) + extension;
-        if (duplicate_base == canonical || is_alias(duplicate_base))
-          return canonical;
+        if (duplicate_base == canonical_f23g || is_f23g_alias(duplicate_base))
+          return canonical_f23g;
+        if (curated_files.find(duplicate_base) != curated_files.end())
+          return duplicate_base;
       }
     }
   }
@@ -180,15 +207,18 @@ class PipelineDit : public Pipeline {
     // only one of the two distilled runtime adapters may be active.
     const bool hasOmniTurbo8 = std::any_of(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return selection.file_name == "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors";
+          return canonical_dit_lora_file(selection.file_name) ==
+                 "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors";
         });
     const bool hasOmniTurbo4 = std::any_of(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return selection.file_name == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors";
+          return canonical_dit_lora_file(selection.file_name) ==
+                 "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors";
         });
     const auto omniBase = std::find_if(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return selection.file_name == "chatrlabs-omni-lora-v0.2-bf16.safetensors";
+          return canonical_dit_lora_file(selection.file_name) ==
+                 "chatrlabs-omni-lora-v0.2-bf16.safetensors";
         });
     const bool hasOmniBase = omniBase != req.loras.end();
     const bool hasF23gLora = std::any_of(
