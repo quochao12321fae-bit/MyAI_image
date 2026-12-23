@@ -912,13 +912,11 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
             if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
-                val alreadyInstalled = adapters.map {
-                    DitLoraIdentity.canonicalFileName(it.fileName)
-                }.toSet()
+                val installedFileNames = adapters.map { it.fileName }
                 val selectedDownloadCount = catalogForModel.count {
                     it.downloadUrl != null &&
                         it.fileName in selectedCatalogFileNames &&
-                        DitLoraIdentity.canonicalFileName(it.fileName) !in alreadyInstalled
+                        !DitLoraIdentity.isInstalled(it.fileName, installedFileNames)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
@@ -998,7 +996,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                 color = MaterialTheme.colorScheme.primary
                             )
                             categoryItems.forEach { entry ->
-                                val isAlreadyInstalled = DitLoraIdentity.canonicalFileName(entry.fileName) in alreadyInstalled
+                                val isAlreadyInstalled = DitLoraIdentity.isInstalled(entry.fileName, installedFileNames)
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
