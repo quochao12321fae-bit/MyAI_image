@@ -13,11 +13,11 @@ android {
   compileSdk = 36 // Available on the MacBook; avoid requiring 36.1 minor platform
 
   defaultConfig {
-    applicationId = "com.aistudio.myai.npuxqk.next"
+    applicationId = "com.abyss.ai.studio"
     minSdk = 28 // Native Local Dream executable and DiT use Android API 28+
     targetSdk = 36
     versionCode = 1
-    versionName = "2.0.0"
+    versionName = "1.0.0"
 
     ndk { abiFilters += listOf("arm64-v8a") }
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
