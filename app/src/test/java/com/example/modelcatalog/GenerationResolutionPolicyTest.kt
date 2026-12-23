@@ -28,15 +28,28 @@ class GenerationResolutionPolicyTest {
     }
 
     @Test
-    fun nonDitModelsRemainRestrictedToTheirDeclaredPresets() {
+    fun nonDitEngineKeepsItsLegacy1024BoundWhilePromptValidationCanRequireCatalogPresets() {
         val sdLike = qwen.copy(
-            localDreamBackendType = "sd15cpu",
+            localDreamBackendType = "sdxlmnn",
             parameterSpec = qwen.parameterSpec.copy(
-                supportedResolutions = listOf(512 to 512, 768 to 1024, 1024 to 768)
+                supportedResolutions = listOf(1024 to 1024, 768 to 1024, 1024 to 768)
             )
         )
         assertFalse(GenerationResolutionPolicy.supportsCustomDimensions(sdLike))
-        assertNull(GenerationResolutionPolicy.validate(sdLike, 768, 1024))
-        assertNotNull(GenerationResolutionPolicy.validate(sdLike, 768, 768))
+        assertEquals(1024, GenerationResolutionPolicy.maxDimension(sdLike))
+
+        // A default size clamped by the app-wide 768px cap remains valid for the
+        // legacy engine path even though it is not one of the visible UI presets.
+        assertNull(GenerationResolutionPolicy.validate(sdLike, 768, 768))
+        assertNull(
+            GenerationResolutionPolicy.validate(
+                sdLike, 768, 1024, requireCatalogPreset = true
+            )
+        )
+        assertNotNull(
+            GenerationResolutionPolicy.validate(
+                sdLike, 768, 768, requireCatalogPreset = true
+            )
+        )
     }
 }

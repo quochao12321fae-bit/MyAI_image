@@ -22,11 +22,18 @@ object GenerationResolutionPolicy {
     fun supportsCustomDimensions(model: AiModelSpec): Boolean =
         model.localDreamBackendType in ditBackendTypes
 
-    fun maxDimension(model: AiModelSpec): Int =
-        model.parameterSpec.supportedResolutions
+    fun maxDimension(model: AiModelSpec): Int {
+        if (!supportsCustomDimensions(model)) {
+            // Preserve the existing LocalDream non-DiT engine bound. The catalog
+            // presets constrain the UI, but the runtime historically accepts
+            // aligned dimensions up to 1024px after the app-wide cap is applied.
+            return 1024
+        }
+        return model.parameterSpec.supportedResolutions
             .maxOfOrNull { (width, height) -> maxOf(width, height) }
             ?.coerceAtLeast(128)
-            ?: 1024
+            ?: 2048
+    }
 
     fun maxPixelCount(model: AiModelSpec): Long {
         val edge = maxDimension(model).toLong()
@@ -56,7 +63,12 @@ object GenerationResolutionPolicy {
     }
 
     /** Returns a user-facing validation error, or null when the size is accepted. */
-    fun validate(model: AiModelSpec, width: Int, height: Int): String? {
+    fun validate(
+        model: AiModelSpec,
+        width: Int,
+        height: Int,
+        requireCatalogPreset: Boolean = false
+    ): String? {
         val maxEdge = maxDimension(model)
         if (width < 128 || height < 128) {
             return "Chiều rộng và chiều cao tối thiểu là 128 px."
@@ -72,7 +84,7 @@ object GenerationResolutionPolicy {
             if (pixels > maxPixelCount(model)) {
                 return "Kích thước vượt ngân sách pixel tối đa của ${model.displayName}."
             }
-        } else if ((width to height) !in model.parameterSpec.supportedResolutions) {
+        } else if (requireCatalogPreset && (width to height) !in model.parameterSpec.supportedResolutions) {
             return "Model ${model.displayName} chỉ hỗ trợ các kích thước preset đã khai báo."
         }
         return null

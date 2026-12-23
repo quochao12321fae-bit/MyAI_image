@@ -1185,14 +1185,23 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
         val requestedWidth = parsed.width ?: cfg.width
         val requestedHeight = parsed.height ?: cfg.height
-        val isDit = model.localDreamBackendType in setOf("klein", "zimage", "qwen21", "krea2turbo")
         val resolutionRequested = parsed.width != null && parsed.height != null
         val effectiveCap = appSettings.value.maxResolutionCap
-        if (resolutionRequested && (requestedWidth > effectiveCap || requestedHeight > effectiveCap ||
-                requestedWidth % 8 != 0 || requestedHeight % 8 != 0 ||
-                (if (isDit) requestedWidth !in 512..2048 || requestedHeight !in 512..2048
-                 else (requestedWidth to requestedHeight) !in spec.supportedResolutions))) {
-            _statusBannerMessage.value = "Kích thước ${requestedWidth}×${requestedHeight} không được hỗ trợ với model/cấu hình hiện tại. Chọn kích thước ở Tùy chỉnh tạo ảnh hoặc đổi giới hạn trong Cài đặt."
+        val resolutionError = if (resolutionRequested) {
+            GenerationResolutionPolicy.validate(
+                model = model,
+                width = requestedWidth,
+                height = requestedHeight,
+                requireCatalogPreset = true
+            )
+        } else null
+        val exceedsAppCap = requestedWidth > effectiveCap || requestedHeight > effectiveCap
+        if (resolutionRequested && (exceedsAppCap || resolutionError != null)) {
+            _statusBannerMessage.value = if (exceedsAppCap) {
+                "Kích thước ${requestedWidth}×${requestedHeight} vượt giới hạn ứng dụng ${effectiveCap}px. Hãy tăng giới hạn trong Cài đặt."
+            } else {
+                resolutionError ?: "Kích thước ${requestedWidth}×${requestedHeight} không được hỗ trợ bởi model hiện tại."
+            }
             return false
         }
         if (parsed.hasParameters) {
