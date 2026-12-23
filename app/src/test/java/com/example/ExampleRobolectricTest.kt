@@ -147,9 +147,9 @@ class ExampleRobolectricTest {
         val serverPort = server.address.port
 
         server.createContext("/tokenize") { exchange ->
-            val resp = "{\"count\":3,\"max_length\":77}".toByteArray(Charsets.UTF_8)
-            exchange.sendResponseHeaders(200, resp.size.toLong())
-            exchange.responseBody.use { it.write(resp) }
+            val body = """{"count":3,"max_length":77}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
         }
 
         server.createContext("/generate") { exchange ->
@@ -375,9 +375,9 @@ class ExampleRobolectricTest {
             val rawRgb = ByteArray(width * height * 3) { index -> (index % 251).toByte() }
             val encoded = Base64.encodeToString(rawRgb, Base64.NO_WRAP)
             val sse = buildString {
-                append("data: {\\"type\\":\\"progress\\",\\"step\\":4,\\"total_steps\\":4}\\n\\n")
-                append("data: {\\"type\\":\\"complete\\",\\"image\\":\\"$encoded\\",\\"seed\\":$seed,\\"width\\":$width,\\"height\\":$height,\\"channels\\":3,\\"format\\":\\"raw\\"}\\n\\n")
-                append("data: {\\"type\\":\\"error\\",\\"message\\":\\"stale error after complete\\"}\\n\\n")
+                append("""data: {"type":"progress","step":4,"total_steps":4}""").append("\n\n")
+                append("""data: {"type":"complete","image":"$encoded","seed":$seed,"width":$width,"height":$height,"channels":3,"format":"raw"}""").append("\n\n")
+                append("""data: {"type":"error","message":"stale error after complete"}""").append("\n\n")
             }.toByteArray(Charsets.UTF_8)
             exchange.responseHeaders.add("Content-Type", "text/event-stream; charset=utf-8")
             exchange.sendResponseHeaders(200, sse.size.toLong())
