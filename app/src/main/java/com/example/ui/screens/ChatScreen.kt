@@ -976,7 +976,6 @@ fun ChatScreen(
  * Header Model Picker Pill.
  * Displays ONLY verified installed models; never fabricates a loaded model session.
  */
-@Composable
 private fun alignResolutionToEight(value: Double): Int =
     (((value / 8.0) + 0.5).toInt() * 8).coerceAtLeast(128)
 
@@ -992,6 +991,7 @@ private fun resolutionOrientation(width: Int, height: Int): String = when {
     else -> "Ngang"
 }
 
+@Composable
 private fun InstalledModelPicker(
     models: List<ModelEvaluationResult>,
     loadedModelId: String?,
