@@ -544,35 +544,46 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
     }
 
     fun downloadSelectedCatalogEntries() {
-        val selectedEntries = DIT_LORA_CATALOG.filter {
+        val selectedCatalogEntries = DIT_LORA_CATALOG.filter {
             it.modelIds.contains(modelId) &&
                 it.downloadUrl != null &&
-                it.fileName in selectedCatalogFileNames &&
-                adapters.none { loaded ->
-                    com.example.datalocal.DitLoraIdentity.canonicalFileName(loaded.fileName) ==
-                        com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName)
-                }
+                it.fileName in selectedCatalogFileNames
         }
-        if (selectedEntries.isEmpty()) {
+        if (selectedCatalogEntries.isEmpty()) {
             status = "Chọn ít nhất một LoRA có liên kết tải trực tiếp."
             return
         }
         scope.launch {
             busy = true
-            status = "Đang chuẩn bị tải ${selectedEntries.size} LoRA…"
+            status = "Đang kiểm tra thư viện LoRA trên thiết bị…"
             val completed = mutableListOf<String>()
+            val completedIdentities = mutableSetOf<String>()
             val failures = mutableListOf<String>()
             try {
+                // Do not trust the Composable's cached list when deciding whether
+                // a download is needed. Another screen/repository may have changed it.
+                adapters = withContext(Dispatchers.IO) { repository.list() }
+                val installedIdentities = adapters.map {
+                    DitLoraIdentity.canonicalFileName(it.fileName)
+                }.toSet()
+                val selectedEntries = selectedCatalogEntries.filterNot {
+                    DitLoraIdentity.canonicalFileName(it.fileName) in installedIdentities
+                }
+                if (selectedEntries.isEmpty()) {
+                    selectedCatalogFileNames = selectedCatalogFileNames - selectedCatalogEntries.map { it.fileName }.toSet()
+                    status = "Các LoRA đã chọn đã có sẵn trong thư viện. Danh sách đã được làm mới."
+                    return@launch
+                }
+
+                status = "Đang tải ${selectedEntries.size} LoRA…"
                 val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
                 val turboFiles = setOf(
                     "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
                     "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
                 )
-                var omniBaseReady = adapters.any {
-                    com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) == omniBaseFile
-                }
+                var omniBaseReady = omniBaseFile in installedIdentities
                 for (entry in selectedEntries) {
-                    val entryIdentity = com.example.datalocal.DitLoraIdentity.canonicalFileName(entry.fileName)
+                    val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
                     if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
                         entryIdentity in turboFiles && !omniBaseReady) {
                         failures += "${entry.title}: bỏ qua vì Omni v0.2 main chưa tải/xác minh thành công."
@@ -580,39 +591,45 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     }
                     val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
                     var lastFailure: Exception? = null
-                    var downloaded = false
-                    candidateUrls.forEach { url ->
-                        if (!downloaded) {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
-                                    repository.downloadFromUrl(
-                                        url,
-                                        entry.fileName,
-                                        entry.initialStrength,
-                                        expectedSha256 = entry.sha256
-                                    ) { bytes, total ->
-                                        progressFlow.value = DitLoraDownloadProgress(entry.fileName, bytes, total)
-                                    }
+                    var savedFileName: String? = null
+                    for (url in candidateUrls) {
+                        if (savedFileName != null) break
+                        try {
+                            savedFileName = withContext(Dispatchers.IO) {
+                                progressFlow.value = DitLoraDownloadProgress(entry.fileName, 0L, -1L)
+                                repository.downloadFromUrl(
+                                    url,
+                                    entry.fileName,
+                                    entry.initialStrength,
+                                    expectedSha256 = entry.sha256
+                                ) { bytes, total ->
+                                    progressFlow.value = DitLoraDownloadProgress(entry.fileName, bytes, total)
                                 }
-                                downloaded = true
-                            } catch (error: Exception) {
-                                lastFailure = error
                             }
+                        } catch (error: Exception) {
+                            lastFailure = error
                         }
                     }
-                    if (downloaded) {
-                        completed += entry.fileName
+                    if (savedFileName != null) {
+                        completed += savedFileName
+                        completedIdentities += DitLoraIdentity.canonicalFileName(savedFileName)
                         if (entryIdentity == omniBaseFile) omniBaseReady = true
                     } else {
                         failures += "${entry.title}: ${lastFailure?.message ?: "Tất cả mirror đều lỗi"}"
                     }
                 }
+
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
-                selectedCatalogFileNames = selectedCatalogFileNames - completed.toSet()
+                selectedCatalogFileNames = selectedCatalogFileNames.filterNot {
+                    DitLoraIdentity.canonicalFileName(it) in completedIdentities
+                }.toSet()
                 status = buildString {
-                    if (completed.isNotEmpty()) append("Đã tải " + completed.size + " LoRA. Mọi adapter mới vẫn OFF mặc định; kiểm tra tương thích và bật từng adapter thủ công sau khi xem hướng dẫn của nó.")
+                    if (completed.isNotEmpty()) {
+                        append("Đã tải, xác minh và lưu vào thư viện: ")
+                        append(completed.joinToString())
+                        append(". LoRA mới vẫn OFF; hãy chọn/bật trong danh sách adapter bên dưới hoặc ở màn tạo ảnh.")
+                    }
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
                         append("Tải thất bại: ")
@@ -621,7 +638,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
                 Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                status = error.message ?: "Không thể cập nhật thư viện LoRA."
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } finally {
+                runCatching {
+                    adapters = withContext(Dispatchers.IO) { repository.list() }
+                    useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
+                }
                 progressFlow.value = null
                 busy = false
             }
@@ -630,87 +654,105 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
 
     fun downloadOneCatalogEntry(entry: DitLoraCatalogEntry) {
         if (entry.downloadUrl == null || entry.fileName.isBlank()) return
-        val installedNames = adapters.map {
-            com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName)
-        }.toSet()
-        val entryIdentity = com.example.datalocal.DitLoraIdentity.canonicalFileName(entry.fileName)
-        if (entryIdentity in installedNames) {
-            status = "LoRA này đã được tải."
-            return
-        }
-
-        // On the original RaymondJ Q4 checkpoint, ChatR Labs Turbo is distilled
-        // from Omni v0.2. Download the main Omni adapter first, then the selected
-        // Turbo companion. The merged Omni checkpoint needs only the Turbo file.
-        val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-        val turboFiles = setOf(
-            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-        )
-        val requiredNames = if (
-            modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-            entryIdentity in turboFiles
-        ) setOf(omniBaseFile, entry.fileName) else setOf(entry.fileName)
-        val entriesToDownload = DIT_LORA_CATALOG.filter {
-            com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) in requiredNames &&
-                it.downloadUrl != null &&
-                com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) !in installedNames &&
-                modelId in it.modelIds
-        }
-        if (entriesToDownload.map { it.fileName }.toSet() != requiredNames - installedNames) {
-            status = "Thiếu cấu hình tải cho thành phần LoRA bắt buộc. Không tải Turbo riêng lẻ."
-            return
-        }
-
         scope.launch {
             busy = true
             val completed = mutableListOf<String>()
+            val completedIdentities = mutableSetOf<String>()
             val failures = mutableListOf<String>()
-            status = if (entriesToDownload.size > 1) {
-                "Đang tải Omni v0.2 và Turbo companion…"
-            } else {
-                "Đang tải ${entry.title}…"
-            }
             try {
+                // Refresh from disk before checking dependencies or preventing duplicates.
+                adapters = withContext(Dispatchers.IO) { repository.list() }
+                val installedIdentities = adapters.map {
+                    DitLoraIdentity.canonicalFileName(it.fileName)
+                }.toSet()
+                val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
+                if (entryIdentity in installedIdentities) {
+                    status = "LoRA này đã được tải và đang có trong thư viện. Danh sách đã được làm mới."
+                    return@launch
+                }
+
+                // On the original RaymondJ Q4 checkpoint, ChatR Labs Turbo is distilled
+                // from Omni v0.2. Download the main Omni adapter first, then the selected
+                // Turbo companion. The merged Omni checkpoint needs only the Turbo file.
+                val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+                val turboFiles = setOf(
+                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+                )
+                val requiredIdentities = if (
+                    modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
+                    entryIdentity in turboFiles
+                ) setOf(omniBaseFile, entryIdentity) else setOf(entryIdentity)
+                val catalogEntries = DIT_LORA_CATALOG.filter {
+                    DitLoraIdentity.canonicalFileName(it.fileName) in requiredIdentities &&
+                        it.downloadUrl != null &&
+                        modelId in it.modelIds
+                }
+                val availableIdentities = catalogEntries.map {
+                    DitLoraIdentity.canonicalFileName(it.fileName)
+                }.toSet()
+                val missingCatalogItems = requiredIdentities - installedIdentities - availableIdentities
+                if (missingCatalogItems.isNotEmpty()) {
+                    status = "Thiếu cấu hình tải cho thành phần LoRA bắt buộc: ${missingCatalogItems.joinToString()}. Không tải riêng Turbo."
+                    return@launch
+                }
+                val entriesToDownload = catalogEntries.filterNot {
+                    DitLoraIdentity.canonicalFileName(it.fileName) in installedIdentities
+                }
+                if (entriesToDownload.isEmpty()) {
+                    status = "Các thành phần LoRA đã có sẵn. Danh sách đã được làm mới."
+                    return@launch
+                }
+
+                status = if (entriesToDownload.size > 1) {
+                    "Đang tải Omni v0.2 và Turbo companion…"
+                } else {
+                    "Đang tải ${entry.title}…"
+                }
+
                 // Catalog order places Omni main before both Turbo variants.
                 for (selected in entriesToDownload) {
                     val candidateUrls = listOfNotNull(selected.downloadUrl) + selected.fallbackDownloadUrls
-                    var downloaded = false
+                    var savedFileName: String? = null
                     var lastFailure: Exception? = null
-                    candidateUrls.forEach { url ->
-                        if (!downloaded) {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    progressFlow.value = DitLoraDownloadProgress(selected.fileName, 0L, -1L)
-                                    repository.downloadFromUrl(
-                                        url,
-                                        selected.fileName,
-                                        selected.initialStrength,
-                                        expectedSha256 = selected.sha256
-                                    ) { bytes, total ->
-                                        progressFlow.value = DitLoraDownloadProgress(selected.fileName, bytes, total)
-                                    }
+                    for (url in candidateUrls) {
+                        if (savedFileName != null) break
+                        try {
+                            savedFileName = withContext(Dispatchers.IO) {
+                                progressFlow.value = DitLoraDownloadProgress(selected.fileName, 0L, -1L)
+                                repository.downloadFromUrl(
+                                    url,
+                                    selected.fileName,
+                                    selected.initialStrength,
+                                    expectedSha256 = selected.sha256
+                                ) { bytes, total ->
+                                    progressFlow.value = DitLoraDownloadProgress(selected.fileName, bytes, total)
                                 }
-                                downloaded = true
-                            } catch (error: Exception) {
-                                lastFailure = error
                             }
+                        } catch (error: Exception) {
+                            lastFailure = error
                         }
                     }
-                    if (downloaded) completed += selected.fileName
-                    else {
+                    if (savedFileName != null) {
+                        completed += savedFileName
+                        completedIdentities += DitLoraIdentity.canonicalFileName(savedFileName)
+                    } else {
                         failures += "${selected.title}: ${lastFailure?.message ?: "Tất cả nguồn tải đều lỗi"}"
                         // Do not proceed to a Turbo companion if its base adapter failed.
-                        if (selected.fileName == omniBaseFile) break
+                        if (DitLoraIdentity.canonicalFileName(selected.fileName) == omniBaseFile) break
                     }
                 }
 
                 adapters = withContext(Dispatchers.IO) { repository.list() }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
+                selectedCatalogFileNames = selectedCatalogFileNames.filterNot {
+                    DitLoraIdentity.canonicalFileName(it) in completedIdentities
+                }.toSet()
                 status = buildString {
                     if (completed.isNotEmpty()) {
-                        append("Đã tải và kiểm tra: ").append(completed.joinToString())
-                        append(". Tất cả adapter mới vẫn OFF; hãy bật master switch và chọn cấu hình sau khi kiểm tra tương thích.")
+                        append("Đã tải, xác minh và lưu vào thư viện: ")
+                        append(completed.joinToString())
+                        append(". Adapter mới vẫn OFF; chọn/bật trong danh sách bên dưới hoặc ở màn tạo ảnh.")
                     }
                     if (failures.isNotEmpty()) {
                         if (isNotEmpty()) append(" ")
@@ -719,7 +761,14 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     if (isEmpty()) append("Không có LoRA nào được tải.")
                 }
                 Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                status = error.message ?: "Không thể tải LoRA."
+                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
             } finally {
+                runCatching {
+                    adapters = withContext(Dispatchers.IO) { repository.list() }
+                    useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
+                }
                 progressFlow.value = null
                 busy = false
             }
