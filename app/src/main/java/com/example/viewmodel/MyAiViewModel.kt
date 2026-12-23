@@ -672,8 +672,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             _statusBannerMessage.value = "Đang có tác vụ khác. Hãy thử chuyển model khi tác vụ kết thúc."
             return
         }
-        if (_loadedSession.value?.modelId == modelId) {
-            _statusBannerMessage.value = "${spec.displayName} đang hoạt động."
+        if (_loadedSession.value?.modelId == modelId &&
+            engineOrchestrator.synthesizer.isCurrentSessionUsingSelectedProfile(
+                spec,
+                File(downloadManager.modelsRootDir, spec.id)
+            )
+        ) {
+            _statusBannerMessage.value = "${spec.displayName} đang hoạt động với component profile hiện tại."
             return
         }
         // Acquire the visible busy state synchronously, before creating a coroutine.
