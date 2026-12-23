@@ -60,9 +60,9 @@ fun MyAiFeatureStatusScreen(
                 subtitle = if (scheduled) {
                     uiCopy(
                         language,
-                        "My AI chưa có bộ lập lịch. Những tác vụ chưa được lưu hoặc chạy tự động.",
-                        "My AI does not have a scheduler. No task has been scheduled automatically.",
-                        "My AI 尚无任务调度功能，尚未自动安排任务。"
+                        "ABYSS chưa có bộ lập lịch. Những tác vụ chưa được lưu hoặc chạy tự động.",
+                        "ABYSS does not have a scheduler. No task has been scheduled automatically.",
+                        "ABYSS 尚无任务调度功能，尚未自动安排任务。"
                     )
                 } else {
                     uiCopy(
