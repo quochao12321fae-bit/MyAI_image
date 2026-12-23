@@ -225,9 +225,12 @@ internal fun parseNativeLoraTensorStats(
                 if (leaf != fileName) return@mapNotNull null
                 val count = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                 val names = match.groupValues[2].split(" | ").map { it.trim() }.filter { it.isNotEmpty() }
-                entry.timestampMs to (count to names)
+                entry to (count to names)
             }
-            .maxByOrNull { it.first }
+            .maxWithOrNull(
+                compareBy<Pair<DiagnosticLogEntry, Pair<Int, List<String>>>> { it.first.timestampMs }
+                    .thenBy { it.first.sequence }
+            )
             ?.second
             ?: (0 to emptyList())
 
@@ -242,9 +245,12 @@ internal fun parseNativeLoraTensorStats(
                 val count = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                 val denominator = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
                 if (count < 0 || denominator < 0 || count > denominator) return@mapNotNull null
-                entry.timestampMs to (count to denominator)
+                entry to (count to denominator)
             }
-            .maxByOrNull { it.first }
+            .maxWithOrNull(
+                compareBy<Pair<DiagnosticLogEntry, Pair<Int, Int>>> { it.first.timestampMs }
+                    .thenBy { it.first.sequence }
+            )
             ?.second
 
     val applied = matchingStats(appliedPattern) ?: return null

@@ -165,6 +165,31 @@ class NativeLoraTensorDiagnosticsTest {
     }
 
     @Test
+    fun `latest native sequence wins when tensor logs share a timestamp`() {
+        val report = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    sequence = 1L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(20 / 20) LoRA tensors have been applied, lora_file_path = /models/adapter.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    sequence = 2L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(16 / 20) LoRA tensors have been applied, lora_file_path = /models/adapter.safetensors"
+                )
+            ),
+            "adapter.safetensors"
+        )
+        assertEquals(16, report?.appliedTensorCount)
+        assertEquals("partially_applied", report?.status)
+    }
+
+    @Test
     fun `native evidence cursor isolates the current generation`() {
         EngineDiagnosticLogger.clear()
         try {
