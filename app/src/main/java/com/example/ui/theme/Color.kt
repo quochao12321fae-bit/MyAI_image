@@ -2,24 +2,27 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ============================================================================
-// MY AI — PREMIUM MINIMAL DESIGN TOKENS (WHITE – CHAMPAGNE GOLD – BLACK)
-// Synced with 03_DESIGN_TOKENS_MYAI.json
-// ============================================================================
+// MY AI neutral design system — white / gray / black.
+// The public token names are retained where existing modules reference them;
+// legacy "gold" names now resolve to neutral gray compatibility values.
 
-// Light Mode Core Tokens (Default)
-val MyAiBackgroundIvory = Color(0xFFFAF9F6)
+val MyAiBackgroundIvory = Color(0xFFFFFFFF)
 val MyAiSurfaceWhite = Color(0xFFFFFFFF)
-val MyAiSurfaceSubtle = Color(0xFFF4F2ED)
-val MyAiTextPrimary = Color(0xFF191919)
-val MyAiTextSecondary = Color(0xFF66645F)
-val MyAiTextMuted = Color(0xFF89867F)
-val MyAiChampagneGold = Color(0xFFC6A365)
-val MyAiGoldDeep = Color(0xFF715325)
-val MyAiGoldTint = Color(0xFFF5EEDF)
-val MyAiBorderWarm = Color(0xFFE8E5DE)
+val MyAiSurfaceSubtle = Color(0xFFF7F7F8)
+val MyAiLightSidebar = Color(0xFFF9F9FA)
+val MyAiTextPrimary = Color(0xFF202123)
+val MyAiTextSecondary = Color(0xFF343541)
+val MyAiTextMuted = Color(0xFF8E8E93)
 
-// Semantic Status Tokens
+// Neutral aliases retained for source compatibility; theme-aware UI should use
+// myAiAccentColor(), myAiSelectedContainerColor() and colorScheme.onSurface.
+val MyAiChampagneGold = Color(0xFF555555)
+val MyAiGoldDeep = Color(0xFF343541)
+val MyAiGoldTint = Color(0xFFF0F0F0)
+val MyAiBorderWarm = Color(0xFFE5E5E5)
+
+// Semantic status colors remain distinct so success, warning and error are
+// still recognizable against the neutral application surfaces.
 val MyAiSuccessGreen = Color(0xFF237653)
 val MyAiSuccess = MyAiSuccessGreen
 val MyAiSuccessTint = Color(0xFFEAF5EF)
@@ -29,25 +32,26 @@ val MyAiWarningTint = Color(0xFFFBF3E4)
 val MyAiErrorRed = Color(0xFFB64040)
 val MyAiError = MyAiErrorRed
 val MyAiErrorTint = Color(0xFFFBECEC)
-val MyAiScrim = Color(0x591A1918)
+val MyAiScrim = Color(0x59000000)
 
-// Dark Mode Tokens (Obsidian – Champagne Gold – Warm Ivory)
-val MyAiDarkBackground = Color(0xFF121211)
-val MyAiDarkSurface = Color(0xFF1A1918)
-val MyAiDarkSurfaceVariant = Color(0xFF24221F)
-val MyAiDarkPrimary = Color(0xFFF5F3EE)
-val MyAiDarkSecondary = Color(0xFFC6A365)
-val MyAiDarkOutline = Color(0xFF33302B)
-val MyAiDarkOnSurface = Color(0xFFF5F3EE)
-val MyAiDarkOnSurfaceVariant = Color(0xFFA8A39A)
-val MyAiDarkGoldTint = Color(0xFF2B251B)
+// Dark mode palette follows the supplied specification.
+val MyAiDarkBackground = Color(0xFF212121)
+val MyAiDarkSurface = Color(0xFF2B2B2B)
+val MyAiDarkSurfaceVariant = Color(0xFF303030)
+val MyAiDarkSidebar = Color(0xFF171717)
+val MyAiDarkPrimary = Color(0xFFFFFFFF)
+val MyAiDarkSecondary = Color(0xFFD1D1D1)
+val MyAiDarkOutline = Color(0xFF404040)
+val MyAiDarkOnSurface = Color(0xFFECECEC)
+val MyAiDarkOnSurfaceVariant = Color(0xFFA0A0A0)
+val MyAiDarkGoldTint = Color(0xFF383838)
 
-// Backward-compatible aliases mapped to the Premium Minimal palette
+// Backward-compatible aliases.
 val MyAiLightBackground = MyAiBackgroundIvory
 val MyAiLightSurface = MyAiSurfaceWhite
 val MyAiLightSurfaceVariant = MyAiSurfaceSubtle
 val MyAiLightPrimary = MyAiTextPrimary
-val MyAiLightSecondary = MyAiGoldDeep
+val MyAiLightSecondary = MyAiTextSecondary
 val MyAiLightOutline = MyAiBorderWarm
 val MyAiLightOnSurface = MyAiTextPrimary
 val MyAiLightOnSurfaceVariant = MyAiTextSecondary
