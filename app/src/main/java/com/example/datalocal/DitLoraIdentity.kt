@@ -1,11 +1,11 @@
 package com.example.datalocal
 
 /**
- * Stable identity for curated adapters whose download filenames differ from
- * the canonical name used by MyAI's model rules and native runtime.
+ * Stable identity for curated adapters whose download/import filename may gain
+ * a duplicate suffix. Model rules must use this identity, while the actual
+ * filename remains unchanged for storage and native file loading.
  *
- * Only known F23G aliases are recognized; arbitrary Qwen filenames are not
- * promoted to a compatible adapter based on a naming guess.
+ * Unknown filenames are never promoted from a naming guess.
  */
 internal object DitLoraIdentity {
     const val F23G_FILE = "nsfw_qwen_21.safetensors"
@@ -16,15 +16,63 @@ internal object DitLoraIdentity {
         "nsfw-qwen-lora.safetensors"
     )
 
-    fun canonicalF23gFileName(fileName: String): String? {
+    /**
+     * Names used by model compatibility, dependency, mutual-exclusion and
+     * sampling rules. Keep this registry in sync with the Qwen LoRA catalog.
+     */
+    private val curatedFiles = setOf(
+        "q2.1_quality_lora.safetensors",
+        "q2.1_id_lora.safetensors",
+        "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
+        "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
+        "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
+        "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors",
+        "qwen2.1_anime_consistency.safetensors",
+        "qwen2.1_anything2realcharacters.safetensors",
+        "filmstills_qwen21.safetensors",
+        "nicegirls_v2_qwen21.safetensors",
+        "2anime-qwenimage2.1.safetensors",
+        "genshintcg_style_st4000.safetensors",
+        "zzz_style_v1.7_4000.safetensors",
+        "chatrlabs-omni-lora-v0.2-bf16.safetensors",
+        "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+        "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors",
+        "genitalia-anatomy-2.1-v1.safetensors",
+        "femalenudityhelper_-_qwen_2.1.safetensors",
+        "pussy_concepts_qwen_image_2.1.safetensors",
+        "qwen21_fullbody_pass2_fp16.safetensors",
+        "fullbody_pass2_fp16.safetensors",
+        "qwen21_fullbody.safetensors",
+        "qwen21_fullbody_pass2.safetensors",
+        "tumblr_2.1_v3.safetensors",
+        "qwen-image-2.1-uncensored-lora.safetensors",
+        "qwen-image-2.1-turbo-manga-lora-v2.safetensors",
+        "tiny-london-v3.safetensors"
+    )
+
+    /**
+     * Returns a lower-case stable identity for curated names (including
+     * duplicate imports such as name_1.safetensors). Unrecognized names are
+     * returned as lower-case leaves and are not assigned a curated identity.
+     */
+    fun canonicalFileName(fileName: String): String {
         val leaf = fileName.substringAfterLast('/').substringAfterLast('\\')
             .lowercase(java.util.Locale.ROOT)
         if (leaf in f23gAliases) return F23G_FILE
+        if (leaf in curatedFiles) return leaf
 
-        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
+        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\\.safetensors$""")
             .matchEntire(leaf)?.groupValues?.get(1)?.plus(".safetensors")
-        return if (duplicateBase != null && duplicateBase in f23gAliases) F23G_FILE else null
+        return when {
+            duplicateBase in f23gAliases -> F23G_FILE
+            duplicateBase in curatedFiles -> duplicateBase!!
+            else -> leaf
+        }
     }
 
-    fun isF23g(fileName: String): Boolean = canonicalF23gFileName(fileName) != null
+    fun canonicalF23gFileName(fileName: String): String? =
+        canonicalFileName(fileName).takeIf { it == F23G_FILE }
+
+    fun isF23g(fileName: String): Boolean =
+        canonicalF23gFileName(fileName) != null
 }
