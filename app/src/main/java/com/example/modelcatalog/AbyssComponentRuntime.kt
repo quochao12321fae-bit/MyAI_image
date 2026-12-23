@@ -23,20 +23,29 @@ object AbyssComponentRuntime {
     private const val PREFS = "abyss_component_profiles"
     private const val MAX_HEADER = 64L * 1024L * 1024L
 
-    fun activateImportedComponent(context: Context, model: AiModelSpec, slot: ModelComponentSlot): Result<Unit> =
-        runCatching {
-            val target = ModelComponentCatalog.targetFileName(model, slot)
-                ?: error("Thành phần " + slot.label + " không có file runtime trong model này.")
-            val item = readItem(context, model.id, slot) ?: error("Chưa có tệp nhập cho " + slot.label + ".")
-            val source = verifySource(context, model.id, item)
-            require(source.extension.equals(File(target).extension, true)) {
-                "Sai định dạng cho " + slot.label + ": cần ." + File(target).extension +
-                    ", nhận ." + source.extension + "."
-            }
-            validateFile(source, target)
-            item.put("active", true)
-            saveItem(context, model.id, slot, item)
+    fun activateImportedComponent(
+        context: Context,
+        model: AiModelSpec,
+        baseModelDir: File,
+        slot: ModelComponentSlot
+    ): Result<Unit> = runCatching {
+        val target = ModelComponentCatalog.targetFileName(model, slot)
+            ?: error("Thành phần " + slot.label + " không có file runtime trong model này.")
+        require(baseModelDir.isDirectory) {
+            "Không tìm thấy thư mục model nền để đối chiếu: " + baseModelDir.absolutePath
         }
+        val original = File(baseModelDir, target)
+        require(original.isFile) { "Thiếu file component gốc " + target + " để so sánh." }
+        val item = readItem(context, model.id, slot) ?: error("Chưa có tệp nhập cho " + slot.label + ".")
+        val source = verifySource(context, model.id, item)
+        require(source.extension.equals(File(target).extension, true)) {
+            "Sai định dạng cho " + slot.label + ": cần ." + File(target).extension +
+                ", nhận ." + source.extension + "."
+        }
+        validateAgainstBase(source, original, model, slot)
+        item.put("active", true)
+        saveItem(context, model.id, slot, item)
+    }
 
     /**
      * Computes the selected overlay path from stored hashes without reading
