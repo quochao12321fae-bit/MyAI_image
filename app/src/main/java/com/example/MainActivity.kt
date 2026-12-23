@@ -382,6 +382,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                                 )
 
                                 MainDestination.COMPONENTS -> TransformerLabScreen(
+                                    modelsRootDir = viewModel.downloadManager.modelsRootDir,
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onGoBack = { viewModel.navigateTo(MainDestination.CHAT) }
                                 )
