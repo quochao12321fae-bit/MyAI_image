@@ -274,6 +274,7 @@ enum class LocalDreamConnectionMode(val label: String) {
 data class ActiveLocalDreamBackendSession(
     val modelId: String,
     val modelDir: File,
+    val baseModelDir: File = modelDir,
     val backendTypeFlag: String,
     val connectionMode: LocalDreamConnectionMode,
     val endpointPort: Int,
@@ -576,6 +577,7 @@ class LocalDreamImageSynthesizer(
                     val session = ActiveLocalDreamBackendSession(
                         modelId = model.id,
                         modelDir = runtimeModelDir,
+                        baseModelDir = localModelDir,
                         backendTypeFlag = model.localDreamBackendType,
                         connectionMode = LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS,
                         endpointPort = port,
@@ -1258,9 +1260,12 @@ class LocalDreamImageSynthesizer(
         var persistedOutput: GenerationOutput? = null
         var generationStage = "gửi yêu cầu tới Local Dream"
         var lastSseEvent = "none"
+        var lastBackendError: String? = null
         var httpStatus = -1
+        var nativeGenerateRequestStarted = false
         try {
             val bodyBytes = payload.toString().toByteArray(Charsets.UTF_8)
+            nativeGenerateRequestStarted = true
             conn.outputStream.use { out ->
                 out.write(bodyBytes)
                 out.flush()
@@ -1348,6 +1353,7 @@ class LocalDreamImageSynthesizer(
                         "error" -> {
                             lastSseEvent = "error"
                             val backendErr = event.optString("message", "Lỗi không xác định từ Local Dream Backend.")
+                            lastBackendError = backendErr
                             throw IllegalStateException(backendErr)
                         }
                     }
@@ -1619,6 +1625,47 @@ class LocalDreamImageSynthesizer(
                     engineDiagnosticLog = committed.engineDiagnosticLog + " | POST_SAVE_WARNING=${error.javaClass.simpleName}"
                 )
             } else {
+                val usesComponentOverlay = runCatching {
+                    session.modelDir.canonicalFile != session.baseModelDir.canonicalFile
+                }.getOrDefault(false)
+                val nativeRejectedOverlay = usesComponentOverlay &&
+                    session.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
+                    nativeGenerateRequestStarted &&
+                    error !is kotlinx.coroutines.CancellationException &&
+                    (lastSseEvent == "error" || error is java.io.EOFException ||
+                        embeddedProcess?.isAlive == false || httpStatus >= 500)
+
+                if (nativeRejectedOverlay) {
+                    val detail = lastBackendError ?: error.message ?: error.javaClass.simpleName
+                    val stopped = stopEmbeddedProcess()
+                    appContext?.let { AbyssComponentRuntime.deactivateAll(it, session.modelId) }
+                    val restored = if (stopped.isSuccess) {
+                        startOrVerifyBackendSession(
+                            model = request.model,
+                            localModelDir = session.baseModelDir,
+                            selectedBackend = session.activeBackend
+                        )
+                    } else {
+                        Result.failure(stopped.exceptionOrNull()
+                            ?: IllegalStateException("Không giải phóng được tiến trình thử component."))
+                    }
+                    val failureMessage = buildString {
+                        append("Component thay thế không chạy được khi native backend thực thi: ")
+                        append(session.modelDir.name)
+                        append(". Nguyên nhân gốc: ")
+                        append(detail)
+                        append(". ABYSS đã tắt toàn bộ component override; file model gốc không bị sửa.")
+                        if (restored.isSuccess) {
+                            append(" Đã nạp lại model gốc thành công.")
+                        } else {
+                            append(" Không thể nạp lại model gốc: ")
+                            append(restored.exceptionOrNull()?.message ?: "không rõ nguyên nhân")
+                        }
+                    }
+                    EngineDiagnosticLogger.error("AbyssComponent", failureMessage)
+                    throw IllegalStateException(failureMessage, error)
+                }
+
                 if (loraSnapshot.isNotEmpty()) {
                     val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
                     val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
