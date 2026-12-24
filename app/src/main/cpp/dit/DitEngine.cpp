@@ -201,6 +201,17 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   gen.sample_params.sample_steps = params->steps;
   gen.sample_params.guidance.txt_cfg = params->cfg_scale;
   gen.sample_params.guidance.distilled_guidance = params->guidance;
+  if (std::isnan(params->flow_shift) ||
+      (std::isfinite(params->flow_shift) && params->flow_shift <= 0.0f)) {
+    ctx->last_error = "invalid flow shift";
+    return false;
+  }
+  gen.sample_params.flow_shift = params->flow_shift;
+  if (g_log_cb && std::isfinite(params->flow_shift)) {
+    const std::string flow_log =
+        "[MyAI-FlowShift] explicit=" + std::to_string(params->flow_shift);
+    g_log_cb(SD_LOG_INFO, flow_log.c_str(), g_log_user_data);
+  }
 
   std::vector<float> custom_sigmas;
   if (params->custom_sigma_count < 0 || params->custom_sigma_count > 64 ||
