@@ -319,6 +319,12 @@ class PipelineDit : public Pipeline {
     if (hasOmniV01Turbo8 && hasOmniV01Turbo4) {
       throw std::invalid_argument("Select either the 8-step or 4-step Omni v0.1 Turbo adapter, not both");
     }
+    // The published v0.1 editing workflow uses clean reference images. Masked
+    // inpainting is a different schedule and is not covered by the Turbo card.
+    if (hasOmniV01Turbo && req.img2img && req.has_mask) {
+      throw std::invalid_argument(
+          "Omni v0.1 Turbo supports clean-reference editing, not inpaint masks");
+    }
 
     if ((hasOmniTurbo8 || hasOmniTurbo4) &&
         std::any_of(req.loras.begin(), req.loras.end(), [](const auto &selection) {
@@ -525,7 +531,19 @@ class PipelineDit : public Pipeline {
         hasOmniV02Recipe ? "simple" :
         (req.noise_scheduler.empty() ? nullptr : req.noise_scheduler.c_str());
     params.scheduler = effective_noise_scheduler;
-    // Omni Turbo 8/4-step adapters use ER-SDE + Simple noise scheduling.
+    QNN_INFO("[MyAI-OmniRecipe] model=%s; v01_base=%d; v01_turbo8=%d; v01_turbo4=%d; "
+             "v02_base=%d; v02_turbo8=%d; v02_turbo4=%d; steps=%d; cfg=%.3f; sampler=%s; noise_scheduler=%s; flow_shift=%.6f; lora_count=%d",
+             model_dir_name_.c_str(), hasOmniV01Base ? 1 : 0,
+             hasOmniV01Turbo8 ? 1 : 0, hasOmniV01Turbo4 ? 1 : 0,
+             hasOmniBase ? 1 : 0, hasOmniTurbo8 ? 1 : 0, hasOmniTurbo4 ? 1 : 0,
+             params.steps, params.cfg_scale, params.sample_method,
+             effective_noise_scheduler ? effective_noise_scheduler : "model-default",
+             params.flow_shift, params.lora_count);
+    for (const auto &selection : req.loras) {
+      QNN_INFO("[MyAI-OmniLoRA] file=%s; strength=%.3f",
+               selection.file_name.c_str(), selection.weight);
+    }
+    // Omni Turbo 8/4-step adapters use their version-specific schedule.
     // Leave custom_sigmas unset so the native Qwen scheduler computes the
     // adapter's default schedule. The stock Qwen Image 2.1 Turbo checkpoint
     // below keeps its own explicit Euler sigma table.
