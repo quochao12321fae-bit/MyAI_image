@@ -288,4 +288,120 @@ class DitSamplingRecipeTest {
         )
     }
 
+    @Test
+    fun `Omni v0_1 Base keeps the 35 step FlowMatch Euler default`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 20,
+            requestedCfg = 2.0f,
+            requestedSampler = "dpm",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasOmniV01BaseLora = true
+        )
+        assertEquals(35, recipe.steps)
+        assertEquals(5.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `Omni v0_1 Turbo 8 step overrides stale UI step CFG and sampler values`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 20,
+            requestedCfg = 5.0f,
+            requestedSampler = "er_sde",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasOmniV01BaseLora = true,
+            hasOmniV01Turbo8 = true
+        )
+        assertEquals(8, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `Omni v0_1 Turbo 4 step uses matching FlowMatch default without v0_2 Simple`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1",
+            requestedSteps = 35,
+            requestedCfg = 5.0f,
+            requestedSampler = "er_sde",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasOmniV01BaseLora = true,
+            hasOmniV01Turbo4 = true
+        )
+        assertEquals(4, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `Omni v0_1 Turbo cannot run without its matching Base adapter`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1",
+                requestedSteps = 20,
+                requestedCfg = 5.0f,
+                requestedSampler = "euler",
+                hasOmniTurbo8 = false,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = false,
+                hasOmniV01Turbo8 = true
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "Turbo v0.1 cần bật Omni v0.1 Base strength 1.0; không thể ghép với Omni v0.2.",
+            error?.message
+        )
+    }
+
+    @Test
+    fun `Omni v0_1 rejects a merged Omni checkpoint because its base is not v0_1`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1_omni",
+                requestedSteps = 20,
+                requestedCfg = 5.0f,
+                requestedSampler = "euler",
+                hasOmniTurbo8 = false,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = false,
+                hasOmniV01BaseLora = true
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "Omni v0.1 và Turbo v0.1 chỉ được công bố cho Qwen Image 2.1 Base gốc.",
+            error?.message
+        )
+    }
+
+    @Test
+    fun `Omni versions cannot be cross-composed`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1",
+                requestedSteps = 20,
+                requestedCfg = 5.0f,
+                requestedSampler = "euler",
+                hasOmniTurbo8 = false,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = true,
+                hasOmniV01BaseLora = true
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "Không được trộn Omni v0.1 với Omni v0.2; hãy chọn các adapter cùng một phiên bản.",
+            error?.message
+        )
+    }
+
 }
