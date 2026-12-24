@@ -238,6 +238,42 @@ private val DIT_LORA_CATALOG = listOf(
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
+        title = "ChatR Labs Uncensored Omni v0.1 Base",
+        moderationLabel = "Omni v0.1 · Base companion · strength 1.0",
+        fileName = "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+        fileInfo = "671 MB · BF16 / PEFT · rank 128 · strength 1.0",
+        description = "Bản Omni gốc v0.1 dành cho Qwen Image 2.1 Base. Dùng độc lập ở 35 steps / CFG 5.0, hoặc làm nền cùng đúng một Turbo v0.1 8/4-step. Workflow upstream fuse Omni v0.1 vào trọng số Base trước khi nạp Turbo. MyAI hiện ghép hai adapter trong runtime native để tránh sửa vĩnh viễn checkpoint; cách này cần kiểm tra số tensor và ảnh A/B trên thiết bị, chưa được gọi là đã xác minh.",
+        downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors",
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "ChatR Labs Omni v0.1 Turbo 8-step",
+        moderationLabel = "Omni v0.1 · Turbo 8 bước · CFG 1.0",
+        fileName = "chatrlabs-omni-turbo-8step-fp32.safetensors",
+        fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 8 steps / CFG 1",
+        description = "Turbo v0.1 8-step phải dùng cùng Omni v0.1 Base strength 1.0 trên Qwen Image 2.1 Base. Recipe công bố: 8 steps, CFG 1.0, FlowMatchEuler mặc định với shift_terminal=None; không dùng sampler ER-SDE + Simple của v0.2. T2I và image editing đều được nguồn công bố, nhưng ghép runtime native của MyAI vẫn cần tensor coverage và ảnh A/B.",
+        downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors",
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
+        title = "ChatR Labs Omni v0.1 Turbo 4-step",
+        moderationLabel = "Omni v0.1 · Turbo 4 bước · CFG 1.0",
+        fileName = "chatrlabs-omni-turbo-4step-fp32.safetensors",
+        fileInfo = "671 MB · FP32 / PEFT · strength 1.0 · 4 steps / CFG 1",
+        description = "Turbo v0.1 4-step phải dùng cùng Omni v0.1 Base strength 1.0 trên Qwen Image 2.1 Base. Recipe công bố: 4 steps, CFG 1.0, FlowMatchEuler mặc định với shift_terminal=None; không dùng sampler ER-SDE + Simple của v0.2. T2I và image editing đều được nguồn công bố, nhưng ghép runtime native của MyAI vẫn cần tensor coverage và ảnh A/B.",
+        downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-4step-fp32.safetensors",
+        infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
+        initialStrength = 1.0f,
+        modelIds = setOf("qwen_image_2_1")
+    ),
+    DitLoraCatalogEntry(
+        category = "Không kiểm duyệt",
         title = "ChatR Labs Uncensored Omni v0.2 base adapter",
         moderationLabel = "Omni v0.2 · merge/compose companion · strength 1.0",
         fileName = "chatrlabs-omni-lora-v0.2-bf16.safetensors",
