@@ -17,6 +17,25 @@
 #include "Pipeline.hpp"
 
 namespace {
+// ChatR Labs Omni v0.2 ComfyUI workflows use ModelSamplingFlux with
+// max_shift=0.6935483870967742, base_shift=0.5, and the ComfyUI sequence
+// length width*height/(8*8*2*2). Keep this resolution-dependent instead of
+// inheriting stable-diffusion.cpp's generic Qwen default shift of 3.0.
+float qwen_omni_v02_flow_shift(int width, int height) {
+  if (width <= 0 || height <= 0)
+    throw std::invalid_argument("Omni v0.2 needs a positive output resolution");
+  constexpr double kMaxShift = 0.6935483870967742;
+  constexpr double kBaseShift = 0.5;
+  constexpr double kBaseSequenceLength = 256.0;
+  constexpr double kMaxSequenceLength = 4096.0;
+  const double sequenceLength =
+      static_cast<double>(width) * static_cast<double>(height) / 256.0;
+  const double slope =
+      (kMaxShift - kBaseShift) / (kMaxSequenceLength - kBaseSequenceLength);
+  const double intercept = kBaseShift - slope * kBaseSequenceLength;
+  return static_cast<float>(sequenceLength * slope + intercept);
+}
+
 std::string canonical_dit_lora_file(std::string file_name) {
   const auto separator = file_name.find_last_of("/\\");
   if (separator != std::string::npos) file_name = file_name.substr(separator + 1);
@@ -269,15 +288,12 @@ class PipelineDit : public Pipeline {
         throw std::invalid_argument(
             "Select either the 8-step or 4-step Omni Turbo adapter, not both");
       }
-      // The published Turbo editing workflows use the full distilled schedule
-      // with clean reference conditioning. A masked/partial-denoise latent path
-      // truncates the effective number of sampling intervals and is not the
-      // documented 4/8-step recipe; fail explicitly instead of silently
-      // claiming that the Turbo schedule was honored.
-      if (req.img2img &&
-          (req.has_mask || req.denoise_strength < 0.9999f)) {
+      // The official v0.2 I2I workflows encode clean reference images and
+      // start a fresh latent, preserving the complete distilled 4/8-step schedule.
+      // A mask changes that recipe and is not covered by the published workflow.
+      if (req.img2img && req.has_mask) {
         throw std::invalid_argument(
-            "Omni v0.2 Turbo editing requires full-strength reference editing (denoise 1.0) without an inpaint mask; partial denoise changes the distilled 4/8-step schedule");
+            "Omni v0.2 Turbo supports clean-reference editing, not inpaint masks");
       }
       if ((model_dir_name_ == "qwen_image_2_1" ||
            model_dir_name_ == "qwen_image_2_1_uncensored_gguf") && !hasOmniBase) {
@@ -320,9 +336,17 @@ class PipelineDit : public Pipeline {
     // and the complete schedule runs.
     const bool native_edit =
         isNativeEditModel() && (!req.reference_images.empty() || req.img2img);
+    const bool hasOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4;
+    // Omni Turbo must follow the clean-reference workflow: do not also seed a
+    // partially denoised init latent just because the generic UI strength is 0.65.
+    const float effective_denoise_strength =
+        hasOmniTurbo && req.img2img && !req.has_mask ? 1.0f : req.denoise_strength;
+    if (hasOmniTurbo && req.img2img && effective_denoise_strength != req.denoise_strength) {
+      QNN_INFO("Omni v0.2 Turbo I2I: clean-reference mode; full 4/8-step schedule retained (UI edit strength ignored).");
+    }
     const bool edit_from_base =
         native_edit && req.img2img &&
-        (req.has_mask || req.denoise_strength < 1.0f);
+        (req.has_mask || effective_denoise_strength < 1.0f);
     std::vector<const uint8_t *> reference_ptrs;
     std::vector<int> reference_widths;
     std::vector<int> reference_heights;
@@ -377,6 +401,17 @@ class PipelineDit : public Pipeline {
     }
 
     dit_gen_params params{};
+    params.flow_shift = std::numeric_limits<float>::infinity();
+    const bool useOmniV02Shift =
+        model_dir_name_ == "qwen_image_2_1_omni" ||
+        hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4;
+    if (useOmniV02Shift) {
+      params.flow_shift = qwen_omni_v02_flow_shift(req.width, req.height);
+      const double sequenceLength =
+          static_cast<double>(req.width) * static_cast<double>(req.height) / 256.0;
+      QNN_INFO("[MyAI-FlowShift] Omni v0.2; resolution=%dx%d; sequence=%.1f; shift=%.8f",
+               req.width, req.height, sequenceLength, params.flow_shift);
+    }
     params.lora_paths = lora_path_ptrs.empty() ? nullptr : lora_path_ptrs.data();
     params.lora_weights = lora_weights.empty() ? nullptr : lora_weights.data();
     params.lora_count = static_cast<int>(lora_path_ptrs.size());
@@ -447,7 +482,7 @@ class PipelineDit : public Pipeline {
       params.custom_sigma_count =
           static_cast<int>(sizeof(kQwenTurboSigmas) / sizeof(kQwenTurboSigmas[0]));
     }
-    params.denoise_strength = req.denoise_strength;
+    params.denoise_strength = effective_denoise_strength;
     if ((!native_edit || edit_from_base) && !init_rgb.empty()) {
       params.init_image_rgb = init_rgb.data();
       params.init_width = req.width;
