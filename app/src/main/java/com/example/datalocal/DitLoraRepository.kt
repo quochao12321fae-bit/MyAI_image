@@ -1317,7 +1317,7 @@ class DitLoraRepository(
         )
         rootModules[module]?.let { return normalizeQwenPeftModule(it) }
 
-        val match = Regex("""^transformer_blocks_(\\d+)_(.+)$""")
+        val match = Regex("""^transformer_blocks_(\d+)_(.+)$""")
             .matchEntire(module)
             ?: throw IOException(
                 "Namespace Kohya không thuộc Qwen Image 2.1 hoặc chưa được ánh xạ: " + original
