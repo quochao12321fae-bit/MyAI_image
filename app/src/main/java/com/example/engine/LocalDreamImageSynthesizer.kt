@@ -978,12 +978,19 @@ class LocalDreamImageSynthesizer(
             "qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
         val hasOmniTurbo8 = supportsChatRLabsOmniTurbo &&
-            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" in activeDitLoraNames
+            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors") in activeDitLoraNames
         val hasOmniTurbo4 = supportsChatRLabsOmniTurbo &&
-            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors" in activeDitLoraNames
+            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors") in activeDitLoraNames
         val hasOmniBaseLora = request.model.id in setOf(
             "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
-        ) && "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeDitLoraNames
+        ) && DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V02_BASE) in activeDitLoraNames
+        val isRawQwenBase = request.model.id == "qwen_image_2_1"
+        val hasOmniV01BaseLora = isRawQwenBase &&
+            DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_BASE) in activeDitLoraNames
+        val hasOmniV01Turbo8 = isRawQwenBase &&
+            DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_TURBO_8) in activeDitLoraNames
+        val hasOmniV01Turbo4 = isRawQwenBase &&
+            DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_TURBO_4) in activeDitLoraNames
         val recipe = resolveDitSamplingRecipe(
             modelId = request.model.id,
             requestedSteps = request.steps,
@@ -992,7 +999,10 @@ class LocalDreamImageSynthesizer(
             hasOmniTurbo8 = hasOmniTurbo8,
             hasOmniTurbo4 = hasOmniTurbo4,
             hasOmniBaseLora = hasOmniBaseLora,
-            hasF23gLora = hasF23gLora
+            hasF23gLora = hasF23gLora,
+            hasOmniV01BaseLora = hasOmniV01BaseLora,
+            hasOmniV01Turbo8 = hasOmniV01Turbo8,
+            hasOmniV01Turbo4 = hasOmniV01Turbo4
         )
         val totalSteps = recipe.steps
         val cfgScale = recipe.cfg
@@ -1004,7 +1014,8 @@ class LocalDreamImageSynthesizer(
             "DitRecipe",
             "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
                 "sampler=$sampleMethod; noise_scheduler=${noiseScheduler ?: "default"}; " +
-                "omni_base=$hasOmniBaseLora; turbo8=$hasOmniTurbo8; turbo4=$hasOmniTurbo4; f23g=$hasF23gLora"
+                "omni_v01_base=$hasOmniV01BaseLora; omni_v01_turbo8=$hasOmniV01Turbo8; omni_v01_turbo4=$hasOmniV01Turbo4; " +
+                "omni_v02_base=$hasOmniBaseLora; omni_v02_turbo8=$hasOmniTurbo8; omni_v02_turbo4=$hasOmniTurbo4; f23g=$hasF23gLora"
         )
         val effectiveNegativePrompt = when {
             (isNewQwenUncensoredModel || hasOmniBaseLora) &&
