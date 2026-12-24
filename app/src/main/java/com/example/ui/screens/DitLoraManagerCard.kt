@@ -566,21 +566,42 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 val installedIdentities = adapters.map {
                     DitLoraIdentity.canonicalFileName(it.fileName)
                 }.toSet()
-                val selectedEntries = selectedCatalogEntries.filterNot {
-                    DitLoraIdentity.canonicalFileName(it.fileName) in installedIdentities
-                }
-                if (selectedEntries.isEmpty()) {
-                    selectedCatalogFileNames = selectedCatalogFileNames - selectedCatalogEntries.map { it.fileName }.toSet()
-                    status = "Các LoRA đã chọn đã có sẵn trong thư viện. Danh sách đã được làm mới."
-                    return@launch
-                }
-
-                status = "Đang tải ${selectedEntries.size} LoRA…"
                 val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
                 val turboFiles = setOf(
                     "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
                     "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
                 )
+                val isRawQwenCheckpoint = modelId in setOf(
+                    "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
+                )
+                val selectedTurboNeedsBase = isRawQwenCheckpoint &&
+                    selectedCatalogEntries.any {
+                        DitLoraIdentity.canonicalFileName(it.fileName) in turboFiles
+                    }
+                // A selected Turbo remains a dependency request even when that
+                // Turbo file is already installed. This lets bulk download repair
+                // a missing Omni Base companion instead of incorrectly returning
+                // "everything is already installed".
+                val expandedEntries = if (selectedTurboNeedsBase) {
+                    DIT_LORA_CATALOG.filter {
+                        DitLoraIdentity.canonicalFileName(it.fileName) == omniBaseFile &&
+                            modelId in it.modelIds && it.downloadUrl != null
+                    } + selectedCatalogEntries
+                } else {
+                    selectedCatalogEntries
+                }
+                val selectedEntries = expandedEntries
+                    .distinctBy { DitLoraIdentity.canonicalFileName(it.fileName) }
+                    .filterNot {
+                        DitLoraIdentity.canonicalFileName(it.fileName) in installedIdentities
+                    }
+                if (selectedEntries.isEmpty()) {
+                    selectedCatalogFileNames = selectedCatalogFileNames - selectedCatalogEntries.map { it.fileName }.toSet()
+                    status = "Các LoRA và thành phần phụ thuộc đã có sẵn trong thư viện. Danh sách đã được làm mới."
+                    return@launch
+                }
+
+                status = "Đang tải/xác minh ${selectedEntries.size} thành phần LoRA…"
                 var omniBaseReady = omniBaseFile in installedIdentities
                 for (entry in selectedEntries) {
                     val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
@@ -1003,6 +1024,22 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                             )
                             categoryItems.forEach { entry ->
                                 val isAlreadyInstalled = DitLoraIdentity.isInstalled(entry.fileName, installedFileNames)
+                                val omniTurboChoices = setOf(
+                                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+                                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+                                )
+                                val isRawQwenCheckpoint = modelId in setOf(
+                                    "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
+                                )
+                                val needsOmniBaseRecovery = isRawQwenCheckpoint &&
+                                    DitLoraIdentity.canonicalFileName(entry.fileName) in omniTurboChoices &&
+                                    isAlreadyInstalled &&
+                                    !DitLoraIdentity.isInstalled(
+                                        "chatrlabs-omni-lora-v0.2-bf16.safetensors",
+                                        installedFileNames
+                                    )
+                                val canDownloadOrRepair = !busy &&
+                                    (!isAlreadyInstalled || needsOmniBaseRecovery)
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1030,7 +1067,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                                         else -> selectedCatalogFileNames - entry.fileName
                                                     }
                                                 },
-                                                enabled = !busy && !isAlreadyInstalled
+                                                enabled = canDownloadOrRepair
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
@@ -1067,11 +1104,12 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                     if (entry.downloadUrl != null) {
                                         OutlinedButton(
                                             onClick = { downloadOneCatalogEntry(entry) },
-                                            enabled = !busy && !isAlreadyInstalled,
+                                            enabled = canDownloadOrRepair,
                                             modifier = Modifier.align(Alignment.End)
                                         ) {
                                             Text(
                                                 when {
+                                                    needsOmniBaseRecovery -> "Tải bổ sung Omni Base"
                                                     isAlreadyInstalled -> "Đã tải"
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
                                                     entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
