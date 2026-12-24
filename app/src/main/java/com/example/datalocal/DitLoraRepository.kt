@@ -109,8 +109,16 @@ class DitLoraRepository(
                 val needsOmniCompanion = isRawOmniBaseModel &&
                     fileIdentity in turboFiles &&
                     omniBaseFile !in installedNames
-                val omniBaseSelected = saved.optJSONObject(omniBaseFile)
-                    ?.optBoolean("enabled", false) == true
+                // Settings are keyed by the physical filename, while dependency
+                // identity is canonical. Resolve the selected companion by
+                // canonical identity so duplicate-safe names (_1, _2, …) work.
+                val omniBaseSelected = loraDir.listFiles().orEmpty().any { candidate ->
+                    candidate.isFile &&
+                        isInsideLoraDirectory(candidate) &&
+                        candidate.extension.equals("safetensors", ignoreCase = true) &&
+                        DitLoraIdentity.canonicalFileName(candidate.name) == omniBaseFile &&
+                        saved.optJSONObject(candidate.name)?.optBoolean("enabled", false) == true
+                }
                 val hasUnselectedOmniCompanion = isRawOmniBaseModel &&
                     fileIdentity in turboFiles &&
                     omniBaseFile in installedNames &&
