@@ -583,7 +583,7 @@ fun SettingsScreen(
                             val modelMaxDimension = selectedModel?.spec?.let(GenerationResolutionPolicy::maxDimension) ?: 1024
                             val caps = when {
                                 selectedBackendType == "sd15npu" -> listOf(512)
-                                selectedBackendType == "sdxl" -> listOf(1024)
+                                selectedBackendType in setOf("sdxl", "sdxlmnn") -> listOf(1024)
                                 selectedDitModel != null -> listOf(512, 768, 1024, 1536, 2048)
                                 else -> listOf(512, 768, 1024)
                             }.filter { it <= modelMaxDimension }
