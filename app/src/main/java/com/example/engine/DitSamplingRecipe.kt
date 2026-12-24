@@ -20,10 +20,22 @@ internal fun resolveDitSamplingRecipe(
     hasOmniTurbo8: Boolean,
     hasOmniTurbo4: Boolean,
     hasOmniBaseLora: Boolean,
-    hasF23gLora: Boolean = false
+    hasF23gLora: Boolean = false,
+    hasOmniV01BaseLora: Boolean = false,
+    hasOmniV01Turbo8: Boolean = false,
+    hasOmniV01Turbo4: Boolean = false
 ): DitSamplingRecipe {
-    require(!(hasOmniTurbo8 && hasOmniTurbo4)) {
-        "Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước."
+    val usesV01 = hasOmniV01BaseLora || hasOmniV01Turbo8 || hasOmniV01Turbo4
+    val usesV02 = hasOmniBaseLora || hasOmniTurbo8 || hasOmniTurbo4
+    require(!(usesV01 && usesV02)) {
+        "Không được trộn Omni v0.1 với Omni v0.2; hãy chọn các adapter cùng một phiên bản."
+    }
+    require(!hasF23gLora || !(usesV01 || usesV02)) {
+        "F23G có recipe riêng, không ghép với Omni v0.1/v0.2."
+    }
+    require(!(hasOmniTurbo8 && hasOmniTurbo4) &&
+        !(hasOmniV01Turbo8 && hasOmniV01Turbo4)) {
+        "Chỉ chọn một Turbo LoRA trong cùng phiên bản: 8 bước hoặc 4 bước."
     }
     require(!hasF23gLora || modelId == "qwen_image_2_1") {
         "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác."
@@ -33,27 +45,45 @@ internal fun resolveDitSamplingRecipe(
     }
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
+    val isMergedOmniCheckpoint = modelId == "qwen_image_2_1_omni"
     val isUncensoredCheckpoint = modelId in setOf(
         "qwen_image_2_1_omni",
         "qwen_image_2_1_uncensored_gguf"
     )
-    val usesOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4
-
     val isRawQwenBase = modelId in setOf(
         "qwen_image_2_1",
         "qwen_image_2_1_uncensored_gguf"
     )
-    val supportsOmniTurbo = isRawQwenBase || modelId == "qwen_image_2_1_omni"
-    require(!usesOmniTurbo || supportsOmniTurbo) {
-        "ChatR Labs Omni Turbo 8/4-step chỉ hỗ trợ Qwen Image 2.1 Base, Omni đã merge hoặc Uncensored GGUF."
+    val usesOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4 ||
+        hasOmniV01Turbo8 || hasOmniV01Turbo4
+    val usesOmniV01Turbo = hasOmniV01Turbo8 || hasOmniV01Turbo4
+
+    require(!usesV01 || modelId == "qwen_image_2_1") {
+        "Omni v0.1 và Turbo v0.1 chỉ được công bố cho Qwen Image 2.1 Base gốc."
     }
-    require(!usesOmniTurbo || !isRawQwenBase || hasOmniBaseLora) {
+    require(!hasOmniV01BaseLora || modelId == "qwen_image_2_1") {
+        "Omni v0.1 Base chỉ áp dụng lên Qwen Image 2.1 Base gốc."
+    }
+    require(!usesOmniV01Turbo || hasOmniV01BaseLora) {
+        "Turbo v0.1 cần Omni v0.1 Base cùng phiên bản."
+    }
+    require(!hasOmniTurbo8 && !hasOmniTurbo4 || !usesOmniV01Turbo) {
+        "Không được ghép Turbo v0.1 với Turbo v0.2."
+    }
+
+    val supportsOmniV02Turbo = isRawQwenBase || isMergedOmniCheckpoint
+    require(!(hasOmniTurbo8 || hasOmniTurbo4) || supportsOmniV02Turbo) {
+        "ChatR Labs Omni v0.2 Turbo 8/4-step chỉ hỗ trợ Qwen Image 2.1 Base, Omni đã merge hoặc Uncensored GGUF."
+    }
+    require(!(hasOmniTurbo8 || hasOmniTurbo4) || !isRawQwenBase || hasOmniBaseLora) {
         "Qwen Image 2.1 Base/Uncensored GGUF cần Omni v0.2 Base trước Turbo 8/4-step."
     }
     require(!hasOmniBaseLora || isRawQwenBase) {
         "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base hoặc Uncensored GGUF chưa merge."
     }
-    val usesOmni35StepRecipe = modelId == "qwen_image_2_1_omni" || hasOmniBaseLora
+    require(!isMergedOmniCheckpoint || !hasOmniBaseLora) {
+        "Checkpoint Omni đã chứa Omni v0.2; không nạp adapter Base lần hai."
+    }
 
     // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.
     // Keep the user's higher step count; raise only requests below the minimum.
@@ -66,21 +96,26 @@ internal fun resolveDitSamplingRecipe(
         )
     }
 
+    val usesOmniV02Turbo = hasOmniTurbo8 || hasOmniTurbo4
+    val usesOmniV02Recipe = hasOmniBaseLora || usesOmniV02Turbo || isUncensoredCheckpoint
+    val usesOmniV01BaseRecipe = hasOmniV01BaseLora
+    val usesOmniV02BaseRecipe = hasOmniBaseLora || isMergedOmniCheckpoint
+
     val steps = when {
         isStockQwenTurbo -> 8
-        hasOmniTurbo8 -> 8
-        hasOmniTurbo4 -> 4
-        usesOmni35StepRecipe -> 35
+        hasOmniV01Turbo8 || hasOmniTurbo8 -> 8
+        hasOmniV01Turbo4 || hasOmniTurbo4 -> 4
+        usesOmniV01BaseRecipe || usesOmniV02BaseRecipe -> 35
         else -> requestedSteps.coerceIn(1, 50)
     }
     val cfg = when {
         isStockQwenTurbo || usesOmniTurbo -> 1.0f
-        usesOmni35StepRecipe -> 5.0f
+        usesOmniV01BaseRecipe || usesOmniV02BaseRecipe -> 5.0f
         else -> requestedCfg.coerceIn(1.0f, 20.0f)
     }
     val sampler = when {
-        isStockQwenTurbo -> "euler"
-        usesOmniTurbo || usesOmni35StepRecipe -> "er_sde"
+        isStockQwenTurbo || usesV01 -> "euler"
+        usesV02 || isUncensoredCheckpoint -> "er_sde"
         else -> when (requestedSampler.trim().lowercase()) {
             "er_sde", "ersde" -> "er_sde"
             "dpm++ 2m karras", "dpm_karras", "dpmpp_2m_karras" -> "dpm_karras"
@@ -95,7 +130,14 @@ internal fun resolveDitSamplingRecipe(
             else -> "dpm"
         }
     }
-    // ChatR Labs Omni v0.2 adapters use Simple, unlike F23G's Beta scheduler.
-    val noiseScheduler = if (isUncensoredCheckpoint || hasOmniBaseLora || usesOmniTurbo) "simple" else null
+
+    // v0.1 Turbo uses the Qwen FlowMatchEuler pipeline's default schedule with
+    // shift_terminal=None. Do not replace it with v0.2's ER-SDE + Simple recipe.
+    val noiseScheduler = when {
+        usesV01BaseRecipe || usesOmniV01Turbo -> null
+        isStockQwenTurbo -> null
+        usesOmniV02Recipe -> "simple"
+        else -> null
+    }
     return DitSamplingRecipe(steps, cfg, sampler, noiseScheduler)
 }
