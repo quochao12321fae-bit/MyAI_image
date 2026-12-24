@@ -1235,10 +1235,12 @@ class DitLoraRepository(
             }
         }
 
+        // Some published adapters legitimately bundle PEFT and native factors
+        // in one Safetensors checkpoint. Normalize both namespaces into one output;
+        // never reject a valid hybrid or silently discard either representation.
+        val normalized = JSONObject()
+        if (metadata != null) normalized.put("__metadata__", metadata)
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
-                throw IOException("Một file LoRA không được trộn tensor PEFT và native trong cùng checkpoint.")
-            }
             if (modelDir.name !in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_turbo",
                     "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
@@ -1251,8 +1253,6 @@ class DitLoraRepository(
             if (peftAlpha.keys.any { !peftA.containsKey(it) }) {
                 throw IOException("Tensor alpha không khớp với cặp lora_A/lora_B.")
             }
-            val normalized = JSONObject()
-            if (metadata != null) normalized.put("__metadata__", metadata)
             peftA.forEach { (base, downTensor) ->
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
@@ -1265,7 +1265,7 @@ class DitLoraRepository(
                 val downName = "lora." + module + ".weight.lora_down"
                 val upName = "lora." + module + ".weight.lora_up"
                 if (normalized.has(downName) || normalized.has(upName)) {
-                    throw IOException("Tên tensor LoRA bị trùng sau chuẩn hóa.")
+                    throw IOException("Tên tensor PEFT bị trùng sau chuẩn hóa: " + base)
                 }
                 normalized.put(downName, downTensor)
                 normalized.put(upName, upTensor)
@@ -1278,9 +1278,9 @@ class DitLoraRepository(
             if (!hasSameTensorKeys(header, normalized)) {
                 rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
             }
-            return
         }
 
+        if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
         if (nativeDown.isEmpty() || nativeDown.keys != nativeUp.keys) {
             val missingUp = nativeDown.keys - nativeUp.keys
             val missingDown = nativeUp.keys - nativeDown.keys
@@ -1294,8 +1294,6 @@ class DitLoraRepository(
                     detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
             )
         }
-        val normalized = JSONObject()
-        if (metadata != null) normalized.put("__metadata__", metadata)
         val nativeAuxiliaryBases = mutableMapOf<String, MutableSet<String>>()
         auxiliary.forEach { (name, tensor) ->
             val kind = when {
@@ -1322,7 +1320,7 @@ class DitLoraRepository(
             }
             normalized.put("lora." + base + "." + kind, tensor)
         }
-        peftAlpha.forEach { (storedBase, tensor) ->
+        peftAlpha.filterKeys { it !in peftA.keys }.forEach { (storedBase, tensor) ->
             // Kohya/SD-style Qwen keys commonly store the scalar as
             // lora_unet_transformer_blocks_0_attn_to_k.alpha, while the paired
             // factors are named lora_unet_transformer_blocks_0_attn_to_k.
@@ -1349,13 +1347,21 @@ class DitLoraRepository(
             if (nativeAuxiliaryBases.getOrPut(base) { mutableSetOf() }.contains("scale")) {
                 throw IOException("Một module LoRA không được chứa đồng thời alpha và scale: " + base)
             }
-            normalized.put("lora." + base + ".alpha", tensor)
+            val alphaName = "lora." + base + ".alpha"
+            if (normalized.has(alphaName)) throw IOException("Tensor alpha bị trùng sau chuẩn hóa: " + base)
+            normalized.put(alphaName, tensor)
         }
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
-            normalized.put("lora." + base + ".lora_down", downTensor)
-            normalized.put("lora." + base + ".lora_up", upTensor)
+            val downName = "lora." + base + ".lora_down"
+            val upName = "lora." + base + ".lora_up"
+            if (normalized.has(downName) || normalized.has(upName)) {
+                throw IOException("Tensor native bị trùng sau chuẩn hóa: " + base)
+            }
+            normalized.put(downName, downTensor)
+            normalized.put(upName, upTensor)
+        }
         }
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
