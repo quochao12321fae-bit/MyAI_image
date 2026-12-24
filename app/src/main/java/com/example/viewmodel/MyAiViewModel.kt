@@ -1499,6 +1499,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val resCheck = engine.checkDeviceResources(hw, spec)
+            resCheck.warningMessage?.let { warning ->
+                EngineDiagnosticLogger.warn("GeneratePipeline", "RESOURCE_WARNING: $warning")
+                _statusBannerMessage.value = warning
+            }
             if (!resCheck.hasEnoughRam) {
                 val ramErr = resCheck.blockingErrorMessage ?: "Không đủ bộ nhớ RAM."
                 EngineDiagnosticLogger.error("GeneratePipeline", ramErr)
