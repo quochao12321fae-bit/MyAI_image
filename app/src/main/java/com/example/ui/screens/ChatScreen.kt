@@ -1041,6 +1041,7 @@ private fun InstalledModelPicker(
         else MaterialTheme.colorScheme.onSurfaceVariant
     val selectorBorder = if (hasActiveLoaded) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.outline
+    val context = LocalContext.current
     val rgbAnimationEnabled = remember(context) {
         runCatching {
             Settings.Global.getFloat(
@@ -1722,7 +1723,16 @@ private fun ActiveGenerationProgressCard(
             "正在准备图像引擎…"
         )
         rawStage.contains("Local Dream", ignoreCase = true) -> rawStage
-            .replace(Regex("(?i)Local Dream( Backend)?( \\(127\\.0\\.0\\.1:\\d+\\))?"), "bộ máy tạo ảnh")
+            .replace(
+                Regex("(?i)Local Dream( Backend)?( \\(127\\.0\\.0\\.1:\\d+\\))?"),
+                uiCopy(language, "bộ máy tạo ảnh", "image engine", "图像引擎")
+            )
+        Regex("(?i).*Step\\d+/\\d+.*").matches(rawStage) -> uiCopy(
+            language,
+            "Đang xử lý các bước tạo ảnh",
+            "Processing image steps",
+            "正在执行图像生成步骤"
+        )
         else -> rawStage
     }
     Card(
