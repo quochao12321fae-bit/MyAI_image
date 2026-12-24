@@ -305,7 +305,8 @@ class ModelDownloadManager(
      */
     fun verifyModelInstallationOnDisk(
         spec: AiModelSpec,
-        customModelDir: File? = null
+        customModelDir: File? = null,
+        trustedRuntimeReplacementFiles: Set<String> = emptySet()
     ): ModelVerificationReport {
         val modelDir = customModelDir ?: getModelDir(spec.id)
         if (!modelDir.exists() || !modelDir.isDirectory) {
@@ -400,15 +401,24 @@ class ModelDownloadManager(
                 }
             }
 
-            val expectedSizeInManifest = filesSizeObj?.optLong(req.fileName, -1L) ?: -1L
+            // ABYSS replacements are independently SHA-256 verified in its private
+            // component profile before the runtime overlay is created. The installed
+            // model manifest describes the original checkpoint, so its byte size/hash
+            // must not be applied to a trusted replacement symlink.
+            val isTrustedRuntimeReplacement = req.fileName in trustedRuntimeReplacementFiles
+            val expectedSizeInManifest = if (isTrustedRuntimeReplacement) -1L
+                else filesSizeObj?.optLong(req.fileName, -1L) ?: -1L
             if (expectedSizeInManifest > 0L && actualLen != expectedSizeInManifest) {
                 hasCorruptedFile = true
                 invalid.add("${req.fileName} (Lệch dung lượng manifest)")
                 continue
             }
 
-            val expectedShaInManifest = filesHashObj?.optString(req.fileName, "") ?: ""
-            val expectedSha = expectedShaInManifest.ifBlank { req.expectedSha256.orEmpty() }
+            val expectedShaInManifest = if (isTrustedRuntimeReplacement) ""
+                else filesHashObj?.optString(req.fileName, "") ?: ""
+            val expectedSha = expectedShaInManifest.ifBlank {
+                if (isTrustedRuntimeReplacement) "" else req.expectedSha256.orEmpty()
+            }
             if (expectedSha.isNotBlank()) {
                 val actualSha = computeFileSha256Cached(weightFile)
                 if (!expectedSha.equals(actualSha, ignoreCase = true)) {
