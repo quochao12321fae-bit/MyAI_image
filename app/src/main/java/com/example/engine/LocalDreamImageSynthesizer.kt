@@ -63,11 +63,13 @@ internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
 
 /**
  * Select the native clean-reference input contract by model and task.
- * Qwen uses its vision + VAE reference preset for img2img, inpaint and
- * multi-reference. For img2img/inpaint, the request also carries a resized
- * init image so native denoise/mask processing remains active.
- * Klein uses explicit clean references only for MULTI_REFERENCE; its
- * single-image img2img/inpaint path is promoted to native reference by PipelineDit.
+ * Qwen Image 2.1 ordinary editing uses clean reference pixels for Qwen3-VL
+ * and VAE conditioning, then samples from a fresh latent. Sending an additional
+ * legacy init_image for IMAGE_TO_IMAGE activates denoise-strength truncation
+ * and changes that model's native edit recipe. INPAINT_MASK is the explicit
+ * exception because its mask path also requires an init image.
+ * Klein uses clean references only for MULTI_REFERENCE; its single-image
+ * img2img/inpaint path continues through init_image.
  */
 internal fun shouldSendNativeReferenceImages(
     backendType: String,
@@ -81,6 +83,13 @@ internal fun shouldSendNativeReferenceImages(
     "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
     else -> false
 }
+
+/** Qwen needs a legacy init latent only for explicit mask inpainting. */
+internal fun shouldSendInitImageAlongsideNativeReferences(
+    backendType: String,
+    editMode: ModelTaskCapability
+): Boolean = backendType == "qwen21" &&
+    editMode == ModelTaskCapability.INPAINT_MASK
 
 data class DiagnosticLogEntry(
     val timestampMs: Long = System.currentTimeMillis(),
@@ -1086,17 +1095,21 @@ class LocalDreamImageSynthesizer(
                 }
                 val useNativeReferenceConditioning = nativeDitReferenceModel &&
                     shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode)
+                val sendInitImageAlongsideReferences = useNativeReferenceConditioning &&
+                    shouldSendInitImageAlongsideNativeReferences(request.model.localDreamBackendType, editRequest.editMode)
                 EngineDiagnosticLogger.info(
                     "ImageEditRouting",
                     "model=${request.model.id}; mode=${editRequest.editMode}; " +
                         "contract=${if (useNativeReferenceConditioning) "native_reference" else "init_image"}; " +
                         "references=${refs.size}; mask=${maskRect != null}; " +
-                        "strength=${editRequest.editStrength.coerceIn(0.05f, 0.99f)}"
+                        "init_image=${!useNativeReferenceConditioning || sendInitImageAlongsideReferences}; " +
+                        "strength=${if (!useNativeReferenceConditioning || sendInitImageAlongsideReferences) editRequest.editStrength.coerceIn(0.05f, 0.99f) else "n/a"}"
                 )
                 if (useNativeReferenceConditioning) {
                     // Preserve each source's native aspect ratio for Qwen's vision +
-                    // VAE reference conditioning. IMAGE_TO_IMAGE and INPAINT also
-                    // send a target-sized init image so denoise/mask semantics survive.
+                    // VAE reference conditioning. Ordinary Qwen IMAGE_TO_IMAGE and
+                    // MULTI_REFERENCE must not be duplicated as legacy init_image;
+                    // only Qwen INPAINT_MASK needs init_image alongside its mask.
                     if (editRequest.editMode == ModelTaskCapability.IMAGE_TO_IMAGE && refs.size != 1) {
                         throw IllegalArgumentException("Qwen Img2Img cần đúng một ảnh gốc; dùng Kết hợp đa ảnh cho nhiều ảnh tham chiếu.")
                     }
@@ -1107,9 +1120,8 @@ class LocalDreamImageSynthesizer(
                         try { encodedRefs.put(bitmapToPngBase64(bmp)) } finally { bmp.recycle() }
                     }
                     put("reference_images", encodedRefs)
-                    if (editRequest.editMode == ModelTaskCapability.IMAGE_TO_IMAGE ||
-                        editRequest.editMode == ModelTaskCapability.INPAINT_MASK) {
-                        if (refs.size != 1) throw IllegalArgumentException("Chỉnh sửa ảnh gốc/mask cần đúng một ảnh đầu vào.")
+                    if (sendInitImageAlongsideReferences) {
+                        if (refs.size != 1) throw IllegalArgumentException("Qwen Inpaint Mask cần đúng một ảnh gốc.")
                         val refBmp = BitmapFactory.decodeFile(refs.single())
                             ?: throw IllegalArgumentException("Không đọc được ảnh gốc.")
                         val scaledRef = Bitmap.createScaledBitmap(refBmp, width, height, true)
