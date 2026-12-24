@@ -75,13 +75,16 @@ fun MyAiRgbProgressIndicator(
     // A restrained RGB spectrum: cool cyan/blue/violet with a small warm accent.
     // The shorter cycle feels responsive without producing harsh, rapidly flashing bands.
     val colors = listOf(
-        Color(0xFF22D3EE),
-        Color(0xFF38BDF8),
-        Color(0xFF4F8EF7),
-        Color(0xFF8B5CF6),
-        Color(0xFFD66BCE),
-        Color(0xFF38BDF8),
-        Color(0xFF22D3EE)
+        Color(0xFFFF1744), // red
+        Color(0xFFFF6D00), // orange
+        Color(0xFFFFEA00), // yellow
+        Color(0xFF76FF03), // lime
+        Color(0xFF00E676), // green
+        Color(0xFF00E5FF), // cyan
+        Color(0xFF2979FF), // blue
+        Color(0xFF651FFF), // violet
+        Color(0xFFD500F9), // magenta
+        Color(0xFFFF1744)  // seamless loop
     )
 
     Canvas(
@@ -133,7 +136,7 @@ fun MyAiRgbProgressIndicator(
         val brush = Brush.linearGradient(
             colors = colors,
             start = Offset(segmentStart - gradientShift, 0f),
-            end = Offset(segmentStart + segmentWidth + size.width * 0.55f - gradientShift, size.height)
+            end = Offset(segmentStart + segmentWidth + size.width * 0.8f - gradientShift, size.height)
         )
         drawRoundRect(
             brush = brush,
@@ -152,7 +155,7 @@ fun MyAiRgbProgressIndicator(
             val glintBrush = Brush.horizontalGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0f),
-                    Color.White.copy(alpha = 0.34f),
+                    Color.White.copy(alpha = 0.48f),
                     Color.White.copy(alpha = 0f)
                 ),
                 startX = glintLeft,
