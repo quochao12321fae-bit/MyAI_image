@@ -338,7 +338,7 @@ fun ChatScreen(
                         )
                     }
                     MyAiBrandWordmark(
-                        modifier = Modifier.size(width = 72.dp, height = 28.dp)
+                        modifier = Modifier.height(28.dp).wrapContentWidth()
                             .testTag("myai_in_app_header_logo"),
                         fontSize = 16.sp
                     )
@@ -364,7 +364,7 @@ fun ChatScreen(
                 progress = null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
+                    .height(3.dp)
             )
         }
 
@@ -397,7 +397,7 @@ fun ChatScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             MyAiBrandWordmark(
-                                modifier = Modifier.size(width = 146.dp, height = 48.dp)
+                                modifier = Modifier.height(48.dp).wrapContentWidth()
                                     .testTag("myai_in_app_welcome_logo"),
                                 fontSize = 30.sp
                             )
