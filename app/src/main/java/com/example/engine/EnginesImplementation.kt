@@ -84,10 +84,10 @@ abstract class BaseOnDeviceEngine(
         val thermalWarning = if (hardware.isThermalThrottling) {
             "Thiết bị đang ấm (${hardware.thermalStatusLabel})."
         } else null
-        val lowRamWarning = if (hardware.availableRamMb < model.minRamMb) {
+        val lowRamWarning = if (hardware.availableRamMb < model.minRamMb.toLong()) {
             "RAM khả dụng (${hardware.availableRamMb} MB) thấp hơn mức tham chiếu của model (${model.minRamMb} MB); backend sẽ quyết định khả năng nạp thực tế."
         } else null
-        val resourceWarning = listOfNotNull(thermalWarning, lowRamWarning).joinToString(" ").ifBlank { null }
+        val resourceWarning = listOfNotNull(thermalWarning, lowRamWarning).joinToString(" ").takeIf { it.isNotBlank() }
 
         val blockingError = when {
             !hasStorage -> "Dung lượng lưu trữ còn trống quá thấp (${hardware.freeStorageMb} MB, cần tối thiểu $requiredStorageMb MB)."
