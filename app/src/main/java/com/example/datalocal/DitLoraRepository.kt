@@ -280,7 +280,17 @@ class DitLoraRepository(
             if (!isInsideLoraDirectory(file) || !file.isFile) {
                 throw IOException("Không tìm thấy LoRA hợp lệ: ${item.fileName}")
             }
-            validateSafetensorsLoraHeader(file)
+            try {
+                validateSafetensorsLoraHeader(file)
+            } catch (error: IOException) {
+                // Name the physical adapter in the surfaced diagnostic. A user
+                // may have several adapters enabled; a tensor key alone cannot
+                // identify which file failed validation.
+                throw IOException(
+                    "LoRA ${item.fileName}: ${error.message ?: "cấu trúc tensor không hợp lệ"}",
+                    error
+                )
+            }
         }
         return active
     }
