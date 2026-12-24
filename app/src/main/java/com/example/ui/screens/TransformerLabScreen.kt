@@ -54,6 +54,35 @@ fun TransformerLabScreen(
     var pendingSlot by remember { mutableStateOf<ModelComponentSlot?>(null) }
     var parts by remember(modelId) { mutableStateOf(loadParts(context, modelId)) }
     var message by remember { mutableStateOf<String?>(null) }
+    var importedPackages by remember {
+        mutableStateOf(
+            File(context.filesDir, "abyss/imported_packages")
+                .listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() }.orEmpty()
+        )
+    }
+    var packageImporting by remember { mutableStateOf(false) }
+    val packagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                packageImporting = true
+                message = "Đang nhập gói độc lập và nhận diện thành phần..."
+                val result = withContext(Dispatchers.IO) {
+                    AbyssModelPackageImporter.importUris(context, uris)
+                }
+                packageImporting = false
+                result.onSuccess { imported ->
+                    importedPackages = File(context.filesDir, "abyss/imported_packages")
+                        .listFiles()?.filter { it.isDirectory }
+                        ?.sortedByDescending { it.lastModified() }.orEmpty()
+                    message = imported.message + " • " + imported.packageId
+                }.onFailure {
+                    message = "Nhập thất bại: " + (it.message ?: "lỗi không xác định")
+                }
+            }
+        }
+    }
 
     // Runtime rollback updates the same persisted component profile used by this screen.
     // Refresh its active state whenever model loading reports success or failure.
@@ -88,8 +117,8 @@ fun TransformerLabScreen(
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         MyAiTopBar(
-            title = "Thành phần model",
-            subtitle = "ABYSS Component Laboratory",
+            title = "Open Model Studio",
+            subtitle = "Nạp tự do • Phân loại • Thử nghiệm backend",
             onOpenDrawer = onOpenDrawer,
             showMonogram = true
         )
@@ -98,6 +127,84 @@ fun TransformerLabScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Không gian model mở", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Nạp file hoặc nhiều thành phần cùng lúc. Không cần chọn tên model trong danh mục. ABYSS giữ nguyên file nguồn, tự nhận diện định dạng và lưu thành gói thử nghiệm riêng.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = { packagePicker.launch(arrayOf("*/*")) },
+                            enabled = !packageImporting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (packageImporting) "Đang nhập..." else "Nạp file / nhiều thành phần")
+                        }
+                        if (packageImporting) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        Text(
+                            "Gói đã nhập: " + importedPackages.size,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        importedPackages.forEach { directory ->
+                            val manifest = runCatching {
+                                JSONObject(File(directory, "abyss-package.json").readText())
+                            }.getOrNull()
+                            val files = manifest?.optJSONArray("files")
+                            val fileCount = files?.length() ?: directory.walkTopDown().count { it.isFile }
+                            val names = (0 until (files?.length() ?: 0)).mapNotNull { index ->
+                                files?.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+                            }
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(directory.name, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        fileCount.toString() + " tệp • " + android.text.format.Formatter.formatFileSize(
+                                            context,
+                                            directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    if (names.isNotEmpty()) {
+                                        Text(
+                                            names.take(6).joinToString(" • ") +
+                                                if (names.size > 6) " • +" + (names.size - 6) else "",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    Text(
+                                        "Đã nhập vào workspace. Chưa gắn vào native runtime.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Text("Bộ gắn component vào model nền có sẵn", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Khu vực bên dưới dành cho thử thay từng thành phần trên model đã có adapter. Gói mở ở trên không bị giới hạn bởi danh mục này.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             item {
                 Text("Model nền", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
