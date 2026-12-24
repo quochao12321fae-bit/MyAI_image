@@ -11,7 +11,7 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +        applied_lora_tensors.clear();
 +        skipped_incompatible_lora_tensors.clear();
 +    }
-+
+ 
      void stat(bool at_runntime = false) {
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
 --- a/src/pipeline/diffusion_engine.cpp
