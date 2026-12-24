@@ -31,11 +31,11 @@ internal fun resolveDitSamplingRecipe(
         "Không được trộn Omni v0.1 với Omni v0.2; hãy chọn các adapter cùng một phiên bản."
     }
     require(!hasF23gLora || !(usesV01 || usesV02)) {
-        "F23G có recipe riêng, không ghép với Omni v0.1/v0.2."
+        "F23G chưa có recipe ghép với Omni. Hãy chạy riêng F23G hoặc tắt F23G khi dùng Omni."
     }
     require(!(hasOmniTurbo8 && hasOmniTurbo4) &&
         !(hasOmniV01Turbo8 && hasOmniV01Turbo4)) {
-        "Chỉ chọn một Turbo LoRA trong cùng phiên bản: 8 bước hoặc 4 bước."
+        "Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước."
     }
     require(!hasF23gLora || modelId == "qwen_image_2_1") {
         "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác."
@@ -59,13 +59,13 @@ internal fun resolveDitSamplingRecipe(
     val usesOmniV01Turbo = hasOmniV01Turbo8 || hasOmniV01Turbo4
 
     require(!usesV01 || modelId == "qwen_image_2_1") {
-        "Omni v0.1 và Turbo v0.1 chỉ được công bố cho Qwen Image 2.1 Base gốc."
+        "Omni v0.1 và hai Turbo v0.1 chỉ được công bố cho Qwen Image 2.1 Base gốc."
     }
     require(!hasOmniV01BaseLora || modelId == "qwen_image_2_1") {
         "Omni v0.1 Base chỉ áp dụng lên Qwen Image 2.1 Base gốc."
     }
     require(!usesOmniV01Turbo || hasOmniV01BaseLora) {
-        "Turbo v0.1 cần Omni v0.1 Base cùng phiên bản."
+        "Turbo v0.1 cần bật Omni v0.1 Base strength 1.0; không thể ghép với Omni v0.2."
     }
     require(!hasOmniTurbo8 && !hasOmniTurbo4 || !usesOmniV01Turbo) {
         "Không được ghép Turbo v0.1 với Turbo v0.2."
