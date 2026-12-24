@@ -320,9 +320,18 @@ class WorkspaceRepository(
 
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
-            val maxDim = 1280
+            // Keep reference images at up to 2K for high-resolution Qwen/Klein editing.
+            // Pick the largest power-of-two sample that does not undershoot the target;
+            // the old loop divided by sampleSize (instead of the next sample) and
+            // could turn a 3000px source into a 750px working image before saving.
+            val maxDim = 2048
             var sampleSize = 1
-            while ((boundsOpts.outWidth / sampleSize) > maxDim || (boundsOpts.outHeight / sampleSize) > maxDim) {
+            while (
+                maxOf(
+                    boundsOpts.outWidth / (sampleSize * 2),
+                    boundsOpts.outHeight / (sampleSize * 2)
+                ) > maxDim
+            ) {
                 sampleSize *= 2
             }
 
@@ -365,6 +374,19 @@ class WorkspaceRepository(
                         decoded.recycle()
                         decoded = cropped
                     }
+                }
+            }
+
+            // Keep the final working copy within the 2K edge after crop/orientation.
+            val decodedMaxEdge = max(decoded.width, decoded.height)
+            if (decodedMaxEdge > maxDim) {
+                val scale = maxDim.toFloat() / decodedMaxEdge.toFloat()
+                val targetWidth = (decoded.width * scale + 0.5f).toInt().coerceAtLeast(1)
+                val targetHeight = (decoded.height * scale + 0.5f).toInt().coerceAtLeast(1)
+                val resized = Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+                if (resized !== decoded) {
+                    decoded.recycle()
+                    decoded = resized
                 }
             }
 
