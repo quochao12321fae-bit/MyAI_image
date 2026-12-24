@@ -46,7 +46,7 @@ class GenerationResolutionPolicyTest {
         )
         val requiredOrientations = listOf(
             512 to 512, 512 to 768, 768 to 512, 768 to 768,
-            1024 to 576, 576 to 1024,
+            1024 to 576, 576 to 1024, 680 to 1024, 1024 to 680,
             864 to 1536, 1536 to 864,
             1024 to 1536, 1536 to 1024,
             1152 to 1536, 1536 to 1152,
