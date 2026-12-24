@@ -2,12 +2,9 @@ pluginManagement {
   repositories {
     // Android Gradle Plugin markers and implementations are hosted by Google Maven.
     // Keep Plugin Portal and Maven Central as fallbacks for Kotlin and third-party plugins.
-    google {
-      content {
-        includeGroupByRegex("com\\.android.*")
-        includeGroupByRegex("androidx.*")
-        includeGroupByRegex("com\\.google\\.android\\.libraries\\.mapsplatform.*")
-      }
+    // Do not content-filter Google Maven plugin marker groups. Android, Google Services,
+    // Maps Secrets and other Google-hosted plugins must all be resolvable here.
+    google()
     }
     // KSP plugin marker is published on Maven Central. Use the same Google-hosted
     // Central mirror as dependency resolution to avoid intermittent Central throttling
