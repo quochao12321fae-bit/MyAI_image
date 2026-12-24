@@ -1169,8 +1169,26 @@ class DitLoraRepository(
 
             // Native stable-diffusion.cpp / Kohya variants. Pair by the exact
             // module stem, never by tensor order or by another LoRA file.
+            // ChatR Labs Omni v0.2 exports Diffusers-style dotted factors:
+            // transformer.transformer_blocks.N....lora.down.weight /
+            // transformer.transformer_blocks.N....lora.up.weight.
+            // Normalize these to the same native namespace used by PEFT/Kohya.
             val nativeKey = key.removePrefix("lora.")
             when {
+                nativeKey.endsWith(".lora.down.weight") -> {
+                    val module = normalizeQwenPeftModule(
+                        nativeKey.removeSuffix(".lora.down.weight")
+                    )
+                    putUnique(nativeDown, module + ".weight", tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
+                nativeKey.endsWith(".lora.up.weight") -> {
+                    val module = normalizeQwenPeftModule(
+                        nativeKey.removeSuffix(".lora.up.weight")
+                    )
+                    putUnique(nativeUp, module + ".weight", tensor)
+                    validateFloatingAdapterTensor(key, tensor)
+                }
                 nativeKey.endsWith(".lora_down.weight") -> {
                     val stem = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_down.weight"))
                     val name = stem + ".weight"
