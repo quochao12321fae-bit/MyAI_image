@@ -2325,6 +2325,15 @@ private fun AdvancedParametersSheetContent(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+            if (activeSpec.id == com.example.modelcatalog.ModelCatalogRegistry.ID_QWEN_IMAGE_2_1 &&
+                config.guidanceScale <= 1.0f
+            ) {
+                Text(
+                    text = "Qwen Base chỉ áp dụng Negative Prompt khi CFG lớn hơn 1.0. CFG 1.0 giữ chế độ không guidance mặc định.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
