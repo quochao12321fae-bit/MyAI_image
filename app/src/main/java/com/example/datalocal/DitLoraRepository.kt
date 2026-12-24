@@ -133,7 +133,7 @@ class DitLoraRepository(
                         compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
                             compatibility.second
                         needsOmniCompanion ->
-                            "Chưa bật: cần cài Omni v0.2 Base cùng Turbo trên checkpoint Qwen gốc."
+                            "Chưa bật: thiếu adapter bắt buộc Omni v0.2 Base; cần cài và bật cùng Turbo trên checkpoint Qwen gốc."
                         hasUnselectedOmniCompanion ->
                             "Chưa bật: hãy bật Omni v0.2 Base strength 1.0 trước khi dùng Turbo."
                         fileIdentity == omniBaseFile && isMergedOmniCheckpoint ->
