@@ -1176,7 +1176,7 @@ class LocalDreamImageSynthesizer(
 
         onProgress(
             GenerationProgress(
-                stageName = "Gửi yêu cầu tới Local Dream Backend (127.0.0.1:${session.endpointPort})",
+                stageName = "Quá trình tạo ảnh đang tiến hành Step0/${totalSteps}",
                 currentStep = 0,
                 totalSteps = totalSteps,
                 progressFraction = 0.02f,
@@ -1250,7 +1250,7 @@ class LocalDreamImageSynthesizer(
                             }
                             onProgress(
                                 GenerationProgress(
-                                    stageName = "Local Dream Denoising Step $step/$total",
+                                    stageName = "Quá trình tạo ảnh đang tiến hành Step$step/$total",
                                     currentStep = step,
                                     totalSteps = total,
                                     progressFraction = (step.toFloat() / total.toFloat()).coerceIn(0.05f, 0.95f),
@@ -1494,7 +1494,7 @@ class LocalDreamImageSynthesizer(
             val actualElapsedMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L)
             onProgress(
                 GenerationProgress(
-                    stageName = "Hoàn tất Local Dream Inference (${actualElapsedMs}ms)",
+                    stageName = "Đã hoàn tất tạo ảnh",
                     currentStep = finalStepsExecuted,
                     totalSteps = finalStepsExecuted,
                     progressFraction = 1.0f,
