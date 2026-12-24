@@ -763,7 +763,9 @@ object ModelCatalogRegistry {
                     defaultGuidanceScale = 1.0f,
                     supportedSamplers = listOf("euler"),
                     defaultSampler = "euler",
-                    supportsNegativePrompt = false,
+                    // Base supports true CFG when the user supplies a negative prompt;
+                    // keep guidance=1.0 as the default unguided Qwen sampling path.
+                    supportsNegativePrompt = true,
                     maxReferenceImages = 3
                 ),
                 engineId = "engine_local_dream"
