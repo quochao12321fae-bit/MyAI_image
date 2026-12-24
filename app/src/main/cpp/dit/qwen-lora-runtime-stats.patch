@@ -1,0 +1,31 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1650,7 +1650,9 @@ void StableDiffusionGGML::lora_stat() {
+     if (!runtime_lora_models.empty()) {
+         LOG_INFO("runtime_lora_models:");
+         for (auto& lora_model : runtime_lora_models) {
+-            lora_model.model->stat();
++            // Runtime adapters are accounted by get_weight_diff() while the
++            // denoiser graph runs. Emit that exact runtime coverage, including
++            // fully-applied adapters and unmatched source keys.
++            lora_model.model->stat(true);
+         }
+     }
+ }
+diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
+--- a/src/stable-diffusion.cpp
++++ b/src/stable-diffusion.cpp
+@@ -724,2 +724,8 @@ SD_API bool generate_image(sd_ctx_t* sd_ctx,
+     }
+     StableDiffusionGGML::ExecutionScope execution(*sd_ctx->sd);
+-    return execution.ready && sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
++    if (!execution.ready) {
++        return false;
++    }
++    const bool generated = sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
++    if (generated) {
++        sd_ctx->sd->lora_stat();
++    }
++    return generated;
+ }
