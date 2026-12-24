@@ -134,7 +134,7 @@ object AbyssComponentRuntime {
                 validateCandidateForRuntime(source, original.name, slot)
                 replacements[target] = source
                 replacementHashes[target] = item.getString("sha256").lowercase()
-                displayNames[target] = source.name
+                displayNames[target] = source.canonicalPath
             }
 
             if (replacements.isEmpty()) return@runCatching AbyssRuntimeOverlay(baseDir, emptyMap())
