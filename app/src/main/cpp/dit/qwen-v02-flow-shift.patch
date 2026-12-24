@@ -1,7 +1,7 @@
 diff --git a/src/pipeline/request.cpp b/src/pipeline/request.cpp
 --- a/src/pipeline/request.cpp
 +++ b/src/pipeline/request.cpp
-@@ -365,6 +365,8 @@ void SamplePlan::resolve(StableDiffusionGGML* sd,
+@@ -365,6 +365,9 @@ void SamplePlan::resolve(StableDiffusionGGML* sd,
                               const GenerationRequest* request,
                               const sd_sample_params_t* sample_params) {
          sample_method = resolve_sample_method(sd, sample_method);
