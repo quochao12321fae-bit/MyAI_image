@@ -65,7 +65,21 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      // Robolectric fetches android-all-instrumented itself (outside Gradle's
+      // repository resolver). Point it at the same Google-hosted Maven Central
+      // mirror configured in settings.gradle.kts to avoid direct Central CI flakes.
+      all {
+        it.systemProperty(
+          "robolectric.dependency.repo.url",
+          "https://maven-central.storage-download.googleapis.com/maven2/"
+        )
+        it.systemProperty("robolectric.dependency.repo.id", "google-hosted-maven-central")
+      }
+    }
+  }
   packaging {
     jniLibs {
       // Native executable .so must be extracted to nativeLibraryDir for ProcessBuilder.
