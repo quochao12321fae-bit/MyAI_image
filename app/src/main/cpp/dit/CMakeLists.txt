@@ -36,6 +36,7 @@ endfunction()
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/stable-diffusion.cpp.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-fused-mlp.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-runtime-stats.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-v02-flow-shift.patch" "${SDCPP_DIR}")
 
 # Fail the native build if the adapter architecture mapping or runtime statistics
 # hooks were not actually applied to the pinned stable-diffusion.cpp submodule.
@@ -49,6 +50,11 @@ if(_qwen_lora_mapping_index EQUAL -1 OR
    _qwen_lora_stats_index EQUAL -1 OR
    _qwen_lora_hook_index EQUAL -1)
     message(FATAL_ERROR "Qwen LoRA tensor mapping/runtime diagnostic hooks were not applied")
+endif()
+file(READ "${SDCPP_DIR}/src/pipeline/request.cpp" _qwen_flow_shift_source)
+string(FIND "${_qwen_flow_shift_source}" "sd->set_flow_shift(sample_params->flow_shift);" _qwen_flow_shift_index)
+if(_qwen_flow_shift_index EQUAL -1)
+    message(FATAL_ERROR "Omni v0.2 dynamic Flow Shift hook was not applied")
 endif()
 
 # The ggml patch spans multiple files. Check/apply each file independently:
