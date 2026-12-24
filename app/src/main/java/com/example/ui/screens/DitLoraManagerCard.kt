@@ -666,10 +666,6 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     DitLoraIdentity.canonicalFileName(it.fileName)
                 }.toSet()
                 val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
-                if (entryIdentity in installedIdentities) {
-                    status = "LoRA này đã được tải và đang có trong thư viện. Danh sách đã được làm mới."
-                    return@launch
-                }
 
                 // On the original RaymondJ Q4 checkpoint, ChatR Labs Turbo is distilled
                 // from Omni v0.2. Download the main Omni adapter first, then the selected
@@ -683,6 +679,16 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
                     entryIdentity in turboFiles
                 ) setOf(omniBaseFile, entryIdentity) else setOf(entryIdentity)
+
+                // Do not early-return just because the clicked Turbo file exists:
+                // on raw Qwen checkpoints the Omni v0.2 base is a required
+                // companion and may still be missing.
+                val missingInstalledDependencies = requiredIdentities - installedIdentities
+                if (missingInstalledDependencies.isEmpty()) {
+                    status = "Các thành phần LoRA bắt buộc đã có trong thư viện. Danh sách đã được làm mới."
+                    return@launch
+                }
+
                 val catalogEntries = DIT_LORA_CATALOG.filter {
                     DitLoraIdentity.canonicalFileName(it.fileName) in requiredIdentities &&
                         it.downloadUrl != null &&
