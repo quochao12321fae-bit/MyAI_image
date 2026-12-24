@@ -32,6 +32,47 @@ class GenerationResolutionPolicyTest {
     }
 
     @Test
+    fun everyDitModelExposesConsistentPortraitAndLandscapePresetsThroughTwoK() {
+        val modelIds = listOf(
+            ModelCatalogRegistry.ID_Z_IMAGE_TURBO,
+            ModelCatalogRegistry.ID_FLUX2_KLEIN_4B,
+            ModelCatalogRegistry.ID_FLUX2_KLEIN_9B,
+            ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_OMNI,
+            ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_UNCENSORED_GGUF,
+            ModelCatalogRegistry.ID_KREA_2_TURBO
+        )
+        val requiredOrientations = listOf(
+            1024 to 576, 576 to 1024,
+            864 to 1536, 1536 to 864,
+            1024 to 1536, 1536 to 1024,
+            1152 to 1536, 1536 to 1152,
+            1536 to 2048, 2048 to 1536,
+            1152 to 2048, 2048 to 1152,
+            1360 to 2040, 2040 to 1360
+        )
+
+        modelIds.forEach { id ->
+            val model = requireNotNull(ModelCatalogRegistry.findById(id))
+            val presets = GenerationResolutionPolicy.presets(model)
+            assertEquals("Unexpected max edge for $id", 2048, GenerationResolutionPolicy.maxDimension(model))
+            requiredOrientations.forEach { dimensions ->
+                assertTrue("$id missing preset $dimensions", presets.contains(dimensions))
+                assertNull("$id rejects preset $dimensions",
+                    GenerationResolutionPolicy.validate(model, dimensions.first, dimensions.second))
+            }
+            presets.forEach { (width, height) ->
+                assertEquals("$id width is not 8-aligned for $width×$height", 0, width % 8)
+                assertEquals("$id height is not 8-aligned for $width×$height", 0, height % 8)
+                assertTrue("$id exceeds its pixel budget at $width×$height",
+                    width.toLong() * height.toLong() <= GenerationResolutionPolicy.maxPixelCount(model))
+            }
+        }
+    }
+
+    @Test
     fun sd15SupportsCustomPortraitAndLandscapeDimensionsWithinItsCatalogLimit() {
         val sd15 = requireNotNull(ModelCatalogRegistry.allModels.firstOrNull { it.localDreamBackendType == "sd15cpu" })
         assertTrue(GenerationResolutionPolicy.supportsCustomDimensions(sd15))
