@@ -21,6 +21,8 @@ object GenerationResolutionPolicy {
         768 to 768,
         // 1K long-edge alternatives.
         576 to 1024,  // 9:16 portrait
+        680 to 1024,  // 2:3 portrait
+        1024 to 680,  // 3:2 landscape
         1024 to 576,  // 16:9 landscape
         // 1.5K long-edge alternatives.
         864 to 1536,  // 9:16 portrait
