@@ -755,7 +755,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         // SD1.5 NPU needs its fixed 512 graph; SDXL NPU always emits with a 1024 long edge.
         val minimumRequiredCap = when (spec.localDreamBackendType) {
             "sd15npu" -> 512
-            "sdxl" -> 1024
+            "sdxl", "sdxlmnn" -> 1024
             else -> 128
         }
         val cap = maxOf(configuredCap, minimumRequiredCap)
