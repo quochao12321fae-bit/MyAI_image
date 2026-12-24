@@ -1048,7 +1048,7 @@ class LocalDreamImageSynthesizer(
             put("height", height)
             // SDXL's NPU graph is 1024x1024 internally; its output ratio comes from
             // aspect_ratio rather than width/height (per official Local Dream API).
-            if (request.model.localDreamBackendType == "sdxl") {
+            if (request.model.localDreamBackendType in setOf("sdxl", "sdxlmnn")) {
                 put("aspect_ratio", GenerationResolutionPolicy.normalizedAspectRatio(width, height))
             }
             put("seed", request.seed)
