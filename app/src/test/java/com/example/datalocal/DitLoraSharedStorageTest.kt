@@ -740,6 +740,87 @@ class DitLoraSharedStorageTest {
         }
     }
 
+
+    @Test
+    fun `ChatR Labs style PEFT adapter normalizes all 448 A B tensors across 32 Qwen blocks`() {
+        val root = createTempDir(prefix = "myai-chatrlabs-448-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val adapter = File(shared, "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors")
+            writeSyntheticChatRlabsPeft448Adapter(adapter)
+
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1_omni").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+
+            assertEquals(1, repository.loadActive().size)
+            val keys = readSafetensorsKeys(adapter)
+            assertEquals(224, keys.count { it.endsWith(".lora_down") })
+            assertEquals(224, keys.count { it.endsWith(".lora_up") })
+            assertEquals(448, keys.size)
+            assertTrue(keys.none { it.contains(".lora_A") || it.contains(".lora_B") })
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.31.img_mlp.gate_layer.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.31.img_mlp.proj.weight.lora_up"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.31.img_mlp.out.weight.lora_up"
+            ))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun writeSyntheticChatRlabsPeft448Adapter(file: File) {
+        // The published ChatR Labs v0.2 family has 224 target modules across
+        // 32 Qwen transformer blocks, represented by one PEFT A/B pair each.
+        // This fixture exercises the same 448-tensor header shape without
+        // embedding a copyrighted model's actual weight payload.
+        val modules = listOf(
+            "attn.to_q",
+            "attn.to_k",
+            "attn.to_v",
+            "attn.to_out.0",
+            "img_mlp.gate_layer",
+            "img_mlp.proj",
+            "img_mlp.out"
+        )
+        val header = JSONObject()
+        var offset = 0L
+        for (block in 0 until 32) {
+            for (module in modules) {
+                val prefix = "base_model.model.transformer_blocks.$block.$module"
+                header.put("$prefix.lora_A.weight", JSONObject()
+                    .put("dtype", "F32")
+                    .put("shape", JSONArray().put(2).put(4))
+                    .put("data_offsets", JSONArray().put(offset).put(offset + 32L)))
+                header.put("$prefix.lora_B.weight", JSONObject()
+                    .put("dtype", "F32")
+                    .put("shape", JSONArray().put(4).put(2))
+                    .put("data_offsets", JSONArray().put(offset + 32L).put(offset + 64L)))
+                offset += 64L
+            }
+        }
+        val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawHeader.size % 8) % 8
+        val paddedHeader = rawHeader + ByteArray(padding) { 0x20 }
+        val lengthPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(paddedHeader.size.toLong()).array()
+        file.outputStream().use { output ->
+            output.write(lengthPrefix)
+            output.write(paddedHeader)
+            output.write(ByteArray(offset.toInt()))
+        }
+    }
+
     private fun writeMinimalKohyaNativeAlphaAdapter(file: File) {
         // Kohya key stems mirror the 7 documented Qwen Image 2.1 LoRA targets.
         // Each source alpha precedes its factors in JSON to exercise order-free
