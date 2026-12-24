@@ -198,4 +198,22 @@ class DitSamplingRecipeTest {
         assertNull(recipe.noiseScheduler)
     }
 
+
+    @Test
+    fun `PornMaster Z-Image Turbo uses published 9 step Euler CFG one recipe`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "z_image_turbo",
+            requestedSteps = 8,
+            requestedCfg = 1.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false
+        )
+        assertEquals(9, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
 }
