@@ -1179,14 +1179,16 @@ class DitLoraRepository(
                     val module = normalizeQwenPeftModule(
                         nativeKey.removeSuffix(".lora.down.weight")
                     )
-                    putUnique(nativeDown, module + ".weight", tensor)
+                    val target = if (module.endsWith(".weight")) module else module + ".weight"
+                    putUnique(nativeDown, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora.up.weight") -> {
                     val module = normalizeQwenPeftModule(
                         nativeKey.removeSuffix(".lora.up.weight")
                     )
-                    putUnique(nativeUp, module + ".weight", tensor)
+                    val target = if (module.endsWith(".weight")) module else module + ".weight"
+                    putUnique(nativeUp, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_down.weight") -> {
