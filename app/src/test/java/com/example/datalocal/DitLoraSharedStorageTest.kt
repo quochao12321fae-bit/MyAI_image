@@ -522,17 +522,24 @@ class DitLoraSharedStorageTest {
 
             assertEquals(1, repository.loadActive().size)
             val keys = readSafetensorsKeys(file)
-            val attentionModule = "model.diffusion_model.transformer_blocks.0.attn.to_k.weight"
-            assertTrue(keys.contains("lora.$attentionModule.lora_down"))
-            assertTrue(keys.contains("lora.$attentionModule.lora_up"))
-            assertTrue(keys.contains("lora.$attentionModule.alpha"))
-
-            // The same namespace conversion must preserve Qwen's non-attention
-            // target names as well; do not split or flatten img_mlp identifiers.
-            val mlpModule = "model.diffusion_model.transformer_blocks.0.img_mlp.gate_layer.weight"
-            assertTrue(keys.contains("lora.$mlpModule.lora_down"))
-            assertTrue(keys.contains("lora.$mlpModule.lora_up"))
-            assertTrue(keys.contains("lora.$mlpModule.alpha"))
+            // ChatR Labs documents seven target modules per transformer block:
+            // four attention projections and three image-MLP projections.
+            // Every one must be rewritten into the exact native Qwen namespace.
+            val expectedModules = listOf(
+                "attn.to_q",
+                "attn.to_k",
+                "attn.to_v",
+                "attn.to_out.0",
+                "img_mlp.proj",
+                "img_mlp.gate_layer",
+                "img_mlp.out"
+            )
+            expectedModules.forEach { target ->
+                val module = "model.diffusion_model.transformer_blocks.0.$target.weight"
+                assertTrue("Missing native down key for $target", keys.contains("lora.$module.lora_down"))
+                assertTrue("Missing native up key for $target", keys.contains("lora.$module.lora_up"))
+                assertTrue("Missing native alpha key for $target", keys.contains("lora.$module.alpha"))
+            }
         } finally {
             root.deleteRecursively()
         }
@@ -734,35 +741,35 @@ class DitLoraSharedStorageTest {
     }
 
     private fun writeMinimalKohyaNativeAlphaAdapter(file: File) {
-        // Mirrors Qwen Kohya naming. Alpha omits ".weight"; the parser must
-        // pair it with its own down/up factors and convert the module namespace.
-        val attention = "lora_unet_transformer_blocks_0_attn_to_k"
-        val mlp = "lora_unet_transformer_blocks_0_img_mlp_gate_layer"
-        val header = JSONObject().apply {
-            put("$attention.alpha", JSONObject()
+        // Kohya key stems mirror the 7 documented Qwen Image 2.1 LoRA targets.
+        // Each source alpha precedes its factors in JSON to exercise order-free
+        // matching. The parser must map each stem without blanket underscore
+        // replacement, which would corrupt names such as gate_layer/to_out.0.
+        val modules = listOf(
+            "lora_unet_transformer_blocks_0_attn_to_q",
+            "lora_unet_transformer_blocks_0_attn_to_k",
+            "lora_unet_transformer_blocks_0_attn_to_v",
+            "lora_unet_transformer_blocks_0_attn_to_out_0",
+            "lora_unet_transformer_blocks_0_img_mlp_proj",
+            "lora_unet_transformer_blocks_0_img_mlp_gate_layer",
+            "lora_unet_transformer_blocks_0_img_mlp_out"
+        )
+        val header = JSONObject()
+        var offset = 0L
+        modules.forEach { prefix ->
+            header.put("$prefix.alpha", JSONObject()
                 .put("dtype", "F32")
                 .put("shape", JSONArray())
-                .put("data_offsets", JSONArray().put(64).put(68)))
-            put("$attention.lora_down.weight", JSONObject()
+                .put("data_offsets", JSONArray().put(offset + 64L).put(offset + 68L)))
+            header.put("$prefix.lora_down.weight", JSONObject()
                 .put("dtype", "F32")
                 .put("shape", JSONArray().put(2).put(4))
-                .put("data_offsets", JSONArray().put(0).put(32)))
-            put("$attention.lora_up.weight", JSONObject()
+                .put("data_offsets", JSONArray().put(offset).put(offset + 32L)))
+            header.put("$prefix.lora_up.weight", JSONObject()
                 .put("dtype", "F32")
                 .put("shape", JSONArray().put(4).put(2))
-                .put("data_offsets", JSONArray().put(32).put(64)))
-            put("$mlp.alpha", JSONObject()
-                .put("dtype", "F32")
-                .put("shape", JSONArray())
-                .put("data_offsets", JSONArray().put(132).put(136)))
-            put("$mlp.lora_down.weight", JSONObject()
-                .put("dtype", "F32")
-                .put("shape", JSONArray().put(2).put(4))
-                .put("data_offsets", JSONArray().put(68).put(100)))
-            put("$mlp.lora_up.weight", JSONObject()
-                .put("dtype", "F32")
-                .put("shape", JSONArray().put(4).put(2))
-                .put("data_offsets", JSONArray().put(100).put(132)))
+                .put("data_offsets", JSONArray().put(offset + 32L).put(offset + 64L)))
+            offset += 68L
         }
         val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
         val padding = (8 - rawHeader.size % 8) % 8
@@ -772,7 +779,7 @@ class DitLoraSharedStorageTest {
         file.outputStream().use { output ->
             output.write(lengthPrefix)
             output.write(paddedHeader)
-            output.write(ByteArray(136))
+            output.write(ByteArray(offset.toInt()))
         }
     }
 
