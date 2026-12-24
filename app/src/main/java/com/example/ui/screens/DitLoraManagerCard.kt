@@ -246,7 +246,8 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1"),
+        sha256 = "5991a9845bc5251240febf944f653505a00966515b77073f2c639c4dfcba672a"
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
@@ -258,7 +259,8 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-8step-fp32.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1"),
+        sha256 = "77e8863bed85e7baebd31e242810a708e11071674e42b7c21b0ff9c88cd94b43"
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
@@ -270,7 +272,8 @@ private val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-turbo-4step-fp32.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1"),
+        sha256 = "9d46f2cfcf01d6980017b72e2ea11ab6ca937cd9495cb9185665e352fba543fc"
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
