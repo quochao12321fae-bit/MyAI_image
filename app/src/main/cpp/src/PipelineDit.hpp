@@ -250,9 +250,11 @@ class PipelineDit : public Pipeline {
     }
     if ((hasOmniTurbo8 || hasOmniTurbo4) &&
         std::any_of(req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return (selection.file_name == "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" ||
-                  selection.file_name == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors") &&
-                 std::abs(selection.weight - 1.0f) > 0.0001f;
+          const auto identity = canonical_dit_lora_file(selection.file_name);
+          const bool isOmniTurbo =
+              identity == "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors" ||
+              identity == "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors";
+          return isOmniTurbo && std::abs(selection.weight - 1.0f) > 0.0001f;
         })) {
       throw std::invalid_argument("Omni v0.2 Turbo adapters require strength 1.0");
     }
@@ -272,10 +274,13 @@ class PipelineDit : public Pipeline {
         throw std::invalid_argument(
             "Raw Qwen Image 2.1 Base checkpoints require Omni v0.2 base adapter before Turbo 4/8-step");
       }
+      // The active Turbo adapter owns its sampling recipe. Resolve it here as
+      // a final native-side guard as well as in Kotlin, so alternate API callers
+      // cannot accidentally run 20/25 steps or a non-unit CFG.
       const int expected_steps = hasOmniTurbo8 ? 8 : 4;
       if (req.steps != expected_steps || std::abs(req.cfg - 1.0f) > 0.0001f) {
-        throw std::invalid_argument(
-            "Omni Turbo LoRA requires its fixed step count and CFG 1.0");
+        QNN_INFO("Overriding request sampling for Omni Turbo LoRA: steps %d -> %d, CFG %.3f -> 1.0",
+                 req.steps, expected_steps, req.cfg);
       }
     }
 
@@ -369,8 +374,11 @@ class PipelineDit : public Pipeline {
     params.negative_prompt = req.negative_prompt.c_str();
     params.width = req.width;
     params.height = req.height;
-    params.steps = qwen_turbo_ ? 8 : req.steps;
-    params.cfg_scale = qwen_turbo_ ? 1.0f : req.cfg;
+    const int effective_steps = hasOmniTurbo8 ? 8 :
+                               hasOmniTurbo4 ? 4 : req.steps;
+    const float effective_cfg = (hasOmniTurbo8 || hasOmniTurbo4) ? 1.0f : req.cfg;
+    params.steps = qwen_turbo_ ? 8 : effective_steps;
+    params.cfg_scale = qwen_turbo_ ? 1.0f : effective_cfg;
     params.guidance = kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
     // ChatR Labs Omni v0.2 base and Turbo adapters use ER-SDE + Simple,
@@ -394,9 +402,13 @@ class PipelineDit : public Pipeline {
       effectiveSampleMethod = req.scheduler_type;
     }
     params.sample_method = effectiveSampleMethod.c_str();
-    params.scheduler = req.noise_scheduler.empty()
-        ? nullptr
-        : req.noise_scheduler.c_str();
+    // Turbo adapters require the v0.2 Simple schedule regardless of
+    // stale UI/API scheduler fields. Standard Omni/Base recipes continue to
+    // use the scheduler resolved by Kotlin.
+    const char *effective_noise_scheduler =
+        (hasOmniTurbo8 || hasOmniTurbo4) ? "simple" :
+        (req.noise_scheduler.empty() ? nullptr : req.noise_scheduler.c_str());
+    params.scheduler = effective_noise_scheduler;
     // Omni Turbo 8/4-step adapters use ER-SDE + Simple noise scheduling.
     // Leave custom_sigmas unset so the native Qwen scheduler computes the
     // adapter's default schedule. The stock Qwen Image 2.1 Turbo checkpoint
