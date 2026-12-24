@@ -57,6 +57,17 @@ object InstalledModelsRepository {
         evaluations: List<ModelEvaluationResult>
     ): List<ModelEvaluationResult> = filterInstalledReadyModels(evaluations)
 
+    /**
+     * Fast startup inventory. It checks only filesystem metadata and never hashes
+     * multi-GB weights. Callers must still run full verification before inference.
+     */
+    fun scanPotentialInstalledSpecsFast(
+        specs: List<AiModelSpec> = ModelCatalogRegistry.allModels
+    ): List<AiModelSpec> {
+        val dm = downloadManagerRef ?: return emptyList()
+        return specs.filter { spec -> dm.inspectModelInstallationFast(spec).isValid }
+    }
+
     fun scanVerifiedInstalledSpecs(
         specs: List<AiModelSpec> = ModelCatalogRegistry.allModels
     ): List<AiModelSpec> {
