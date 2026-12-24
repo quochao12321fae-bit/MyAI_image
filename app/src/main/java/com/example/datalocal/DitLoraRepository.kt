@@ -403,7 +403,7 @@ class DitLoraRepository(
                 }
             }
             if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
-            validateSafetensorsLoraHeader(part)
+            validateSafetensorsContainer(part)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             published = true
             val activate = false
@@ -476,7 +476,7 @@ class DitLoraRepository(
                     if (existing.length() < MIN_FILE_BYTES || existing.length() > MAX_FILE_BYTES) {
                         throw IOException("Tệp LoRA hiện có không đạt giới hạn dung lượng.")
                     }
-                    validateSafetensorsLoraHeader(existing)
+                    validateSafetensorsContainer(existing)
                     if (expectedHash != null) {
                         val digest = MessageDigest.getInstance("SHA-256")
                         existing.inputStream().buffered().use { input ->
@@ -588,7 +588,7 @@ class DitLoraRepository(
                 }
             }
 
-            validateSafetensorsLoraHeader(part)
+            validateSafetensorsContainer(part)
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
@@ -733,7 +733,7 @@ class DitLoraRepository(
         if (!isInsideLoraDirectory(file) || !file.isFile) {
             throw IOException("Không tìm thấy LoRA để phân tích.")
         }
-        validateSafetensorsLoraHeader(file)
+        validateSafetensorsContainer(file)
         return listOf(
             "qwen_image_2_1" to "Qwen Image 2.1 Base",
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",
@@ -999,6 +999,22 @@ class DitLoraRepository(
      * the Diffusers/PEFT lora_A/lora_B naming used by ChatR Qwen Image adapters.
      * PEFT tensor data is unchanged; only Safetensors header keys are remapped.
      */
+    /**
+     * Stage 1 validation: prove the file is a complete, structurally sound
+     * Safetensors container. Do not require MyAI's current native LoRA key
+     * mapping here. Unknown/new adapter layouts must be retained so users can
+     * inspect and explicitly test them instead of losing a valid download.
+     */
+    private fun validateSafetensorsContainer(file: File) {
+        if (!file.isFile || file.length() < MIN_FILE_BYTES || file.length() > MAX_FILE_BYTES) {
+            throw IOException("Kích thước tệp Safetensors không hợp lệ.")
+        }
+        val (headerLength, header) = readSafetensorsHeader(file)
+        val tensorCount = header.length() - if (header.has("__metadata__")) 1 else 0
+        if (tensorCount <= 0) throw IOException("Safetensors không chứa tensor.")
+        validateTensorDescriptors(header, file.length() - 8L - headerLength)
+    }
+
     private fun validateSafetensorsLoraHeader(file: File) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
