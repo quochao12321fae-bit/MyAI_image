@@ -59,7 +59,7 @@ internal fun resolveDitSamplingRecipe(
     val usesOmniV01Turbo = hasOmniV01Turbo8 || hasOmniV01Turbo4
 
     require(!usesV01 || modelId == "qwen_image_2_1") {
-        "Omni v0.1 và hai Turbo v0.1 chỉ được công bố cho Qwen Image 2.1 Base gốc."
+        "Omni v0.1 và Turbo v0.1 chỉ được công bố cho Qwen Image 2.1 Base gốc."
     }
     require(!hasOmniV01BaseLora || modelId == "qwen_image_2_1") {
         "Omni v0.1 Base chỉ áp dụng lên Qwen Image 2.1 Base gốc."
