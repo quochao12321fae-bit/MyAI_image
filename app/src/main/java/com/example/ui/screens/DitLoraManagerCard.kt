@@ -810,7 +810,8 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     } else {
                         failures += "${selected.title}: ${lastFailure?.message ?: "Tất cả nguồn tải đều lỗi"}"
                         // Do not proceed to a Turbo companion if its base adapter failed.
-                        if (DitLoraIdentity.canonicalFileName(selected.fileName) == omniBaseFile) break
+                        if (requiredOmniBase != null &&
+                            DitLoraIdentity.canonicalFileName(selected.fileName) == requiredOmniBase) break
                     }
                 }
 
