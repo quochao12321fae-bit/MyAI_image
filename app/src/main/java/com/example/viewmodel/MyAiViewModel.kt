@@ -321,6 +321,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusBannerMessage = MutableStateFlow<String?>(null)
     val statusBannerMessage: StateFlow<String?> = _statusBannerMessage.asStateFlow()
 
+    // Immediate mirror for a cap change while DataStore publishes its next snapshot.
+    // Prevents a fast Submit tap from seeing the old cap after a 1.5K/2K preset was applied.
+    private var resolutionCapOverride: Int? = null
+
     private val _diagnosticLogs = MutableStateFlow<List<DiagnosticLogEntry>>(emptyList())
     val diagnosticLogs: StateFlow<List<DiagnosticLogEntry>> = _diagnosticLogs.asStateFlow()
 
@@ -744,7 +748,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun applyModelDefaultParameters(spec: AiModelSpec) {
         val p = spec.parameterSpec
-        val configuredCap = appSettings.value.maxResolutionCap
+        val configuredCap = maxOf(
+            appSettings.value.maxResolutionCap,
+            resolutionCapOverride ?: 0
+        )
         // SD1.5 NPU needs its fixed 512 graph; SDXL NPU always emits with a 1024 long edge.
         val minimumRequiredCap = when (spec.localDreamBackendType) {
             "sd15npu" -> 512
@@ -753,6 +760,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
         val cap = maxOf(configuredCap, minimumRequiredCap)
         if (cap > configuredCap) {
+            resolutionCapOverride = cap
             preferencesManager.setMaxResolutionCap(cap)
             _statusBannerMessage.value =
                 "Đã nâng giới hạn độ phân giải lên " + cap + " px vì " + spec.displayName + " cần kích thước tối thiểu này."
@@ -948,7 +956,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val currentCap = appSettings.value.maxResolutionCap
+        val currentCap = maxOf(appSettings.value.maxResolutionCap, resolutionCapOverride ?: 0)
         val modelMaxDimension = GenerationResolutionPolicy.maxDimension(spec)
         val requestedCap = maxOf(width, height)
         if (supportsCustomResolution && requestedCap > currentCap && requestedCap <= modelMaxDimension) {
@@ -957,6 +965,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             val nextStandardCap = listOf(512, 768, 1024, 1536, 2048)
                 .firstOrNull { it >= requestedCap && it <= modelMaxDimension }
                 ?: modelMaxDimension
+            resolutionCapOverride = nextStandardCap
             _generationConfig.update { it.copy(width = width, height = height) }
             viewModelScope.launch {
                 preferencesManager.setMaxResolutionCap(nextStandardCap)
@@ -1210,7 +1219,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
         val requestedWidth = parsed.width ?: cfg.width
         val requestedHeight = parsed.height ?: cfg.height
-        val effectiveCap = appSettings.value.maxResolutionCap
+        val effectiveCap = maxOf(appSettings.value.maxResolutionCap, resolutionCapOverride ?: 0)
         // Validate the live form even without dimensions in the prompt: old Skills,
         // lowered app caps, and stale saved values must not bypass preflight.
         val resolutionError = GenerationResolutionPolicy.validate(
@@ -2676,6 +2685,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setMaxResolutionCap(cap: Int) {
+        resolutionCapOverride = cap
         viewModelScope.launch { preferencesManager.setMaxResolutionCap(cap) }
     }
 
