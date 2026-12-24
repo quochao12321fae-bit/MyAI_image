@@ -726,22 +726,25 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 }.toSet()
                 val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
 
-                // On the original RaymondJ Q4 checkpoint, ChatR Labs Turbo is distilled
-                // from Omni v0.2. Download the main Omni adapter first, then the selected
-                // Turbo companion. The merged Omni checkpoint needs only the Turbo file.
-                val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-                val turboFiles = setOf(
-                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-                )
-                val requiredIdentities = if (
-                    modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-                    entryIdentity in turboFiles
-                ) setOf(omniBaseFile, entryIdentity) else setOf(entryIdentity)
+                // Turbo depends on the matching Omni version, never on a
+                // different-generation base adapter. The merged v0.2 checkpoint
+                // already contains v0.2 Base; the original v0.1 release is Base-only.
+                val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(entryIdentity)
+                val requiresOmniBase = when (requiredOmniBase) {
+                    DitLoraIdentity.OMNI_V01_BASE -> modelId == "qwen_image_2_1"
+                    DitLoraIdentity.OMNI_V02_BASE -> modelId in setOf(
+                        "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
+                    )
+                    else -> false
+                }
+                val requiredIdentities = if (requiresOmniBase && requiredOmniBase != null) {
+                    setOf(requiredOmniBase, entryIdentity)
+                } else {
+                    setOf(entryIdentity)
+                }
 
                 // Do not early-return just because the clicked Turbo file exists:
-                // on raw Qwen checkpoints the Omni v0.2 base is a required
-                // companion and may still be missing.
+                // repair a missing same-version Base companion first.
                 val missingInstalledDependencies = requiredIdentities - installedIdentities
                 if (missingInstalledDependencies.isEmpty()) {
                     status = "Các thành phần LoRA bắt buộc đã có trong thư viện. Danh sách đã được làm mới."
@@ -770,7 +773,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 }
 
                 status = if (entriesToDownload.size > 1) {
-                    "Đang tải Omni v0.2 và Turbo companion…"
+                    "Đang tải Omni Base và Turbo companion cùng phiên bản…"
                 } else {
                     "Đang tải ${entry.title}…"
                 }
