@@ -1152,12 +1152,14 @@ class LocalDreamImageSynthesizer(
                     }
                     val refBmp = BitmapFactory.decodeFile(refPath)
                         ?: throw IllegalArgumentException("Không đọc được ảnh tham chiếu đã chọn.")
-                    val scaledRef = Bitmap.createScaledBitmap(refBmp, width, height, true)
-                    if (scaledRef != refBmp) refBmp.recycle()
                     try {
-                        put("image", bitmapToPngBase64(scaledRef))
+                        // Preserve the source's true aspect ratio on the wire. RequestParser's
+                        // decode_image performs aspect-preserving fit + center crop to the
+                        // requested output canvas; pre-scaling here stretched portrait images
+                        // into landscape (and vice versa) before the native engine saw them.
+                        put("image", bitmapToPngBase64(refBmp))
                         put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
-                    } finally { scaledRef.recycle() }
+                    } finally { refBmp.recycle() }
                     if (maskRect != null) {
                         val maskBmp = createMaskBitmap(width, height, maskRect)
                         try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
