@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -99,6 +102,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -350,6 +354,7 @@ fun ChatScreen(
                         loadedModelId = loadedSession?.modelId,
                         loadingModelId = loadingModelId,
                         language = language,
+                        isGenerating = isGenerating,
                         enabled = !isGenerating && !switchingModel,
                         compact = true,
                         onSelect = viewModel::selectActiveModel,
@@ -1002,6 +1007,7 @@ private fun InstalledModelPicker(
     loadedModelId: String?,
     loadingModelId: String?,
     language: String,
+    isGenerating: Boolean,
     enabled: Boolean,
     compact: Boolean,
     onSelect: (String) -> Unit,
@@ -1033,6 +1039,39 @@ private fun InstalledModelPicker(
         else MaterialTheme.colorScheme.onSurfaceVariant
     val selectorBorder = if (hasActiveLoaded) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.outline
+    val rgbMotion = remember { Animatable(0f) }
+    LaunchedEffect(isGenerating) {
+        if (!isGenerating) {
+            rgbMotion.snapTo(0f)
+        } else {
+            while (true) {
+                rgbMotion.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 1500, easing = LinearEasing)
+                )
+                rgbMotion.snapTo(0f)
+            }
+        }
+    }
+    val rgbPalette = listOf(
+        Color(0xFFFF1744),
+        Color(0xFFFF9100),
+        Color(0xFFFFEA00),
+        Color(0xFF00E676),
+        Color(0xFF00B0FF),
+        Color(0xFF651FFF),
+        Color(0xFFFF1744)
+    )
+    val rgbBorderBrush = if (isGenerating) {
+        Brush.sweepGradient(
+            rgbPalette.mapIndexed { index, color ->
+                val phase = rgbMotion.value * 2f * Math.PI.toFloat() + index * 0.9f
+                val alpha = (0.72f + 0.28f * kotlin.math.sin(phase.toDouble()).toFloat())
+                    .coerceIn(0.55f, 1f)
+                color.copy(alpha = alpha)
+            }
+        )
+    } else null
     val dropdownBackground = MaterialTheme.colorScheme.surface
     val dropdownBorder = MaterialTheme.colorScheme.outline
     val dropdownText = MaterialTheme.colorScheme.onSurface
@@ -1050,20 +1089,11 @@ private fun InstalledModelPicker(
                 },
             color = selectorBackground,
             shape = RoundedCornerShape(999.dp),
-            border = BorderStroke(
-                1.8.dp,
-                Brush.sweepGradient(
-                    listOf(
-                        Color(0xFFFF1744),
-                        Color(0xFFFF9100),
-                        Color(0xFFFFEA00),
-                        Color(0xFF00E676),
-                        Color(0xFF00B0FF),
-                        Color(0xFF651FFF),
-                        Color(0xFFFF1744)
-                    )
-                )
-            )
+            border = if (isGenerating && rgbBorderBrush != null) {
+                BorderStroke(2.dp, rgbBorderBrush)
+            } else {
+                BorderStroke(1.4.dp, selectorBorder)
+            }
         ) {
             Row(
                 modifier = Modifier.padding(
@@ -1568,8 +1598,14 @@ private fun ActiveGenerationProgressCard(
                     .height(7.dp)
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val progressPercent = (progress.progressFraction.coerceIn(0f, 1f) * 100f).toInt()
+            val progressSummary = if (progress.totalSteps > 0) {
+                "Bước ${progress.currentStep}/${progress.totalSteps} • ${progressPercent}%"
+            } else {
+                "Đang chuẩn bị model / VAE • ${progressPercent}%"
+            }
             Text(
-                text = "Bước ${progress.currentStep}/${progress.totalSteps} • Đã chạy ${progress.elapsedMs}ms",
+                text = progressSummary + " • Đã chạy ${progress.elapsedMs / 1000f}s",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
