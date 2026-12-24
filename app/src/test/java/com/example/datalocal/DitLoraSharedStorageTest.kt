@@ -522,10 +522,17 @@ class DitLoraSharedStorageTest {
 
             assertEquals(1, repository.loadActive().size)
             val keys = readSafetensorsKeys(file)
-            val module = "lora_unet_transformer_blocks_0_attn_to_k.weight"
-            assertTrue(keys.contains("lora.$module.lora_down"))
-            assertTrue(keys.contains("lora.$module.lora_up"))
-            assertTrue(keys.contains("lora.$module.alpha"))
+            val attentionModule = "model.diffusion_model.transformer_blocks.0.attn.to_k.weight"
+            assertTrue(keys.contains("lora.$attentionModule.lora_down"))
+            assertTrue(keys.contains("lora.$attentionModule.lora_up"))
+            assertTrue(keys.contains("lora.$attentionModule.alpha"))
+
+            // The same namespace conversion must preserve Qwen's non-attention
+            // target names as well; do not split or flatten img_mlp identifiers.
+            val mlpModule = "model.diffusion_model.transformer_blocks.0.img_mlp.gate_layer.weight"
+            assertTrue(keys.contains("lora.$mlpModule.lora_down"))
+            assertTrue(keys.contains("lora.$mlpModule.lora_up"))
+            assertTrue(keys.contains("lora.$mlpModule.alpha"))
         } finally {
             root.deleteRecursively()
         }
@@ -727,22 +734,35 @@ class DitLoraSharedStorageTest {
     }
 
     private fun writeMinimalKohyaNativeAlphaAdapter(file: File) {
-        // Mirrors Kohya naming: alpha omits the trailing ".weight" that
-        // nativeDown/nativeUp gain when parsing ".lora_{down,up}.weight".
-        val prefix = "lora_unet_transformer_blocks_0_attn_to_k"
+        // Mirrors Qwen Kohya naming. Alpha omits ".weight"; the parser must
+        // pair it with its own down/up factors and convert the module namespace.
+        val attention = "lora_unet_transformer_blocks_0_attn_to_k"
+        val mlp = "lora_unet_transformer_blocks_0_img_mlp_gate_layer"
         val header = JSONObject().apply {
-            put("$prefix.alpha", JSONObject()
+            put("$attention.alpha", JSONObject()
                 .put("dtype", "F32")
                 .put("shape", JSONArray())
                 .put("data_offsets", JSONArray().put(64).put(68)))
-            put("$prefix.lora_down.weight", JSONObject()
+            put("$attention.lora_down.weight", JSONObject()
                 .put("dtype", "F32")
                 .put("shape", JSONArray().put(2).put(4))
                 .put("data_offsets", JSONArray().put(0).put(32)))
-            put("$prefix.lora_up.weight", JSONObject()
+            put("$attention.lora_up.weight", JSONObject()
                 .put("dtype", "F32")
                 .put("shape", JSONArray().put(4).put(2))
                 .put("data_offsets", JSONArray().put(32).put(64)))
+            put("$mlp.alpha", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray())
+                .put("data_offsets", JSONArray().put(132).put(136)))
+            put("$mlp.lora_down.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(2).put(4))
+                .put("data_offsets", JSONArray().put(68).put(100)))
+            put("$mlp.lora_up.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(4).put(2))
+                .put("data_offsets", JSONArray().put(100).put(132)))
         }
         val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
         val padding = (8 - rawHeader.size % 8) % 8
@@ -752,7 +772,7 @@ class DitLoraSharedStorageTest {
         file.outputStream().use { output ->
             output.write(lengthPrefix)
             output.write(paddedHeader)
-            output.write(ByteArray(68))
+            output.write(ByteArray(136))
         }
     }
 
