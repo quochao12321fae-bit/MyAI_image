@@ -1409,7 +1409,11 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Trọng số", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Text(
+                                if (isChatRlabsOmniAdapter) "Trọng số (cố định theo recipe)" else "Trọng số",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(String.format(Locale.ROOT, "%.2f", adapter.strength), style = MaterialTheme.typography.labelMedium)
                         }
                         Slider(
@@ -1430,7 +1434,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy
+                            enabled = !busy && !isChatRlabsOmniAdapter
                         )
                     }
                 }
