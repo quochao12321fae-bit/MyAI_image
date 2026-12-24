@@ -19,6 +19,11 @@ printf '[MyAI] Synchronizing pinned dependencies from this exact Git commit...\n
 # Pin the core API contract to the files already integrated in MyAI.
 for relative in src/main.cpp src/RequestParser.hpp src/QnnRuntime.hpp include/DitEngine.h; do
   if ! cmp -s "$ROOT/app/src/main/cpp/$relative" "$LOCAL_DREAM_REPO/app/src/main/cpp/$relative"; then
+    if [[ "$relative" == "src/RequestParser.hpp" ]] &&
+       grep -Fq "Decode an SDXL image/mask into the fixed 1024 canvas" "$ROOT/app/src/main/cpp/$relative"; then
+      echo "[MyAI] Intentional RequestParser overlay: preserve SDXL reference framing."
+      continue
+    fi
     echo "[WARNING] Native source differs from MyAI snapshot: $relative"
     if [[ "${MYAI_ALLOW_SOURCE_MISMATCH:-0}" != '1' ]]; then
       echo 'Stop: obtain matching Local Dream source revision, or carefully verify and set MYAI_ALLOW_SOURCE_MISMATCH=1.'
@@ -38,12 +43,17 @@ cd "$LOCAL_DREAM_REPO/app/src/main/cpp"
 BACKUP_DIR="$(mktemp -d)"
 cp -p CMakePresets.json "$BACKUP_DIR/CMakePresets.json"
 cp -p CMakeLists.txt "$BACKUP_DIR/CMakeLists.txt"
+cp -p src/RequestParser.hpp "$BACKUP_DIR/RequestParser.hpp"
 restore_configs() {
   cp -p "$BACKUP_DIR/CMakePresets.json" "$LOCAL_DREAM_REPO/app/src/main/cpp/CMakePresets.json"
   cp -p "$BACKUP_DIR/CMakeLists.txt" "$LOCAL_DREAM_REPO/app/src/main/cpp/CMakeLists.txt"
+  cp -p "$BACKUP_DIR/RequestParser.hpp" "$LOCAL_DREAM_REPO/app/src/main/cpp/src/RequestParser.hpp"
   rm -rf "$BACKUP_DIR"
 }
 trap restore_configs EXIT
+# Overlay only the reviewed MyAI-owned parser change; the external checkout is
+# restored by the EXIT trap so this build never leaves the user's submodule dirty.
+cp "$ROOT/app/src/main/cpp/src/RequestParser.hpp" src/RequestParser.hpp
 cp "$ROOT/app/src/main/cpp/CMakePresets.json" CMakePresets.json
 cp "$ROOT/app/src/main/cpp/CMakeLists.txt" CMakeLists.txt
 echo '[MyAI] CMake configure (macOS compatibility overlay, original files preserved)'
