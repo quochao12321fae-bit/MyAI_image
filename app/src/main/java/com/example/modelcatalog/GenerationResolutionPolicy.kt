@@ -14,6 +14,11 @@ object GenerationResolutionPolicy {
     private val sd15CpuBasePresets = listOf(128 to 128, 256 to 256)
 
     private val highResolutionDitPresets = listOf(
+        // Lower cap choices exposed by the global 512/768px setting.
+        512 to 512,
+        512 to 768,
+        768 to 512,
+        768 to 768,
         // 1K long-edge alternatives.
         576 to 1024,  // 9:16 portrait
         1024 to 576,  // 16:9 landscape
