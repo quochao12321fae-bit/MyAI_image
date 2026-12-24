@@ -744,7 +744,19 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun applyModelDefaultParameters(spec: AiModelSpec) {
         val p = spec.parameterSpec
-        val cap = appSettings.value.maxResolutionCap
+        val configuredCap = appSettings.value.maxResolutionCap
+        // SD1.5 NPU needs its fixed 512 graph; SDXL NPU always emits with a 1024 long edge.
+        val minimumRequiredCap = when (spec.localDreamBackendType) {
+            "sd15npu" -> 512
+            "sdxl" -> 1024
+            else -> 128
+        }
+        val cap = maxOf(configuredCap, minimumRequiredCap)
+        if (cap > configuredCap) {
+            preferencesManager.setMaxResolutionCap(cap)
+            _statusBannerMessage.value =
+                "Đã nâng giới hạn độ phân giải lên " + cap + " px vì " + spec.displayName + " cần kích thước tối thiểu này."
+        }
         // Local Dream's distilled SDXL packages bundle their own defaults in config.json.
         // Respect them for DMD2, while other built-ins retain their explicit code defaults.
         val downloadedDefaults = if (spec.id.endsWith("_dmd2")) {
@@ -1082,13 +1094,19 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             _statusBannerMessage.value = "Tệp ảnh gốc không còn tồn tại."
             return
         }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            _statusBannerMessage.value = "Không đọc được kích thước ảnh đã tạo."
+            return
+        }
         val attachment = ReferenceImageAttachment(
             internalPath = file.absolutePath,
             originalName = file.name,
-            width = _generationConfig.value.width,
-            height = _generationConfig.value.height,
+            width = bounds.outWidth,
+            height = bounds.outHeight,
             fileSizeKb = (file.length() / 1024L).coerceAtLeast(1L),
-            aspectRatioLabel = "1:1"
+            aspectRatioLabel = GenerationResolutionPolicy.normalizedAspectRatio(bounds.outWidth, bounds.outHeight)
         )
         _generationConfig.update {
             it.copy(
@@ -1192,18 +1210,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
         val requestedWidth = parsed.width ?: cfg.width
         val requestedHeight = parsed.height ?: cfg.height
-        val resolutionRequested = parsed.width != null && parsed.height != null
         val effectiveCap = appSettings.value.maxResolutionCap
-        val resolutionError = if (resolutionRequested) {
-            GenerationResolutionPolicy.validate(
-                model = model,
-                width = requestedWidth,
-                height = requestedHeight,
-                requireCatalogPreset = false
-            )
-        } else null
+        // Validate the live form even without dimensions in the prompt: old Skills,
+        // lowered app caps, and stale saved values must not bypass preflight.
+        val resolutionError = GenerationResolutionPolicy.validate(
+            model = model,
+            width = requestedWidth,
+            height = requestedHeight,
+            requireCatalogPreset = false
+        )
         val exceedsAppCap = requestedWidth > effectiveCap || requestedHeight > effectiveCap
-        if (resolutionRequested && (exceedsAppCap || resolutionError != null)) {
+        if (exceedsAppCap || resolutionError != null) {
             _statusBannerMessage.value = if (exceedsAppCap) {
                 "Kích thước ${requestedWidth}×${requestedHeight} vượt giới hạn ứng dụng ${effectiveCap}px. Hãy tăng giới hạn trong Cài đặt."
             } else {
@@ -1236,6 +1253,20 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val referencesSupported = cfg.referenceAttachments.isEmpty() ||
             (model.capabilities.contains(cfg.editMode) &&
                 cfg.referenceAttachments.size <= model.parameterSpec.maxReferenceImages)
+        if (cfg.editMode == ModelTaskCapability.INPAINT_MASK) {
+            val source = cfg.referenceAttachments.singleOrNull()
+            if (source == null) {
+                _statusBannerMessage.value = "Inpaint Mask cần đúng một ảnh gốc. Hãy đính kèm một ảnh trước khi tạo."
+                return false
+            }
+            if (source.width != requestedWidth || source.height != requestedHeight) {
+                _statusBannerMessage.value =
+                    "Inpaint bảo toàn pixel yêu cầu kích thước đầu ra trùng ảnh gốc " +
+                    source.width + "×" + source.height + "px; cấu hình hiện tại là " +
+                    requestedWidth + "×" + requestedHeight + "px. Hãy đặt đúng kích thước ảnh gốc trước khi chạy."
+                return false
+            }
+        }
         val requestedWebQuery = intake.webSearchQuery
             ?: if (appSettings.value.autoResearchForImages) original.take(160) else null
         val defaultPrecisionOverlay = intake.preserveExact ||
