@@ -371,7 +371,15 @@ class PipelineDit : public Pipeline {
     params.lora_weights = lora_weights.empty() ? nullptr : lora_weights.data();
     params.lora_count = static_cast<int>(lora_path_ptrs.size());
     params.prompt = req.prompt.c_str();
-    params.negative_prompt = req.negative_prompt.c_str();
+    // ChatR Labs' standard Omni v0.2 recipe uses true CFG 5.0. An empty
+    // negative prompt disables true CFG in the upstream Qwen pipeline, so use
+    // a single-space unconditional prompt when the user leaves it blank.
+    const bool hasOmniV02Recipe = hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4;
+    const std::string effective_negative_prompt =
+        hasOmniV02Recipe && req.negative_prompt.empty()
+            ? " "
+            : req.negative_prompt;
+    params.negative_prompt = effective_negative_prompt.c_str();
     params.width = req.width;
     params.height = req.height;
     const int effective_steps = hasOmniTurbo8 ? 8 :
@@ -406,7 +414,7 @@ class PipelineDit : public Pipeline {
     // stale UI/API scheduler fields. Standard Omni/Base recipes continue to
     // use the scheduler resolved by Kotlin.
     const char *effective_noise_scheduler =
-        (hasOmniTurbo8 || hasOmniTurbo4) ? "simple" :
+        hasOmniV02Recipe ? "simple" :
         (req.noise_scheduler.empty() ? nullptr : req.noise_scheduler.c_str());
     params.scheduler = effective_noise_scheduler;
     // Omni Turbo 8/4-step adapters use ER-SDE + Simple noise scheduling.
