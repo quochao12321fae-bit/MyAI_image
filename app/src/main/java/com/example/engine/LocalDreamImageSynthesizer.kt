@@ -1018,7 +1018,7 @@ class LocalDreamImageSynthesizer(
                 "omni_v02_base=$hasOmniBaseLora; omni_v02_turbo8=$hasOmniTurbo8; omni_v02_turbo4=$hasOmniTurbo4; f23g=$hasF23gLora"
         )
         val effectiveNegativePrompt = when {
-            (isNewQwenUncensoredModel || hasOmniBaseLora) &&
+            (isNewQwenUncensoredModel || hasOmniBaseLora || hasOmniV01BaseLora) &&
                 cfgScale > 1.0f && request.negativePrompt.isBlank() -> " "
             else -> request.negativePrompt
         }
