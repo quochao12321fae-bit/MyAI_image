@@ -107,6 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n scripts/ci/build-native.sh
+          bash -n scripts/02_build_cpp_macbook.sh
           bash -n app/src/main/cpp/build.sh
           bash -n app/src/main/cpp/dit/build.sh
           test -s patches/tokenizers-cpp-rust-autoref.patch
