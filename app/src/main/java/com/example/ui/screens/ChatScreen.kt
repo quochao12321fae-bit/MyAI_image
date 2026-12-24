@@ -99,6 +99,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -338,7 +339,7 @@ fun ChatScreen(
                         )
                     }
                     MyAiBrandWordmark(
-                        modifier = Modifier.size(width = 72.dp, height = 28.dp)
+                        modifier = Modifier.size(width = 60.dp, height = 28.dp)
                             .testTag("myai_in_app_header_logo"),
                         fontSize = 16.sp
                     )
@@ -1049,7 +1050,20 @@ private fun InstalledModelPicker(
                 },
             color = selectorBackground,
             shape = RoundedCornerShape(999.dp),
-            border = BorderStroke(1.dp, selectorBorder)
+            border = BorderStroke(
+                1.8.dp,
+                Brush.sweepGradient(
+                    listOf(
+                        Color(0xFFFF1744),
+                        Color(0xFFFF9100),
+                        Color(0xFFFFEA00),
+                        Color(0xFF00E676),
+                        Color(0xFF00B0FF),
+                        Color(0xFF651FFF),
+                        Color(0xFFFF1744)
+                    )
+                )
+            )
         ) {
             Row(
                 modifier = Modifier.padding(
