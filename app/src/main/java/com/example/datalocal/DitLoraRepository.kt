@@ -1224,9 +1224,28 @@ class DitLoraRepository(
             normalized.put("lora." + name, tensor)
         }
         peftAlpha.forEach { (storedBase, tensor) ->
-            val base = storedBase.removePrefix("lora.")
-            if (base !in nativeDown) {
-                throw IOException("Tensor alpha không có cặp lora_down/lora_up: " + storedBase)
+            // Kohya/SD-style Qwen keys commonly store the scalar as
+            // lora_unet_transformer_blocks_0_attn_to_k.alpha, while the paired
+            // factors are named lora_unet_transformer_blocks_0_attn_to_k.
+            // .lora_down.weight / .lora_up.weight. The factor stem therefore
+            // carries a synthetic trailing ".weight" in nativeDown/nativeUp.
+            // Match the exact module with that one documented suffix variant;
+            // never pair by order, substring, or another adapter file.
+            val baseWithoutPrefix = storedBase.removePrefix("lora.")
+            val candidates = listOf(
+                baseWithoutPrefix,
+                "$baseWithoutPrefix.weight"
+            ).distinct().filter { candidate ->
+                candidate in nativeDown && candidate in nativeUp
+            }
+            val base = when (candidates.size) {
+                1 -> candidates.single()
+                0 -> throw IOException(
+                    "Tensor alpha không có cặp lora_down/lora_up: " + storedBase
+                )
+                else -> throw IOException(
+                    "Tensor alpha khớp nhiều module LoRA; từ chối ghép không xác định: " + storedBase
+                )
             }
             if (nativeAuxiliaryBases.getOrPut(base) { mutableSetOf() }.contains("scale")) {
                 throw IOException("Một module LoRA không được chứa đồng thời alpha và scale: " + base)
