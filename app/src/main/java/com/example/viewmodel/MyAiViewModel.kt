@@ -621,15 +621,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             )
             refreshDiagnosticLogs()
 
-            // Keep first-screen rendering independent from SHA-256 reads of multi-GB
-            // weights. Audit the full catalog in the background and publish its result.
-            viewModelScope.launch(Dispatchers.IO) {
-                runCatching { downloadManager.auditAndPurgeInvalidInstallations() }
-                    .onFailure { error ->
-                        EngineDiagnosticLogger.error("ModelStartupAudit", error.message ?: error.javaClass.simpleName)
-                    }
-                _catalogVersionTick.update { it + 1 }
-            }
+            // Full SHA-256 catalog audits are intentionally user-triggered from
+            // Model Manager refresh. Startup only performs metadata checks; the chosen
+            // model is fully verified immediately before loading into the native runtime.
         }
     }
 
