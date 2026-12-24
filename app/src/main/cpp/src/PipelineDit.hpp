@@ -52,6 +52,9 @@ std::string canonical_dit_lora_file(std::string file_name) {
       "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
       "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
       "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors",
+      "chatrlabs-omni-lora-v0.1-bf16.safetensors",
+      "chatrlabs-omni-turbo-8step-fp32.safetensors",
+      "chatrlabs-omni-turbo-4step-fp32.safetensors",
       "chatrlabs-omni-lora-v0.2-bf16.safetensors",
       "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
       "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors",
@@ -225,22 +228,41 @@ class PipelineDit : public Pipeline {
     // ChatR Labs few-step Turbo adapters are model-specific. The Omni checkpoint
     // already contains the rank-128 Omni adapter merged into the transformer;
     // only one of the two distilled runtime adapters may be active.
-    const bool hasOmniTurbo8 = std::any_of(
+    const auto hasLoraFile = [&](const char *file_name) {
+      return std::any_of(req.loras.begin(), req.loras.end(), [&](const auto &selection) {
+        return canonical_dit_lora_file(selection.file_name) == file_name;
+      });
+    };
+    const bool hasOmniV01Turbo8 =
+        hasLoraFile("chatrlabs-omni-turbo-8step-fp32.safetensors");
+    const bool hasOmniV01Turbo4 =
+        hasLoraFile("chatrlabs-omni-turbo-4step-fp32.safetensors");
+    const auto omniV01Base = std::find_if(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
           return canonical_dit_lora_file(selection.file_name) ==
-                 "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors";
+                 "chatrlabs-omni-lora-v0.1-bf16.safetensors";
         });
-    const bool hasOmniTurbo4 = std::any_of(
-        req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return canonical_dit_lora_file(selection.file_name) ==
-                 "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors";
-        });
+    const bool hasOmniV01Base = omniV01Base != req.loras.end();
+
+    const bool hasOmniTurbo8 =
+        hasLoraFile("chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors");
+    const bool hasOmniTurbo4 =
+        hasLoraFile("chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors");
     const auto omniBase = std::find_if(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
           return canonical_dit_lora_file(selection.file_name) ==
                  "chatrlabs-omni-lora-v0.2-bf16.safetensors";
         });
     const bool hasOmniBase = omniBase != req.loras.end();
+    const bool hasOmniV01Turbo = hasOmniV01Turbo8 || hasOmniV01Turbo4;
+    const bool hasOmniV02Turbo = hasOmniTurbo8 || hasOmniTurbo4;
+    const bool hasAnyOmniV01 = hasOmniV01Base || hasOmniV01Turbo;
+    const bool hasAnyOmniV02 = hasOmniBase || hasOmniV02Turbo;
+    const bool hasAnyOmniTurbo = hasOmniV01Turbo || hasOmniV02Turbo;
+    if (hasAnyOmniV01 && hasAnyOmniV02) {
+      throw std::invalid_argument(
+          "Do not mix ChatR Labs Omni v0.1 and v0.2 adapters in one request");
+    }
     const bool hasF23gLora = std::any_of(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
           return is_f23g_qwen_lora(selection.file_name);
@@ -250,7 +272,7 @@ class PipelineDit : public Pipeline {
         throw std::invalid_argument(
             "F23G is supported only on Qwen Image 2.1 Base");
       }
-      if (hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
+      if (hasAnyOmniV01 || hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
         throw std::invalid_argument(
             "F23G has a different sampling recipe from Omni; run F23G by itself");
       }
@@ -268,6 +290,36 @@ class PipelineDit : public Pipeline {
     if (hasOmniBase && std::abs(omniBase->weight - 1.0f) > 0.0001f) {
       throw std::invalid_argument("Omni v0.2 base adapter requires strength 1.0");
     }
+    if (hasOmniV01Base && model_dir_name_ != "qwen_image_2_1") {
+      throw std::invalid_argument(
+          "Omni v0.1 Base is only valid on the original Qwen Image 2.1 Base checkpoint");
+    }
+    if (hasOmniV01Base && std::abs(omniV01Base->weight - 1.0f) > 0.0001f) {
+      throw std::invalid_argument("Omni v0.1 Base adapter requires strength 1.0");
+    }
+    if ((hasOmniV01Turbo8 || hasOmniV01Turbo4) &&
+        model_dir_name_ != "qwen_image_2_1") {
+      throw std::invalid_argument(
+          "Omni v0.1 Turbo adapters are only valid on the original Qwen Image 2.1 Base checkpoint");
+    }
+    if ((hasOmniV01Turbo8 || hasOmniV01Turbo4) && !hasOmniV01Base) {
+      throw std::invalid_argument(
+          "Omni v0.1 Turbo requires the matching Omni v0.1 Base adapter");
+    }
+    if ((hasOmniV01Turbo8 || hasOmniV01Turbo4) &&
+        std::any_of(req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          const auto identity = canonical_dit_lora_file(selection.file_name);
+          const bool isOmniV01Turbo =
+              identity == "chatrlabs-omni-turbo-8step-fp32.safetensors" ||
+              identity == "chatrlabs-omni-turbo-4step-fp32.safetensors";
+          return isOmniV01Turbo && std::abs(selection.weight - 1.0f) > 0.0001f;
+        })) {
+      throw std::invalid_argument("Omni v0.1 Turbo adapters require strength 1.0");
+    }
+    if (hasOmniV01Turbo8 && hasOmniV01Turbo4) {
+      throw std::invalid_argument("Select either the 8-step or 4-step Omni v0.1 Turbo adapter, not both");
+    }
+
     if ((hasOmniTurbo8 || hasOmniTurbo4) &&
         std::any_of(req.loras.begin(), req.loras.end(), [](const auto &selection) {
           const auto identity = canonical_dit_lora_file(selection.file_name);
@@ -294,7 +346,7 @@ class PipelineDit : public Pipeline {
       // A mask changes that recipe and is not covered by the published workflow.
       if (req.img2img && req.has_mask) {
         throw std::invalid_argument(
-            "Omni v0.2 Turbo supports clean-reference editing, not inpaint masks");
+            "ChatR Labs Omni Turbo supports clean-reference editing, not inpaint masks");
       }
       if ((model_dir_name_ == "qwen_image_2_1" ||
            model_dir_name_ == "qwen_image_2_1_uncensored_gguf") && !hasOmniBase) {
@@ -337,7 +389,7 @@ class PipelineDit : public Pipeline {
     // and the complete schedule runs.
     const bool native_edit =
         isNativeEditModel() && (!req.reference_images.empty() || req.img2img);
-    const bool hasOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4;
+    const bool hasOmniTurbo = hasAnyOmniTurbo;
     // Omni Turbo must follow the clean-reference workflow: do not also seed a
     // partially denoised init latent just because the generic UI strength is 0.65.
     const float effective_denoise_strength =
@@ -420,9 +472,10 @@ class PipelineDit : public Pipeline {
     // ChatR Labs' standard Omni v0.2 recipe uses true CFG 5.0. An empty
     // negative prompt disables true CFG in the upstream Qwen pipeline, so use
     // a single-space unconditional prompt when the user leaves it blank.
-    const bool hasOmniV02Recipe = hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4;
+    const bool hasOmniV02Recipe = hasAnyOmniV02;
+    const bool hasOmniV01Recipe = hasAnyOmniV01;
     const std::string effective_negative_prompt =
-        hasOmniV02Recipe && req.negative_prompt.empty()
+        (hasOmniV02Recipe || hasOmniV01Recipe) && req.negative_prompt.empty()
             ? " "
             : req.negative_prompt;
     params.negative_prompt = effective_negative_prompt.c_str();
@@ -431,11 +484,11 @@ class PipelineDit : public Pipeline {
     // The regular Omni v0.2 adapter was evaluated at 35 steps / CFG 5.
     // The matching Turbo adapter replaces that schedule with its own 8/4-step
     // CFG-1 recipe. Preserve user settings for unrelated adapters/checkpoints.
-    const int effective_steps = hasOmniTurbo8 ? 8 :
-                               hasOmniTurbo4 ? 4 :
-                               hasOmniBase ? 35 : req.steps;
-    const float effective_cfg = (hasOmniTurbo8 || hasOmniTurbo4) ? 1.0f :
-                                hasOmniBase ? 5.0f : req.cfg;
+    const int effective_steps = (hasOmniTurbo8 || hasOmniV01Turbo8) ? 8 :
+                               (hasOmniTurbo4 || hasOmniV01Turbo4) ? 4 :
+                               (hasOmniBase || hasOmniV01Base) ? 35 : req.steps;
+    const float effective_cfg = hasAnyOmniTurbo ? 1.0f :
+                                (hasOmniBase || hasOmniV01Base) ? 5.0f : req.cfg;
     params.steps = qwen_turbo_ ? 8 : effective_steps;
     params.cfg_scale = qwen_turbo_ ? 1.0f : effective_cfg;
     params.guidance = kDistilledGuidance;
@@ -449,8 +502,12 @@ class PipelineDit : public Pipeline {
       // The request was preflighted against the exact F23G recipe above.
       // Do not let the generic Qwen Base Euler default overwrite ER-SDE.
       effectiveSampleMethod = "er_sde";
-    } else if (hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
+    } else if (hasAnyOmniV02) {
+      // v0.2 explicitly uses ER-SDE + Simple; v0.1 retains the
+      // FlowMatchEuler pipeline default and must not inherit this branch.
       effectiveSampleMethod = "er_sde";
+    } else if (hasOmniV01Base || hasOmniV01Turbo) {
+      effectiveSampleMethod = "euler";
     } else if ((model_dir_name_ == "qwen_image_2_1_omni" ||
                 model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
                !hasOmniTurbo8 && !hasOmniTurbo4) {
