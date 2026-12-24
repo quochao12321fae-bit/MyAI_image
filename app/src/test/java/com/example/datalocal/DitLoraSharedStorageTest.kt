@@ -663,6 +663,65 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `Omni v0_1 Turbo requires only matching v0_1 Base and keeps 8 or 4 step exclusive`() {
+        val root = createTempDir(prefix = "myai-omni-v01-pair-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val omniBase = DitLoraIdentity.OMNI_V01_BASE
+            val turbo8 = DitLoraIdentity.OMNI_V01_TURBO_8
+            val turbo4 = DitLoraIdentity.OMNI_V01_TURBO_4
+            writeMinimalPeftDefaultAdapter(File(shared, turbo8))
+            writeMinimalPeftDefaultAdapter(File(shared, turbo4))
+
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val beforeBase = repository.list().associateBy { it.fileName }
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                beforeBase.getValue(turbo8).compatibilityStatus)
+            assertTrue(beforeBase.getValue(turbo8).compatibilityMessage.contains("thiếu adapter bắt buộc"))
+            repository.save(repository.list().map { item ->
+                item.copy(enabled = item.fileName == turbo8, strength = 1.0f)
+            })
+            repository.setUseLoraEnabled(true)
+            assertTrue("Turbo v0.1 must remain locked without its v0.1 Base", repository.loadActive().isEmpty())
+
+            // Installing v0.1 Base unlocks only the matching v0.1 Turbo family.
+            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            val all = repository.list()
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                all.first { it.fileName == omniBase }.compatibilityStatus)
+            repository.save(all.map { item ->
+                item.copy(enabled = item.fileName == omniBase || item.fileName == turbo8, strength = 1.0f)
+            })
+            val active8 = repository.loadActive()
+            assertEquals(
+                setOf(omniBase, turbo8),
+                active8.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+            )
+
+            repository.save(repository.list().map { item ->
+                item.copy(enabled = item.fileName == omniBase || item.fileName == turbo4, strength = 1.0f)
+            })
+            val active4 = repository.loadActive()
+            assertEquals(
+                setOf(omniBase, turbo4),
+                active4.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+            )
+
+            repository.save(repository.list().map { item ->
+                item.copy(enabled = item.fileName in setOf(omniBase, turbo8, turbo4), strength = 1.0f)
+            })
+            val bothTurbo = runCatching { repository.loadActive() }.exceptionOrNull()
+            assertTrue(bothTurbo is java.io.IOException)
+            assertTrue(bothTurbo?.message.orEmpty().contains("8 bước hoặc 4 bước"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `duplicate Omni Turbo filename keeps dependency lock and native recipe identity`() {
         val root = createTempDir(prefix = "myai-duplicate-omni-identity-")
         try {
