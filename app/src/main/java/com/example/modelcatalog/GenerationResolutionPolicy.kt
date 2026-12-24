@@ -140,8 +140,8 @@ object GenerationResolutionPolicy {
         if (backendType == "sd15npu" && (width to height) != sd15NpuBaseResolution) {
             return "SD1.5 NPU trong MyAI hiện chỉ nạp UNet gốc 512×512. Kích thước khác cần resolution patch và khởi chạy lại native engine; luồng đó chưa được tích hợp."
         }
-        if (backendType == "sdxl" && maxOf(width, height) != 1024) {
-            return "SDXL NPU luôn xuất ảnh với cạnh dài 1024 px. Hãy nhập tỷ lệ dọc/ngang có cạnh dài bằng 1024."
+        if (backendType in setOf("sdxl", "sdxlmnn") && maxOf(width, height) != 1024) {
+            return "SDXL (NPU/MNN) chạy canvas 1024×1024 và cắt theo tỷ lệ đầu ra. Hãy đặt cạnh dài bằng 1024 px."
         }
         if (supportsCustomDimensions(model)) {
             if (width % 8 != 0 || height % 8 != 0) {
