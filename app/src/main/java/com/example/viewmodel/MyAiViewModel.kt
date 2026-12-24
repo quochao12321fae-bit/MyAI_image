@@ -447,7 +447,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         allCatalogSpecs.map { spec ->
             val dbRecord = installedMap[spec.id]
             val dlState = activeDownloads[spec.id]
-            val diskVerify = downloadManager.verifyModelInstallationOnDisk(spec)
+            val diskVerify = downloadManager.inspectModelInstallationFast(spec)
 
             val baseEval = hardwareDetector.evaluateModelCompatibility(spec, hw, diskVerify.isValid)
 
@@ -488,7 +488,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }.flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        // Keep the model inventory warm while the splash and first screen compose.
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val filteredModels: StateFlow<List<ModelEvaluationResult>> = combine(
         evaluatedModels,
@@ -562,7 +563,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _catalogVersionTick
     ) { models, _ ->
         installedModelsRepository.filterSelectableInstalledModels(models)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch {
@@ -586,12 +587,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     }
             }
             _catalogVersionTick.update { it + 1 }
-            downloadManager.auditAndPurgeInvalidInstallations()
             workspaceRepository.seedDefaultWorkspaceRulesIfEmpty()
 
+            // Resolve the visible model picker from cheap filesystem metadata first.
+            // Full hashes are checked asynchronously and again before native model load.
             val settings = preferencesManager.settingsFlow.first()
             val diskInstalledSpecs = withContext(Dispatchers.IO) {
-                installedModelsRepository.scanVerifiedInstalledSpecs()
+                installedModelsRepository.scanPotentialInstalledSpecsFast()
             }
             val resolvedId = when {
                 settings.lastSelectedModelId.isNotBlank() && diskInstalledSpecs.any { it.id == settings.lastSelectedModelId } ->
@@ -618,6 +620,16 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 "Khởi tạo My AI hoàn tất. Đã kiểm tra tính toàn vẹn ổ đĩa (${ModelCatalogRegistry.allModels.size} model trong catalog, ${diskInstalledSpecs.size} đã cài đặt)."
             )
             refreshDiagnosticLogs()
+
+            // Keep first-screen rendering independent from SHA-256 reads of multi-GB
+            // weights. Audit the full catalog in the background and publish its result.
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { downloadManager.auditAndPurgeInvalidInstallations() }
+                    .onFailure { error ->
+                        EngineDiagnosticLogger.error("ModelStartupAudit", error.message ?: error.javaClass.simpleName)
+                    }
+                _catalogVersionTick.update { it + 1 }
+            }
         }
     }
 
