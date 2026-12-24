@@ -10,6 +10,29 @@ package com.example.datalocal
 internal object DitLoraIdentity {
     const val F23G_FILE = "nsfw_qwen_21.safetensors"
 
+    const val OMNI_V01_BASE = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
+    const val OMNI_V01_TURBO_8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
+    const val OMNI_V01_TURBO_4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
+    const val OMNI_V02_BASE = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+    const val OMNI_V02_TURBO_8 = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
+    const val OMNI_V02_TURBO_4 = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+
+    val omniV01TurboFiles = setOf(OMNI_V01_TURBO_8, OMNI_V01_TURBO_4)
+    val omniV02TurboFiles = setOf(OMNI_V02_TURBO_8, OMNI_V02_TURBO_4)
+
+    fun omniBaseForTurbo(fileName: String): String? =
+        when (canonicalFileName(fileName)) {
+            in omniV01TurboFiles -> OMNI_V01_BASE
+            in omniV02TurboFiles -> OMNI_V02_BASE
+            else -> null
+        }
+
+    fun isOmniV01(fileName: String): Boolean =
+        canonicalFileName(fileName) in setOf(OMNI_V01_BASE) + omniV01TurboFiles
+
+    fun isOmniV02(fileName: String): Boolean =
+        canonicalFileName(fileName) in setOf(OMNI_V02_BASE) + omniV02TurboFiles
+
     private val f23gAliases = setOf(
         F23G_FILE,
         "nsfw_qwen_lora.safetensors",
@@ -21,6 +44,12 @@ internal object DitLoraIdentity {
      * sampling rules. Keep this registry in sync with the Qwen LoRA catalog.
      */
     private val curatedFiles = setOf(
+        OMNI_V01_BASE,
+        OMNI_V01_TURBO_8,
+        OMNI_V01_TURBO_4,
+        OMNI_V02_BASE,
+        OMNI_V02_TURBO_8,
+        OMNI_V02_TURBO_4,
         "q2.1_quality_lora.safetensors",
         "q2.1_id_lora.safetensors",
         "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
