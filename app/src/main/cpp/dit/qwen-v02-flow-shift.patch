@@ -1,7 +1,12 @@
 diff --git a/src/pipeline/request.cpp b/src/pipeline/request.cpp
 --- a/src/pipeline/request.cpp
 +++ b/src/pipeline/request.cpp
-@@ -368,1 +368,3 @@
+@@ -365,6 +365,8 @@
+     void SamplePlan::resolve(StableDiffusionGGML* sd,
+                              const GenerationRequest* request,
+                              const sd_sample_params_t* sample_params) {
          sample_method = resolve_sample_method(sd, sample_method);
 +        // Resolve request-specific flow shift before building this request's sigma schedule.
 +        sd->set_flow_shift(sample_params->flow_shift);
+ 
+         total_steps = sample_steps + std::max(0, high_noise_sample_steps);
