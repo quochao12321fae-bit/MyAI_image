@@ -602,30 +602,27 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 val installedIdentities = adapters.map {
                     DitLoraIdentity.canonicalFileName(it.fileName)
                 }.toSet()
-                val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-                val turboFiles = setOf(
-                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-                )
-                val isRawQwenCheckpoint = modelId in setOf(
+                // A Turbo selection carries a same-version main-adapter dependency
+                // on raw checkpoints. A merged v0.2 Omni checkpoint needs only Turbo.
+                val rawOmniModel = modelId in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
                 )
-                val selectedTurboNeedsBase = isRawQwenCheckpoint &&
-                    selectedCatalogEntries.any {
-                        DitLoraIdentity.canonicalFileName(it.fileName) in turboFiles
+                val requiredBaseIdentities = selectedCatalogEntries.mapNotNull { entry ->
+                    DitLoraIdentity.omniBaseForTurbo(entry.fileName)?.takeIf {
+                        when (it) {
+                            DitLoraIdentity.OMNI_V01_BASE -> modelId == "qwen_image_2_1"
+                            DitLoraIdentity.OMNI_V02_BASE -> rawOmniModel
+                            else -> false
+                        }
                     }
+                }.toSet()
                 // A selected Turbo remains a dependency request even when that
-                // Turbo file is already installed. This lets bulk download repair
-                // a missing Omni Base companion instead of incorrectly returning
-                // "everything is already installed".
-                val expandedEntries = if (selectedTurboNeedsBase) {
-                    DIT_LORA_CATALOG.filter {
-                        DitLoraIdentity.canonicalFileName(it.fileName) == omniBaseFile &&
-                            modelId in it.modelIds && it.downloadUrl != null
-                    } + selectedCatalogEntries
-                } else {
-                    selectedCatalogEntries
-                }
+                // Turbo file is already installed; repair a missing same-version
+                // Base adapter rather than treating the library as complete.
+                val expandedEntries = DIT_LORA_CATALOG.filter {
+                    DitLoraIdentity.canonicalFileName(it.fileName) in requiredBaseIdentities &&
+                        modelId in it.modelIds && it.downloadUrl != null
+                } + selectedCatalogEntries
                 val selectedEntries = expandedEntries
                     .distinctBy { DitLoraIdentity.canonicalFileName(it.fileName) }
                     .filterNot {
@@ -638,12 +635,17 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                 }
 
                 status = "Đang tải/xác minh ${selectedEntries.size} thành phần LoRA…"
-                var omniBaseReady = omniBaseFile in installedIdentities
+                val readyBaseIdentities = installedIdentities.toMutableSet()
                 for (entry in selectedEntries) {
                     val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
-                    if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-                        entryIdentity in turboFiles && !omniBaseReady) {
-                        failures += "${entry.title}: bỏ qua vì Omni v0.2 main chưa tải/xác minh thành công."
+                    val requiredBase = DitLoraIdentity.omniBaseForTurbo(entryIdentity)
+                    val requiresBase = when (requiredBase) {
+                        DitLoraIdentity.OMNI_V01_BASE -> modelId == "qwen_image_2_1"
+                        DitLoraIdentity.OMNI_V02_BASE -> rawOmniModel
+                        else -> false
+                    }
+                    if (requiresBase && (requiredBase == null || requiredBase !in readyBaseIdentities)) {
+                        failures += "${entry.title}: bỏ qua vì Omni Base cùng phiên bản chưa tải/xác minh thành công."
                         continue
                     }
                     val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
@@ -670,7 +672,7 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     if (savedFileName != null) {
                         completed += savedFileName
                         completedIdentities += DitLoraIdentity.canonicalFileName(savedFileName)
-                        if (entryIdentity == omniBaseFile) omniBaseReady = true
+                        readyBaseIdentities += entryIdentity
                     } else {
                         failures += "${entry.title}: ${lastFailure?.message ?: "Tất cả mirror đều lỗi"}"
                     }
