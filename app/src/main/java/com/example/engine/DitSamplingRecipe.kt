@@ -20,7 +20,8 @@ internal fun resolveDitSamplingRecipe(
     hasOmniTurbo8: Boolean,
     hasOmniTurbo4: Boolean,
     hasOmniBaseLora: Boolean,
-    hasF23gLora: Boolean = false
+    hasF23gLora: Boolean = false,
+    hasPornMasterZImageTransformer: Boolean = false
 ): DitSamplingRecipe {
     require(!(hasOmniTurbo8 && hasOmniTurbo4)) {
         "Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước."
@@ -33,7 +34,7 @@ internal fun resolveDitSamplingRecipe(
     }
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
-    val isPornMasterZImageTurbo = modelId == "z_image_turbo"
+    val isPornMasterZImageTurbo = modelId == "z_image_turbo" && hasPornMasterZImageTransformer
     val isUncensoredCheckpoint = modelId in setOf(
         "qwen_image_2_1_omni",
         "qwen_image_2_1_uncensored_gguf"
