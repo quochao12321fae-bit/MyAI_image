@@ -107,7 +107,7 @@ class GenerationResolutionPolicyTest {
     }
 
     @Test
-    fun sdxlMnnRetainsDynamicCustomDimensionsWhileSdxlNpuUsesFixedLongEdge() {
+    fun sdxlNpuAndMnnBothUseFixed1024LongEdgeWithCustomAspectRatio() {
         val sdxlNpu = requireNotNull(
             ModelCatalogRegistry.allModels.firstOrNull { it.localDreamBackendType == "sdxl" }
         )
@@ -115,8 +115,10 @@ class GenerationResolutionPolicyTest {
 
         assertNull(GenerationResolutionPolicy.validate(sdxlNpu, 1024, 688))
         assertNotNull(GenerationResolutionPolicy.validate(sdxlNpu, 768, 768))
-        assertNull(GenerationResolutionPolicy.validate(sdxlMnn, 768, 768))
+        assertNotNull(GenerationResolutionPolicy.validate(sdxlMnn, 768, 768))
         assertNull(GenerationResolutionPolicy.validate(sdxlMnn, 1024, 768))
+        assertNull(GenerationResolutionPolicy.validate(sdxlMnn, 1024, 688))
+        assertNotNull(GenerationResolutionPolicy.validate(sdxlMnn, 1032, 1024))
     }
 
     @Test
