@@ -38,6 +38,21 @@ internal fun resolveDitSamplingRecipe(
         "qwen_image_2_1_uncensored_gguf"
     )
     val usesOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4
+
+    val isRawQwenBase = modelId in setOf(
+        "qwen_image_2_1",
+        "qwen_image_2_1_uncensored_gguf"
+    )
+    val supportsOmniTurbo = isRawQwenBase || modelId == "qwen_image_2_1_omni"
+    require(!usesOmniTurbo || supportsOmniTurbo) {
+        "ChatR Labs Omni Turbo 8/4-step chỉ hỗ trợ Qwen Image 2.1 Base, Omni đã merge hoặc Uncensored GGUF."
+    }
+    require(!usesOmniTurbo || !isRawQwenBase || hasOmniBaseLora) {
+        "Qwen Image 2.1 Base/Uncensored GGUF cần Omni v0.2 Base trước Turbo 8/4-step."
+    }
+    require(!hasOmniBaseLora || isRawQwenBase) {
+        "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base hoặc Uncensored GGUF chưa merge."
+    }
     val usesOmni35StepRecipe = modelId == "qwen_image_2_1_omni" || hasOmniBaseLora
 
     // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.

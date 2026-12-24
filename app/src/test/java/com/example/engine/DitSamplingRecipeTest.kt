@@ -198,4 +198,94 @@ class DitSamplingRecipeTest {
         assertNull(recipe.noiseScheduler)
     }
 
+
+    @Test
+    fun `merged Omni checkpoint plus 8 step Turbo does not require the base adapter`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1_omni",
+            requestedSteps = 30,
+            requestedCfg = 5.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = true,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false
+        )
+        assertEquals(8, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `merged Omni checkpoint plus 4 step Turbo does not require the base adapter`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1_omni",
+            requestedSteps = 30,
+            requestedCfg = 5.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = true,
+            hasOmniBaseLora = false
+        )
+        assertEquals(4, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `raw Uncensored GGUF requires Omni Base and selects 8 step recipe`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "qwen_image_2_1_uncensored_gguf",
+            requestedSteps = 28,
+            requestedCfg = 5.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = true,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = true
+        )
+        assertEquals(8, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("er_sde", recipe.sampler)
+        assertEquals("simple", recipe.noiseScheduler)
+    }
+
+    @Test
+    fun `raw Uncensored GGUF requires Omni Base before Turbo recipe`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1_uncensored_gguf",
+                requestedSteps = 28,
+                requestedCfg = 5.0f,
+                requestedSampler = "euler",
+                hasOmniTurbo8 = true,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = false
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "Qwen Image 2.1 Base/Uncensored GGUF cần Omni v0.2 Base trước Turbo 8/4-step.",
+            error?.message
+        )
+    }
+
+    @Test
+    fun `merged Omni checkpoint rejects a duplicate Omni base adapter`() {
+        val error = runCatching {
+            resolveDitSamplingRecipe(
+                modelId = "qwen_image_2_1_omni",
+                requestedSteps = 35,
+                requestedCfg = 5.0f,
+                requestedSampler = "er_sde",
+                hasOmniTurbo8 = false,
+                hasOmniTurbo4 = false,
+                hasOmniBaseLora = true
+            )
+        }.exceptionOrNull()
+        assertEquals(
+            "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base hoặc Uncensored GGUF chưa merge.",
+            error?.message
+        )
+    }
+
 }
