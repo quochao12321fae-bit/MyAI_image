@@ -588,7 +588,7 @@ fun SettingsScreen(
                                 else -> listOf(512, 768, 1024)
                             }.filter { it <= modelMaxDimension }
                             caps.forEach { cap ->
-                                val selected = settings.maxResolutionCap == cap
+                                val selected = settings.maxResolutionCap.coerceAtMost(modelMaxDimension) == cap
                                 FilterChip(
                                     selected = selected,
                                     onClick = { viewModel.setMaxResolutionCap(cap) },
