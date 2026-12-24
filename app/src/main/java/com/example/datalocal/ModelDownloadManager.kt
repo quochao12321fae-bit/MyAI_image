@@ -456,6 +456,85 @@ class ModelDownloadManager(
     }
 
     /**
+     * Fast, metadata-only installation probe for startup/UI inventory.
+     *
+     * This deliberately does not hash multi-GB transformer weights. Full SHA-256
+     * verification remains mandatory before a model is loaded and during audits.
+     * The fast path checks directory state, completion marker, required file type,
+     * minimum sizes, and interrupted import/download markers only.
+     */
+    fun inspectModelInstallationFast(spec: AiModelSpec): ModelVerificationReport {
+        val modelDir = getModelDir(spec.id)
+        if (!modelDir.isDirectory) {
+            return ModelVerificationReport(
+                modelId = spec.id,
+                isValid = false,
+                verifiedFiles = emptyList(),
+                missingOrInvalidFiles = spec.requiredWeightFiles.map { it.fileName },
+                totalVerifiedBytes = 0L,
+                primarySha256 = null,
+                failureReason = "Chưa cài đặt model '${spec.displayName}'.",
+                failureCategory = RuntimeFailureReason.MODEL_NOT_DOWNLOADED
+            )
+        }
+
+        val entries = modelDir.listFiles()?.toList().orEmpty()
+        val interrupted = entries.firstOrNull {
+            it.name.endsWith(".part", ignoreCase = true) ||
+                it.name.endsWith(".importing", ignoreCase = true)
+        }
+        if (interrupted != null) {
+            return ModelVerificationReport(
+                modelId = spec.id,
+                isValid = false,
+                verifiedFiles = emptyList(),
+                missingOrInvalidFiles = listOf("${interrupted.name} (tệp tạm chưa hoàn tất)"),
+                totalVerifiedBytes = 0L,
+                primarySha256 = null,
+                failureReason = "Model còn tệp tải/nhập chưa hoàn tất.",
+                failureCategory = RuntimeFailureReason.CORRUPTED_FILE
+            )
+        }
+
+        val verified = ArrayList<String>(spec.requiredWeightFiles.size + 1)
+        val invalid = ArrayList<String>()
+        var totalBytes = 0L
+        val markerName = spec.ditMarkerFileName
+        if (!markerName.isNullOrBlank()) {
+            if (File(modelDir, markerName).isFile) verified.add(markerName)
+            else invalid.add("$markerName (Thiếu marker hoàn tất gói DiT)")
+        }
+
+        for (required in spec.requiredWeightFiles) {
+            val file = File(modelDir, required.fileName)
+            if (!file.isFile) {
+                invalid.add("${required.fileName} (Thiếu file)")
+            } else {
+                val length = file.length()
+                if (length < required.minValidSizeBytes.coerceAtLeast(1L)) {
+                    invalid.add("${required.fileName} (Dung lượng không hợp lệ)")
+                } else {
+                    verified.add(required.fileName)
+                    totalBytes += length
+                }
+            }
+        }
+
+        return ModelVerificationReport(
+            modelId = spec.id,
+            isValid = invalid.isEmpty() && spec.requiredWeightFiles.isNotEmpty(),
+            verifiedFiles = verified,
+            missingOrInvalidFiles = invalid,
+            totalVerifiedBytes = totalBytes,
+            // A manifest digest is not treated as a freshly verified digest here.
+            primarySha256 = null,
+            failureReason = invalid.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            failureCategory = if (invalid.isEmpty()) RuntimeFailureReason.NONE
+                else RuntimeFailureReason.MISSING_WEIGHT_FILES
+        )
+    }
+
+    /**
      * Downloads and extracts a real Local Dream model package:
      * - For `.zip` packages (`xororz/sd-mnn`, `xororz/sd-qnn`, `xororz/sdxl-qnn`): downloads with HTTP Range resume
      *   into `.staging_<modelId>`, extracts all entries with `ZipInputStream`, verifies required files, and commits.
