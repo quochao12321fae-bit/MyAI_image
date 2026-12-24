@@ -362,9 +362,10 @@ fun ChatScreen(
         if (isGenerating) {
             MyAiRgbProgressIndicator(
                 progress = null,
+                height = 3.5.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
+                    .height(3.5.dp)
             )
         }
 
@@ -1547,9 +1548,10 @@ private fun ActiveGenerationProgressCard(
             Spacer(modifier = Modifier.height(8.dp))
             MyAiRgbProgressIndicator(
                 progress = progress.progressFraction.coerceIn(0f, 1f),
+                height = 7.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(7.dp)
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
