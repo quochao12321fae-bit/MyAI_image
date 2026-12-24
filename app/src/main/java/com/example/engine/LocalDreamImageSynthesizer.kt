@@ -1392,7 +1392,7 @@ class LocalDreamImageSynthesizer(
                 sampler = sampleMethod,
                 backendUsed = session.activeBackend,
                 durationMs = committedElapsedMs,
-                memoryPeakMb = request.model.minRamMb,
+                estimatedMemoryMb = request.model.minRamMb,
                 engineDiagnosticLog = committedDiagnostic
             )
             hasPassedGenerationSmokeTest = true
@@ -1520,7 +1520,7 @@ class LocalDreamImageSynthesizer(
                 sampler = sampleMethod,
                 backendUsed = session.activeBackend,
                 durationMs = actualElapsedMs,
-                memoryPeakMb = request.model.minRamMb,
+                estimatedMemoryMb = request.model.minRamMb,
                 engineDiagnosticLog = diagLog
             )
         } catch (error: Exception) {
