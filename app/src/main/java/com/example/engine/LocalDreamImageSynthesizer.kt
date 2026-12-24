@@ -1117,7 +1117,9 @@ class LocalDreamImageSynthesizer(
             hasOmniTurbo8 = hasOmniTurbo8,
             hasOmniTurbo4 = hasOmniTurbo4,
             hasOmniBaseLora = hasOmniBaseLora,
-            hasF23gLora = hasF23gLora
+            hasF23gLora = hasF23gLora,
+            hasPornMasterZImageTransformer = session.runtimeReplacements["dit.safetensors"]
+                ?.contains("pornmaster", ignoreCase = true) == true
         )
         val totalSteps = recipe.steps
         val cfgScale = recipe.cfg
