@@ -382,9 +382,14 @@ class PipelineDit : public Pipeline {
     params.negative_prompt = effective_negative_prompt.c_str();
     params.width = req.width;
     params.height = req.height;
+    // The regular Omni v0.2 adapter was evaluated at 35 steps / CFG 5.
+    // The matching Turbo adapter replaces that schedule with its own 8/4-step
+    // CFG-1 recipe. Preserve user settings for unrelated adapters/checkpoints.
     const int effective_steps = hasOmniTurbo8 ? 8 :
-                               hasOmniTurbo4 ? 4 : req.steps;
-    const float effective_cfg = (hasOmniTurbo8 || hasOmniTurbo4) ? 1.0f : req.cfg;
+                               hasOmniTurbo4 ? 4 :
+                               hasOmniBase ? 35 : req.steps;
+    const float effective_cfg = (hasOmniTurbo8 || hasOmniTurbo4) ? 1.0f :
+                                hasOmniBase ? 5.0f : req.cfg;
     params.steps = qwen_turbo_ ? 8 : effective_steps;
     params.cfg_scale = qwen_turbo_ ? 1.0f : effective_cfg;
     params.guidance = kDistilledGuidance;
