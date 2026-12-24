@@ -10,6 +10,7 @@ class DitLoraIdentityTest {
     fun `recognizes canonical F23G filename and imported source filename alias`() {
         assertTrue(DitLoraIdentity.isF23g("nsfw_qwen_21.safetensors"))
         assertTrue(DitLoraIdentity.isF23g("NSFW_Qwen_Lora.safetensors"))
+        assertTrue(DitLoraIdentity.isF23g("NSFW Qwen Lora.safetensors"))
         assertTrue(DitLoraIdentity.isF23g("nsfw-qwen-lora.safetensors"))
     }
 
