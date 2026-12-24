@@ -2228,7 +2228,7 @@ private fun AdvancedParametersSheetContent(
             }
             Text(
                 when (activeSpec.localDreamBackendType) {
-                    "sdxl" -> "SDXL NPU luôn giữ cạnh dài 1024px. Hãy nhập cạnh dài 1024 và cạnh ngắn là bội số 8 để chọn tỷ lệ; khung vuông là 1024×1024."
+                    "sdxl", "sdxlmnn" -> "SDXL NPU/MNN dùng canvas 1024×1024; đầu ra ngang/dọc được cắt theo tỷ lệ. Hãy nhập cạnh dài 1024px và cạnh ngắn là bội số 8."
                     else -> "Vuông tối đa ${maxSquareDimension}×${maxSquareDimension}px; dọc/ngang có thể chọn preset phía trên hoặc nhập riêng. Mỗi cạnh từ 128 đến ${maxModelEdge}px, bội số 8 và tổng pixel không vượt ngân sách model."
                 },
                 style = MaterialTheme.typography.bodySmall,
