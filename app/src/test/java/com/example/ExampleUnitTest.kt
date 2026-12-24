@@ -5,6 +5,8 @@ import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelInstallState
 import com.example.modelcatalog.ModelRuntimeFamily
 import com.example.modelcatalog.ModelTaskCapability
+import com.example.engine.shouldSendInitImageAlongsideNativeReferences
+import com.example.engine.shouldSendNativeReferenceImages
 import com.example.modelcatalog.RuntimeFailureReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +163,29 @@ class ExampleUnitTest {
         assertFalse(zImage.capabilities.contains(ModelTaskCapability.INPAINT_MASK))
         assertEquals(1, zImage.parameterSpec.maxReferenceImages)
     }
+    @Test
+    fun `Qwen 2.1 image edit uses clean references and reserves init image for mask`() {
+        val qwenBase = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1)!!
+        assertEquals("qwen21", qwenBase.localDreamBackendType)
+        assertTrue(qwenBase.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
+        assertTrue(qwenBase.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE))
+        assertTrue(qwenBase.capabilities.contains(ModelTaskCapability.INPAINT_MASK))
+        assertEquals(3, qwenBase.parameterSpec.maxReferenceImages)
+
+        val backend = qwenBase.localDreamBackendType
+        assertTrue(shouldSendNativeReferenceImages(backend, ModelTaskCapability.IMAGE_TO_IMAGE))
+        assertTrue(shouldSendNativeReferenceImages(backend, ModelTaskCapability.MULTI_REFERENCE))
+        assertTrue(shouldSendNativeReferenceImages(backend, ModelTaskCapability.INPAINT_MASK))
+        assertFalse(shouldSendNativeReferenceImages(backend, ModelTaskCapability.TEXT_TO_IMAGE))
+
+        // Standard Qwen editing must use VLM + clean VAE reference conditioning,
+        // not a legacy img2img init latent that truncates the sampling schedule.
+        assertFalse(shouldSendInitImageAlongsideNativeReferences(backend, ModelTaskCapability.IMAGE_TO_IMAGE))
+        assertFalse(shouldSendInitImageAlongsideNativeReferences(backend, ModelTaskCapability.MULTI_REFERENCE))
+        // Explicit mask inpainting still keeps the init image + mask contract.
+        assertTrue(shouldSendInitImageAlongsideNativeReferences(backend, ModelTaskCapability.INPAINT_MASK))
+    }
+
     @Test
     fun `verify UntrustedWebContentSanitizer strips HTML tags and neutralizes prompt injection patterns`() {
         val rawHtmlAndInjection = """
