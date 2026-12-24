@@ -204,7 +204,23 @@ abstract class BaseOnDeviceEngine(
 
         // Re-verify weight files still exist on disk before running inference
         val verifyReport = withContext(Dispatchers.IO) {
-            downloadManager.verifyModelInstallationOnDisk(request.model, bSession.modelDir)
+            // The original model was verified against its own manifest at load time.
+            // For inference, allow only files that ABYSS has replaced in its private
+            // runtime overlay (canonical target differs from the original model file).
+            // Their integrity is checked against ABYSS's stored SHA-256 before overlay
+            // activation, so the base manifest's size/hash is no longer authoritative.
+            val trustedReplacements = request.model.requiredWeightFiles.mapNotNull { weight ->
+                val runtimeFile = File(bSession.modelDir, weight.fileName)
+                val originalFile = File(bSession.baseModelDir, weight.fileName)
+                if (runtimeFile.isFile && originalFile.isFile &&
+                    runCatching { runtimeFile.canonicalFile != originalFile.canonicalFile }.getOrDefault(false)
+                ) weight.fileName else null
+            }.toSet()
+            downloadManager.verifyModelInstallationOnDisk(
+                request.model,
+                bSession.modelDir,
+                trustedRuntimeReplacementFiles = trustedReplacements
+            )
         }
         if (!verifyReport.isValid) {
             currentSession = null
