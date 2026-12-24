@@ -1,13 +1,7 @@
 diff --git a/src/pipeline/request.cpp b/src/pipeline/request.cpp
 --- a/src/pipeline/request.cpp
 +++ b/src/pipeline/request.cpp
-@@ -365,6 +365,9 @@ void SamplePlan::resolve(StableDiffusionGGML* sd,
- void SamplePlan::resolve(StableDiffusionGGML* sd,
-                              const GenerationRequest* request,
-                              const sd_sample_params_t* sample_params) {
+@@ -368,1 +368,2 @@
          sample_method = resolve_sample_method(sd, sample_method);
-+        // Apply the per-generation flow shift before deriving this request's
-+        // sigma schedule. INFINITY restores the model's upstream default.
++        // Resolve request-specific flow shift before building this request's sigma schedule.
 +        sd->set_flow_shift(sample_params->flow_shift);
- 
-         total_steps = sample_steps + std::max(0, high_noise_sample_steps);
