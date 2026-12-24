@@ -1275,8 +1275,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         )
         _promptPreflight.value = review
         // Direct-only edition: no analysis model is installed or invoked.
-        // Preserve explicit review and reference integrity checks when provided.
-        if (!requiresReview) approvePromptPreflight(original, review.negativePrompt, false, defaultPrecisionOverlay)
+        // Preserve supported reference images on any automatic approval path;
+        // a future non-review route must never silently turn an edit into T2I.
+        val autoUseReferenceImages = cfg.referenceAttachments.isNotEmpty() && referencesSupported
+        if (!requiresReview) {
+            approvePromptPreflight(
+                original,
+                review.negativePrompt,
+                autoUseReferenceImages,
+                defaultPrecisionOverlay
+            )
+        }
         return true
     }
 
