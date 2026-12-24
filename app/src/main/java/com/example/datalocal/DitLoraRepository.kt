@@ -1250,9 +1250,9 @@ class DitLoraRepository(
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
             }
-            if (peftAlpha.keys.any { !peftA.containsKey(it) }) {
-                throw IOException("Tensor alpha không khớp với cặp lora_A/lora_B.")
-            }
+            // Alpha keys not belonging to PEFT pairs may be native/Kohya
+            // scalars in a hybrid checkpoint; validate them against native
+            // module pairs below instead of rejecting the whole file here.
             peftA.forEach { (base, downTensor) ->
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
