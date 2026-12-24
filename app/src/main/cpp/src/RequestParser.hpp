@@ -216,6 +216,36 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
     paint_y0 = (req.height - paint_h) / 2;
   }
 
+  // Decode an SDXL image/mask into the fixed 1024 canvas without distorting
+  // or center-cropping it twice. The source is first fitted to the requested
+  // output crop, then placed in the middle of the square graph canvas; the
+  // aspect mask protects the outer padding and Pipeline crops it after decode.
+  auto decode_aspect_canvas = [&](const std::vector<uint8_t> &encoded,
+                                  std::vector<uint8_t> &canvas_pixels) {
+    if (!req.aspect_pad_inpaint) {
+      decode_image(encoded, canvas_pixels, req.width, req.height);
+      return;
+    }
+    std::vector<uint8_t> crop_pixels;
+    decode_image(encoded, crop_pixels, req.target_crop_width,
+                 req.target_crop_height);
+    const size_t expected_crop =
+        (size_t)3 * req.target_crop_width * req.target_crop_height;
+    if (crop_pixels.size() != expected_crop)
+      throw std::runtime_error("Aspect crop image decode failed");
+    canvas_pixels.assign((size_t)3 * req.width * req.height, 0);
+    const int offset_x = (req.width - req.target_crop_width) / 2;
+    const int offset_y = (req.height - req.target_crop_height) / 2;
+    for (int y = 0; y < req.target_crop_height; ++y) {
+      const uint8_t *src =
+          crop_pixels.data() + (size_t)y * req.target_crop_width * 3;
+      uint8_t *dst =
+          canvas_pixels.data() +
+          ((size_t)(offset_y + y) * req.width + offset_x) * 3;
+      std::copy_n(src, (size_t)req.target_crop_width * 3, dst);
+    }
+  };
+
   // --- Base image: user-supplied or synthetic ----------------------------
   if (json.contains("image")) {
     req.img2img = true;
@@ -224,7 +254,7 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
       std::string dec_str = base64_decode(img_b64);
       std::vector<uint8_t> dec_buf(dec_str.begin(), dec_str.end());
       std::vector<uint8_t> dec_pix;
-      decode_image(dec_buf, dec_pix, req.width, req.height);
+      decode_aspect_canvas(dec_buf, dec_pix);
       if (dec_pix.size() != (size_t)3 * req.width * req.height)
         throw std::runtime_error("Img size mismatch");
       std::vector<int> img_shape = {1, req.height, req.width, 3};
@@ -272,8 +302,17 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
       std::vector<uint8_t> dec_mask_buf(dec_mask_str.begin(),
                                         dec_mask_str.end());
       std::vector<uint8_t> mask_pix_lat_rgb, mask_pix_full_rgb;
-      decode_image(dec_mask_buf, mask_pix_lat_rgb, sample_w, sample_h);
-      decode_image(dec_mask_buf, mask_pix_full_rgb, req.width, req.height);
+      decode_aspect_canvas(dec_mask_buf, mask_pix_full_rgb);
+      if (req.aspect_pad_inpaint) {
+        mask_pix_lat_rgb.resize((size_t)3 * sample_w * sample_h);
+        if (!stbir_resize_uint8_linear(
+                mask_pix_full_rgb.data(), req.width, req.height, 0,
+                mask_pix_lat_rgb.data(), sample_w, sample_h, 0, STBIR_RGB)) {
+          throw std::runtime_error("Failed to downsample aspect-padded mask");
+        }
+      } else {
+        decode_image(dec_mask_buf, mask_pix_lat_rgb, sample_w, sample_h);
+      }
       if (mask_pix_lat_rgb.empty() || mask_pix_full_rgb.empty())
         throw std::runtime_error("Mask decode empty");
       std::vector<int> mlat_shape = {sample_h, sample_w, 3};
