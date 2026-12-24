@@ -896,6 +896,27 @@ class DitLoraRepository(
                     "Adapter only targets Qwen Image 2.1 Base; Turbo is separately marked experimental."
                 )
             }
+            DitLoraIdentity.OMNI_V01_BASE ->
+                when (modelId) {
+                    "qwen_image_2_1" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                        "ChatR Labs Omni v0.1 được công bố cho Qwen Image 2.1 Base. Strength 1.0; khi dùng Turbo phải ghép đúng Turbo v0.1. MyAI cộng adapter runtime thay vì fuse checkpoint như workflow upstream, cần xác minh tensor và ảnh A/B.")
+                    else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                        "Omni v0.1 Base chỉ dành cho Qwen Image 2.1 Base gốc; không dùng trên Turbo hoặc checkpoint Omni v0.2.")
+                }
+            DitLoraIdentity.OMNI_V01_TURBO_8 ->
+                when (modelId) {
+                    "qwen_image_2_1" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                        "Turbo v0.1 8-step phải ghép với Omni v0.1 Base strength 1.0; recipe 8 steps, CFG 1.0, Euler/FlowMatch default với shift_terminal=None. Native runtime pairing cần A/B xác minh.")
+                    else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                        "Turbo v0.1 8-step chỉ dành cho Qwen Image 2.1 Base cùng Omni v0.1.")
+                }
+            DitLoraIdentity.OMNI_V01_TURBO_4 ->
+                when (modelId) {
+                    "qwen_image_2_1" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                        "Turbo v0.1 4-step phải ghép với Omni v0.1 Base strength 1.0; recipe 4 steps, CFG 1.0, Euler/FlowMatch default với shift_terminal=None. Native runtime pairing cần A/B xác minh.")
+                    else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
+                        "Turbo v0.1 4-step chỉ dành cho Qwen Image 2.1 Base cùng Omni v0.1.")
+                }
             "chatrlabs-omni-lora-v0.2-bf16.safetensors" ->
                 when (modelId) {
                     "qwen_image_2_1" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
