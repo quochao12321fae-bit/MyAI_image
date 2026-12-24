@@ -45,6 +45,7 @@ class GenerationResolutionPolicyTest {
             ModelCatalogRegistry.ID_KREA_2_TURBO
         )
         val requiredOrientations = listOf(
+            512 to 512, 512 to 768, 768 to 512, 768 to 768,
             1024 to 576, 576 to 1024,
             864 to 1536, 1536 to 864,
             1024 to 1536, 1536 to 1024,
