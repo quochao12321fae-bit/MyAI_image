@@ -1077,16 +1077,33 @@ private fun InstalledModelPicker(
         Color(0xFFD500F9),
         Color(0xFFFF1744)
     )
+    // Shift the actual hue positions through the sweep gradient. Modulating
+    // alpha alone only makes a stationary rainbow pulse; it does not travel
+    // around the capsule. Sampling a cyclic palette at a moving phase produces
+    // a continuous 360-degree RGB chase without rotating the pill itself.
+    val rgbPhase = if (rgbAnimationEnabled) rgbMotion.value.coerceIn(0f, 1f) else 0f
+    val rgbColorStops = remember(rgbPhase) {
+        Array(73) { step ->
+            val position = step / 72f
+            val shiftedPosition = (position + rgbPhase) % 1f
+            val palettePosition = shiftedPosition * (rgbPalette.size - 1)
+            val colorIndex = kotlin.math.floor(palettePosition)
+                .toInt()
+                .coerceIn(0, rgbPalette.lastIndex - 1)
+            val blend = (palettePosition - colorIndex).coerceIn(0f, 1f)
+            val from = rgbPalette[colorIndex]
+            val to = rgbPalette[colorIndex + 1]
+            val shiftedColor = Color(
+                red = from.red + (to.red - from.red) * blend,
+                green = from.green + (to.green - from.green) * blend,
+                blue = from.blue + (to.blue - from.blue) * blend,
+                alpha = from.alpha + (to.alpha - from.alpha) * blend
+            )
+            position to shiftedColor
+        }
+    }
     val rgbBorderBrush = if (isGenerating) {
-        Brush.sweepGradient(
-            rgbPalette.mapIndexed { index, color ->
-                val phase = rgbMotion.value * 2f * Math.PI.toFloat() + index * 0.72f
-                val alpha = if (rgbAnimationEnabled) {
-                    (0.88f + 0.12f * kotlin.math.sin(phase.toDouble()).toFloat()).coerceIn(0.78f, 1f)
-                } else 1f
-                color.copy(alpha = alpha)
-            }
-        )
+        Brush.sweepGradient(colorStops = rgbColorStops)
     } else null
     val dropdownBackground = MaterialTheme.colorScheme.surface
     val dropdownBorder = MaterialTheme.colorScheme.outline
@@ -1106,7 +1123,7 @@ private fun InstalledModelPicker(
             color = selectorBackground,
             shape = RoundedCornerShape(999.dp),
             border = if (isGenerating && rgbBorderBrush != null) {
-                BorderStroke(2.dp, rgbBorderBrush)
+                BorderStroke(2.5.dp, rgbBorderBrush)
             } else {
                 BorderStroke(1.4.dp, selectorBorder)
             }
