@@ -507,6 +507,31 @@ class DitLoraSharedStorageTest {
 
 
     @Test
+    fun `Kohya Qwen alpha scalar pairs with the exact down up module stem`() {
+        val root = createTempDir(prefix = "myai-kohya-alpha-pair-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "kohya-native-alpha.safetensors")
+            writeMinimalKohyaNativeAlphaAdapter(file)
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+
+            assertEquals(1, repository.loadActive().size)
+            val keys = readSafetensorsKeys(file)
+            val module = "lora_unet_transformer_blocks_0_attn_to_k.weight"
+            assertTrue(keys.contains("lora.$module.lora_down"))
+            assertTrue(keys.contains("lora.$module.lora_up"))
+            assertTrue(keys.contains("lora.$module.alpha"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun fusedQwenMlpPeftAdapterIsNormalizedWithoutChangingItsTargetName() {
         val root = createTempDir(prefix = "myai-qwen-fused-mlp-")
         try {
@@ -698,6 +723,36 @@ class DitLoraSharedStorageTest {
             assertTrue("Shared file must remain if a sibling config cannot be inspected", sharedFile.isFile)
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    private fun writeMinimalKohyaNativeAlphaAdapter(file: File) {
+        // Mirrors Kohya naming: alpha omits the trailing ".weight" that
+        // nativeDown/nativeUp gain when parsing ".lora_{down,up}.weight".
+        val prefix = "lora_unet_transformer_blocks_0_attn_to_k"
+        val header = JSONObject().apply {
+            put("$prefix.alpha", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray())
+                .put("data_offsets", JSONArray().put(64).put(68)))
+            put("$prefix.lora_down.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(2).put(4))
+                .put("data_offsets", JSONArray().put(0).put(32)))
+            put("$prefix.lora_up.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(4).put(2))
+                .put("data_offsets", JSONArray().put(32).put(64)))
+        }
+        val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawHeader.size % 8) % 8
+        val paddedHeader = rawHeader + ByteArray(padding) { 0x20 }
+        val lengthPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(paddedHeader.size.toLong()).array()
+        file.outputStream().use { output ->
+            output.write(lengthPrefix)
+            output.write(paddedHeader)
+            output.write(ByteArray(68))
         }
     }
 
