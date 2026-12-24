@@ -30,7 +30,7 @@ data class LoadedModelSession(
     val modelName: String,
     val engineId: String,
     val activeBackend: ComputeBackend,
-    val allocatedRamMb: Int,
+    val estimatedRamMb: Int, // Catalog estimate; native process RSS is not measured here.
     val loadedAtTimestamp: Long = System.currentTimeMillis()
 )
 
@@ -76,7 +76,7 @@ data class GenerationOutput(
     val sampler: String,
     val backendUsed: ComputeBackend,
     val durationMs: Long,
-    val memoryPeakMb: Int,
+    val estimatedMemoryMb: Int, // Catalog estimate, not a measured peak.
     val engineDiagnosticLog: String
 )
 
