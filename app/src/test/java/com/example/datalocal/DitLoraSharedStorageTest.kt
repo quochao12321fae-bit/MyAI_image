@@ -202,6 +202,40 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `hybrid PEFT and native factors are both normalized and retained`() {
+        val root = createTempDir(prefix = "myai-hybrid-lora-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "hybrid-qwen.safetensors")
+            writeMinimalHybridPeftNativeAdapter(file)
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+
+            assertEquals(1, repository.loadActive().size)
+            val keys = readSafetensorsKeys(file)
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_up"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_up"
+            ))
+            assertEquals(4, keys.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `f23gg NSFW adapter is Base-only and stays opt in`() {
         val root = createTempDir(prefix = "myai-f23gg-nsfw-")
         try {
@@ -963,6 +997,37 @@ class DitLoraSharedStorageTest {
             output.write(lengthPrefix)
             output.write(paddedHeader)
             output.write(ByteArray(offset.toInt()))
+        }
+    }
+
+    private fun writeMinimalHybridPeftNativeAdapter(file: File) {
+        val header = JSONObject().apply {
+            put("transformer_blocks.0.attn.to_q.lora_A.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(2).put(4))
+                .put("data_offsets", JSONArray().put(0).put(32)))
+            put("transformer_blocks.0.attn.to_q.lora_B.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(4).put(2))
+                .put("data_offsets", JSONArray().put(32).put(64)))
+            put("lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_down",
+                JSONObject().put("dtype", "F32")
+                    .put("shape", JSONArray().put(2).put(4))
+                    .put("data_offsets", JSONArray().put(64).put(96)))
+            put("lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_up",
+                JSONObject().put("dtype", "F32")
+                    .put("shape", JSONArray().put(4).put(2))
+                    .put("data_offsets", JSONArray().put(96).put(128)))
+        }
+        val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawHeader.size % 8) % 8
+        val paddedHeader = rawHeader + ByteArray(padding) { 0x20 }
+        val lengthPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(paddedHeader.size.toLong()).array()
+        file.outputStream().use { output ->
+            output.write(lengthPrefix)
+            output.write(paddedHeader)
+            output.write(ByteArray(128))
         }
     }
 
