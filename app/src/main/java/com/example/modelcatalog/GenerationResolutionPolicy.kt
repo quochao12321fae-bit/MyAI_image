@@ -14,12 +14,21 @@ object GenerationResolutionPolicy {
     private val sd15CpuBasePresets = listOf(128 to 128, 256 to 256)
 
     private val highResolutionDitPresets = listOf(
-        1152 to 1536, // 3:4 portrait, 1.5K long edge
-        1536 to 1152, // 4:3 landscape, 1.5K long edge
-        1536 to 2048, // 3:4 portrait, 2K long edge
-        2048 to 1536, // 4:3 landscape, 2K long edge
-        1152 to 2048, // 9:16 portrait, 2K long edge
-        2048 to 1152, // 16:9 landscape, 2K long edge
+        // 1K long-edge alternatives.
+        576 to 1024,  // 9:16 portrait
+        1024 to 576,  // 16:9 landscape
+        // 1.5K long-edge alternatives.
+        864 to 1536,  // 9:16 portrait
+        1536 to 864,  // 16:9 landscape
+        1024 to 1536, // 2:3 portrait
+        1536 to 1024, // 3:2 landscape
+        1152 to 1536, // 3:4 portrait
+        1536 to 1152, // 4:3 landscape
+        // 2K long-edge alternatives.
+        1536 to 2048, // 3:4 portrait
+        2048 to 1536, // 4:3 landscape
+        1152 to 2048, // 9:16 portrait
+        2048 to 1152, // 16:9 landscape
         1360 to 2040, // 2:3 portrait
         2040 to 1360  // 3:2 landscape
     )
@@ -135,7 +144,10 @@ object GenerationResolutionPolicy {
             if (pixels > maxPixelCount(model)) {
                 return "Kích thước vượt ngân sách pixel tối đa của ${model.displayName}."
             }
-        } else if (requireCatalogPreset && (width to height) !in model.parameterSpec.supportedResolutions) {
+        } else if (
+            (requireCatalogPreset || !supportsCustomDimensions(model)) &&
+            (width to height) !in model.parameterSpec.supportedResolutions
+        ) {
             return "Model ${model.displayName} chỉ hỗ trợ các kích thước preset đã khai báo."
         }
         return null
