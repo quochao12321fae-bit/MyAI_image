@@ -202,6 +202,38 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `ChatR Labs native alpha keys do not gain a duplicate weight suffix`() {
+        val root = createTempDir(prefix = "myai-omni-alpha-suffix-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "chatrlabs-omni-lora-v0.2-bf16.safetensors")
+            writeSyntheticChatRlabsNativeAlphaAdapter(file)
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+            assertEquals(1, repository.loadActive().size)
+
+            val keys = readSafetensorsKeys(file)
+            assertEquals(1, keys.count { it.endsWith(".alpha") })
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.out.weight.alpha"
+            ))
+            assertFalse(keys.any { it.contains(".weight.weight.alpha") })
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.out.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.img_mlp.out.weight.lora_up"
+            ))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `hybrid PEFT and native factors are both normalized and retained`() {
         val root = createTempDir(prefix = "myai-hybrid-lora-")
         try {
@@ -997,6 +1029,34 @@ class DitLoraSharedStorageTest {
             output.write(lengthPrefix)
             output.write(paddedHeader)
             output.write(ByteArray(offset.toInt()))
+        }
+    }
+
+    private fun writeSyntheticChatRlabsNativeAlphaAdapter(file: File) {
+        val base = "lora.model.diffusion_model.transformer_blocks.0.img_mlp.out"
+        val header = JSONObject().apply {
+            put("$base.weight.alpha", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray())
+                .put("data_offsets", JSONArray().put(64).put(68)))
+            put("$base.lora.down.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(2).put(4))
+                .put("data_offsets", JSONArray().put(0).put(32)))
+            put("$base.lora.up.weight", JSONObject()
+                .put("dtype", "F32")
+                .put("shape", JSONArray().put(4).put(2))
+                .put("data_offsets", JSONArray().put(32).put(64)))
+        }
+        val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
+        val padding = (8 - rawHeader.size % 8) % 8
+        val paddedHeader = rawHeader + ByteArray(padding) { 0x20 }
+        val lengthPrefix = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(paddedHeader.size.toLong()).array()
+        file.outputStream().use { output ->
+            output.write(lengthPrefix)
+            output.write(paddedHeader)
+            output.write(ByteArray(68))
         }
     }
 
