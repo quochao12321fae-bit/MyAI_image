@@ -319,11 +319,10 @@ class PipelineDit : public Pipeline {
     if (hasOmniV01Turbo8 && hasOmniV01Turbo4) {
       throw std::invalid_argument("Select either the 8-step or 4-step Omni v0.1 Turbo adapter, not both");
     }
-    // The published v0.1 editing workflow uses clean reference images. Masked
-    // inpainting is a different schedule and is not covered by the Turbo card.
-    if (hasOmniV01Turbo && req.img2img && req.has_mask) {
+    // Both releases publish clean-reference editing, not masked inpainting.
+    if (hasAnyOmniTurbo && req.img2img && req.has_mask) {
       throw std::invalid_argument(
-          "Omni v0.1 Turbo supports clean-reference editing, not inpaint masks");
+          "ChatR Labs Omni Turbo supports clean-reference editing, not inpaint masks");
     }
 
     if ((hasOmniTurbo8 || hasOmniTurbo4) &&
@@ -346,13 +345,6 @@ class PipelineDit : public Pipeline {
       if (hasOmniTurbo8 && hasOmniTurbo4) {
         throw std::invalid_argument(
             "Select either the 8-step or 4-step Omni Turbo adapter, not both");
-      }
-      // The official v0.2 I2I workflows encode clean reference images and
-      // start a fresh latent, preserving the complete distilled 4/8-step schedule.
-      // A mask changes that recipe and is not covered by the published workflow.
-      if (req.img2img && req.has_mask) {
-        throw std::invalid_argument(
-            "ChatR Labs Omni Turbo supports clean-reference editing, not inpaint masks");
       }
       if ((model_dir_name_ == "qwen_image_2_1" ||
            model_dir_name_ == "qwen_image_2_1_uncensored_gguf") && !hasOmniBase) {
