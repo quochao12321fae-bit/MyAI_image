@@ -74,6 +74,7 @@ std::string canonical_dit_lora_file(std::string file_name) {
   const std::string canonical_f23g = "nsfw_qwen_21.safetensors";
   const auto is_f23g_alias = [](const std::string &name) {
     return name == "nsfw_qwen_lora.safetensors" ||
+           name == "nsfw qwen lora.safetensors" ||
            name == "nsfw-qwen-lora.safetensors";
   };
   if (file_name == canonical_f23g || is_f23g_alias(file_name))
