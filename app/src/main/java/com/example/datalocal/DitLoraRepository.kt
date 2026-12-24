@@ -103,11 +103,20 @@ class DitLoraRepository(
                 // exactly one Turbo companion when using the 8/4-step recipe.
                 val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
                 val fileIdentity = DitLoraIdentity.canonicalFileName(file.name)
-                val needsOmniCompanion = modelDir.name in setOf(
+                val isRawOmniBaseModel = modelDir.name in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
-                ) && fileIdentity in turboFiles && omniBaseFile !in installedNames
+                )
+                val needsOmniCompanion = isRawOmniBaseModel &&
+                    fileIdentity in turboFiles &&
+                    omniBaseFile !in installedNames
+                val omniBaseSelected = saved.optJSONObject(omniBaseFile)
+                    ?.optBoolean("enabled", false) == true
+                val hasUnselectedOmniCompanion = isRawOmniBaseModel &&
+                    fileIdentity in turboFiles &&
+                    omniBaseFile in installedNames &&
+                    !omniBaseSelected
                 val hasBrokenPair = (fileIdentity == omniBaseFile && isMergedOmniCheckpoint) ||
-                    needsOmniCompanion
+                    needsOmniCompanion || hasUnselectedOmniCompanion
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
@@ -123,8 +132,14 @@ class DitLoraRepository(
                     compatibilityMessage = when {
                         compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
                             compatibility.second
+                        needsOmniCompanion ->
+                            "Chưa bật: cần cài Omni v0.2 Base cùng Turbo trên checkpoint Qwen gốc."
+                        hasUnselectedOmniCompanion ->
+                            "Chưa bật: hãy bật Omni v0.2 Base strength 1.0 trước khi dùng Turbo."
+                        fileIdentity == omniBaseFile && isMergedOmniCheckpoint ->
+                            "Không bật: checkpoint Omni đã merge sẵn adapter Base."
                         hasBrokenPair ->
-                            "Tự tắt vì thiếu adapter bắt buộc của cặp LoRA."
+                            "Chưa bật vì thiếu thành phần bắt buộc của cặp LoRA."
                         else -> compatibility.second
                     }
                 )
