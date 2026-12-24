@@ -299,8 +299,8 @@ fun ChatScreen(
     val showPendingBubble = pendingPrompt != null &&
         messages.none { it.isUser && it.promptText == pendingPrompt }
     val finalItemIndex = messages.size + (if (showPendingBubble) 1 else 0) +
-        (if (isGenerating && generationProgress != null) 1 else 0) - 1
-    LaunchedEffect(messages.lastOrNull()?.id, pendingPrompt, isGenerating, generationProgress != null) {
+        (if (isGenerating) 1 else 0) - 1
+    LaunchedEffect(messages.lastOrNull()?.id, pendingPrompt, isGenerating, generationProgress?.currentStep, generationProgress?.totalSteps) {
         if (followLatest && finalItemIndex >= 0) {
             listState.scrollToItem(finalItemIndex)
         }
@@ -557,11 +557,12 @@ fun ChatScreen(
                         }
                     }
 
-                    if (isGenerating && generationProgress != null) {
+                    if (isGenerating) {
                         item {
                             ActiveGenerationProgressCard(
                                 progress = generationProgress,
                                 modelName = activeSpec.displayName,
+                                language = language,
                                 onCancel = { viewModel.cancelGeneration() }
                             )
                         }
@@ -1688,15 +1689,35 @@ private fun ChatMessageCard(
 
 @Composable
 private fun ActiveGenerationProgressCard(
-    progress: GenerationProgress,
+    progress: GenerationProgress?,
     modelName: String,
+    language: String,
     onCancel: () -> Unit
 ) {
+    val totalSteps = progress?.totalSteps?.coerceAtLeast(0) ?: 0
+    val currentStep = if (totalSteps > 0) {
+        (progress?.currentStep ?: 0).coerceIn(0, totalSteps)
+    } else 0
+    val stepFraction = if (totalSteps > 0) currentStep.toFloat() / totalSteps.toFloat() else null
+    val rawStage = progress?.stageName.orEmpty()
+    val displayStage = when {
+        rawStage.isBlank() -> uiCopy(
+            language,
+            "Đang chuẩn bị bộ máy tạo ảnh…",
+            "Preparing image engine…",
+            "正在准备图像引擎…"
+        )
+        rawStage.contains("Local Dream", ignoreCase = true) -> rawStage
+            .replace(Regex("(?i)Local Dream( Backend)?( \\(127\\.0\\.0\\.1:\\d+\\))?"), "bộ máy tạo ảnh")
+        else -> rawStage
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, myAiAccentColor()),
         shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("active_generation_progress_card")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -1709,44 +1730,66 @@ private fun ActiveGenerationProgressCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MyAiMonogramBadge(size = 22.dp)
-                    Text(
-                        text = "$modelName • ${progress.activeBackend.shortTag}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = uiCopy(language, "Hình ảnh đang được tạo", "Generating image", "正在生成图像"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = modelName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 TextButton(onClick = onCancel) {
                     Text(
-                        text = "Hủy",
+                        text = uiCopy(language, "Hủy", "Cancel", "取消"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = progress.stageName,
+                text = displayStage,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             MyAiRgbProgressIndicator(
-                progress = progress.progressFraction.coerceIn(0f, 1f),
+                progress = stepFraction,
                 height = 7.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(7.dp)
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            val progressPercent = (progress.progressFraction.coerceIn(0f, 1f) * 100f).toInt()
-            val progressSummary = if (progress.totalSteps > 0) {
-                "${progressPercent}%"
+            Spacer(modifier = Modifier.height(6.dp))
+            val progressSummary = if (totalSteps > 0) {
+                val percent = (stepFraction!! * 100f).toInt()
+                uiCopy(
+                    language,
+                    "Tiến trình: $currentStep/$totalSteps bước • $percent%",
+                    "Progress: $currentStep/$totalSteps steps • $percent%",
+                    "进度：$currentStep/$totalSteps 步 • $percent%"
+                )
             } else {
-                "Đang chuẩn bị model / VAE • ${progressPercent}%"
+                uiCopy(
+                    language,
+                    "Đang khởi tạo — chưa có dữ liệu bước từ bộ máy tạo ảnh",
+                    "Initializing — waiting for engine step data",
+                    "正在初始化 — 等待引擎步骤数据"
+                )
             }
+            val elapsedSeconds = (progress?.elapsedMs ?: 0L).coerceAtLeast(0L) / 1000L
             Text(
-                text = progressSummary + " • Đã chạy ${progress.elapsedMs / 1000f}s",
+                text = if (progress != null) "$progressSummary • ${elapsedSeconds}s"
+                    else progressSummary,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
