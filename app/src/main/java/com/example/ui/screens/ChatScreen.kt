@@ -313,48 +313,52 @@ fun ChatScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 8.dp)
                 ) {
-                    IconButton(
-                        onClick = {
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                            onOpenDrawer()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("drawer_menu_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Menu,
-                            contentDescription = label("Menu", "Menu", "菜单"),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                        IconButton(
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                onOpenDrawer()
+                            },
+                            modifier = Modifier.size(48.dp).testTag("drawer_menu_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Menu,
+                                contentDescription = label("Menu", "Menu", "菜单"),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        InstalledModelPicker(
+                            models = installedModels,
+                            loadedModelId = loadedSession?.modelId,
+                            loadingModelId = loadingModelId,
+                            language = language,
+                            enabled = !isGenerating && !switchingModel,
+                            compact = true,
+                            onSelect = viewModel::selectActiveModel,
+                            onManage = { viewModel.navigateTo(MainDestination.MODELS) }
                         )
+                        Spacer(Modifier.width(4.dp))
                     }
                     MyAiBrandWordmark(
-                        modifier = Modifier.height(28.dp).wrapContentWidth()
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .height(28.dp)
+                            .wrapContentWidth()
                             .testTag("myai_in_app_header_logo"),
                         fontSize = 16.sp
                     )
-                    Spacer(Modifier.weight(1f))
-                    Spacer(Modifier.width(6.dp))
-                    InstalledModelPicker(
-                        models = installedModels,
-                        loadedModelId = loadedSession?.modelId,
-                        loadingModelId = loadingModelId,
-                        language = language,
-                        enabled = !isGenerating && !switchingModel,
-                        compact = true,
-                        onSelect = viewModel::selectActiveModel,
-                        onManage = { viewModel.navigateTo(MainDestination.MODELS) }
-                    )
-                    Spacer(Modifier.width(4.dp))
                 }
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
             }
