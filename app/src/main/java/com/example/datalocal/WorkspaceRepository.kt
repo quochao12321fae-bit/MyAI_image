@@ -330,7 +330,7 @@ class WorkspaceRepository(
                 maxOf(
                     boundsOpts.outWidth / (sampleSize * 2),
                     boundsOpts.outHeight / (sampleSize * 2)
-                ) > maxDim
+                ) >= maxDim
             ) {
                 sampleSize *= 2
             }
