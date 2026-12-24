@@ -6,6 +6,7 @@ pluginManagement {
       content {
         includeGroupByRegex("com\\.android.*")
         includeGroupByRegex("androidx.*")
+        includeGroupByRegex("com\\.google\\.android\\.libraries\\.mapsplatform.*")
       }
     }
     // KSP plugin marker is published on Maven Central. Use the same Google-hosted
