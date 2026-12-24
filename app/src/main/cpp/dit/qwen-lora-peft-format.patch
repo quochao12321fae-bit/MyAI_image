@@ -1,7 +1,7 @@
 diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@
+@@ -138,6 +138,98 @@
          if (lora_source_tensor_aliases.empty()) {
              for (const auto& [name, tensor] : lora_tensors) {
                  lora_source_tensor_aliases[name] = {name};
@@ -51,6 +51,8 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +                    qwen_target =
 +                        replace_prefix("lora.base_model.model.diffusion_model.",
 +                                       "lora.model.diffusion_model.") ||
++                        replace_prefix("lora.base_model.model.transformer_blocks.",
++                                       "lora.model.diffusion_model.transformer_blocks.") ||
 +                        replace_prefix("lora.base_model.model.transformer.",
 +                                       "lora.model.diffusion_model.") ||
 +                        replace_prefix("lora.model.transformer.",
@@ -97,4 +99,19 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +                         normalized_peft_count, file_path.c_str());
 +            }
 +        }
++
          // I really hate these hardcoded processes.
+@@ -180,3 +272,3 @@
+                 new_lora_tensors[new_name] = tensor;
+                 if (new_name != old_name) {
+-                    lora_source_tensor_aliases[old_name] = {new_name};
++                    remap_source_aliases(old_name, {new_name});
+                 }
+@@ -240,3 +332,3 @@
+                 }
+                 new_lora_tensors[new_name] = tensor;
+-                if (new_name != old_name) lora_source_tensor_aliases[old_name] = {new_name};
++                if (new_name != old_name) remap_source_aliases(old_name, {new_name});
+@@ -290,1 +382,1 @@
+-                lora_source_tensor_aliases[old_name] = {gate_key, proj_key};
++                remap_source_aliases(old_name, {gate_key, proj_key});
