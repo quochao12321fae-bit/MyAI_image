@@ -1065,20 +1065,18 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                             )
                             categoryItems.forEach { entry ->
                                 val isAlreadyInstalled = DitLoraIdentity.isInstalled(entry.fileName, installedFileNames)
-                                val omniTurboChoices = setOf(
-                                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-                                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-                                )
-                                val isRawQwenCheckpoint = modelId in setOf(
-                                    "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
-                                )
-                                val needsOmniBaseRecovery = isRawQwenCheckpoint &&
-                                    DitLoraIdentity.canonicalFileName(entry.fileName) in omniTurboChoices &&
-                                    isAlreadyInstalled &&
-                                    !DitLoraIdentity.isInstalled(
-                                        "chatrlabs-omni-lora-v0.2-bf16.safetensors",
-                                        installedFileNames
+                                val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(entry.fileName)
+                                val requiresOmniBase = when (requiredOmniBase) {
+                                    DitLoraIdentity.OMNI_V01_BASE -> modelId == "qwen_image_2_1"
+                                    DitLoraIdentity.OMNI_V02_BASE -> modelId in setOf(
+                                        "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
                                     )
+                                    else -> false
+                                }
+                                val needsOmniBaseRecovery = requiresOmniBase &&
+                                    requiredOmniBase != null &&
+                                    isAlreadyInstalled &&
+                                    !DitLoraIdentity.isInstalled(requiredOmniBase, installedFileNames)
                                 val canDownloadOrRepair = !busy &&
                                     (!isAlreadyInstalled || needsOmniBaseRecovery)
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1090,22 +1088,33 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                             Checkbox(
                                                 checked = entry.fileName in selectedCatalogFileNames,
                                                 onCheckedChange = { checked ->
-                                                    val omniBase = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-                                                    val turboChoices = setOf(
-                                                        "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-                                                        "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-                                                    )
+                                                    val identity = DitLoraIdentity.canonicalFileName(entry.fileName)
+                                                    val requiredBase = DitLoraIdentity.omniBaseForTurbo(identity)
+                                                    val sameVersionTurbos = when (requiredBase) {
+                                                        DitLoraIdentity.OMNI_V01_BASE -> DitLoraIdentity.omniV01TurboFiles
+                                                        DitLoraIdentity.OMNI_V02_BASE -> DitLoraIdentity.omniV02TurboFiles
+                                                        else -> emptySet()
+                                                    }
+                                                    val otherVersionFiles = when (requiredBase) {
+                                                        DitLoraIdentity.OMNI_V01_BASE ->
+                                                            setOf(DitLoraIdentity.OMNI_V02_BASE) + DitLoraIdentity.omniV02TurboFiles
+                                                        DitLoraIdentity.OMNI_V02_BASE ->
+                                                            setOf(DitLoraIdentity.OMNI_V01_BASE) + DitLoraIdentity.omniV01TurboFiles
+                                                        else -> emptySet()
+                                                    }
+                                                    val isBaseFile = identity == DitLoraIdentity.OMNI_V01_BASE ||
+                                                        identity == DitLoraIdentity.OMNI_V02_BASE
                                                     selectedCatalogFileNames = when {
-                                                        modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-                                                            entry.fileName in turboChoices && checked ->
-                                                            selectedCatalogFileNames + omniBase + entry.fileName
-                                                        modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-                                                            entry.fileName == omniBase && !checked ->
-                                                            selectedCatalogFileNames - (turboChoices + omniBase)
-                                                        entry.fileName in turboChoices && checked ->
-                                                            selectedCatalogFileNames - (turboChoices - entry.fileName) + entry.fileName
-                                                        checked -> selectedCatalogFileNames + entry.fileName
-                                                        else -> selectedCatalogFileNames - entry.fileName
+                                                        checked && requiredBase != null ->
+                                                            selectedCatalogFileNames - otherVersionFiles -
+                                                                (sameVersionTurbos - identity) + requiredBase + entry.fileName
+                                                        checked ->
+                                                            selectedCatalogFileNames - otherVersionFiles + entry.fileName
+                                                        !checked && isBaseFile ->
+                                                            selectedCatalogFileNames - (sameVersionTurbos + identity)
+                                                        !checked ->
+                                                            selectedCatalogFileNames - entry.fileName
+                                                        else -> selectedCatalogFileNames
                                                     }
                                                 },
                                                 enabled = canDownloadOrRepair
