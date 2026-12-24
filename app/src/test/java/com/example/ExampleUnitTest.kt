@@ -164,7 +164,7 @@ class ExampleUnitTest {
         assertEquals(1, zImage.parameterSpec.maxReferenceImages)
     }
     @Test
-    fun `Qwen 2.1 image edit uses clean references and reserves init image for mask`() {
+    fun `Qwen image edit uses clean references and reserves init image for mask`() {
         val qwenBase = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1)!!
         assertEquals("qwen21", qwenBase.localDreamBackendType)
         assertTrue(qwenBase.capabilities.contains(ModelTaskCapability.IMAGE_TO_IMAGE))
