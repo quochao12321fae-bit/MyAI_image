@@ -278,7 +278,8 @@ data class ActiveLocalDreamBackendSession(
     val connectionMode: LocalDreamConnectionMode,
     val endpointPort: Int,
     val activeBackend: ComputeBackend,
-    val baseModelDir: File = modelDir
+    val baseModelDir: File = modelDir,
+    val runtimeReplacements: Map<String, String> = emptyMap()
 )
 
 data class LocalDreamUpscaleResult(
@@ -387,7 +388,39 @@ class LocalDreamImageSynthesizer(
         val runtimeModelDir = runtimeOverlay.directory
         val replacementSummary = runtimeOverlay.replacements.entries.joinToString { it.key + " <= " + it.value }
         if (runtimeOverlay.replacements.isNotEmpty()) {
-            EngineDiagnosticLogger.info("AbyssComponent", "Đang thử nạp component thay thế: " + replacementSummary)
+            EngineDiagnosticLogger.info(
+                "AbyssComponent",
+                "Runtime overlay đang dùng các file thay thế: " + replacementSummary
+            )
+            runtimeOverlay.replacements.forEach { (target, sourcePath) ->
+                val targetFile = File(runtimeModelDir, target)
+                val resolved = runCatching { targetFile.canonicalFile }.getOrNull()
+                val resolvedHash = resolved?.takeIf { it.isFile }?.let { file ->
+                    runCatching {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        file.inputStream().buffered().use { input ->
+                            val buffer = ByteArray(128 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        digest.digest().joinToString("") { "%02x".format(it) }
+                    }.getOrNull()
+                }
+                EngineDiagnosticLogger.info(
+                    "AbyssComponent",
+                    "PROVENANCE target=" + target +
+                        " source=" + sourcePath +
+                        " resolved=" + (resolved?.absolutePath ?: "unresolved") +
+                        " sha256=" + (resolvedHash ?: "unavailable")
+                )
+                require(resolved != null && resolved.absolutePath == File(sourcePath).canonicalPath) {
+                    "Runtime provenance mismatch cho " + target +
+                        ": overlay không trỏ đến đúng file đã chọn."
+                }
+            }
         }
 
         suspend fun rejectOverrideAndRestoreBase(
@@ -581,7 +614,8 @@ class LocalDreamImageSynthesizer(
                         backendTypeFlag = model.localDreamBackendType,
                         connectionMode = LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS,
                         endpointPort = port,
-                        activeBackend = selectedBackend
+                        activeBackend = selectedBackend,
+                        runtimeReplacements = runtimeOverlay.replacements
                     )
                     activeBackendSession = session
                     EngineDiagnosticLogger.info(
@@ -1505,6 +1539,30 @@ class LocalDreamImageSynthesizer(
                     put("npu_execution_independently_verified", false)
                     put("model_id", request.model.id)
                     put("backend_type", session.backendTypeFlag)
+                    put("runtime_model_directory", session.modelDir.canonicalPath)
+                    put("base_model_directory", session.baseModelDir.canonicalPath)
+                    put("transformer_provenance", org.json.JSONArray().apply {
+                        session.runtimeReplacements.forEach { (target, sourcePath) ->
+                            val resolved = File(session.modelDir, target).canonicalFile
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            resolved.inputStream().buffered().use { input ->
+                                val buffer = ByteArray(128 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    digest.update(buffer, 0, count)
+                                }
+                            }
+                            put(JSONObject().apply {
+                                put("target_filename", target)
+                                put("selected_source_path", sourcePath)
+                                put("resolved_runtime_path", resolved.absolutePath)
+                                put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                                put("runtime_path_matches_selected_source",
+                                    resolved.absolutePath == File(sourcePath).canonicalPath)
+                            })
+                        }
+                    })
                     put("prompt", request.prompt)
                     put("negative_prompt", request.negativePrompt)
                     put("scheduler", sampleMethod)
