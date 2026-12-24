@@ -1103,7 +1103,8 @@ class DitLoraRepository(
             val nativeKey = key.removePrefix("lora.")
             when {
                 nativeKey.endsWith(".lora_down.weight") -> {
-                    val name = nativeKey.removeSuffix(".lora_down.weight") + ".weight"
+                    val stem = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_down.weight"))
+                    val name = stem + ".weight"
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1112,7 +1113,8 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_up.weight") -> {
-                    val name = nativeKey.removeSuffix(".lora_up.weight") + ".weight"
+                    val stem = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_up.weight"))
+                    val name = stem + ".weight"
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1121,7 +1123,7 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_down") -> {
-                    val name = nativeKey.removeSuffix(".lora_down")
+                    val name = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_down"))
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1130,7 +1132,7 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_up") -> {
-                    val name = nativeKey.removeSuffix(".lora_up")
+                    val name = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_up"))
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1213,15 +1215,25 @@ class DitLoraRepository(
                 name.endsWith(".scale") -> "scale"
                 else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
             }
-            val base = name.removeSuffix("." + kind)
-            if (base !in nativeDown) {
-                throw IOException("Tensor " + kind + " không có cặp lora_down/lora_up: " + name)
+            val rawBase = name.removeSuffix("." + kind)
+            val normalizedBase = normalizeQwenKohyaStem(rawBase)
+            val candidates = listOf(normalizedBase, "$normalizedBase.weight")
+                .distinct()
+                .filter { candidate -> candidate in nativeDown && candidate in nativeUp }
+            val base = when (candidates.size) {
+                1 -> candidates.single()
+                0 -> throw IOException(
+                    "Tensor " + kind + " không có cặp lora_down/lora_up: " + name
+                )
+                else -> throw IOException(
+                    "Tensor metadata khớp nhiều module LoRA: " + name
+                )
             }
             val kinds = nativeAuxiliaryBases.getOrPut(base) { mutableSetOf() }
             if (!kinds.add(kind)) {
                 throw IOException("Tensor metadata native bị trùng: " + name)
             }
-            normalized.put("lora." + name, tensor)
+            normalized.put("lora." + base + "." + kind, tensor)
         }
         peftAlpha.forEach { (storedBase, tensor) ->
             // Kohya/SD-style Qwen keys commonly store the scalar as
@@ -1231,7 +1243,7 @@ class DitLoraRepository(
             // carries a synthetic trailing ".weight" in nativeDown/nativeUp.
             // Match the exact module with that one documented suffix variant;
             // never pair by order, substring, or another adapter file.
-            val baseWithoutPrefix = storedBase.removePrefix("lora.")
+            val baseWithoutPrefix = normalizeQwenKohyaStem(storedBase.removePrefix("lora."))
             val candidates = listOf(
                 baseWithoutPrefix,
                 "$baseWithoutPrefix.weight"
@@ -1277,6 +1289,61 @@ class DitLoraRepository(
             return result
         }
         return tensorKeys(source) == tensorKeys(normalized)
+    }
+
+    /**
+     * Convert Qwen Image 2.1 Kohya/ComfyUI module stems to the exact
+     * stable-diffusion.cpp model tensor namespace. For example:
+     * lora_unet_transformer_blocks_0_attn_to_k
+     *   -> model.diffusion_model.transformer_blocks.0.attn.to_k
+     *
+     * Do not use a blanket underscore-to-dot replacement: module identifiers
+     * such as to_k, gate_layer and linear_1 contain meaningful underscores.
+     * Unknown Kohya modules fail closed rather than being stored under a name
+     * that can never match a Qwen model tensor.
+     */
+    private fun normalizeQwenKohyaStem(original: String): String {
+        if (!original.startsWith("lora_unet_")) return original
+        val module = original.removePrefix("lora_unet_")
+        val rootModules = mapOf(
+            "img_in" to "img_in",
+            "txt_in_in_layer" to "txt_in.in_layer",
+            "txt_in_out_layer" to "txt_in.out_layer",
+            "time_in_in_layer" to "time_text_embed.timestep_embedder.linear_1",
+            "time_in_out_layer" to "time_text_embed.timestep_embedder.linear_2",
+            "modulation_1" to "modulation.1",
+            "norm_out_linear" to "norm_out.linear",
+            "proj_out" to "proj_out"
+        )
+        rootModules[module]?.let { return normalizeQwenPeftModule(it) }
+
+        val match = Regex("""^transformer_blocks_(\\d+)_(.+)$""")
+            .matchEntire(module)
+            ?: throw IOException(
+                "Namespace Kohya không thuộc Qwen Image 2.1 hoặc chưa được ánh xạ: " + original
+            )
+        val blockIndex = match.groupValues[1]
+        val suffix = match.groupValues[2]
+        val targetSuffix = when (suffix) {
+            "attn_to_q" -> "attn.to_q"
+            "attn_to_k" -> "attn.to_k"
+            "attn_to_v" -> "attn.to_v"
+            "attn_to_out_0" -> "attn.to_out.0"
+            "attn_add_q_proj" -> "attn.add_q_proj"
+            "attn_add_k_proj" -> "attn.add_k_proj"
+            "attn_add_v_proj" -> "attn.add_v_proj"
+            "attn_to_add_out" -> "attn.to_add_out"
+            "img_mlp_gate_layer" -> "img_mlp.gate_layer"
+            "img_mlp_proj" -> "img_mlp.proj"
+            "img_mlp_out" -> "img_mlp.out"
+            "txt_mlp_gate_layer" -> "txt_mlp.gate_layer"
+            "txt_mlp_proj" -> "txt_mlp.proj"
+            "txt_mlp_out" -> "txt_mlp.out"
+            else -> throw IOException(
+                "Module Kohya Qwen Image 2.1 chưa được ánh xạ an toàn: " + original
+            )
+        }
+        return normalizeQwenPeftModule("transformer_blocks.$blockIndex.$targetSuffix")
     }
 
     private fun normalizeQwenPeftModule(original: String): String {
