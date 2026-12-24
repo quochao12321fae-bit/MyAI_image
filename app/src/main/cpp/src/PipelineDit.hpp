@@ -269,6 +269,16 @@ class PipelineDit : public Pipeline {
         throw std::invalid_argument(
             "Select either the 8-step or 4-step Omni Turbo adapter, not both");
       }
+      // The published Turbo editing workflows use the full distilled schedule
+      // with clean reference conditioning. A masked/partial-denoise latent path
+      // truncates the effective number of sampling intervals and is not the
+      // documented 4/8-step recipe; fail explicitly instead of silently
+      // claiming that the Turbo schedule was honored.
+      if (req.img2img &&
+          (req.has_mask || req.denoise_strength < 0.9999f)) {
+        throw std::invalid_argument(
+            "Omni v0.2 Turbo editing requires full-strength reference editing (denoise 1.0) without an inpaint mask; partial denoise changes the distilled 4/8-step schedule");
+      }
       if ((model_dir_name_ == "qwen_image_2_1" ||
            model_dir_name_ == "qwen_image_2_1_uncensored_gguf") && !hasOmniBase) {
         throw std::invalid_argument(
