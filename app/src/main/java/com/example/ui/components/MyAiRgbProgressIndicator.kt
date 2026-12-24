@@ -64,7 +64,7 @@ fun MyAiRgbProgressIndicator(
             while (isActive) {
                 motion.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 2400, easing = LinearEasing)
+                    animationSpec = tween(durationMillis = 620, easing = LinearEasing)
                 )
                 motion.snapTo(0f)
             }
@@ -73,14 +73,14 @@ fun MyAiRgbProgressIndicator(
 
     val phase = if (animationEnabled) motion.value else 0f
     val colors = listOf(
-        Color(0xFFE34B4B),
-        Color(0xFFFF963D),
-        Color(0xFFFFD84A),
-        Color(0xFF54B978),
-        Color(0xFF35B8C8),
-        Color(0xFF4F83E8),
-        Color(0xFF9A64D8),
-        Color(0xFFE34B4B)
+        Color(0xFFFF1744),
+        Color(0xFFFF6D00),
+        Color(0xFFFFEA00),
+        Color(0xFF76FF03),
+        Color(0xFF00E5FF),
+        Color(0xFF2979FF),
+        Color(0xFFD500F9),
+        Color(0xFFFF1744)
     )
 
     Canvas(
@@ -151,7 +151,7 @@ fun MyAiRgbProgressIndicator(
             val glintBrush = Brush.horizontalGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0f),
-                    Color.White.copy(alpha = 0.34f),
+                    Color.White.copy(alpha = 0.68f),
                     Color.White.copy(alpha = 0f)
                 ),
                 startX = glintLeft,
