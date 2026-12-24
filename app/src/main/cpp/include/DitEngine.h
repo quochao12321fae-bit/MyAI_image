@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-#define DIT_ENGINE_ABI_VERSION 8
+#define DIT_ENGINE_ABI_VERSION 9
 
 // Name of the single symbol the core resolves after dlopen.
 #define DIT_ENGINE_ENTRY_SYMBOL "dit_engine_get_api"
@@ -63,6 +63,8 @@ typedef struct {
   // Distilled guidance for models that expose a guidance embedding. Other
   // architectures ignore it; this is not the same knob as cfg_scale.
   float guidance;
+  // Optional flow-matching shift. INFINITY keeps the upstream model default.
+  float flow_shift;
   int64_t seed;
   const char *sample_method;
   // Optional noise scheduler, e.g. "simple". NULL keeps model default.
