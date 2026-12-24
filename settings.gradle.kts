@@ -8,6 +8,13 @@ pluginManagement {
         includeGroupByRegex("androidx.*")
       }
     }
+    // KSP plugin marker is published on Maven Central. Use the same Google-hosted
+    // Central mirror as dependency resolution to avoid intermittent Central throttling
+    // on GitHub-hosted runners during plugin marker lookup.
+    maven {
+      name = "GoogleHostedMavenCentralMirror"
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     gradlePluginPortal()
     mavenCentral()
   }
