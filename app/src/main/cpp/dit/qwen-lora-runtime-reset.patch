@@ -1,7 +1,7 @@
 diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@ -1038,5 +1038,9 @@
+@@ -1038,5 +1038,10 @@
      bool apply(std::map<std::string, ggml_tensor*> model_tensors, SDVersion version, int n_threads, bool warn_unused = true) {
          return apply(model_tensors, tensor_names(model_tensors), version, n_threads, warn_unused);
      }
