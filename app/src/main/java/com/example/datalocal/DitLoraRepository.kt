@@ -1275,9 +1275,6 @@ class DitLoraRepository(
                     normalized.put("lora." + module + ".weight.alpha", alphaTensor)
                 }
             }
-            if (!hasSameTensorKeys(header, normalized)) {
-                rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
-            }
         }
 
         if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
