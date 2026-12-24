@@ -208,9 +208,28 @@ class DitSamplingRecipeTest {
             requestedSampler = "euler",
             hasOmniTurbo8 = false,
             hasOmniTurbo4 = false,
-            hasOmniBaseLora = false
+            hasOmniBaseLora = false,
+            hasPornMasterZImageTransformer = true
         )
         assertEquals(9, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
+
+    @Test
+    fun `stock Z-Image keeps requested recipe when PornMaster is not selected`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "z_image_turbo",
+            requestedSteps = 8,
+            requestedCfg = 1.0f,
+            requestedSampler = "euler",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false
+        )
+        assertEquals(8, recipe.steps)
         assertEquals(1.0f, recipe.cfg)
         assertEquals("euler", recipe.sampler)
         assertNull(recipe.noiseScheduler)
