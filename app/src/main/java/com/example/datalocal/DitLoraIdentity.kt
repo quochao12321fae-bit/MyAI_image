@@ -36,6 +36,7 @@ internal object DitLoraIdentity {
     private val f23gAliases = setOf(
         F23G_FILE,
         "nsfw_qwen_lora.safetensors",
+        "nsfw qwen lora.safetensors",
         "nsfw-qwen-lora.safetensors"
     )
 
