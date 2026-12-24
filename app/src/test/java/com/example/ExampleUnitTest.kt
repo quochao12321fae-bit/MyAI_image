@@ -171,6 +171,11 @@ class ExampleUnitTest {
         assertTrue(qwenBase.capabilities.contains(ModelTaskCapability.MULTI_REFERENCE))
         assertTrue(qwenBase.capabilities.contains(ModelTaskCapability.INPAINT_MASK))
         assertEquals(3, qwenBase.parameterSpec.maxReferenceImages)
+        assertTrue("Qwen Base supports optional true-CFG negative prompting", qwenBase.parameterSpec.supportsNegativePrompt)
+        assertEquals(1.0f, qwenBase.parameterSpec.defaultGuidanceScale, 0.0001f)
+
+        val qwenTurbo = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO)!!
+        assertFalse("Qwen Turbo keeps its distilled no-negative-prompt path", qwenTurbo.parameterSpec.supportsNegativePrompt)
 
         val backend = qwenBase.localDreamBackendType
         assertTrue(shouldSendNativeReferenceImages(backend, ModelTaskCapability.IMAGE_TO_IMAGE))
