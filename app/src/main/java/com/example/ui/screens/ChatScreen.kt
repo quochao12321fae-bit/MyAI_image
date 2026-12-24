@@ -1741,7 +1741,7 @@ private fun ActiveGenerationProgressCard(
             Spacer(modifier = Modifier.height(4.dp))
             val progressPercent = (progress.progressFraction.coerceIn(0f, 1f) * 100f).toInt()
             val progressSummary = if (progress.totalSteps > 0) {
-                "Bước ${progress.currentStep}/${progress.totalSteps} • ${progressPercent}%"
+                "${progressPercent}%"
             } else {
                 "Đang chuẩn bị model / VAE • ${progressPercent}%"
             }
