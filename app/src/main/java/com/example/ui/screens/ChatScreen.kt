@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1040,15 +1041,24 @@ private fun InstalledModelPicker(
         else MaterialTheme.colorScheme.onSurfaceVariant
     val selectorBorder = if (hasActiveLoaded) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.outline
+    val rgbAnimationEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        }.getOrDefault(true)
+    }
     val rgbMotion = remember { Animatable(0f) }
-    LaunchedEffect(isGenerating) {
-        if (!isGenerating) {
+    LaunchedEffect(isGenerating, rgbAnimationEnabled) {
+        if (!isGenerating || !rgbAnimationEnabled) {
             rgbMotion.snapTo(0f)
         } else {
             while (true) {
                 rgbMotion.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 1500, easing = LinearEasing)
+                    animationSpec = tween(durationMillis = 1700, easing = LinearEasing)
                 )
                 rgbMotion.snapTo(0f)
             }
@@ -1056,19 +1066,23 @@ private fun InstalledModelPicker(
     }
     val rgbPalette = listOf(
         Color(0xFFFF1744),
-        Color(0xFFFF9100),
+        Color(0xFFFF6D00),
         Color(0xFFFFEA00),
+        Color(0xFF76FF03),
         Color(0xFF00E676),
-        Color(0xFF00B0FF),
+        Color(0xFF00E5FF),
+        Color(0xFF2979FF),
         Color(0xFF651FFF),
+        Color(0xFFD500F9),
         Color(0xFFFF1744)
     )
     val rgbBorderBrush = if (isGenerating) {
         Brush.sweepGradient(
             rgbPalette.mapIndexed { index, color ->
-                val phase = rgbMotion.value * 2f * Math.PI.toFloat() + index * 0.9f
-                val alpha = (0.72f + 0.28f * kotlin.math.sin(phase.toDouble()).toFloat())
-                    .coerceIn(0.55f, 1f)
+                val phase = rgbMotion.value * 2f * Math.PI.toFloat() + index * 0.72f
+                val alpha = if (rgbAnimationEnabled) {
+                    (0.88f + 0.12f * kotlin.math.sin(phase.toDouble()).toFloat()).coerceIn(0.78f, 1f)
+                } else 1f
                 color.copy(alpha = alpha)
             }
         )
