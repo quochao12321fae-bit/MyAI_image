@@ -105,6 +105,18 @@ private data class DitLoraCatalogEntry(
  */
 private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
+        category = "Thử nghiệm",
+        title = "NSFW Qwen LoRA — BF16",
+        fileName = "NSFW Qwen Lora.safetensors",
+        fileInfo = "159.44 MB · BF16 · rank 32 · 192 transformer targets · Base thử nghiệm",
+        description = "LoRA cộng đồng cho Qwen Image 2.1. Nguồn công bố BF16, rank 32 và 192 transformer targets. MyAI cho tải và quản lý trực tiếp nhưng đánh dấu THỬ NGHIỆM: chưa xác minh tensor coverage và chất lượng inference trên backend/quantization của thiết bị; không tự động bật sau tải. Bắt đầu strength thấp và kiểm tra báo cáo tensor trước khi sử dụng lâu dài.",
+        downloadUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1/resolve/main/NSFW%20Qwen%20Lora.safetensors?download=true",
+        infoUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1",
+        initialStrength = 0.7f,
+        modelIds = setOf("qwen_image_2_1"),
+        sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
+    ),
+    DitLoraCatalogEntry(
         category = "Chân thật",
         title = "Mayradai Quality LoRA — chi tiết & ánh sáng tự nhiên",
         fileName = "Q2.1_Quality_lora.safetensors",
