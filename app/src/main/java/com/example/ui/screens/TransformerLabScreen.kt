@@ -142,6 +142,10 @@ fun TransformerLabScreen(
             }
             items(slots, key = { it.slot.name }) { spec ->
                 val part = parts[spec.slot]
+                val baseFileName = model?.let { ModelComponentCatalog.targetFileName(it, spec.slot) }
+                    ?: spec.runtimeLabel
+                val baseFile = model?.let { File(modelsRootDir, it.id + "/" + baseFileName) }
+                val baseBytes = baseFile?.takeIf { it.isFile }?.length()
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -150,18 +154,44 @@ fun TransformerLabScreen(
                         }
                         Text(spec.runtimeLabel, style = MaterialTheme.typography.labelMedium)
                         Text(spec.compatibilityWarning, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "File gốc: " + baseFileName +
+                                (baseBytes?.let { " • " + android.text.format.Formatter.formatFileSize(context, it) } ?: " • chưa tìm thấy"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         if (part == null) {
-                            Text("Đang dùng tệp gốc của model.", style = MaterialTheme.typography.bodySmall)
+                            Text("ĐANG DÙNG FILE GỐC", style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         } else {
-                            Text("Tệp thay thế đã nhập: " + part.fileName, style = MaterialTheme.typography.bodySmall)
-                            Text("Dung lượng: " + part.bytes + " bytes", style = MaterialTheme.typography.labelSmall)
-                            Text("SHA-256: " + part.sha256, style = MaterialTheme.typography.labelSmall)
                             Text(
-                                if (part.active) "PROFILE THAY THẾ ĐÃ CHỌN • Chưa xác minh backend"
-                                else if (part.integrityVerified) "SHA-256 đạt • Chưa bật thay thế"
-                                else "Chưa xác minh toàn vẹn • Chưa bật thay thế",
+                                "File thay thế: " + part.fileName,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Dung lượng thay thế: " + android.text.format.Formatter.formatFileSize(context, part.bytes) +
+                                    (baseBytes?.let { base ->
+                                        val delta = part.bytes - base
+                                        " • " + (if (delta >= 0) "+" else "") +
+                                            android.text.format.Formatter.formatFileSize(context, delta)
+                                    } ?: ""),
                                 style = MaterialTheme.typography.labelSmall
                             )
+                            Text("SHA-256 thay thế: " + part.sha256, style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                if (part.active) "ĐÃ CHỌN THAY THẾ • Chưa xác nhận lần sinh ảnh gần nhất"
+                                else if (part.integrityVerified) "Đã nhập và kiểm tra SHA-256 • Chưa áp dụng"
+                                else "Đã nhập • Chưa kiểm tra toàn vẹn",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (part.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (part.active) {
+                                Text(
+                                    "Khi sinh ảnh, backend sẽ dùng file thay thế nếu runtime overlay xác nhận đúng đường dẫn. Xem nhật ký chẩn đoán để xác minh.",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
