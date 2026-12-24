@@ -1093,21 +1093,27 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                                 checked = entry.fileName in selectedCatalogFileNames,
                                                 onCheckedChange = { checked ->
                                                     val identity = DitLoraIdentity.canonicalFileName(entry.fileName)
+                                                    val isV01Base = identity == DitLoraIdentity.OMNI_V01_BASE
+                                                    val isV02Base = identity == DitLoraIdentity.OMNI_V02_BASE
+                                                    val isBaseFile = isV01Base || isV02Base
                                                     val requiredBase = DitLoraIdentity.omniBaseForTurbo(identity)
-                                                    val sameVersionTurbos = when (requiredBase) {
+                                                    val versionBase = requiredBase ?: when {
+                                                        isV01Base -> DitLoraIdentity.OMNI_V01_BASE
+                                                        isV02Base -> DitLoraIdentity.OMNI_V02_BASE
+                                                        else -> null
+                                                    }
+                                                    val sameVersionTurbos = when (versionBase) {
                                                         DitLoraIdentity.OMNI_V01_BASE -> DitLoraIdentity.omniV01TurboFiles
                                                         DitLoraIdentity.OMNI_V02_BASE -> DitLoraIdentity.omniV02TurboFiles
                                                         else -> emptySet()
                                                     }
-                                                    val otherVersionFiles = when (requiredBase) {
+                                                    val otherVersionFiles = when (versionBase) {
                                                         DitLoraIdentity.OMNI_V01_BASE ->
                                                             setOf(DitLoraIdentity.OMNI_V02_BASE) + DitLoraIdentity.omniV02TurboFiles
                                                         DitLoraIdentity.OMNI_V02_BASE ->
                                                             setOf(DitLoraIdentity.OMNI_V01_BASE) + DitLoraIdentity.omniV01TurboFiles
                                                         else -> emptySet()
                                                     }
-                                                    val isBaseFile = identity == DitLoraIdentity.OMNI_V01_BASE ||
-                                                        identity == DitLoraIdentity.OMNI_V02_BASE
                                                     selectedCatalogFileNames = when {
                                                         checked && requiredBase != null ->
                                                             selectedCatalogFileNames - otherVersionFiles -
