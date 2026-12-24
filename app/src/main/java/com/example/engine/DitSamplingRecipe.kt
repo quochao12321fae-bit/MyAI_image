@@ -33,12 +33,25 @@ internal fun resolveDitSamplingRecipe(
     }
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
+    val isPornMasterZImageTurbo = modelId == "z_image_turbo"
     val isUncensoredCheckpoint = modelId in setOf(
         "qwen_image_2_1_omni",
         "qwen_image_2_1_uncensored_gguf"
     )
     val usesOmniTurbo = hasOmniTurbo8 || hasOmniTurbo4
     val usesOmni35StepRecipe = modelId == "qwen_image_2_1_omni" || hasOmniBaseLora
+
+    // PornMaster Z-Image Turbo V3.5's published Turbo workflow uses
+    // Euler, 9 steps and CFG 1. Keep the stock Z-Image catalog default intact;
+    // apply this recipe at inference for the Z-Image Turbo runtime profile.
+    if (isPornMasterZImageTurbo) {
+        return DitSamplingRecipe(
+            steps = 9,
+            cfg = 1.0f,
+            sampler = "euler",
+            noiseScheduler = null
+        )
+    }
 
     // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.
     // Keep the user's higher step count; raise only requests below the minimum.
