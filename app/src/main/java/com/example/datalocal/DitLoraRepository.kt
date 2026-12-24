@@ -93,37 +93,38 @@ class DitLoraRepository(
                 val installedNames = loraDir.listFiles().orEmpty()
                     .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
                     .map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
-                val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-                val turboFiles = setOf(
-                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-                )
-                // The Omni checkpoint already contains Omni v0.2 merged. The RaymondJ
-                // checkpoint is the untouched Qwen base, so it needs Omni v0.2 plus
-                // exactly one Turbo companion when using the 8/4-step recipe.
-                val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
                 val fileIdentity = DitLoraIdentity.canonicalFileName(file.name)
-                val isRawOmniBaseModel = modelDir.name in setOf(
+                val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(fileIdentity)
+                val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
+                val isRawOmniV01Model = modelDir.name == "qwen_image_2_1"
+                val isRawOmniV02Model = modelDir.name in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
                 )
-                val needsOmniCompanion = isRawOmniBaseModel &&
-                    fileIdentity in turboFiles &&
-                    omniBaseFile !in installedNames
-                // Settings are keyed by the physical filename, while dependency
-                // identity is canonical. Resolve the selected companion by
-                // canonical identity so duplicate-safe names (_1, _2, …) work.
-                val omniBaseSelected = loraDir.listFiles().orEmpty().any { candidate ->
-                    candidate.isFile &&
-                        isInsideLoraDirectory(candidate) &&
-                        candidate.extension.equals("safetensors", ignoreCase = true) &&
-                        DitLoraIdentity.canonicalFileName(candidate.name) == omniBaseFile &&
-                        saved.optJSONObject(candidate.name)?.optBoolean("enabled", false) == true
+                val requiresBaseCompanion = when (requiredOmniBase) {
+                    DitLoraIdentity.OMNI_V01_BASE -> isRawOmniV01Model
+                    DitLoraIdentity.OMNI_V02_BASE -> isRawOmniV02Model
+                    else -> false
                 }
-                val hasUnselectedOmniCompanion = isRawOmniBaseModel &&
-                    fileIdentity in turboFiles &&
-                    omniBaseFile in installedNames &&
+                val needsOmniCompanion = requiresBaseCompanion &&
+                    requiredOmniBase != null && requiredOmniBase !in installedNames
+                // Settings are keyed by the physical filename, while dependency
+                // identity is canonical. Resolve the selected same-version companion
+                // so duplicate-safe names (_1, _2, …) remain valid.
+                val omniBaseSelected = requiredOmniBase != null &&
+                    loraDir.listFiles().orEmpty().any { candidate ->
+                        candidate.isFile &&
+                            isInsideLoraDirectory(candidate) &&
+                            candidate.extension.equals("safetensors", ignoreCase = true) &&
+                            DitLoraIdentity.canonicalFileName(candidate.name) == requiredOmniBase &&
+                            saved.optJSONObject(candidate.name)?.optBoolean("enabled", false) == true
+                    }
+                val hasUnselectedOmniCompanion = requiresBaseCompanion &&
+                    requiredOmniBase != null && requiredOmniBase in installedNames &&
                     !omniBaseSelected
-                val hasBrokenPair = (fileIdentity == omniBaseFile && isMergedOmniCheckpoint) ||
+                val invalidMainForCheckpoint =
+                    (fileIdentity == DitLoraIdentity.OMNI_V02_BASE && isMergedOmniCheckpoint) ||
+                    (fileIdentity == DitLoraIdentity.OMNI_V01_BASE && !isRawOmniV01Model)
+                val hasBrokenPair = invalidMainForCheckpoint ||
                     needsOmniCompanion || hasUnselectedOmniCompanion
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
@@ -141,11 +142,12 @@ class DitLoraRepository(
                         compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
                             compatibility.second
                         needsOmniCompanion ->
-                            "Chưa bật: thiếu adapter bắt buộc Omni v0.2 Base; cần cài và bật cùng Turbo trên checkpoint Qwen gốc."
+                            "Chưa bật: thiếu Omni Base cùng phiên bản. Hãy cài và bật " +
+                                requiredOmniBase + " ở strength 1.0."
                         hasUnselectedOmniCompanion ->
-                            "Chưa bật: hãy bật Omni v0.2 Base strength 1.0 trước khi dùng Turbo."
-                        fileIdentity == omniBaseFile && isMergedOmniCheckpoint ->
-                            "Không bật: checkpoint Omni đã merge sẵn adapter Base."
+                            "Chưa bật: hãy bật " + requiredOmniBase + " ở strength 1.0 trước khi dùng Turbo."
+                        invalidMainForCheckpoint ->
+                            "Không bật: adapter Omni Base này không thuộc phiên bản/nền model đang chọn."
                         hasBrokenPair ->
                             "Chưa bật vì thiếu thành phần bắt buộc của cặp LoRA."
                         else -> compatibility.second
@@ -218,35 +220,58 @@ class DitLoraRepository(
                     ". Chỉ bật một bản để tránh áp dụng cùng adapter nhiều lần."
             )
         }
-        val turbo8File = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
-        val turbo4File = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-        val selectedTurboAdapters = activeNames.intersect(setOf(turbo8File, turbo4File))
-        if (selectedTurboAdapters.size > 1) {
-            throw IOException("Chỉ được bật một Turbo LoRA tại một thời điểm: chọn 8 bước hoặc 4 bước, không bật cả hai.")
+        val omniV01Active = activeNames.any(DitLoraIdentity::isOmniV01)
+        val omniV02Active = activeNames.any(DitLoraIdentity::isOmniV02)
+        if (omniV01Active && omniV02Active) {
+            throw IOException("Không được trộn Omni v0.1 với v0.2; hãy chọn cùng một phiên bản cho cả Main và Turbo.")
         }
-        if (selectedTurboAdapters.isNotEmpty() && modelDir.name !in setOf(
-                "qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-            )) {
-            throw IOException("ChatR Labs Omni Turbo 8/4-step chỉ dành cho các checkpoint Qwen Image 2.1 đã được khai báo; model hiện tại không được hỗ trợ.")
+        val selectedOmniTurbo8 = activeNames.filter {
+            it == DitLoraIdentity.OMNI_V01_TURBO_8 || it == DitLoraIdentity.OMNI_V02_TURBO_8
         }
-        if (selectedTurboAdapters.isNotEmpty() &&
+        val selectedOmniTurbo4 = activeNames.filter {
+            it == DitLoraIdentity.OMNI_V01_TURBO_4 || it == DitLoraIdentity.OMNI_V02_TURBO_4
+        }
+        if (selectedOmniTurbo8.size + selectedOmniTurbo4.size > 1) {
+            throw IOException("Chỉ được bật một Omni Turbo cùng lúc: 8 bước hoặc 4 bước, trong cùng một phiên bản.")
+        }
+        val selectedOmniTurbo = (selectedOmniTurbo8 + selectedOmniTurbo4).singleOrNull()
+        val requiredOmniBase = selectedOmniTurbo?.let(DitLoraIdentity::omniBaseForTurbo)
+        if (omniV01Active && modelDir.name != "qwen_image_2_1") {
+            throw IOException("Omni v0.1 và hai Turbo v0.1 chỉ hỗ trợ Qwen Image 2.1 Base gốc.")
+        }
+        if (selectedOmniTurbo != null && selectedOmniTurbo in DitLoraIdentity.omniV01TurboFiles &&
+            (requiredOmniBase == null || requiredOmniBase !in activeNames)) {
+            throw IOException("Turbo v0.1 cần bật Omni v0.1 Base strength 1.0; không thể ghép với Omni v0.2.")
+        }
+        if (selectedOmniTurbo != null && selectedOmniTurbo in DitLoraIdentity.omniV02TurboFiles &&
+            modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
+            throw IOException("Omni Turbo v0.2 không hỗ trợ checkpoint hiện tại.")
+        }
+        if (selectedOmniTurbo != null && selectedOmniTurbo in DitLoraIdentity.omniV02TurboFiles &&
             modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-            "chatrlabs-omni-lora-v0.2-bf16.safetensors" !in activeNames) {
-            throw IOException("Qwen Image 2.1 Base cần bật thêm Omni v0.2 ở strength 1.0 trước khi dùng Turbo 8/4 bước.")
+            (requiredOmniBase == null || requiredOmniBase !in activeNames)) {
+            throw IOException("Qwen Base/GGUF cần bật Omni v0.2 Base strength 1.0 trước Turbo v0.2.")
         }
-        if (modelDir.name == "qwen_image_2_1_omni" &&
-            "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeNames) {
-            throw IOException("Omni v0.2 đã được merge sẵn trong checkpoint; hãy tắt adapter này để tránh áp dụng hai lần.")
-        }
-        if (modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
-            "chatrlabs-omni-lora-v0.2-bf16.safetensors" in activeNames) {
-            val omni = active.first {
-                DitLoraIdentity.canonicalFileName(it.fileName) == "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+        if (requiredOmniBase != null) {
+            val omni = active.firstOrNull {
+                DitLoraIdentity.canonicalFileName(it.fileName) == requiredOmniBase
             }
-            if (kotlin.math.abs(omni.strength - 1.0f) > 0.0001f) {
-                throw IOException("Omni v0.2 yêu cầu strength 1.00 để giữ đúng recipe đã công bố.")
+            if (omni != null && kotlin.math.abs(omni.strength - 1.0f) > 0.0001f) {
+                throw IOException(requiredOmniBase + " yêu cầu strength 1.00.")
             }
         }
+        if (DitLoraIdentity.OMNI_V01_BASE in activeNames && modelDir.name != "qwen_image_2_1") {
+            throw IOException("Omni v0.1 Base chỉ áp dụng trên Qwen Image 2.1 Base gốc.")
+        }
+        if (DitLoraIdentity.OMNI_V02_BASE in activeNames &&
+            modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")) {
+            throw IOException("Omni v0.2 Base chỉ áp dụng lên Qwen Base/GGUF chưa merge.")
+        }
+        active.firstOrNull {
+            DitLoraIdentity.canonicalFileName(it.fileName) in setOf(
+                DitLoraIdentity.OMNI_V01_BASE, DitLoraIdentity.OMNI_V02_BASE
+            ) && kotlin.math.abs(it.strength - 1.0f) > 0.0001f
+        }?.let { throw IOException(it.fileName + " yêu cầu strength 1.00.") }
         // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
         // Do not silently run a materially different single-adapter configuration.
         if (modelDir.name == "qwen_image_2_1_turbo" &&
@@ -311,19 +336,20 @@ class DitLoraRepository(
         val selectedNames = items.filter { it.enabled }
             .map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
         val currentFileIdentities = currentFiles.keys.map { DitLoraIdentity.canonicalFileName(it) }.toSet()
-        val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-        val turboFiles = setOf(
-            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-        )
         items.distinctBy { it.fileName }.forEach { item ->
             if (currentFiles.containsKey(item.fileName) && isSafeBaseName(item.fileName)) {
-                // On the untouched RaymondJ checkpoint, never persist an active Turbo
-                // adapter without its Omni v0.2 companion already installed and selected.
                 val itemIdentity = DitLoraIdentity.canonicalFileName(item.fileName)
-                val dependencyReady = modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") ||
-                    itemIdentity !in turboFiles ||
-                    (omniBaseFile in currentFileIdentities && omniBaseFile in selectedNames)
+                val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(itemIdentity)
+                val requiresCompanion = when (requiredOmniBase) {
+                    DitLoraIdentity.OMNI_V01_BASE -> modelDir.name == "qwen_image_2_1"
+                    DitLoraIdentity.OMNI_V02_BASE -> modelDir.name in setOf(
+                        "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
+                    )
+                    else -> false
+                }
+                val dependencyReady = !requiresCompanion ||
+                    (requiredOmniBase != null && requiredOmniBase in currentFileIdentities &&
+                        requiredOmniBase in selectedNames)
                 payload.put(item.fileName, JSONObject()
                     .put("enabled", item.enabled && dependencyReady)
                     .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble()))
