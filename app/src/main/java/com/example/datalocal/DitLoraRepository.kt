@@ -129,13 +129,19 @@ class DitLoraRepository(
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
+                val isChatRlabsOmni = DitLoraIdentity.isOmniV01(fileIdentity) ||
+                    DitLoraIdentity.isOmniV02(fileIdentity)
                 ManagedDitLora(
                     fileName = file.name,
                     enabled = savedEnabled &&
                         compatibility.first != DitLoraCompatibilityStatus.INCOMPATIBLE &&
                         !hasBrokenPair,
-                    strength = (settings?.optDouble("strength", 1.0) ?: 1.0)
-                        .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH),
+                    // ChatR Labs published every Base/Turbo adapter at strength 1.0.
+                    // Ignore stale custom values from older app builds instead of
+                    // presenting a selected adapter that native validation will reject.
+                    strength = if (isChatRlabsOmni) 1.0f else
+                        (settings?.optDouble("strength", 1.0) ?: 1.0)
+                            .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH),
                     sizeBytes = file.length(),
                     compatibilityStatus = compatibility.first,
                     compatibilityMessage = when {
@@ -350,9 +356,15 @@ class DitLoraRepository(
                 val dependencyReady = !requiresCompanion ||
                     (requiredOmniBase != null && requiredOmniBase in currentFileIdentities &&
                         requiredOmniBase in selectedNames)
+                val isChatRlabsOmni = DitLoraIdentity.isOmniV01(itemIdentity) ||
+                    DitLoraIdentity.isOmniV02(itemIdentity)
                 payload.put(item.fileName, JSONObject()
                     .put("enabled", item.enabled && dependencyReady)
-                    .put("strength", item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH).toDouble()))
+                    .put(
+                        "strength",
+                        (if (isChatRlabsOmni) 1.0f else item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH))
+                            .toDouble()
+                    ))
             }
         }
         writeSettingsAtomically(payload)
