@@ -756,6 +756,49 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `ChatR Labs v0_1 Base and Turbo PEFT files normalize and reach native handoff together`() {
+        val root = createTempDir(prefix = "myai-chatrlabs-v01-pair-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val main = File(shared, DitLoraIdentity.OMNI_V01_BASE)
+            val turbo8 = File(shared, DitLoraIdentity.OMNI_V01_TURBO_8)
+            writeSyntheticChatRlabsPeft448Adapter(main)
+            writeSyntheticChatRlabsPeft448Adapter(turbo8)
+
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val items = repository.list()
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                items.first { it.fileName == main.name }.compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
+                items.first { it.fileName == turbo8.name }.compatibilityStatus)
+            repository.save(items.map {
+                it.copy(enabled = it.fileName == main.name || it.fileName == turbo8.name, strength = 1.0f)
+            })
+            repository.setUseLoraEnabled(true)
+
+            val active = repository.loadActive()
+            assertEquals(
+                setOf(DitLoraIdentity.OMNI_V01_BASE, DitLoraIdentity.OMNI_V01_TURBO_8),
+                active.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+            )
+            for (file in listOf(main, turbo8)) {
+                val keys = readSafetensorsKeys(file)
+                assertEquals(224, keys.count { it.endsWith(".lora_down") })
+                assertEquals(224, keys.count { it.endsWith(".lora_up") })
+                assertEquals(448, keys.size)
+                assertTrue(keys.contains(
+                    "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+                ))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `two active physical copies of one curated adapter are rejected before native handoff`() {
         val root = createTempDir(prefix = "myai-duplicate-active-lora-")
         try {
