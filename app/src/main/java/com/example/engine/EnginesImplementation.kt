@@ -84,6 +84,10 @@ abstract class BaseOnDeviceEngine(
         val thermalWarning = if (hardware.isThermalThrottling) {
             "Thiết bị đang ấm (${hardware.thermalStatusLabel})."
         } else null
+        val lowRamWarning = if (hardware.availableRamMb < model.minRamMb) {
+            "RAM khả dụng (${hardware.availableRamMb} MB) thấp hơn mức tham chiếu của model (${model.minRamMb} MB); backend sẽ quyết định khả năng nạp thực tế."
+        } else null
+        val resourceWarning = listOfNotNull(thermalWarning, lowRamWarning).joinToString(" ").ifBlank { null }
 
         val blockingError = when {
             !hasStorage -> "Dung lượng lưu trữ còn trống quá thấp (${hardware.freeStorageMb} MB, cần tối thiểu $requiredStorageMb MB)."
@@ -96,7 +100,7 @@ abstract class BaseOnDeviceEngine(
             isThermalSafe = !hardware.isThermalThrottling,
             availableRamMb = hardware.availableRamMb,
             requiredRamMb = model.minRamMb,
-            warningMessage = thermalWarning,
+            warningMessage = resourceWarning,
             blockingErrorMessage = blockingError
         )
     }
@@ -163,7 +167,7 @@ abstract class BaseOnDeviceEngine(
             modelName = model.displayName,
             engineId = engineId,
             activeBackend = activeBackendSession.activeBackend,
-            allocatedRamMb = ((verifyReport.totalVerifiedBytes / (1024 * 1024)).coerceAtLeast(128L)).toInt()
+            estimatedRamMb = model.minRamMb.coerceAtLeast(1)
         )
         currentSession = session
         EngineDiagnosticLogger.info(
