@@ -674,8 +674,10 @@ fun ChatScreen(
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
+                    // Qwen's ordinary reference edit uses the full native sampling
+                    // schedule; denoise strength applies only to its explicit mask path.
                     showEditStrength = activeSpec.localDreamBackendType != "qwen21" ||
-                        generationConfig.editMode != ModelTaskCapability.MULTI_REFERENCE,
+                        generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
                     canUndoMask = canUndoMask,
                     canRedoMask = canRedoMask,
