@@ -76,4 +76,44 @@ class DitLoraIdentityTest {
             DitLoraIdentity.canonicalFileName("folder\\\\my_unknown_adapter.safetensors")
         )
     }
+    @Test
+    fun `canonicalizes and identifies original Omni v0_1 files`() {
+        assertEquals(
+            DitLoraIdentity.OMNI_V01_BASE,
+            DitLoraIdentity.canonicalFileName("CHATRLABS-OMNI-LORA-V0.1-BF16.SAFETENSORS")
+        )
+        assertEquals(
+            DitLoraIdentity.OMNI_V01_TURBO_8,
+            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-8step-fp32_2.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.OMNI_V01_TURBO_4,
+            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-4step-fp32.safetensors")
+        )
+        assertTrue(DitLoraIdentity.isOmniV01(DitLoraIdentity.OMNI_V01_BASE))
+        assertTrue(DitLoraIdentity.isOmniV01(DitLoraIdentity.OMNI_V01_TURBO_8))
+        assertFalse(DitLoraIdentity.isOmniV02(DitLoraIdentity.OMNI_V01_BASE))
+    }
+
+    @Test
+    fun `resolves Turbo dependency to its own Omni version only`() {
+        assertEquals(
+            DitLoraIdentity.OMNI_V01_BASE,
+            DitLoraIdentity.omniBaseForTurbo(DitLoraIdentity.OMNI_V01_TURBO_8)
+        )
+        assertEquals(
+            DitLoraIdentity.OMNI_V01_BASE,
+            DitLoraIdentity.omniBaseForTurbo(DitLoraIdentity.OMNI_V01_TURBO_4)
+        )
+        assertEquals(
+            DitLoraIdentity.OMNI_V02_BASE,
+            DitLoraIdentity.omniBaseForTurbo(DitLoraIdentity.OMNI_V02_TURBO_8)
+        )
+        assertEquals(
+            DitLoraIdentity.OMNI_V02_BASE,
+            DitLoraIdentity.omniBaseForTurbo(DitLoraIdentity.OMNI_V02_TURBO_4)
+        )
+        assertEquals(null, DitLoraIdentity.omniBaseForTurbo("unrelated.safetensors"))
+    }
+
 }
