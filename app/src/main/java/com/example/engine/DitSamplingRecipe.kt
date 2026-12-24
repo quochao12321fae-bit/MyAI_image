@@ -134,7 +134,7 @@ internal fun resolveDitSamplingRecipe(
     // v0.1 Turbo uses the Qwen FlowMatchEuler pipeline's default schedule with
     // shift_terminal=None. Do not replace it with v0.2's ER-SDE + Simple recipe.
     val noiseScheduler = when {
-        usesV01BaseRecipe || usesOmniV01Turbo -> null
+        usesOmniV01BaseRecipe || usesOmniV01Turbo -> null
         isStockQwenTurbo -> null
         usesOmniV02Recipe -> "simple"
         else -> null
