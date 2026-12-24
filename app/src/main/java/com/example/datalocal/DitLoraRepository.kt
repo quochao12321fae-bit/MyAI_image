@@ -142,10 +142,10 @@ class DitLoraRepository(
                         compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
                             compatibility.second
                         needsOmniCompanion ->
-                            "Chưa bật: thiếu Omni Base cùng phiên bản. Hãy cài và bật " +
+                            "Chưa bật: thiếu adapter bắt buộc Omni Base cùng phiên bản. Hãy cài và bật " +
                                 requiredOmniBase + " ở strength 1.0."
                         hasUnselectedOmniCompanion ->
-                            "Chưa bật: hãy bật " + requiredOmniBase + " ở strength 1.0 trước khi dùng Turbo."
+                            "Chưa bật: hãy bật adapter bắt buộc " + requiredOmniBase + " ở strength 1.0 trước khi dùng Turbo."
                         invalidMainForCheckpoint ->
                             "Không bật: adapter Omni Base này không thuộc phiên bản/nền model đang chọn."
                         hasBrokenPair ->
