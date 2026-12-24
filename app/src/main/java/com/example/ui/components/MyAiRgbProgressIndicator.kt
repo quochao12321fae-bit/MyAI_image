@@ -64,7 +64,7 @@ fun MyAiRgbProgressIndicator(
             while (isActive) {
                 motion.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 2400, easing = LinearEasing)
+                    animationSpec = tween(durationMillis = 1350, easing = LinearEasing)
                 )
                 motion.snapTo(0f)
             }
@@ -72,15 +72,16 @@ fun MyAiRgbProgressIndicator(
     }
 
     val phase = if (animationEnabled) motion.value else 0f
+    // A restrained RGB spectrum: cool cyan/blue/violet with a small warm accent.
+    // The shorter cycle feels responsive without producing harsh, rapidly flashing bands.
     val colors = listOf(
-        Color(0xFFE34B4B),
-        Color(0xFFFF963D),
-        Color(0xFFFFD84A),
-        Color(0xFF54B978),
-        Color(0xFF35B8C8),
-        Color(0xFF4F83E8),
-        Color(0xFF9A64D8),
-        Color(0xFFE34B4B)
+        Color(0xFF22D3EE),
+        Color(0xFF38BDF8),
+        Color(0xFF4F8EF7),
+        Color(0xFF8B5CF6),
+        Color(0xFFD66BCE),
+        Color(0xFF38BDF8),
+        Color(0xFF22D3EE)
     )
 
     Canvas(
@@ -110,7 +111,7 @@ fun MyAiRgbProgressIndicator(
         val segmentWidth = if (determinate) {
             size.width * (fraction ?: 0f)
         } else {
-            size.width * 0.34f
+            size.width * 0.44f
         }
         if (segmentWidth <= 0f || size.width <= 0f) {
             return@Canvas
