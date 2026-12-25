@@ -1689,6 +1689,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
                 val out = stepResult.getOrNull()!!
                 lastSuccessfulOutput = out
+                // A retry may switch overlay mode; provenance must describe this output only.
+                latestComposite = null
                 if (forceOverlay && visualPlan != null &&
                     (visualPlan.preservedRegions.isNotEmpty() || visualPlan.exactTexts.isNotEmpty())
                 ) {
@@ -1747,6 +1749,20 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     val convId = _activeConversationId.value
                         ?: workspaceRepository.createOrGetInitialConversation(spec.id).id.also { _activeConversationId.value = it }
 
+                    // PrecisionCompositor writes the final text/pixel overlays into imagePath
+                    // after the engine has already created its thumbnail. Rebuild the thumbnail
+                    // from that final file so Gallery and the full-screen viewer show identical pixels.
+                    val galleryThumbnail = if (latestComposite != null) {
+                        runCatching { createUpscaleThumbnail(output.imageFile) }.getOrElse { thumbnailError ->
+                            EngineDiagnosticLogger.warn(
+                                "GalleryThumbnail",
+                                "Không tạo được thumbnail sau PrecisionCompositor; dùng ảnh gốc để tránh hiển thị bản cũ: ${thumbnailError.message}"
+                            )
+                            output.imageFile
+                        }
+                    } else {
+                        output.thumbnailFile
+                    }
                     workspaceRepository.recordChatTurnAndGalleryImage(
                     conversationId = convId,
                     userPrompt = rawPrompt,
@@ -1754,7 +1770,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     negativePrompt = effectiveNegativePrompt,
                     referencePaths = refPaths,
                     generatedImageFile = output.imageFile,
-                    thumbnailFile = output.thumbnailFile,
+                    thumbnailFile = galleryThumbnail,
                     modelId = spec.id,
                     modelName = spec.displayName,
                     backendUsed = output.backendUsed.shortLabel,
