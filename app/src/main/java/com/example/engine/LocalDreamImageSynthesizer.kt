@@ -1504,10 +1504,6 @@ class LocalDreamImageSynthesizer(
             // For explicit manual inpainting, hard-copy unmasked source pixels AFTER inference.
             // This is real pixel preservation, not a vision model or identity guarantee.
             val resultBitmap = if (editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK) {
-                require(returnedBitmap.width == request.width && returnedBitmap.height == request.height) {
-                    "Backend trả ${returnedBitmap.width}x${returnedBitmap.height}, khác canvas đã chọn " +
-                        "${request.width}x${request.height}; không thể căn mask chính xác."
-                }
                 val original = BitmapFactory.decodeFile(editRequest.referenceImagePaths.singleOrNull()
                     ?: throw IllegalArgumentException("Inpaint bảo toàn pixel cần đúng một ảnh gốc."))
                     ?: throw IllegalArgumentException("Không đọc được ảnh gốc để giữ nguyên vùng không chỉnh sửa.")
@@ -1517,14 +1513,26 @@ class LocalDreamImageSynthesizer(
                     // black = source pixels, including freehand strokes and eraser holes.
                     val outWidth = returnedBitmap.width
                     val outHeight = returnedBitmap.height
-                    val sourceCanvas = centerCropBitmap(original, outWidth, outHeight)
-                    val outputMask = renderOutputInpaintMask(
+                    // First reproduce the request canvas, then the backend's optional
+                    // centered aspect crop (e.g. SDXL fixed-square graph output).
+                    val requestSourceCanvas = centerCropBitmap(original, request.width, request.height)
+                    val sourceCanvas = if (requestSourceCanvas.width == outWidth &&
+                        requestSourceCanvas.height == outHeight
+                    ) requestSourceCanvas else centerCropBitmap(requestSourceCanvas, outWidth, outHeight).also {
+                        requestSourceCanvas.recycle()
+                    }
+                    val requestMask = renderOutputInpaintMask(
                         sourceWidth = original.width,
                         sourceHeight = original.height,
-                        targetWidth = outWidth,
-                        targetHeight = outHeight,
+                        targetWidth = request.width,
+                        targetHeight = request.height,
                         editRequest = editRequest
                     )
+                    val outputMask = if (requestMask.width == outWidth &&
+                        requestMask.height == outHeight
+                    ) requestMask else centerCropBitmap(requestMask, outWidth, outHeight).also {
+                        requestMask.recycle()
+                    }
                     try {
                         val sourceRow = IntArray(outWidth)
                         val generatedRow = IntArray(outWidth)
