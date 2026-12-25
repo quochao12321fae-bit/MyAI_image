@@ -2360,7 +2360,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * The original gallery entry is never overwritten; a new derivative is saved.
      */
     fun upscaleGalleryImage(image: GeneratedImageEntity, modelId: String = localDreamUpscalerManager.selectedModelId(), outputScale: Int = 4) {
-        require(outputScale in setOf(2, 4, 8)) { "Mức upscale không hợp lệ." }
+        require(outputScale == 4) { "Hiện chỉ hỗ trợ AI upscale 4× thực tế. Chế độ 2×/8× bị khóa cho đến khi có pipeline AI tương ứng." }
         if (_isUpscaling.value) {
             _statusBannerMessage.value = "AI Upscale đang chạy. Hãy đợi tác vụ hiện tại hoàn tất."
             return
@@ -2405,7 +2405,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
                     modelFile = modelFile,
-                    maxInputDimension = if (outputScale == 8) 512 else 768,
+                    maxInputDimension = 768,
                     outputScale = outputScale
                 )
                 resultFile = upscaleResult.imageFile
