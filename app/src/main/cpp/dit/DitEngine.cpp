@@ -98,6 +98,13 @@ void forward_log(enum sd_log_level_t level, const char *text, void *) {
                std::strstr(text, "Diffusion model sampling failed")) {
       g_active.sampling = false;
     }
+    // Preserve the native error before generate_image() returns false.
+    // Otherwise the C ABI reports only the generic "generate_image failed"
+    // string and the Android UI cannot expose the model/runtime cause.
+    if (level == SD_LOG_ERROR && text[0] != '\\0') {
+      g_active.ctx->last_error.assign(text, std::min<std::size_t>(
+          std::strlen(text), 1200));
+    }
   }
   if (g_log_cb) g_log_cb(static_cast<int>(level), text ? text : "", g_log_user_data);
 }
@@ -421,7 +428,13 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   if (cancelled) sd_cancel_generation(ctx->sd, SD_CANCEL_RESET);
 
   if (!ok || image_count < 1 || !images || !images[0].data) {
-    ctx->last_error = cancelled ? "cancelled" : "generate_image failed";
+    if (cancelled) {
+      ctx->last_error = "cancelled";
+    } else if (ctx->last_error.empty()) {
+      ctx->last_error = "generate_image failed (no native error detail was emitted)";
+    } else {
+      ctx->last_error = "generate_image failed: " + ctx->last_error;
+    }
     if (images) free_sd_images(images, std::max(0, image_count));
     return false;
   }
