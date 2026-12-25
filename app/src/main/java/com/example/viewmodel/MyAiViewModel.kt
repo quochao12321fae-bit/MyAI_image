@@ -1278,10 +1278,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
         val requestedWebQuery = intake.webSearchQuery
             ?: if (appSettings.value.autoResearchForImages) original.take(160) else null
-        val defaultPrecisionOverlay = intake.preserveExact ||
-            intake.literalTokens.isNotEmpty() ||
-            fallbackVisualPlan.exactTexts.isNotEmpty() ||
-            fallbackVisualPlan.preservedRegions.isNotEmpty()
+        // Never draw text/labels over a generated image automatically.
+        // PrecisionCompositor is opt-in from the prompt review switch only.
+        val defaultPrecisionOverlay = false
         val requiresReview = if (directMode) cfg.referenceAttachments.isNotEmpty()
             else intake.preserveExact || intake.literalTokens.isNotEmpty() || !referencesSupported || parsed.hasParameters || requestedWebQuery != null || multilingualForm.isStructuredForm
         val review = PromptPreflightUiState(
@@ -1732,7 +1731,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 attempt = retryDecision.nextAttemptNumber
                 currentSeed = retryDecision.nextSeed
-                forceOverlay = retryDecision.forcePrecisionOverlay
+                // A quality retry must never silently turn on pixel/text compositing
+                // when the user left the PrecisionCompositor switch disabled.
+                forceOverlay = applyPrecisionOverlay && retryDecision.forcePrecisionOverlay
                 EngineDiagnosticLogger.info("QualityRetry", retryDecision.reasonVi)
             }
 
