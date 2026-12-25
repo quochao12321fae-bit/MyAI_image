@@ -82,12 +82,17 @@ class DitLoraRepository(
     fun list(): List<ManagedDitLora> {
         if (!loraDir.isDirectory) return emptyList()
         val saved = readSavedSettings()
-        return loraDir.listFiles().orEmpty()
+        val files = loraDir.listFiles().orEmpty()
             .asSequence()
             .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
             .filter { isInsideLoraDirectory(it) && it.length() >= MIN_FILE_BYTES }
             .sortedBy { it.name.lowercase() }
-            .map { file ->
+            .toList()
+        // F23G has several source/import filename aliases for the same curated adapter.
+        // Older configs may have enabled more than one alias; expose only the first
+        // eligible physical copy as selected until the user chooses a different file.
+        var f23gAliasAlreadySelected = false
+        return files.map { file ->
                 val settings = saved.optJSONObject(file.name)
                 val compatibility = compatibilityFor(file)
                 val installedNames = loraDir.listFiles().orEmpty()
@@ -129,13 +134,24 @@ class DitLoraRepository(
                 // Compatibility with a checkpoint is not proof of runtime tensor application. Never auto-enable an adapter.
                 val defaultEnabled = false
                 val savedEnabled = settings?.optBoolean("enabled", defaultEnabled) ?: defaultEnabled
+                val canEnable = compatibility.first != DitLoraCompatibilityStatus.INCOMPATIBLE &&
+                    !hasBrokenPair
+                val isF23gAlias = DitLoraIdentity.isF23g(file.name)
+                val duplicateF23gAlias = savedEnabled && canEnable &&
+                    isF23gAlias && f23gAliasAlreadySelected
+                val selectedEnabled = savedEnabled && canEnable && when {
+                    !isF23gAlias -> true
+                    f23gAliasAlreadySelected -> false
+                    else -> {
+                        f23gAliasAlreadySelected = true
+                        true
+                    }
+                }
                 val isChatRlabsOmni = DitLoraIdentity.isOmniV01(fileIdentity) ||
                     DitLoraIdentity.isOmniV02(fileIdentity)
                 ManagedDitLora(
                     fileName = file.name,
-                    enabled = savedEnabled &&
-                        compatibility.first != DitLoraCompatibilityStatus.INCOMPATIBLE &&
-                        !hasBrokenPair,
+                    enabled = selectedEnabled,
                     // ChatR Labs published every Base/Turbo adapter at strength 1.0.
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
@@ -154,6 +170,8 @@ class DitLoraRepository(
                             "Chưa bật: hãy bật adapter bắt buộc " + requiredOmniBase + " ở strength 1.0 trước khi dùng Turbo."
                         invalidMainForCheckpoint ->
                             "Không bật: adapter Omni Base này không thuộc phiên bản/nền model đang chọn."
+                        duplicateF23gAlias ->
+                            "Bản sao cùng định danh F23G. Chỉ một tên file F23G được bật tại một thời điểm; hãy chọn bản muốn dùng."
                         hasBrokenPair ->
                             "Chưa bật vì thiếu thành phần bắt buộc của cặp LoRA."
                         else -> compatibility.second

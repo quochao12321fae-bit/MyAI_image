@@ -2990,7 +2990,11 @@ private fun DitLoraQuickControlsCard(
                     item.copy(enabled = enabled, strength = 0.6f)
                 adapterIdentity == qualityFile && !enabled && itemIdentity == idFile ->
                     item.copy(enabled = false)
-                itemIdentity == adapterIdentity ->
+                enabled && DitLoraIdentity.isF23g(adapter.fileName) &&
+                    DitLoraIdentity.isF23g(item.fileName) &&
+                    item.fileName != adapter.fileName ->
+                    item.copy(enabled = false)
+                item.fileName == adapter.fileName ->
                     item.copy(
                         enabled = enabled,
                         strength = if (adapterIdentity == omniBaseFile) 1.0f else item.strength

@@ -895,6 +895,42 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `F23G source filename aliases keep independent physical selection without duplicate native activation`() {
+        val root = createTempDir(prefix = "myai-f23g-alias-selection-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val importedName = "NSFW_20Qwen_20Lora.safetensors"
+            val canonicalName = "nsfw_qwen_21.safetensors"
+            writeMinimalPeftAdapter(File(shared, importedName))
+            writeMinimalPeftAdapter(File(shared, canonicalName))
+
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            val installed = repository.list()
+            assertEquals(2, installed.size)
+
+            // Simulate the old config where both alias rows were enabled.
+            repository.save(installed.map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+
+            val normalized = repository.list()
+            assertEquals(1, normalized.count { it.enabled })
+            assertEquals(1, repository.loadActive().size)
+
+            // Choosing the other physical filename must switch the selected copy,
+            // not turn both aliases on/off as a single UI control.
+            repository.save(normalized.map {
+                it.copy(enabled = it.fileName == canonicalName, strength = 1.0f)
+            })
+            assertEquals(canonicalName, repository.loadActive().single().fileName)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `two active physical copies of one curated adapter are rejected before native handoff`() {
         val root = createTempDir(prefix = "myai-duplicate-active-lora-")
         try {

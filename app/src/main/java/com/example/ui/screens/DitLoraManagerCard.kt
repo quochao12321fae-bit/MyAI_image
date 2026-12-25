@@ -1341,6 +1341,10 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                                             val updated = adapters.map { candidate ->
                                                 val candidateIdentity = DitLoraIdentity.canonicalFileName(candidate.fileName)
                                                 when {
+                                                    enabled && DitLoraIdentity.isF23g(adapter.fileName) &&
+                                                        DitLoraIdentity.isF23g(candidate.fileName) &&
+                                                        candidate.fileName != adapter.fileName ->
+                                                        candidate.copy(enabled = false)
                                                     adapter.fileName in fusalFamily && candidate.fileName in fusalFamily ->
                                                         candidate.copy(enabled = enabled && candidate.fileName == adapter.fileName)
                                                     isChatRlabsOmniAdapter && enabled &&
