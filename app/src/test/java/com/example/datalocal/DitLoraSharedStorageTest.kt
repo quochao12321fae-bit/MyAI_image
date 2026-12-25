@@ -1021,28 +1021,31 @@ class DitLoraSharedStorageTest {
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val cases = listOf(
-                DitLoraIdentity.OMNI_V02_BASE to (128 to "BF16"),
-                DitLoraIdentity.OMNI_V02_TURBO_8 to (64 to "F32"),
-                DitLoraIdentity.OMNI_V02_TURBO_4 to (64 to "F32")
+                Triple(DitLoraIdentity.OMNI_V02_BASE, 128 to "BF16", true),
+                Triple(DitLoraIdentity.OMNI_V02_TURBO_8, 64 to "F32", true),
+                // The published 4-step file used in the app has 224 pairs and
+                // no alpha tensors; this is the regression case from the device.
+                Triple(DitLoraIdentity.OMNI_V02_TURBO_4, 64 to "F32", false)
             )
             val repository = DitLoraRepository(
                 File(root, "qwen_image_2_1").apply { mkdirs() },
                 shared
             )
 
-            cases.forEach { (fileName, format) ->
+            cases.forEach { (fileName, format, hasAlpha) ->
                 val file = File(shared, fileName)
                 writeSyntheticChatRlabsPeftAdapter(
                     file,
                     rank = format.first,
-                    dtype = format.second
+                    dtype = format.second,
+                    includeAlpha = hasAlpha
                 )
                 repository.validateSafetensorsLoraHeader(file)
                 val keys = readSafetensorsKeys(file)
-                assertEquals("$fileName must have 672 source tensors", 672, keys.size)
+                assertEquals("$fileName source tensor count", if (hasAlpha) 672 else 448, keys.size)
                 assertEquals(224, keys.count { it.endsWith(".lora_down") })
                 assertEquals(224, keys.count { it.endsWith(".lora_up") })
-                assertEquals(224, keys.count { it.endsWith(".alpha") })
+                assertEquals(if (hasAlpha) 224 else 0, keys.count { it.endsWith(".alpha") })
                 assertTrue(keys.none { it.endsWith(".scale") })
                 assertTrue(keys.contains(
                     "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
@@ -1117,7 +1120,8 @@ class DitLoraSharedStorageTest {
         dtype: String = "F32",
         alphaDtype: String = "F32",
         alphaShape: List<Int> = emptyList(),
-        omitTarget: String? = null
+        omitTarget: String? = null,
+        includeAlpha: Boolean = true
     ) {
         // Exact published target set: 224 module pairs across 32 blocks.
         // v0.2 Main is rank-128 BF16; Turbo 4/8 are rank-64 FP32.
@@ -1152,16 +1156,18 @@ class DitLoraSharedStorageTest {
                     .put("dtype", dtype)
                     .put("shape", JSONArray().put(4).put(rank))
                     .put("data_offsets", JSONArray().put(offset + factorBytes).put(offset + 2L * factorBytes)))
-                val alphaBytes = when (alphaDtype) {
+                val alphaBytes = if (includeAlpha) when (alphaDtype) {
                     "F32", "I32" -> 4L
                     "F16", "BF16" -> 2L
                     "F64" -> 8L
                     else -> error("Unsupported fixture alpha dtype: $alphaDtype")
+                } else 0L
+                if (includeAlpha) {
+                    header.put("$prefix.alpha", JSONObject()
+                        .put("dtype", alphaDtype)
+                        .put("shape", JSONArray().apply { alphaShape.forEach { put(it) } })
+                        .put("data_offsets", JSONArray().put(offset + 2L * factorBytes).put(offset + 2L * factorBytes + alphaBytes)))
                 }
-                header.put("$prefix.alpha", JSONObject()
-                    .put("dtype", alphaDtype)
-                    .put("shape", JSONArray().apply { alphaShape.forEach { put(it) } })
-                    .put("data_offsets", JSONArray().put(offset + 2L * factorBytes).put(offset + 2L * factorBytes + alphaBytes)))
                 offset += 2L * factorBytes + alphaBytes
             }
         }

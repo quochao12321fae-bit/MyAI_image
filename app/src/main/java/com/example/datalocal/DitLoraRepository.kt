@@ -1497,13 +1497,14 @@ class DitLoraRepository(
             "img_mlp.proj",
             "img_mlp.out"
         )
-        val expectedKeys = mutableSetOf<String>()
+        val factorKeys = mutableSetOf<String>()
+        val alphaKeys = mutableSetOf<String>()
         for (block in 0 until 32) {
             for (module in targetModules) {
                 val base = "lora.model.diffusion_model.transformer_blocks.$block.$module.weight"
-                expectedKeys += "$base.lora_down"
-                expectedKeys += "$base.lora_up"
-                expectedKeys += "$base.alpha"
+                factorKeys += "$base.lora_down"
+                factorKeys += "$base.lora_up"
+                alphaKeys += "$base.alpha"
             }
         }
 
@@ -1513,18 +1514,36 @@ class DitLoraRepository(
             val key = keys.next()
             if (key != "__metadata__") actualKeys += key
         }
-        if (actualKeys != expectedKeys) {
-            val missing = (expectedKeys - actualKeys).sorted()
-            val unexpected = (actualKeys - expectedKeys).sorted()
+
+        // ChatR Labs Turbo 4-step was previously accepted and applied with
+        // 224 down/up pairs but no per-module alpha tensors (448 tensors total).
+        // Keep that real export usable: the native LoRA loader supplies its
+        // normal default scaling when alpha is absent. Alpha remains mandatory
+        // for Main and Turbo 8-step; Turbo 4-step may contain either all 224
+        // alpha tensors or none, never a partial alpha set.
+        val alphaOptional = identity == DitLoraIdentity.OMNI_V02_TURBO_4
+        val allowedKeys = if (alphaOptional) {
+            listOf(factorKeys, factorKeys + alphaKeys)
+        } else {
+            listOf(factorKeys + alphaKeys)
+        }
+        if (allowedKeys.none { it == actualKeys }) {
+            val requiredKeys = factorKeys + if (alphaOptional) emptySet() else alphaKeys
+            val missing = (requiredKeys - actualKeys).sorted()
+            val unexpected = (actualKeys - (factorKeys + alphaKeys)).sorted()
+            val presentAlpha = actualKeys.intersect(alphaKeys)
+            val partialAlpha = alphaOptional && presentAlpha.isNotEmpty() && presentAlpha.size != alphaKeys.size
+            val expectedCounts = if (alphaOptional) "448 hoặc 672" else "672"
             throw IOException(
-                "$label không đúng layout ChatR Labs v0.2: cần 224 cặp/672 tensor, " +
-                    "đang có ${actualKeys.size}; thiếu ${missing.size}, thừa ${unexpected.size}. " +
-                    "Thiếu: ${missing.take(5).joinToString().ifBlank { "không có" }}. " +
-                    "Ngoài layout: ${unexpected.take(5).joinToString().ifBlank { "không có" }}."
+                "$label không đúng layout ChatR Labs v0.2: cần $expectedCounts tensor, " +
+                    "đang có ${actualKeys.size}; thiếu ${missing.size}, thừa ${unexpected.size}" +
+                    if (partialAlpha) "; alpha chỉ được có đủ 224 tensor hoặc không có tensor nào." else
+                        ". Thiếu: ${missing.take(5).joinToString().ifBlank { "không có" }}. " +
+                            "Ngoài layout: ${unexpected.take(5).joinToString().ifBlank { "không có" }}."
             )
         }
 
-        for (key in expectedKeys.filterNot { it.endsWith(".alpha") }) {
+        for (key in factorKeys) {
             val tensor = header.optJSONObject(key)
                 ?: throw IOException("$label thiếu descriptor tensor $key.")
             val dtype = tensor.optString("dtype", "")
@@ -1545,7 +1564,7 @@ class DitLoraRepository(
                 throw IOException("$label yêu cầu LoRA rank $expectedRank; tensor $key có rank $tensorRank.")
             }
         }
-        for (key in expectedKeys.filter { it.endsWith(".alpha") }) {
+        for (key in actualKeys.intersect(alphaKeys)) {
             val tensor = header.optJSONObject(key)
                 ?: throw IOException("$label thiếu alpha tensor $key.")
             validatePeftAlphaShape(key, tensor)
