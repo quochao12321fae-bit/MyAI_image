@@ -22,6 +22,22 @@ object StrictMaskPolicy {
         )
     }
 
+    /**
+     * Apply one row of the actual rasterized inpaint mask in-place.
+     * White mask pixels (red channel >= 128) take generated pixels; black pixels
+     * retain source pixels. This supports arbitrary brush paths and eraser holes,
+     * not only a rectangular bounding box.
+     */
+    fun compositeMaskRow(sourceRow: IntArray, generatedRow: IntArray, maskArgbRow: IntArray) {
+        require(sourceRow.size == generatedRow.size && sourceRow.size == maskArgbRow.size) {
+            "Mask row size mismatch"
+        }
+        for (x in sourceRow.indices) {
+            val maskValue = (maskArgbRow[x] ushr 16) and 0xFF
+            if (maskValue >= 128) sourceRow[x] = generatedRow[x]
+        }
+    }
+
     /** Keep every source pixel outside the editable rectangle. */
     fun composeArgb(source: IntArray, generated: IntArray, width: Int, height: Int, bounds: PixelBounds): IntArray {
         require(source.size == width * height && generated.size == width * height) { "Pixel array size mismatch" }
