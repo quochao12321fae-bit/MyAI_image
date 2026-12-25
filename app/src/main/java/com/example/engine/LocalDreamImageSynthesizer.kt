@@ -1232,20 +1232,38 @@ class LocalDreamImageSynthesizer(
             var finalBitmap: Bitmap? = null
             var finalSeed: Long = request.seed
             var finalStepsExecuted = totalSteps
+            var sseLinesRead = 0
+            var sseDataEventsRead = 0
+            var sseLastLineElapsedMs = 0L
             generationStage = "đang nhận luồng SSE và chờ sự kiện complete"
             EngineDiagnosticLogger.info("LocalDreamHTTP", "Đã kết nối SSE; đang chờ tiến trình sinh ảnh và VAE decode.")
 
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
+                while (true) {
+                    val line = try {
+                        reader.readLine()
+                    } catch (e: java.io.EOFException) {
+                        val processAlive = embeddedProcess?.isAlive
+                        val exitCode = embeddedProcessExitCode()
+                        val detail = "HTTP chunked/SSE stream ended unexpectedly while reading a line; " +
+                            "http=${httpStatus}; model=${request.model.id}; stage=${generationStage}; " +
+                            "last_event=${lastSseEvent}; lines=${sseLinesRead}; data_events=${sseDataEventsRead}; " +
+                            "last_line_elapsed_ms=${sseLastLineElapsedMs}; " +
+                            "native_process_alive=${processAlive}; native_exit_code=${exitCode ?: "unknown"}"
+                        EngineDiagnosticLogger.error("LocalDreamTransport", detail)
+                        throw java.io.EOFException(detail).also { it.initCause(e) }
+                    } ?: break
+                    sseLinesRead++
+                    sseLastLineElapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
                     coroutineContext.ensureActive()
                     if (cancelFlag.get()) {
                         conn.disconnect()
                         throw kotlinx.coroutines.CancellationException("Đã hủy tác vụ tạo ảnh trên Local Dream Backend.")
                     }
 
-                    val trimmed = line?.trim() ?: continue
+                    val trimmed = line.trim()
                     if (!trimmed.startsWith("data:")) continue
+                    sseDataEventsRead++
                     val jsonStr = trimmed.removePrefix("data:").trim()
                     if (jsonStr.isEmpty()) continue
 
