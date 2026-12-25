@@ -1624,6 +1624,29 @@ class LocalDreamImageSynthesizer(
                 "Ảnh PNG lưu ra không hợp lệ (${bounds.outWidth}x${bounds.outHeight}, mong đợi ${outWidth}x${outHeight})."
             }
 
+            // Commit the verified full-resolution PNG immediately. From this point
+            // onward no thumbnail, LoRA report, telemetry, progress callback, or socket
+            // cleanup failure may turn the completed image into a failed generation.
+            val committedElapsedMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L)
+            val committedDiagnostic = "SOURCE=LOCAL_DREAM_BACKEND | Model=${request.model.id} | " +
+                "Backend=${session.activeBackend.displayName} | Res=${outWidth}x${outHeight} | " +
+                "Seed=${finalSeed} | ArtifactPersisted=true"
+            persistedOutput = GenerationOutput(
+                imageFile = imageFile,
+                thumbnailFile = imageFile,
+                width = outWidth,
+                height = outHeight,
+                seed = finalSeed,
+                stepsExecuted = finalStepsExecuted,
+                guidanceScale = cfgScale,
+                sampler = sampleMethod,
+                backendUsed = session.activeBackend,
+                durationMs = committedElapsedMs,
+                estimatedMemoryMb = request.model.minRamMb,
+                engineDiagnosticLog = committedDiagnostic
+            )
+            hasPassedGenerationSmokeTest = true
+
             generationStage = "đang tạo thumbnail (bước không bắt buộc)"
             // Thumbnail is best-effort: never discard a valid full-resolution image because
             // the device cannot allocate memory for the 256px preview.
@@ -1647,29 +1670,14 @@ class LocalDreamImageSynthesizer(
                 thumbFile.delete()
                 EngineDiagnosticLogger.warn("LocalDreamHTTP", "Không tạo được thumbnail; vẫn giữ ảnh gốc: ${thumbError.message}")
             } finally {
-                resultBitmap.recycle()
+                // Bitmap release is cleanup only; it cannot revoke the committed PNG.
+                runCatching { resultBitmap.recycle() }
             }
-            val committedElapsedMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L)
-            val committedDiagnostic = "SOURCE=LOCAL_DREAM_BACKEND | Model=${request.model.id} | " +
-                "Backend=${session.activeBackend.displayName} | Res=${outWidth}x${outHeight} | " +
-                "Seed=$finalSeed | ArtifactPersisted=true"
-            // Once the verified full-resolution PNG exists, subsequent reporting and
-            // telemetry must not turn an already-created image into a failed generation.
-            persistedOutput = GenerationOutput(
-                imageFile = imageFile,
-                thumbnailFile = if (thumbnailReady) thumbFile else imageFile,
-                width = outWidth,
-                height = outHeight,
-                seed = finalSeed,
-                stepsExecuted = finalStepsExecuted,
-                guidanceScale = cfgScale,
-                sampler = sampleMethod,
-                backendUsed = session.activeBackend,
-                durationMs = committedElapsedMs,
-                estimatedMemoryMb = request.model.minRamMb,
-                engineDiagnosticLog = committedDiagnostic
+            // Upgrade the preview reference only after the thumbnail is fully written.
+            // The full-resolution PNG remains the fallback under every failure mode.
+            persistedOutput = persistedOutput?.copy(
+                thumbnailFile = if (thumbnailReady) thumbFile else imageFile
             )
-            hasPassedGenerationSmokeTest = true
             generationStage = "đang thu thập telemetry LoRA và hoàn tất kết quả"
             EngineDiagnosticLogger.info("LocalDreamHTTP", "Ảnh gốc đã lưu và xác thực: ${imageFile.length()} bytes; thumbnail=${if (thumbnailReady) "OK" else "bỏ qua"}.")
 
@@ -1834,7 +1842,9 @@ class LocalDreamImageSynthesizer(
                 estimatedMemoryMb = request.model.minRamMb,
                 engineDiagnosticLog = diagLog
             )
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
+            // If the PNG was already committed, even cancellation or a post-save
+            // runtime failure must return that image. Before commit, preserve errors.
             if (error is java.io.EOFException) {
                 val processAlive = embeddedProcess?.isAlive
                 val exitCode = embeddedProcessExitCode()
@@ -1899,7 +1909,8 @@ class LocalDreamImageSynthesizer(
                 throw error
             }
         } finally {
-            conn.disconnect()
+            // Socket cleanup is not allowed to override a committed image result.
+            runCatching { conn.disconnect() }
         }
     }
 
