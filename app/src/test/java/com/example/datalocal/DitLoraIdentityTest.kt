@@ -12,6 +12,8 @@ class DitLoraIdentityTest {
         assertTrue(DitLoraIdentity.isF23g("NSFW_Qwen_Lora.safetensors"))
         assertTrue(DitLoraIdentity.isF23g("NSFW Qwen Lora.safetensors"))
         assertTrue(DitLoraIdentity.isF23g("nsfw-qwen-lora.safetensors"))
+        assertTrue(DitLoraIdentity.isF23g("NSFW_20Qwen_20Lora.safetensors"))
+        assertTrue(DitLoraIdentity.isF23g("NSFW%20Qwen%20Lora.safetensors"))
     }
 
     @Test
