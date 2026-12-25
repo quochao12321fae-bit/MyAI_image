@@ -1454,12 +1454,13 @@ class DitLoraRepository(
     }
 
     /**
-     * Current ChatR Labs Omni v0.2 cards define exactly 224 Qwen targets in 32
-     * blocks (7 target modules each), represented as 448 PEFT A/B tensors.
-     * Main is rank-128 BF16; both distilled Turbo adapters are rank-64 FP32.
-     * Alpha/rank is folded into lora_B, so these files must not carry separate
-     * alpha/scale tensors. This validation is filename-scoped to the three
-     * curated releases and does not restrict user-imported adapters generally.
+     * Current ChatR Labs Omni v0.2 exports define exactly 224 Qwen targets in
+     * 32 blocks (7 target modules each). Each target has lora_down, lora_up and
+     * one scalar alpha tensor: 672 tensors total. Main factors are rank-128 BF16;
+     * both distilled Turbo factor pairs are rank-64 FP32. Alpha is retained as
+     * native per-module metadata and validated independently as a scalar.
+     * This validation is filename-scoped to the three curated releases and does
+     * not restrict user-imported adapters generally.
      */
     private fun validateChatRlabsOmniV02Layout(fileName: String, header: JSONObject) {
         val identity = DitLoraIdentity.canonicalFileName(fileName)
@@ -1500,6 +1501,7 @@ class DitLoraRepository(
                 val base = "lora.model.diffusion_model.transformer_blocks.$block.$module.weight"
                 expectedKeys += "$base.lora_down"
                 expectedKeys += "$base.lora_up"
+                expectedKeys += "$base.alpha"
             }
         }
 
@@ -1520,7 +1522,7 @@ class DitLoraRepository(
             )
         }
 
-        for (key in expectedKeys) {
+        for (key in expectedKeys.filterNot { it.endsWith(".alpha") }) {
             val tensor = header.optJSONObject(key)
                 ?: throw IOException("$label thiếu descriptor tensor $key.")
             val dtype = tensor.optString("dtype", "")
@@ -1540,6 +1542,11 @@ class DitLoraRepository(
             if (tensorRank != expectedRank) {
                 throw IOException("$label yêu cầu LoRA rank $expectedRank; tensor $key có rank $tensorRank.")
             }
+        }
+        for (key in expectedKeys.filter { it.endsWith(".alpha") }) {
+            val tensor = header.optJSONObject(key)
+                ?: throw IOException("$label thiếu alpha tensor $key.")
+            validatePeftAlphaShape(key, tensor)
         }
     }
 
