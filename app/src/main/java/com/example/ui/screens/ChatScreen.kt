@@ -2180,6 +2180,7 @@ private fun ReferenceAttachmentsStrip(
                     modifier = Modifier.fillMaxWidth().testTag("reference_edit_done_button")
                 ) { Text("Xác nhận và tiếp tục") }
             }
+        }
     }
 }
 
@@ -2309,8 +2310,7 @@ private fun InpaintMaskPaintSurface(
                         .fillMaxSize()
                         .pointerInput(attachment.internalPath) {
                             awaitEachGesture {
-                                awaitPointerEventScope {
-                                    while (true) {
+                                while (true) {
                                         val event = awaitPointerEvent()
                                         if (event.changes.none { it.pressed }) break
                                         // Only two-finger gestures pan/zoom. One finger is
@@ -2333,7 +2333,6 @@ private fun InpaintMaskPaintSurface(
                                             event.changes.forEach { it.consume() }
                                         }
                                     }
-                                }
                             }
                         }
                         .pointerInput(attachment.internalPath, brushSizeDp, erase) {
