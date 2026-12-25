@@ -954,6 +954,12 @@ int main(int argc, char **argv) {
 
   // --- HTTP Server ---
   httplib::Server svr;
+  // Mobile DiT requests can carry large reference images and multi-megabyte
+  // preview/final-image SSE chunks. cpp-httplib defaults socket read/write
+  // timeouts to 5 seconds, which is too aggressive for constrained devices.
+  // Keep transport waits bounded, but allow slow local consumers to drain.
+  svr.set_read_timeout(60);
+  svr.set_write_timeout(60);
   svr.set_default_headers({
       {"Access-Control-Allow-Origin", "*"},
       {"Access-Control-Allow-Methods", "GET, POST, OPTIONS"},
