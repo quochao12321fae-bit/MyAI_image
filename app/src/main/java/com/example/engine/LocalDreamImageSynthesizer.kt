@@ -1290,21 +1290,24 @@ class LocalDreamImageSynthesizer(
                         if (refs.size != 1) throw IllegalArgumentException("Qwen Inpaint Mask cần đúng một ảnh gốc.")
                         val refBmp = BitmapFactory.decodeFile(refs.single())
                             ?: throw IllegalArgumentException("Không đọc được ảnh gốc.")
-                        val scaledRef = Bitmap.createScaledBitmap(refBmp, width, height, true)
-                        if (scaledRef != refBmp) refBmp.recycle()
+                        val initCanvas = centerCropBitmap(refBmp, width, height)
                         try {
-                            put("image", bitmapToPngBase64(scaledRef))
+                            put("image", bitmapToPngBase64(initCanvas))
                             put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
-                        } finally { scaledRef.recycle() }
-                    }
-                    if (hasMask) {
-                        val maskBmp = InpaintMaskRenderer.render(
-                            width = width,
-                            height = height,
-                            strokes = editRequest.inpaintMaskStrokes,
-                            fallbackRect = maskRect ?: RectF(0.25f, 0.25f, 0.75f, 0.75f)
-                        )
-                        try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                            if (hasMask) {
+                                val maskBmp = renderOutputInpaintMask(
+                                    sourceWidth = refBmp.width,
+                                    sourceHeight = refBmp.height,
+                                    targetWidth = width,
+                                    targetHeight = height,
+                                    editRequest = editRequest
+                                )
+                                try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                            }
+                        } finally {
+                            initCanvas.recycle()
+                            refBmp.recycle()
+                        }
                     }
                 } else {
                     if (refs.size != 1) throw IllegalArgumentException(
@@ -1316,22 +1319,25 @@ class LocalDreamImageSynthesizer(
                     // strict compositor below applies the same output dimensions.
                     val refBmp = BitmapFactory.decodeFile(refPath)
                         ?: throw IllegalArgumentException("Không đọc được ảnh tham chiếu đã chọn.")
+                    val initCanvas = centerCropBitmap(refBmp, width, height)
                     try {
-                        // Preserve the source's true aspect ratio on the wire. RequestParser's
-                        // decode_image performs aspect-preserving fit + center crop to the
-                        // requested output canvas; pre-scaling here stretched portrait images
-                        // into landscape (and vice versa) before the native engine saw them.
-                        put("image", bitmapToPngBase64(refBmp))
+                        // Encode the exact target canvas used by the post-inference pixel
+                        // compositor. The mask follows the same source-to-output transform.
+                        put("image", bitmapToPngBase64(initCanvas))
                         put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
-                    } finally { refBmp.recycle() }
-                    if (hasMask) {
-                        val maskBmp = InpaintMaskRenderer.render(
-                            width = width,
-                            height = height,
-                            strokes = editRequest.inpaintMaskStrokes,
-                            fallbackRect = maskRect ?: RectF(0.25f, 0.25f, 0.75f, 0.75f)
-                        )
-                        try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                        if (hasMask) {
+                            val maskBmp = renderOutputInpaintMask(
+                                sourceWidth = refBmp.width,
+                                sourceHeight = refBmp.height,
+                                targetWidth = width,
+                                targetHeight = height,
+                                editRequest = editRequest
+                            )
+                            try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                        }
+                    } finally {
+                        initCanvas.recycle()
+                        refBmp.recycle()
                     }
                 }
             }
@@ -1498,36 +1504,49 @@ class LocalDreamImageSynthesizer(
             // For explicit manual inpainting, hard-copy unmasked source pixels AFTER inference.
             // This is real pixel preservation, not a vision model or identity guarantee.
             val resultBitmap = if (editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK) {
-                val maskRect = editRequest.inpaintMaskNormalizedRect
-                    ?: throw IllegalArgumentException("Chưa chọn vùng được phép chỉnh sửa (mask).")
+                require(returnedBitmap.width == request.width && returnedBitmap.height == request.height) {
+                    "Backend trả ${returnedBitmap.width}x${returnedBitmap.height}, khác canvas đã chọn " +
+                        "${request.width}x${request.height}; không thể căn mask chính xác."
+                }
                 val original = BitmapFactory.decodeFile(editRequest.referenceImagePaths.singleOrNull()
                     ?: throw IllegalArgumentException("Inpaint bảo toàn pixel cần đúng một ảnh gốc."))
                     ?: throw IllegalArgumentException("Không đọc được ảnh gốc để giữ nguyên vùng không chỉnh sửa.")
                 try {
-                    // Normalize the source to the chosen output canvas before exact
-                    // outside-mask compositing. This preserves the selected output size;
-                    // pixel identity is exact relative to this resized/cropped source.
-                    val sourceCanvas = centerCropBitmap(original, returnedBitmap.width, returnedBitmap.height)
+                    // Use exactly the same center-crop transform and rasterized brush mask
+                    // that were encoded in the backend request. White = generated pixels;
+                    // black = source pixels, including freehand strokes and eraser holes.
+                    val outWidth = returnedBitmap.width
+                    val outHeight = returnedBitmap.height
+                    val sourceCanvas = centerCropBitmap(original, outWidth, outHeight)
+                    val outputMask = renderOutputInpaintMask(
+                        sourceWidth = original.width,
+                        sourceHeight = original.height,
+                        targetWidth = outWidth,
+                        targetHeight = outHeight,
+                        editRequest = editRequest
+                    )
                     try {
-                        val outWidth = returnedBitmap.width
-                        val outHeight = returnedBitmap.height
-                        val bounds = StrictMaskPolicy.bounds(outWidth, outHeight,
-                            maskRect.left, maskRect.top, maskRect.right, maskRect.bottom)
-                        val sourcePixels = IntArray(outWidth * outHeight)
-                        val generatedPixels = IntArray(sourcePixels.size)
-                        sourceCanvas.getPixels(sourcePixels, 0, outWidth, 0, 0, outWidth, outHeight)
-                        returnedBitmap.getPixels(generatedPixels, 0, outWidth, 0, 0, outWidth, outHeight)
-                        val exact = StrictMaskPolicy.composeArgb(sourcePixels, generatedPixels,
-                            outWidth, outHeight, bounds)
-                        Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888).also {
-                            it.setPixels(exact, 0, outWidth, 0, 0, outWidth, outHeight)
-                            EngineDiagnosticLogger.info(
-                                "StrictInpaint",
-                                "Retained resized-source pixels OUTSIDE editable mask at ${outWidth}x${outHeight}; model=${request.model.id}"
-                            )
+                        val sourceRow = IntArray(outWidth)
+                        val generatedRow = IntArray(outWidth)
+                        val maskRow = IntArray(outWidth)
+                        for (y in 0 until outHeight) {
+                            sourceCanvas.getPixels(sourceRow, 0, outWidth, 0, y, outWidth, 1)
+                            returnedBitmap.getPixels(generatedRow, 0, outWidth, 0, y, outWidth, 1)
+                            outputMask.getPixels(maskRow, 0, outWidth, 0, y, outWidth, 1)
+                            StrictMaskPolicy.compositeMaskRow(sourceRow, generatedRow, maskRow)
+                            sourceCanvas.setPixels(sourceRow, 0, outWidth, 0, y, outWidth, 1)
                         }
-                    } finally {
+                        EngineDiagnosticLogger.info(
+                            "StrictInpaint",
+                            "Applied exact rendered mask; white pixels generated, black pixels copied from source at " +
+                                "${outWidth}x${outHeight}; model=${request.model.id}"
+                        )
+                        sourceCanvas
+                    } catch (error: Throwable) {
                         sourceCanvas.recycle()
+                        throw error
+                    } finally {
+                        outputMask.recycle()
                     }
                 } finally { original.recycle(); returnedBitmap.recycle() }
             } else returnedBitmap
@@ -1852,6 +1871,31 @@ class LocalDreamImageSynthesizer(
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         return bitmap
+    }
+
+    /**
+     * Render mask strokes in the source-image coordinate space first, then apply the
+     * same resize/center-crop as the init image. This keeps painted/erased pixels aligned
+     * even when the selected output aspect ratio differs from the reference image.
+     */
+    private fun renderOutputInpaintMask(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+        editRequest: ImageEditRequest
+    ): Bitmap {
+        val sourceMask = InpaintMaskRenderer.render(
+            width = sourceWidth,
+            height = sourceHeight,
+            strokes = editRequest.inpaintMaskStrokes,
+            fallbackRect = editRequest.inpaintMaskNormalizedRect ?: RectF(0.25f, 0.25f, 0.75f, 0.75f)
+        )
+        return try {
+            centerCropBitmap(sourceMask, targetWidth, targetHeight)
+        } finally {
+            sourceMask.recycle()
+        }
     }
 
     /**
