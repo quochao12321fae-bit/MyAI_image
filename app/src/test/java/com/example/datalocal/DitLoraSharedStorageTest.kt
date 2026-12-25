@@ -1022,9 +1022,10 @@ class DitLoraSharedStorageTest {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val cases = listOf(
                 Triple(DitLoraIdentity.OMNI_V02_BASE, 128 to "BF16", true),
-                Triple(DitLoraIdentity.OMNI_V02_TURBO_8, 64 to "F32", true),
-                // The published 4-step file used in the app has 224 pairs and
-                // no alpha tensors; this is the regression case from the device.
+                // Both published Turbo adapters use 224 down/up pairs. The
+                // 8-step device file reports 448 tensors and no alpha keys,
+                // matching the already-working 4-step export.
+                Triple(DitLoraIdentity.OMNI_V02_TURBO_8, 64 to "F32", false),
                 Triple(DitLoraIdentity.OMNI_V02_TURBO_4, 64 to "F32", false)
             )
             val repository = DitLoraRepository(
@@ -1053,6 +1054,23 @@ class DitLoraSharedStorageTest {
                 assertTrue(keys.contains(
                     "lora.model.diffusion_model.transformer_blocks.31.img_mlp.out.weight.lora_up"
                 ))
+            }
+
+            // Both Turbo exports may also carry a complete alpha set, but
+            // a partial set must fail closed rather than silently changing scale.
+            for (turboName in listOf(DitLoraIdentity.OMNI_V02_TURBO_8, DitLoraIdentity.OMNI_V02_TURBO_4)) {
+                val partialAlpha = File(shared, turboName)
+                writeSyntheticChatRlabsPeftAdapter(
+                    partialAlpha,
+                    rank = 64,
+                    dtype = "F32",
+                    includeAlpha = true,
+                    alphaCount = 223
+                )
+                val partialError = runCatching {
+                    repository.validateSafetensorsLoraHeader(partialAlpha)
+                }.exceptionOrNull()
+                assertTrue("$turboName must reject a partial alpha set", partialError is java.io.IOException)
             }
 
             val wrongTurbo = File(shared, DitLoraIdentity.OMNI_V02_TURBO_8)
