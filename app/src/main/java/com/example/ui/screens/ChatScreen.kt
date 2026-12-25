@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -115,6 +116,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -2191,6 +2193,8 @@ private fun InpaintMaskPaintSurface(
     var previewStroke by remember(attachment.internalPath) {
         mutableStateOf<InpaintMaskStroke?>(null)
     }
+    var zoomScale by remember(attachment.internalPath) { mutableStateOf(1f) }
+    var zoomOffset by remember(attachment.internalPath) { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val brushWidthPx = with(density) { brushSizeDp.dp.toPx() }
     val imageRatio = (attachment.width.toFloat() / attachment.height.toFloat())
@@ -2210,6 +2214,16 @@ private fun InpaintMaskPaintSurface(
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                     .testTag("mask_paint_surface")
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = zoomScale
+                            scaleY = zoomScale
+                            translationX = zoomOffset.x
+                            translationY = zoomOffset.y
+                        }
+                ) {
                 AsyncImage(
                     model = File(attachment.internalPath),
                     contentDescription = "Ảnh gốc để tô Inpaint Mask",
@@ -2284,25 +2298,44 @@ private fun InpaintMaskPaintSurface(
                         nativeCanvas.restoreToCount(layer)
                     }
                 }
+                }
 
-                // The display box has exactly the source image aspect ratio, so the
-                // pointer coordinates map 1:1 to normalized source-image coordinates.
+                // Two-finger gestures transform the preview; one-finger gestures paint in
+                // inverse-transformed source coordinates so the mask remains pixel-aligned.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .pointerInput(attachment.internalPath) {
+                            detectTransformGestures { centroid, pan, zoom, _ ->
+                                val nextScale = (zoomScale * zoom).coerceIn(1f, 5f)
+                                val appliedZoom = nextScale / zoomScale
+                                val nextOffset = centroid -
+                                    (centroid - zoomOffset) * appliedZoom + pan
+                                val maxX = size.width * (nextScale - 1f) / 2f
+                                val maxY = size.height * (nextScale - 1f) / 2f
+                                zoomScale = nextScale
+                                zoomOffset = if (nextScale <= 1.001f) Offset.Zero else Offset(
+                                    nextOffset.x.coerceIn(-maxX, maxX),
+                                    nextOffset.y.coerceIn(-maxY, maxY)
+                                )
+                            }
+                        }
                         .pointerInput(attachment.internalPath, brushSizeDp, erase) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val canvasWidth = size.width.toFloat().coerceAtLeast(1f)
                                 val canvasHeight = size.height.toFloat().coerceAtLeast(1f)
-                                val radius = (brushWidthPx / canvasWidth / 2f)
+                                val currentScale = zoomScale
+                                val currentOffset = zoomOffset
+                                val radius = (brushWidthPx / (canvasWidth * currentScale) / 2f)
                                     .coerceIn(InpaintMaskStroke.MIN_RADIUS, InpaintMaskStroke.MAX_RADIUS)
                                 val points = mutableListOf<NormalizedMaskPoint>()
+                                var cancelledByPinch = false
 
                                 fun addPoint(position: Offset) {
                                     val point = NormalizedMaskPoint(
-                                        x = (position.x / canvasWidth).coerceIn(0f, 1f),
-                                        y = (position.y / canvasHeight).coerceIn(0f, 1f)
+                                        x = ((position.x - currentOffset.x) / (canvasWidth * currentScale)).coerceIn(0f, 1f),
+                                        y = ((position.y - currentOffset.y) / (canvasHeight * currentScale)).coerceIn(0f, 1f)
                                     )
                                     val last = points.lastOrNull()
                                     if (last == null ||
@@ -2321,6 +2354,11 @@ private fun InpaintMaskPaintSurface(
                                 var finished = false
                                 while (!finished) {
                                     val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        cancelledByPinch = true
+                                        previewStroke = null
+                                        break
+                                    }
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                     addPoint(change.position)
                                     if (change.pressed) {
@@ -2330,7 +2368,7 @@ private fun InpaintMaskPaintSurface(
                                         finished = true
                                     }
                                 }
-                                previewStroke?.let(onStrokeCommitted)
+                                if (!cancelledByPinch) previewStroke?.let(onStrokeCommitted)
                                 previewStroke = null
                             }
                         }
@@ -2338,8 +2376,27 @@ private fun InpaintMaskPaintSurface(
                 )
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (zoomScale > 1.01f) "Zoom ${(zoomScale * 100).toInt()}%" else "Zoom 100%",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(
+                onClick = {
+                    zoomScale = 1f
+                    zoomOffset = Offset.Zero
+                },
+                enabled = zoomScale > 1.01f,
+                modifier = Modifier.testTag("mask_zoom_reset")
+            ) { Text("Đặt lại zoom") }
+        }
         Text(
-            "${attachment.width}×${attachment.height} · Vùng tô đỏ được sửa · Có thể chuyển sang Tẩy để bảo vệ lại vùng đã tô",
+            "Chụm hai ngón để zoom/kéo ảnh; một ngón để tô hoặc tẩy. ${attachment.width}×${attachment.height}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
