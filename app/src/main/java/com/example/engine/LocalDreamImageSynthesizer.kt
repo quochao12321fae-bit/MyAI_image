@@ -409,6 +409,9 @@ class LocalDreamImageSynthesizer(
     // Private port: never borrow the original Local Dream application's server on 8081.
     var backendPort: Int = 18082
 
+    // Companion Local Dream uses its documented default HTTP port.
+    private val externalLocalDreamPort: Int = 8081
+
     @Volatile
     var hasPassedGenerationSmokeTest: Boolean = false
         private set
@@ -435,22 +438,56 @@ class LocalDreamImageSynthesizer(
     ): Result<ActiveLocalDreamBackendSession> = withContext(Dispatchers.IO) {
         val port = backendPort
         val current = activeBackendSession
-        if (current != null &&
+        val currentSessionIsUsable = current != null &&
             current.modelId == model.id &&
-            current.endpointPort == port &&
-            current.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
-            embeddedProcess?.isAlive == true &&
-            pingHealthEndpoint(port)
-        ) {
-            return@withContext Result.success(current)
+            current.activeBackend == selectedBackend &&
+            when (current.connectionMode) {
+                LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS ->
+                    current.endpointPort == port &&
+                        embeddedProcess?.isAlive == true &&
+                        pingHealthEndpoint(port)
+                LocalDreamConnectionMode.EXTERNAL_LOCAL_DREAM_HTTP ->
+                    current.endpointPort == externalLocalDreamPort &&
+                        pingHealthEndpoint(externalLocalDreamPort)
+            }
+        if (currentSessionIsUsable) {
+            return@withContext Result.success(current!!)
+        }
+
+        // Respect an explicitly selected companion backend. The public /tokenize
+        // endpoint cannot identify its loaded checkpoint; this is a user-selected
+        // route, so report that limitation instead of silently refusing generation.
+        if (selectedBackend == ComputeBackend.LOCAL_DREAM_HTTP) {
+            if (!pingHealthEndpoint(externalLocalDreamPort)) {
+                val reason = "Local Dream bên ngoài chưa phản hồi tại 127.0.0.1:$externalLocalDreamPort. " +
+                    "Hãy mở Local Dream và nạp model tương ứng trước khi tạo ảnh."
+                EngineDiagnosticLogger.error("LocalDreamBackend", reason)
+                return@withContext Result.failure(IllegalStateException(reason))
+            }
+            val externalSession = ActiveLocalDreamBackendSession(
+                modelId = model.id,
+                modelDir = localModelDir,
+                backendTypeFlag = model.localDreamBackendType,
+                connectionMode = LocalDreamConnectionMode.EXTERNAL_LOCAL_DREAM_HTTP,
+                endpointPort = externalLocalDreamPort,
+                activeBackend = ComputeBackend.LOCAL_DREAM_HTTP
+            )
+            activeBackendSession = externalSession
+            hasPassedGenerationSmokeTest = false
+            EngineDiagnosticLogger.warn(
+                "LocalDreamBackend",
+                "Đã kết nối backend Local Dream bên ngoài tại 127.0.0.1:$externalLocalDreamPort. " +
+                    "API /tokenize không xác minh được checkpoint đang nạp; người dùng chịu trách nhiệm chọn đúng model."
+            )
+            return@withContext Result.success(externalSession)
         }
 
         // 1. Check if Option A (`libstable_diffusion_core.so`) is bundled in nativeLibraryDir
         // Guard: Do NOT auto-spawn native ARM64 QNN/MNN process inside an emulator or incompatible ABI.
         val nativeExec = nativeLibDirPath?.let { File(it, "libstable_diffusion_core.so") }
         if (nativeExec != null && nativeExec.exists() && nativeExec.canExecute()) {
-            if (isEmulatorEnvironment || !isArm64Device) {
-                val guardMsg = "Đã chặn tự động khởi chạy tiến trình native 'libstable_diffusion_core.so' trên máy ảo hoặc thiết bị khác ABI arm64-v8a."
+            if (!isArm64Device) {
+                val guardMsg = "Native Local Dream cần ABI arm64-v8a; thiết bị hiện tại không cung cấp ABI tương thích."
                 EngineDiagnosticLogger.warn("LocalDreamBackend", guardMsg)
                 return@withContext Result.failure(IllegalStateException(guardMsg))
             }
@@ -622,10 +659,13 @@ class LocalDreamImageSynthesizer(
             }
         }
 
-        // Fail closed: the external HTTP endpoint cannot prove its model ID.
-        // /tokenize only proves the presence of a tokenizer, not that the right model is loaded.
-        val reason = "Không có backend native do My AI sở hữu cho '${model.displayName}'. " +
-            "Đã tắt tự kết nối Local Dream ngoài để tránh tạo ảnh bằng model sai."
+        val externalAvailable = pingHealthEndpoint(externalLocalDreamPort)
+        val reason = if (externalAvailable) {
+            "Local Dream đang chạy tại 127.0.0.1:$externalLocalDreamPort nhưng backend hiện chọn là " +
+                "${selectedBackend.displayName}. Hãy chọn Local Dream HTTP trong lựa chọn backend để dùng máy chủ này."
+        } else {
+            "Không tìm thấy Local Dream native runtime hoặc máy chủ HTTP tại 127.0.0.1:$externalLocalDreamPort."
+        }
         EngineDiagnosticLogger.error("LocalDreamBackend", reason)
         Result.failure(IllegalStateException(reason))
     }
@@ -1041,13 +1081,35 @@ class LocalDreamImageSynthesizer(
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width
         val height = request.height
-        val ditLoraRepository = if (isDit) DitLoraRepository(
-            modelDir = session.modelDir,
-            sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
-        ) else null
-        // Snapshot the exact enabled adapters before choosing a sampling recipe.
-        // This makes the UI selection, JSON payload, metadata and native steps agree.
-        val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
+        val ditLoraRepository = if (isDit) {
+            try {
+                DitLoraRepository(
+                    modelDir = session.modelDir,
+                    sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
+                )
+            } catch (error: Exception) {
+                EngineDiagnosticLogger.warn(
+                    "DitLoRA",
+                    "Không mở được kho LoRA (${error.message}); tiếp tục tạo ảnh không LoRA."
+                )
+                null
+            }
+        } else null
+        // LoRA is an optional enhancement, never a prerequisite for text-to-image.
+        // A broken/conflicting adapter selection is reported and skipped for this run;
+        // the base model remains available to generate the requested image.
+        val activeDitLoras = ditLoraRepository?.let { repository ->
+            try {
+                repository.loadActive()
+            } catch (error: Exception) {
+                EngineDiagnosticLogger.warn(
+                    "DitLoRA",
+                    "Bỏ qua toàn bộ LoRA trong lần tạo này: ${error.message}. " +
+                        "Tiếp tục inference bằng checkpoint gốc."
+                )
+                emptyList()
+            }
+        }.orEmpty()
         // Recipe selection uses stable curated identities, not the storage filename.
         // Duplicate imports may carry a numeric suffix while the native file path must
         // still point at the exact physical file on disk.
@@ -1155,9 +1217,7 @@ class LocalDreamImageSynthesizer(
             put("preview_format", "jpeg")
 
             if (isDit) {
-                val loraRepository = ditLoraRepository
-                    ?: throw IllegalStateException("Thiếu kho LoRA DiT cho model ${request.model.id}.")
-                val masterEnabled = loraRepository.isUseLoraEnabled()
+                val masterEnabled = ditLoraRepository?.isUseLoraEnabled() == true
                 val activeLoras = activeDitLoras
                 loraMasterEnabled = masterEnabled
                 loraSnapshot = activeLoras.toList()

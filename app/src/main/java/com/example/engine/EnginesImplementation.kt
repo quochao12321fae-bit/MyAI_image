@@ -523,9 +523,35 @@ class EngineOrchestrator(
         preferredBackend: ComputeBackend? = null,
         requestToken: String? = null
     ): Result<LoadedModelSession> = modelSwitchMutex.withLock {
-        // MYAI_GENIEX_VLM_V1 & P1 Single-Slot State Machine
-        com.example.vlm.VlmExecutionGate.imageLoadBlockReason()?.let { reason ->
+        // VLM activity is a real mutual-exclusion condition. A previous failed
+        // unload, however, must not become a permanent deadlock: retry releasing
+        // the image backend once and clear the latch only after cleanup succeeds.
+        val executionGate = com.example.vlm.VlmExecutionGate
+        if (executionGate.isVlmBusy()) {
+            val reason = executionGate.imageLoadBlockReason()
+                ?: "VLM đang sử dụng bộ nhớ; chưa thể nạp model ảnh."
             return@withLock Result.failure(IllegalStateException(reason))
+        }
+        val previousBlock = executionGate.imageLoadBlockReason()
+        if (previousBlock != null) {
+            EngineDiagnosticLogger.warn(
+                "EngineOrchestrator",
+                "Thử phục hồi khóa FAILED cũ bằng cách giải phóng backend: $previousBlock"
+            )
+            val cleanup = activeEngine?.unloadModel() ?: synthesizer.stopEmbeddedProcess()
+            if (cleanup.isFailure) {
+                val reason = cleanup.exceptionOrNull()?.message ?: previousBlock
+                EngineDiagnosticLogger.error("EngineOrchestrator", "Phục hồi backend chưa thành công: $reason")
+                return@withLock Result.failure(IllegalStateException(reason))
+            }
+            if (synthesizer.isEmbeddedProcessAlive()) {
+                val reason = "Native backend vẫn đang chạy sau lần thử giải phóng; chưa thể nạp model khác."
+                EngineDiagnosticLogger.error("EngineOrchestrator", reason)
+                return@withLock Result.failure(IllegalStateException(reason))
+            }
+            activeEngine = null
+            executionGate.clearFailedStateAfterVerifiedCleanup()
+            EngineDiagnosticLogger.info("EngineOrchestrator", "Đã gỡ khóa FAILED sau khi xác nhận giải phóng backend.")
         }
         val targetEngine = getEngineForModel(model)
         val modelDir = File(modelsRootDir, model.id)

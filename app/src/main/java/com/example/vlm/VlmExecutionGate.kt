@@ -154,6 +154,8 @@ object VlmExecutionGate {
         transitionTo(ModelSlotState.FAILED, ownerId = _slotStatus.value.activeOwnerId, errorMessage = cleanReason)
     }
 
+    fun isVlmBusy(): Boolean = vlmBusy.get()
+
     fun imageLoadBlockReason(): String? = unsafeReleaseReason ?: if (vlmBusy.get())
         "VLM đang phân tích hoặc giải phóng bộ nhớ; không thể nạp model ảnh đồng thời." else null
 
