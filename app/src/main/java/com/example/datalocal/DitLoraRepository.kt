@@ -499,7 +499,7 @@ class DitLoraRepository(
                 }
             }
             if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
-            validateSafetensorsContainer(part)
+            validateSafetensorsForStorage(part, destination.name)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             published = true
             val activate = false
@@ -572,7 +572,7 @@ class DitLoraRepository(
                     if (existing.length() < MIN_FILE_BYTES || existing.length() > MAX_FILE_BYTES) {
                         throw IOException("Tệp LoRA hiện có không đạt giới hạn dung lượng.")
                     }
-                    validateSafetensorsContainer(existing)
+                    validateSafetensorsForStorage(existing)
                     if (expectedHash != null) {
                         val digest = MessageDigest.getInstance("SHA-256")
                         existing.inputStream().buffered().use { input ->
@@ -684,7 +684,7 @@ class DitLoraRepository(
                 }
             }
 
-            validateSafetensorsContainer(part)
+            validateSafetensorsForStorage(part, destination.name)
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
@@ -1132,6 +1132,22 @@ class DitLoraRepository(
         validateTensorDescriptors(header, file.length() - 8L - headerLength)
     }
 
+    /**
+     * Curated ChatR Labs v0.2 files have a published, exact Qwen target layout.
+     * Validate/normalize these at import and download time. Other adapter files
+     * remain importable after generic container validation for explicit testing.
+     */
+    private fun validateSafetensorsForStorage(
+        file: File,
+        intendedFileName: String = file.name
+    ) {
+        if (DitLoraIdentity.isOmniV02(intendedFileName)) {
+            validateSafetensorsLoraHeader(file)
+        } else {
+            validateSafetensorsContainer(file)
+        }
+    }
+
     private fun normalizeQwenNativeLoraStem(original: String): String {
         // Previous MyAI builds could persist an already-native key with a
         // duplicated terminal ".weight", e.g.:
@@ -1431,8 +1447,99 @@ class DitLoraRepository(
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
+        validateChatRlabsOmniV02Layout(file.name, normalized)
         if (!hasSameTensorKeys(header, normalized)) {
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+        }
+    }
+
+    /**
+     * Current ChatR Labs Omni v0.2 cards define exactly 224 Qwen targets in 32
+     * blocks (7 target modules each), represented as 448 PEFT A/B tensors.
+     * Main is rank-128 BF16; both distilled Turbo adapters are rank-64 FP32.
+     * Alpha/rank is folded into lora_B, so these files must not carry separate
+     * alpha/scale tensors. This validation is filename-scoped to the three
+     * curated releases and does not restrict user-imported adapters generally.
+     */
+    private fun validateChatRlabsOmniV02Layout(fileName: String, header: JSONObject) {
+        val identity = DitLoraIdentity.canonicalFileName(fileName)
+        val expectedRank: Int
+        val expectedDtype: String
+        val label: String
+        when (identity) {
+            DitLoraIdentity.OMNI_V02_BASE -> {
+                expectedRank = 128
+                expectedDtype = "BF16"
+                label = "Omni v0.2 Main"
+            }
+            DitLoraIdentity.OMNI_V02_TURBO_8 -> {
+                expectedRank = 64
+                expectedDtype = "F32"
+                label = "Omni v0.2 Turbo 8-step"
+            }
+            DitLoraIdentity.OMNI_V02_TURBO_4 -> {
+                expectedRank = 64
+                expectedDtype = "F32"
+                label = "Omni v0.2 Turbo 4-step"
+            }
+            else -> return
+        }
+
+        val targetModules = listOf(
+            "attn.to_q",
+            "attn.to_k",
+            "attn.to_v",
+            "attn.to_out.0",
+            "img_mlp.gate_layer",
+            "img_mlp.proj",
+            "img_mlp.out"
+        )
+        val expectedKeys = mutableSetOf<String>()
+        for (block in 0 until 32) {
+            for (module in targetModules) {
+                val base = "lora.model.diffusion_model.transformer_blocks.$block.$module.weight"
+                expectedKeys += "$base.lora_down"
+                expectedKeys += "$base.lora_up"
+            }
+        }
+
+        val actualKeys = mutableSetOf<String>()
+        val keys = header.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key != "__metadata__") actualKeys += key
+        }
+        if (actualKeys != expectedKeys) {
+            val missing = (expectedKeys - actualKeys).sorted()
+            val unexpected = (actualKeys - expectedKeys).sorted()
+            throw IOException(
+                "$label không đúng layout ChatR Labs v0.2: cần 224 cặp/448 tensor, " +
+                    "đang có ${actualKeys.size}; thiếu ${missing.size}, thừa ${unexpected.size}. " +
+                    "Thiếu: ${missing.take(5).joinToString().ifBlank { "không có" }}. " +
+                    "Ngoài layout: ${unexpected.take(5).joinToString().ifBlank { "không có" }}."
+            )
+        }
+
+        for (key in expectedKeys) {
+            val tensor = header.optJSONObject(key)
+                ?: throw IOException("$label thiếu descriptor tensor $key.")
+            val dtype = tensor.optString("dtype", "")
+            if (dtype != expectedDtype) {
+                throw IOException("$label yêu cầu dtype $expectedDtype; tensor $key có dtype $dtype.")
+            }
+            val shape = tensor.optJSONArray("shape")
+                ?: throw IOException("$label thiếu shape tensor $key.")
+            if (shape.length() != 2) {
+                throw IOException("$label chỉ nhận tensor 2D; tensor $key có rank ${shape.length()}.")
+            }
+            val tensorRank = if (key.endsWith(".lora_down")) {
+                shape.optInt(0, -1)
+            } else {
+                shape.optInt(1, -1)
+            }
+            if (tensorRank != expectedRank) {
+                throw IOException("$label yêu cầu LoRA rank $expectedRank; tensor $key có rank $tensorRank.")
+            }
         }
     }
 

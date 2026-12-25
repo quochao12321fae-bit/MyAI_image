@@ -1,10 +1,7 @@
 package com.example.engine
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 
 /** A point measured against the exact source-image bounds, not the screen crop. */
@@ -102,10 +99,14 @@ class InpaintMaskHistory(private val maxHistorySize: Int = 32) {
 }
 
 /**
- * Builds the exact 8-bit mask consumed by Local Dream's /generate API.
- * The generated mask uses full source dimensions: white = editable, black = preserve.
+ * Builds the binary mask consumed by Local Dream's /generate API.
+ * Rendering is deliberately CPU/pixel based rather than Canvas based so the
+ * resulting bytes are deterministic in Android and in the unit-test runtime.
+ * White = editable; black = preserve.
  */
 object InpaintMaskRenderer {
+    private const val MAX_MASK_PIXELS = 16_777_216L // Supports a full 4096 × 4096 mask.
+
     fun render(
         width: Int,
         height: Int,
@@ -113,55 +114,123 @@ object InpaintMaskRenderer {
         fallbackRect: RectF
     ): Bitmap {
         require(width > 0 && height > 0) { "Kích thước mask không hợp lệ." }
-        require(width.toLong() * height.toLong() <= 64L * 1024L * 1024L) {
-            "Mask quá lớn để dựng an toàn trong bộ nhớ."
+        val pixelCount = width.toLong() * height.toLong()
+        require(pixelCount <= MAX_MASK_PIXELS) {
+            "Mask vượt giới hạn 4096 × 4096 pixel để bảo vệ bộ nhớ."
         }
 
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
-            val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.BLACK)
-
-            if (strokes.isEmpty()) {
-                val safeRect = MaskEditHistory.sanitize(fallbackRect)
-                val rect = RectF(
-                    safeRect.left * width,
-                    safeRect.top * height,
-                    safeRect.right * width,
-                    safeRect.bottom * height
-                )
-                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    style = Paint.Style.FILL
-                })
-                return@also
+        val pixels = IntArray(pixelCount.toInt()) { Color.BLACK }
+        if (strokes.isEmpty()) {
+            val rect = MaskEditHistory.sanitize(fallbackRect)
+            val left = kotlin.math.floor(rect.left * width).toInt().coerceIn(0, width)
+            val top = kotlin.math.floor(rect.top * height).toInt().coerceIn(0, height)
+            val right = kotlin.math.ceil(rect.right * width).toInt().coerceIn(0, width)
+            val bottom = kotlin.math.ceil(rect.bottom * height).toInt().coerceIn(0, height)
+            for (y in top until bottom) {
+                val row = y * width
+                for (x in left until right) pixels[row + x] = Color.WHITE
             }
+            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        }
 
-            strokes.forEach { rawStroke ->
-                val stroke = rawStroke.sanitized()
-                if (stroke.points.isEmpty()) return@forEach
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = if (stroke.erase) Color.BLACK else Color.WHITE
-                    style = Paint.Style.STROKE
-                    strokeCap = Paint.Cap.ROUND
-                    strokeJoin = Paint.Join.ROUND
-                    strokeWidth = (stroke.radius * 2f * width).coerceAtLeast(1f)
+        strokes.forEach { rawStroke ->
+            val stroke = rawStroke.sanitized()
+            val points = stroke.points
+            if (points.isEmpty()) return@forEach
+
+            val color = if (stroke.erase) Color.BLACK else Color.WHITE
+            val radius = (stroke.radius * width).coerceAtLeast(0.5f)
+            if (points.size == 1) {
+                val point = points.single()
+                paintDisk(
+                    pixels = pixels,
+                    width = width,
+                    height = height,
+                    centerX = point.x * width,
+                    centerY = point.y * height,
+                    radius = radius,
+                    color = color
+                )
+            } else {
+                for (index in 1 until points.size) {
+                    val from = points[index - 1]
+                    val to = points[index]
+                    paintCapsule(
+                        pixels = pixels,
+                        width = width,
+                        height = height,
+                        startX = from.x * width,
+                        startY = from.y * height,
+                        endX = to.x * width,
+                        endY = to.y * height,
+                        radius = radius,
+                        color = color
+                    )
                 }
-                val first = stroke.points.first()
-                val firstX = first.x * width
-                val firstY = first.y * height
-                if (stroke.points.size == 1) {
-                    val dotPaint = Paint(paint).apply { style = Paint.Style.FILL }
-                    canvas.drawCircle(firstX, firstY, paint.strokeWidth / 2f, dotPaint)
+            }
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun paintDisk(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        centerX: Float,
+        centerY: Float,
+        radius: Float,
+        color: Int
+    ) {
+        paintCapsule(
+            pixels, width, height,
+            centerX, centerY, centerX, centerY,
+            radius, color
+        )
+    }
+
+    /** Rasterizes a round-capped line segment (a capsule) at pixel centers. */
+    private fun paintCapsule(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        radius: Float,
+        color: Int
+    ) {
+        val left = kotlin.math.floor(minOf(startX, endX) - radius - 0.5f)
+            .toInt().coerceIn(0, width - 1)
+        val right = kotlin.math.ceil(maxOf(startX, endX) + radius - 0.5f)
+            .toInt().coerceIn(0, width - 1)
+        val top = kotlin.math.floor(minOf(startY, endY) - radius - 0.5f)
+            .toInt().coerceIn(0, height - 1)
+        val bottom = kotlin.math.ceil(maxOf(startY, endY) + radius - 0.5f)
+            .toInt().coerceIn(0, height - 1)
+
+        val dx = endX - startX
+        val dy = endY - startY
+        val lengthSquared = dx * dx + dy * dy
+        val radiusSquared = radius * radius
+
+        for (y in top..bottom) {
+            val sampleY = y + 0.5f
+            val row = y * width
+            for (x in left..right) {
+                val sampleX = x + 0.5f
+                val t = if (lengthSquared <= 0.000001f) {
+                    0f
                 } else {
-                    val path = Path().apply {
-                        moveTo(firstX, firstY)
-                        stroke.points.drop(1).forEach { point ->
-                            lineTo(point.x * width, point.y * height)
-                        }
-                    }
-                    // Round caps make each painted segment continuous and avoid gaps
-                    // between touch samples at low sampling rates.
-                    canvas.drawPath(path, paint)
+                    (((sampleX - startX) * dx + (sampleY - startY) * dy) /
+                        lengthSquared).coerceIn(0f, 1f)
+                }
+                val nearestX = startX + t * dx
+                val nearestY = startY + t * dy
+                val distanceX = sampleX - nearestX
+                val distanceY = sampleY - nearestY
+                if (distanceX * distanceX + distanceY * distanceY <= radiusSquared) {
+                    pixels[row + x] = color
                 }
             }
         }

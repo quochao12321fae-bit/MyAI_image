@@ -236,7 +236,7 @@ class DitLoraSharedStorageTest {
         val root = createTempDir(prefix = "myai-omni-alpha-suffix-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
-            val file = File(shared, "chatrlabs-omni-lora-v0.2-bf16.safetensors")
+            val file = File(shared, "omni-v02-native-alpha-regression.safetensors")
             writeSyntheticChatRlabsNativeAlphaAdapter(file)
             val repository = DitLoraRepository(
                 File(root, "qwen_image_2_1").apply { mkdirs() },
@@ -679,8 +679,8 @@ class DitLoraSharedStorageTest {
             val omniBase = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
             val turbo8 = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
             val turbo4 = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-            writeMinimalPeftDefaultAdapter(File(shared, turbo8))
-            writeMinimalPeftDefaultAdapter(File(shared, turbo4))
+            writeSyntheticChatRlabsPeft448Adapter(File(shared, turbo8), rank = 64, dtype = "F32")
+            writeSyntheticChatRlabsPeft448Adapter(File(shared, turbo4), rank = 64, dtype = "F32")
 
             // The regular Qwen Image 2.1 Base checkpoint uses the same raw
             // transformer recipe: Turbo remains locked until Omni v0.2 is present.
@@ -714,7 +714,7 @@ class DitLoraSharedStorageTest {
             rawQwen.setUseLoraEnabled(true)
             assertTrue(rawQwen.loadActive().isEmpty())
 
-            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            writeSyntheticChatRlabsPeft448Adapter(File(shared, omniBase), rank = 128, dtype = "BF16")
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 rawQwen.list().first { it.fileName == omniBase }.compatibilityStatus)
             rawQwen.save(rawQwen.list().map { item ->
@@ -784,7 +784,7 @@ class DitLoraSharedStorageTest {
             assertTrue("Turbo v0.1 must remain locked without its v0.1 Base", repository.loadActive().isEmpty())
 
             // Installing v0.1 Base unlocks only the matching v0.1 Turbo family.
-            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            writeSyntheticChatRlabsPeft448Adapter(File(shared, omniBase), rank = 128, dtype = "BF16")
             val all = repository.list()
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 all.first { it.fileName == omniBase }.compatibilityStatus)
@@ -825,7 +825,7 @@ class DitLoraSharedStorageTest {
             val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
             val omniBase = "chatrlabs-omni-lora-v0.2-bf16_1.safetensors"
             val turbo8 = "chatrlabs-omni-turbo-v0.2-8step-fp32_1.safetensors"
-            writeMinimalPeftDefaultAdapter(File(shared, turbo8))
+            writeSyntheticChatRlabsPeft448Adapter(File(shared, turbo8), rank = 64, dtype = "F32")
 
             val repository = DitLoraRepository(baseDir, shared)
             val turboBeforeCompanion = repository.list().single()
@@ -834,7 +834,7 @@ class DitLoraSharedStorageTest {
             repository.setUseLoraEnabled(true)
             assertTrue("Turbo duplicate must remain locked without Omni base", repository.loadActive().isEmpty())
 
-            writeMinimalPeftDefaultAdapter(File(shared, omniBase))
+            writeSyntheticChatRlabsPeft448Adapter(File(shared, omniBase), rank = 128, dtype = "BF16")
             val all = repository.list()
             repository.save(all.map { it.copy(enabled = true, strength = 1.0f) })
             val active = repository.loadActive()
@@ -981,7 +981,7 @@ class DitLoraSharedStorageTest {
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val adapter = File(shared, "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors")
-            writeSyntheticChatRlabsPeft448Adapter(adapter)
+            writeSyntheticChatRlabsPeft448Adapter(adapter, rank = 64, dtype = "F32")
 
             val repository = DitLoraRepository(
                 File(root, "qwen_image_2_1_omni").apply { mkdirs() },
@@ -1013,11 +1013,90 @@ class DitLoraSharedStorageTest {
         }
     }
 
-    private fun writeSyntheticChatRlabsPeft448Adapter(file: File) {
-        // The published ChatR Labs v0.2 family has 224 target modules across
-        // 32 Qwen transformer blocks, represented by one PEFT A/B pair each.
-        // This fixture exercises the same 448-tensor header shape without
-        // embedding a copyrighted model's actual weight payload.
+    @Test
+    fun `Omni v0_2 Main and both Turbo files require the exact target set rank and dtype`() {
+        val root = createTempDir(prefix = "myai-omni-v02-layout-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val cases = listOf(
+                DitLoraIdentity.OMNI_V02_BASE to (128 to "BF16"),
+                DitLoraIdentity.OMNI_V02_TURBO_8 to (64 to "F32"),
+                DitLoraIdentity.OMNI_V02_TURBO_4 to (64 to "F32")
+            )
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+
+            cases.forEach { (fileName, format) ->
+                val file = File(shared, fileName)
+                writeSyntheticChatRlabsPeft448Adapter(
+                    file,
+                    rank = format.first,
+                    dtype = format.second
+                )
+                repository.validateSafetensorsLoraHeader(file)
+                val keys = readSafetensorsKeys(file)
+                assertEquals("$fileName must have 448 source tensors", 448, keys.size)
+                assertEquals(224, keys.count { it.endsWith(".lora_down") })
+                assertEquals(224, keys.count { it.endsWith(".lora_up") })
+                assertTrue(keys.none { it.endsWith(".alpha") || it.endsWith(".scale") })
+                assertTrue(keys.contains(
+                    "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+                ))
+                assertTrue(keys.contains(
+                    "lora.model.diffusion_model.transformer_blocks.31.img_mlp.out.weight.lora_up"
+                ))
+            }
+
+            val wrongTurbo = File(shared, DitLoraIdentity.OMNI_V02_TURBO_8)
+            writeSyntheticChatRlabsPeft448Adapter(wrongTurbo, rank = 63, dtype = "F32")
+            val rankError = runCatching {
+                repository.validateSafetensorsLoraHeader(wrongTurbo)
+            }.exceptionOrNull()
+            assertTrue(rankError is java.io.IOException)
+            assertTrue(rankError?.message.orEmpty().contains("rank 64"))
+
+            val wrongMain = File(shared, DitLoraIdentity.OMNI_V02_BASE)
+            writeSyntheticChatRlabsPeft448Adapter(wrongMain, rank = 128, dtype = "F32")
+            val dtypeError = runCatching {
+                repository.validateSafetensorsLoraHeader(wrongMain)
+            }.exceptionOrNull()
+            assertTrue(dtypeError is java.io.IOException)
+            assertTrue(dtypeError?.message.orEmpty().contains("dtype BF16"))
+
+            val missingTarget = File(shared, DitLoraIdentity.OMNI_V02_TURBO_4)
+            writeSyntheticChatRlabsPeft448Adapter(
+                missingTarget,
+                rank = 64,
+                dtype = "F32",
+                omitTarget = "31.img_mlp.proj"
+            )
+            val missingError = runCatching {
+                repository.validateSafetensorsLoraHeader(missingTarget)
+            }.exceptionOrNull()
+            assertTrue(missingError is java.io.IOException)
+            assertTrue(missingError?.message.orEmpty().contains("thiếu 2"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun writeSyntheticChatRlabsPeft448Adapter(
+        file: File,
+        rank: Int = 2,
+        dtype: String = "F32",
+        omitTarget: String? = null
+    ) {
+        // Exact published target set: 224 module pairs across 32 blocks.
+        // v0.2 Main is rank-128 BF16; Turbo 4/8 are rank-64 FP32.
+        // Only a synthetic payload is created; no upstream model weights are embedded.
+        require(rank > 0)
+        val bytesPerElement = when (dtype) {
+            "BF16", "F16" -> 2L
+            "F32" -> 4L
+            else -> error("Unsupported fixture dtype: $dtype")
+        }
         val modules = listOf(
             "attn.to_q",
             "attn.to_k",
@@ -1031,16 +1110,18 @@ class DitLoraSharedStorageTest {
         var offset = 0L
         for (block in 0 until 32) {
             for (module in modules) {
+                if (omitTarget == "$block.$module") continue
                 val prefix = "base_model.model.transformer_blocks.$block.$module"
+                val factorBytes = rank.toLong() * 4L * bytesPerElement
                 header.put("$prefix.lora_A.weight", JSONObject()
-                    .put("dtype", "F32")
-                    .put("shape", JSONArray().put(2).put(4))
-                    .put("data_offsets", JSONArray().put(offset).put(offset + 32L)))
+                    .put("dtype", dtype)
+                    .put("shape", JSONArray().put(rank).put(4))
+                    .put("data_offsets", JSONArray().put(offset).put(offset + factorBytes)))
                 header.put("$prefix.lora_B.weight", JSONObject()
-                    .put("dtype", "F32")
-                    .put("shape", JSONArray().put(4).put(2))
-                    .put("data_offsets", JSONArray().put(offset + 32L).put(offset + 64L)))
-                offset += 64L
+                    .put("dtype", dtype)
+                    .put("shape", JSONArray().put(4).put(rank))
+                    .put("data_offsets", JSONArray().put(offset + factorBytes).put(offset + 2L * factorBytes)))
+                offset += 2L * factorBytes
             }
         }
         val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
