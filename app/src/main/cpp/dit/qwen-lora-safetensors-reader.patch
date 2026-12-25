@@ -1,0 +1,154 @@
+diff --git a/src/model_io/safetensors_io.cpp b/src/model_io/safetensors_io.cpp
+--- a/src/model_io/safetensors_io.cpp
++++ b/src/model_io/safetensors_io.cpp
+@@ -9,6 +9,7 @@
+ #include <string>
+ #include <unordered_map>
+ #include <unordered_set>
++#include <utility>
+ #include <vector>
+ 
+ #include "binary_io.h"
+@@ -18,6 +19,7 @@
+ namespace fs = std::filesystem;
+ 
+ static constexpr size_t ST_HEADER_SIZE_LEN = 8;
++static constexpr uint64_t ST_MAX_HEADER_SIZE = 16ULL * 1024ULL * 1024ULL;
+ 
+ static void set_error(std::string* error, const std::string& message) {
+     if (error != nullptr) {
+@@ -25,6 +27,64 @@
+     }
+ }
+ 
++static bool read_safetensors_offset(const nlohmann::json& value, uint64_t& result) {
++    try {
++        if (value.is_number_unsigned()) {
++            result = value.get<uint64_t>();
++            return true;
++        }
++        if (value.is_number_integer()) {
++            const int64_t signed_value = value.get<int64_t>();
++            if (signed_value < 0) return false;
++            result = static_cast<uint64_t>(signed_value);
++            return true;
++        }
++    } catch (const std::exception&) {
++        return false;
++    }
++    return false;
++}
++
++static bool validate_safetensors_payload_ranges(const nlohmann::json& header,
++                                                uint64_t payload_size,
++                                                std::string* error) {
++    if (!header.is_object()) {
++        set_error(error, "safetensors header root must be an object");
++        return false;
++    }
++    std::vector<std::pair<uint64_t, uint64_t>> ranges;
++    for (const auto& item : header.items()) {
++        if (item.key() == "__metadata__") continue;
++        const auto& descriptor = item.value();
++        if (!descriptor.is_object() || !descriptor.contains("data_offsets") ||
++            !descriptor["data_offsets"].is_array() || descriptor["data_offsets"].size() != 2) {
++            set_error(error, "invalid data_offsets descriptor for tensor '" + item.key() + "'");
++            return false;
++        }
++        uint64_t begin = 0;
++        uint64_t end = 0;
++        if (!read_safetensors_offset(descriptor["data_offsets"][0], begin) ||
++            !read_safetensors_offset(descriptor["data_offsets"][1], end) ||
++            begin > end || end > payload_size) {
++            set_error(error, "data offsets out of bounds for tensor '" + item.key() + "'");
++            return false;
++        }
++        ranges.emplace_back(begin, end);
++    }
++    std::sort(ranges.begin(), ranges.end());
++    uint64_t previous_end = 0;
++    bool has_previous = false;
++    for (const auto& range : ranges) {
++        if (has_previous && range.first < previous_end) {
++            set_error(error, "overlapping safetensors payload ranges");
++            return false;
++        }
++        previous_end = std::max(previous_end, range.second);
++        has_previous = true;
++    }
++    return true;
++}
++
+ static std::string resolve_index_shard_path(const std::string& index_path, const std::string& shard_path) {
+     fs::path shard_fs_path(shard_path);
+     if (shard_fs_path.is_absolute()) {
+@@ -41,7 +101,11 @@
+ 
+     // get file size
+     file.seekg(0, file.end);
++    const std::streamoff file_size_signed = file.tellg();
++    if (file_size_signed < 0) {
++        return false;
++    }
++    const uint64_t file_size_ = static_cast<uint64_t>(file_size_signed);
+-    size_t file_size_ = file.tellg();
+     file.seekg(0, file.beg);
+ 
+     // read header size
+@@ -55,8 +119,9 @@
+         return false;
+     }
+ 
++    const uint64_t header_size_ = model_io::read_u64(header_size_buf);
++    if (header_size_ > ST_MAX_HEADER_SIZE ||
++        header_size_ > file_size_ - ST_HEADER_SIZE_LEN || header_size_ <= 2) {
+-    size_t header_size_ = model_io::read_u64(header_size_buf);
+-    if (header_size_ > file_size_ - ST_HEADER_SIZE_LEN || header_size_ <= 2) {
+         return false;
+     }
+ 
+@@ -70,6 +135,8 @@
+     }
+     try {
+         nlohmann::json header_ = nlohmann::json::parse(header_buf.data());
++        if (!validate_safetensors_payload_ranges(
++                header_, file_size_ - ST_HEADER_SIZE_LEN - header_size_, nullptr)) return false;
+     } catch (const std::exception&) {
+         return false;
+     }
+@@ -157,7 +224,12 @@
+ 
+     // get file size
+     file.seekg(0, file.end);
++    const std::streamoff file_size_signed = file.tellg();
++    if (file_size_signed < 0) {
++        set_error(error, "could not determine safetensors file size: '" + file_path + "'");
++        return false;
++    }
++    const uint64_t file_size_ = static_cast<uint64_t>(file_size_signed);
+-    size_t file_size_ = file.tellg();
+     file.seekg(0, file.beg);
+ 
+     // read header size
+@@ -173,8 +245,9 @@
+         return false;
+     }
+ 
++    const uint64_t header_size_ = model_io::read_u64(header_size_buf);
++    if (header_size_ > ST_MAX_HEADER_SIZE ||
++        header_size_ > file_size_ - ST_HEADER_SIZE_LEN) {
+-    size_t header_size_ = model_io::read_u64(header_size_buf);
+-    if (header_size_ > file_size_ - ST_HEADER_SIZE_LEN) {
+         set_error(error, "invalid safetensor file '" + file_path + "'");
+         return false;
+     }
+@@ -197,6 +270,9 @@
+         set_error(error, "parsing safetensors header failed: '" + file_path + "'");
+         return false;
+     }
++    if (!validate_safetensors_payload_ranges(header_, file_size_ - data_start, error)) {
++        return false;
++    }
+ 
+     const auto metadata_item = header_.find("__metadata__");
+     if (metadata != nullptr) {

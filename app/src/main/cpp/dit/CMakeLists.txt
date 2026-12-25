@@ -37,6 +37,8 @@ apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/stable-diffusion.cpp.patch" "${SD
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-fused-mlp.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-runtime-stats.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-runtime-reset.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-exact-shape.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-safetensors-reader.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-v02-flow-shift.patch" "${SDCPP_DIR}")
 
 # Fail the native build if the adapter architecture mapping or runtime statistics
@@ -49,12 +51,19 @@ string(FIND "${_qwen_lora_adapter_source}" "void reset_runtime_stats()" _qwen_lo
 string(FIND "${_qwen_lora_runtime_source}" "lora_model.model->stat(true);" _qwen_lora_stats_index)
 string(FIND "${_qwen_lora_runtime_source}" "lora->reset_runtime_stats();" _qwen_lora_reset_call_index)
 string(FIND "${_qwen_lora_api_source}" "sd_ctx->sd->lora_stat();" _qwen_lora_hook_index)
+file(READ "${SDCPP_DIR}/src/model_io/safetensors_io.cpp" _qwen_safetensors_reader_source)
+string(FIND "${_qwen_lora_adapter_source}" "reject same-numel but shape-incompatible LoRA delta" _qwen_lora_exact_shape_index)
+string(FIND "${_qwen_safetensors_reader_source}" "ST_MAX_HEADER_SIZE" _qwen_safetensors_header_cap_index)
+string(FIND "${_qwen_safetensors_reader_source}" "overlapping safetensors payload ranges" _qwen_safetensors_overlap_check_index)
 if(_qwen_lora_mapping_index EQUAL -1 OR
    _qwen_lora_reset_method_index EQUAL -1 OR
    _qwen_lora_stats_index EQUAL -1 OR
    _qwen_lora_reset_call_index EQUAL -1 OR
-   _qwen_lora_hook_index EQUAL -1)
-    message(FATAL_ERROR "Qwen LoRA tensor mapping/runtime diagnostic hooks were not applied")
+   _qwen_lora_hook_index EQUAL -1 OR
+   _qwen_lora_exact_shape_index EQUAL -1 OR
+   _qwen_safetensors_header_cap_index EQUAL -1 OR
+   _qwen_safetensors_overlap_check_index EQUAL -1)
+    message(FATAL_ERROR "Qwen LoRA mapping/shape or Safetensors validation patch was not applied")
 endif()
 file(READ "${SDCPP_DIR}/src/pipeline/request.cpp" _qwen_flow_shift_source)
 string(FIND "${_qwen_flow_shift_source}" "sd->set_flow_shift(sample_params->flow_shift);" _qwen_flow_shift_index)

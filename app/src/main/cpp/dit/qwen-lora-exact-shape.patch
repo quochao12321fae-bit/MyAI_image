@@ -1,0 +1,29 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -556,6 +556,25 @@
+                 }
+                 return nullptr;
+             }
++            // Equal element counts do not prove that the input/output axes
++            // correspond. Reject transposed or otherwise reshaped deltas.
++            const bool exact_shape =
++                ggml_n_dims(diff) == ggml_n_dims(model_tensor) &&
++                diff->ne[0] == model_tensor->ne[0] &&
++                diff->ne[1] == model_tensor->ne[1] &&
++                diff->ne[2] == model_tensor->ne[2] &&
++                diff->ne[3] == model_tensor->ne[3];
++            if (!exact_shape) {
++                const std::string lora_tensor_prefix = "lora." + model_tensor_name + ".";
++                for (const auto& tensor_name : applied_lora_tensors) {
++                    if (starts_with(tensor_name, lora_tensor_prefix)) {
++                        skipped_incompatible_lora_tensors.insert(tensor_name);
++                    }
++                }
++                LOG_WARN("reject same-numel but shape-incompatible LoRA delta for %s",
++                         model_tensor_name.c_str());
++                return nullptr;
++            }
+             diff = ggml_reshape(ctx, diff, model_tensor);
+         }
+         return diff;

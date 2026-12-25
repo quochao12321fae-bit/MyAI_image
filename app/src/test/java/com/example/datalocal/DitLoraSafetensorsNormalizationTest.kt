@@ -82,6 +82,60 @@ class DitLoraSafetensorsNormalizationTest {
         }
     }
 
+    @Test
+    fun `rejects Qwen module names that do not exist in the pinned runtime graph`() {
+        val root = Files.createTempDirectory("myai-qwen-invalid-target-").toFile()
+        try {
+            val modelDir = File(root, "qwen_image_2_1").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val invalidTargets = listOf(
+                "transformer.transformer_blocks.3.attn.add_q_proj",
+                "transformer.transformer_blocks.3.attn.to_add_out",
+                "transformer.transformer_blocks.3.txt_mlp.proj"
+            )
+            invalidTargets.forEachIndexed { index, target ->
+                val file = File(sharedDir, "invalid-target-$index.safetensors")
+                writeSafetensors(
+                    file,
+                    listOf(
+                        TensorSpec("$target.lora_A.weight", intArrayOf(2, 4)),
+                        TensorSpec("$target.lora_B.weight", intArrayOf(3, 2))
+                    )
+                )
+                var rejected = false
+                try {
+                    repository.validateSafetensorsLoraHeader(file)
+                } catch (_: java.io.IOException) {
+                    rejected = true
+                }
+                assertTrue("Unsupported runtime target must be rejected: $target", rejected)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `reads LoRA master switch fail closed when settings are malformed`() {
+        val root = Files.createTempDirectory("myai-lora-master-switch-").toFile()
+        try {
+            assertEquals(false, DitLoraRepository.isMasterSwitchEnabled(root))
+            File(root, "myai_lora_selection.json").writeText("""{"__manager":{"enabled":true}}""")
+            assertEquals(true, DitLoraRepository.isMasterSwitchEnabled(root))
+            File(root, "myai_lora_selection.json").writeText("{not-json")
+            var rejected = false
+            try {
+                DitLoraRepository.isMasterSwitchEnabled(root)
+            } catch (_: java.io.IOException) {
+                rejected = true
+            }
+            assertTrue("Malformed enabled-state file must not be treated as disabled", rejected)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private data class TensorSpec(val name: String, val shape: IntArray)
 
     private fun writeSafetensors(file: File, tensors: List<TensorSpec>): ByteArray {

@@ -208,6 +208,25 @@ internal data class NativeLoraTensorStats(
 }
 
 /**
+ * Native handoff is not evidence of application. Ordinary sparse adapters need
+ * at least one tensor used by the graph. Curated Omni v0.2 packages have a
+ * validated complete 32-block layout and must reach full runtime coverage.
+ */
+internal fun hasSufficientNativeLoraEvidence(
+    fileName: String,
+    stats: NativeLoraTensorStats?
+): Boolean {
+    if (stats == null || !stats.hasAnyAppliedTensor) return false
+    val identity = DitLoraIdentity.canonicalFileName(fileName)
+    val strictOmniV02 = identity in setOf(
+        DitLoraIdentity.OMNI_V02_BASE,
+        DitLoraIdentity.OMNI_V02_TURBO_8,
+        DitLoraIdentity.OMNI_V02_TURBO_4
+    )
+    return if (strictOmniV02) stats.fullyApplied else stats.hasAnyAppliedTensor
+}
+
+/**
  * Parse upstream messages for a specific adapter:
  *   (x / y) LoRA tensors have been applied, lora_file_path = /.../adapter.safetensors
  *   (x / y) incompatible LoRA tensors have been skipped, lora_file_path = /.../adapter.safetensors
@@ -1098,28 +1117,25 @@ class LocalDreamImageSynthesizer(
                     sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
                 )
             } catch (error: Exception) {
+                // Do not silently use the base checkpoint when the user enabled
+                // LoRA. Inspect the per-model switch even if repository init fails.
+                val enabled = DitLoraRepository.isMasterSwitchEnabled(session.modelDir)
+                if (enabled) {
+                    throw IllegalStateException(
+                        "LoRA đang bật nhưng không thể khởi tạo thư viện adapter; dừng tạo ảnh để tránh chạy model gốc.",
+                        error
+                    )
+                }
                 EngineDiagnosticLogger.warn(
                     "DitLoRA",
-                    "Không mở được kho LoRA (${error.message}); tiếp tục tạo ảnh không LoRA."
+                    "Không mở được kho LoRA nhưng master switch đang tắt; tiếp tục bằng model gốc: ${error.message}"
                 )
                 null
             }
         } else null
-        // LoRA is an optional enhancement, never a prerequisite for text-to-image.
-        // A broken/conflicting adapter selection is reported and skipped for this run;
-        // the base model remains available to generate the requested image.
-        val activeDitLoras = ditLoraRepository?.let { repository ->
-            try {
-                repository.loadActive()
-            } catch (error: Exception) {
-                EngineDiagnosticLogger.warn(
-                    "DitLoRA",
-                    "Bỏ qua toàn bộ LoRA trong lần tạo này: ${error.message}. " +
-                        "Tiếp tục inference bằng checkpoint gốc."
-                )
-                emptyList()
-            }
-        }.orEmpty()
+        // With the master switch enabled, adapter parsing/validation/load errors
+        // are fatal for this request rather than silently dropping every LoRA.
+        val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
         // Recipe selection uses stable curated identities, not the storage filename.
         // Duplicate imports may carry a numeric suffix while the native file path must
         // still point at the exact physical file on disk.
@@ -1648,6 +1664,23 @@ class LocalDreamImageSynthesizer(
             }
             val nativeLoraReports = loraSnapshot.associate { lora ->
                 lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
+            }
+            val adaptersWithoutRuntimeApplication = loraSnapshot.filterNot { lora ->
+                hasSufficientNativeLoraEvidence(lora.fileName, nativeLoraReports[lora.fileName])
+            }
+            if (adaptersWithoutRuntimeApplication.isNotEmpty()) {
+                val failedNames = adaptersWithoutRuntimeApplication.joinToString { it.fileName }
+                // Do not return an image as a successful LoRA run when native
+                // reported zero applied tensors or did not report this adapter.
+                imageFile.delete()
+                if (thumbFile != imageFile) thumbFile.delete()
+                persistedOutput = null
+                hasPassedGenerationSmokeTest = false
+                generationStage = "xác minh tensor LoRA sau inference"
+                throw IllegalStateException(
+                    "LoRA đã bật nhưng không được xác nhận áp dụng vào graph native: $failedNames. " +
+                        "Ảnh lượt này bị loại bỏ thay vì trả về kết quả từ model gốc."
+                )
             }
             persistNativeLoraRuntimeReport(
                 modelDir = session.modelDir,

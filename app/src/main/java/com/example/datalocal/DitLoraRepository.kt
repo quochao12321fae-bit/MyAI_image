@@ -1623,10 +1623,6 @@ class DitLoraRepository(
             "attn_to_k" -> "attn.to_k"
             "attn_to_v" -> "attn.to_v"
             "attn_to_out_0" -> "attn.to_out.0"
-            "attn_add_q_proj" -> "attn.add_q_proj"
-            "attn_add_k_proj" -> "attn.add_k_proj"
-            "attn_add_v_proj" -> "attn.add_v_proj"
-            "attn_to_add_out" -> "attn.to_add_out"
             "img_mlp_gate_layer" -> "img_mlp.gate_layer"
             "img_mlp_proj" -> "img_mlp.proj"
             "img_mlp_out" -> "img_mlp.out"
@@ -1704,9 +1700,32 @@ class DitLoraRepository(
         }
 
         module = module.substring(index)
-        val blockPattern = Regex("""^transformer_blocks\.\d+\..+$""")
-        if (!blockPattern.matches(module) || module.contains('/') || module.contains("..")) {
-            throw IOException("Đường dẫn tensor không đúng cấu trúc block Qwen: " + original)
+        val blockMatch = Regex("""^transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+            ?: throw IOException("Đường dẫn tensor không đúng cấu trúc block Qwen: " + original)
+        val blockIndex = blockMatch.groupValues[1].toLongOrNull()
+            ?: throw IOException("Chỉ số block Qwen không hợp lệ: " + original)
+        if (blockIndex < 0L || blockIndex > 255L) {
+            throw IOException("Chỉ số block Qwen vượt giới hạn an toàn: " + original)
+        }
+
+        // Exact Linear targets from the pinned QwenImage21 model graph.
+        // Removed joint-attention projections, non-affine norms and txt_mlp
+        // are not valid adapter destinations in this runtime.
+        val blockLinearModules = setOf(
+            "attn.to_q",
+            "attn.to_k",
+            "attn.to_v",
+            "attn.to_out.0",
+            "img_mlp.gate_up",
+            "img_mlp.gate_layer",
+            "img_mlp.proj",
+            "img_mlp.out"
+        )
+        val targetModule = blockMatch.groupValues[2]
+        if (targetModule !in blockLinearModules || module.contains('/') || module.contains("..")) {
+            throw IOException(
+                "Module Qwen Image 2.1 không tồn tại hoặc không có Linear adapter tương thích: " + original
+            )
         }
         return "model.diffusion_model." + module
     }
@@ -1903,6 +1922,24 @@ class DitLoraRepository(
     }
 
     companion object {
+        /**
+         * Read the per-model master switch without constructing the repository.
+         * A malformed settings file fails closed rather than being mistaken for OFF.
+         */
+        internal fun isMasterSwitchEnabled(modelDir: File): Boolean {
+            val config = File(modelDir, CONFIG_FILE_NAME)
+            if (!config.exists()) return false
+            if (!config.isFile || config.length() > 1024L * 1024L) {
+                throw IOException("Cấu hình LoRA không phải file hợp lệ hoặc vượt quá 1 MiB.")
+            }
+            val payload = try {
+                JSONObject(config.readText(StandardCharsets.UTF_8))
+            } catch (error: Exception) {
+                throw IOException("Không đọc được cấu hình bật/tắt LoRA.", error)
+            }
+            return payload.optJSONObject(MANAGER_SETTINGS_KEY)?.optBoolean("enabled", false) ?: false
+        }
+
         private val sharedLibraryRevision = MutableStateFlow(0L)
         private const val CONFIG_FILE_NAME = "myai_lora_selection.json"
         private const val MANAGER_SETTINGS_KEY = "__manager"

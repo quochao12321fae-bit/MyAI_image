@@ -1,5 +1,7 @@
 package com.example.engine
 
+import com.example.datalocal.DitLoraIdentity
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +14,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class NativeLoraTensorDiagnosticsTest {
+    @Test
+    fun `generic LoRA needs positive runtime application evidence`() {
+        val applied = NativeLoraTensorStats(2, 4, 0, 4)
+        val none = NativeLoraTensorStats(0, 4, 0, 4)
+        assertTrue(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", applied))
+        assertFalse(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", none))
+        assertFalse(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", null))
+    }
+
+    @Test
+    fun `Omni v02 requires complete runtime coverage`() {
+        val full = NativeLoraTensorStats(672, 672, 0, 672)
+        val partial = NativeLoraTensorStats(
+            appliedTensorCount = 640,
+            compatibleTensorCount = 672,
+            skippedTensorCount = 0,
+            totalTensorCount = 672,
+            unmatchedTensorKeyCount = 32
+        )
+        val omniBase = DitLoraIdentity.OMNI_V02_BASE
+        assertTrue(hasSufficientNativeLoraEvidence(omniBase, full))
+        assertFalse(hasSufficientNativeLoraEvidence(omniBase, partial))
+        assertTrue(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", partial))
+    }
+
     @Test
     fun `preserves full and partial LoRA reports after the general log ring rolls over`() {
         EngineDiagnosticLogger.clear()
