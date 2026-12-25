@@ -121,6 +121,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -712,7 +713,8 @@ fun ChatScreen(
                     onRedoMask = { viewModel.redoMaskRect() },
                     onResetMask = { viewModel.resetMaskRect() },
                     onRemoveAttachment = { viewModel.removeReferenceAttachment(it) },
-                    onClearAll = { viewModel.clearReferenceAttachments() }
+                     onClearAll = { viewModel.clearReferenceAttachments() },
+                     onDoneEditing = { showEditOptions = false }
                 )
             }
         }
@@ -1947,7 +1949,8 @@ private fun ReferenceAttachmentsStrip(
     onRedoMask: () -> Unit = {},
     onResetMask: () -> Unit = {},
     onRemoveAttachment: (String) -> Unit,
-    onClearAll: () -> Unit
+     onClearAll: () -> Unit,
+     onDoneEditing: () -> Unit
 ) {
     val editModes = supportedCapabilities.filter { it != ModelTaskCapability.TEXT_TO_IMAGE }
     var maskBrushSizeDp by rememberSaveable { mutableStateOf(28f) }
@@ -1960,7 +1963,13 @@ private fun ReferenceAttachmentsStrip(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2156,6 +2165,17 @@ private fun ReferenceAttachmentsStrip(
                 }
             }
         }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Button(
+                    onClick = onDoneEditing,
+                    colors = myAiPrimaryButtonColors(),
+                    modifier = Modifier.fillMaxWidth().testTag("reference_edit_done_button")
+                ) { Text("Xong") }
+            }
     }
 }
 
