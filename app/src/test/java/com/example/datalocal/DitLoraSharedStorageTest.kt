@@ -1014,7 +1014,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `Omni v0_2 Main and both Turbo files require the exact target set rank and dtype`() {
+    fun `Omni v0_2 Main and both Turbo files require exact A B alpha targets rank and dtype`() {
         val root = createTempDir(prefix = "myai-omni-v02-layout-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -1037,10 +1037,11 @@ class DitLoraSharedStorageTest {
                 )
                 repository.validateSafetensorsLoraHeader(file)
                 val keys = readSafetensorsKeys(file)
-                assertEquals("$fileName must have 448 source tensors", 448, keys.size)
+                assertEquals("$fileName must have 672 source tensors", 672, keys.size)
                 assertEquals(224, keys.count { it.endsWith(".lora_down") })
                 assertEquals(224, keys.count { it.endsWith(".lora_up") })
-                assertTrue(keys.none { it.endsWith(".alpha") || it.endsWith(".scale") })
+                assertEquals(224, keys.count { it.endsWith(".alpha") })
+                assertTrue(keys.none { it.endsWith(".scale") })
                 assertTrue(keys.contains(
                     "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
                 ))
@@ -1086,6 +1087,7 @@ class DitLoraSharedStorageTest {
         file: File,
         rank: Int = 2,
         dtype: String = "F32",
+        alphaDtype: String = "F32",
         omitTarget: String? = null
     ) {
         // Exact published target set: 224 module pairs across 32 blocks.
@@ -1121,7 +1123,17 @@ class DitLoraSharedStorageTest {
                     .put("dtype", dtype)
                     .put("shape", JSONArray().put(4).put(rank))
                     .put("data_offsets", JSONArray().put(offset + factorBytes).put(offset + 2L * factorBytes)))
-                offset += 2L * factorBytes
+                val alphaBytes = when (alphaDtype) {
+                    "F32" -> 4L
+                    "F16", "BF16" -> 2L
+                    "F64" -> 8L
+                    else -> error("Unsupported fixture alpha dtype: $alphaDtype")
+                }
+                header.put("$prefix.alpha", JSONObject()
+                    .put("dtype", alphaDtype)
+                    .put("shape", JSONArray())
+                    .put("data_offsets", JSONArray().put(offset + 2L * factorBytes).put(offset + 2L * factorBytes + alphaBytes)))
+                offset += 2L * factorBytes + alphaBytes
             }
         }
         val rawHeader = header.toString().toByteArray(StandardCharsets.UTF_8)
