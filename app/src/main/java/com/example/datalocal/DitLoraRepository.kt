@@ -1194,7 +1194,9 @@ class DitLoraRepository(
             if (key.endsWith(".alpha")) {
                 val alphaBase = key.removeSuffix(".alpha")
                 putUnique(peftAlpha, alphaBase, tensor)
-                validateAdapterScalar(alphaBase, tensor)
+                // Preserve the scalar tensor's full key so dtype errors identify
+                // whether the rejected auxiliary tensor is alpha or scale.
+                validateAdapterScalar(key, tensor)
                 continue
             }
 
@@ -1697,12 +1699,22 @@ class DitLoraRepository(
     }
 
     private fun validateAdapterScalar(name: String, tensor: JSONObject) {
-        val shape = tensor.optJSONArray("shape")
-            ?: throw IOException("Tensor alpha/scale thiếu shape: " + name)
-        if (shape.length() > 1 || (shape.length() == 1 && shape.optLong(0, -1L) != 1L)) {
-            throw IOException("Tensor alpha/scale phải là scalar: " + name)
+        val kind = when {
+            name.endsWith(".alpha") -> "alpha"
+            name.endsWith(".scale") -> "scale"
+            else -> "alpha/scale"
         }
-        validateFloatingAdapterTensor(name, tensor)
+        val shape = tensor.optJSONArray("shape")
+            ?: throw IOException("Tensor $kind thiếu shape: " + name)
+        if (shape.length() > 1 || (shape.length() == 1 && shape.optLong(0, -1L) != 1L)) {
+            throw IOException("Tensor $kind phải là scalar: " + name)
+        }
+        val dtype = tensor.optString("dtype", "")
+        if (dtype !in FLOAT_ADAPTER_DTYPES) {
+            throw IOException(
+                "Tensor $kind phải dùng dtype số thực được hỗ trợ: " + name + " (" + dtype + ")."
+            )
+        }
     }
 
     private fun validatePeftAlphaShape(base: String, alphaTensor: JSONObject) {
