@@ -954,8 +954,16 @@ class LocalDreamImageSynthesizer(
         }
     }
 
-    fun ownsRunningModel(modelId: String): Boolean =
-        activeBackendSession?.modelId == modelId && embeddedProcess?.isAlive == true
+    fun ownsRunningModel(modelId: String): Boolean {
+        val session = activeBackendSession ?: return false
+        if (session.modelId != modelId) return false
+        return when (session.connectionMode) {
+            LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS ->
+                embeddedProcess?.isAlive == true && pingHealthEndpoint(session.endpointPort)
+            LocalDreamConnectionMode.EXTERNAL_LOCAL_DREAM_HTTP ->
+                pingHealthEndpoint(session.endpointPort)
+        }
+    }
 
     /** True only while the native process owned by this synthesizer is still alive. */
     fun isEmbeddedProcessAlive(): Boolean = embeddedProcess?.isAlive == true
