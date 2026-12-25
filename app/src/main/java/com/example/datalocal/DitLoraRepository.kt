@@ -1132,6 +1132,21 @@ class DitLoraRepository(
         validateTensorDescriptors(header, file.length() - 8L - headerLength)
     }
 
+    private fun normalizeQwenNativeLoraStem(original: String): String {
+        // Previous MyAI builds could persist an already-native key with a
+        // duplicated terminal ".weight", e.g.:
+        // lora.model.diffusion_model.transformer_blocks.20.img_mlp.out.weight.weight.lora_down
+        // Normalize old native keys through the same mapper as fresh PEFT exports.
+        if (original == "weight" || original == "lora_down" || original == "lora_up") {
+            return original
+        }
+        return if (original.startsWith("lora_unet_")) {
+            normalizeQwenKohyaStem(original)
+        } else {
+            normalizeQwenPeftModule(original)
+        }
+    }
+
     internal fun validateSafetensorsLoraHeader(file: File) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
@@ -1237,7 +1252,15 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_down") -> {
-                    val name = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_down"))
+                    val rawStem = nativeKey.removeSuffix(".lora_down")
+                    val qwenModel = modelDir.name in setOf(
+                        "qwen_image_2_1", "qwen_image_2_1_turbo",
+                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+                    )
+                    val mappedStem = if (qwenModel) normalizeQwenNativeLoraStem(rawStem)
+                        else normalizeQwenKohyaStem(rawStem)
+                    val name = if (qwenModel && !mappedStem.endsWith(".weight"))
+                        "$mappedStem.weight" else mappedStem
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1246,7 +1269,15 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_up") -> {
-                    val name = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_up"))
+                    val rawStem = nativeKey.removeSuffix(".lora_up")
+                    val qwenModel = modelDir.name in setOf(
+                        "qwen_image_2_1", "qwen_image_2_1_turbo",
+                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+                    )
+                    val mappedStem = if (qwenModel) normalizeQwenNativeLoraStem(rawStem)
+                        else normalizeQwenKohyaStem(rawStem)
+                    val name = if (qwenModel && !mappedStem.endsWith(".weight"))
+                        "$mappedStem.weight" else mappedStem
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1353,14 +1384,15 @@ class DitLoraRepository(
             // Match the exact module with that one documented suffix variant;
             // never pair by order, substring, or another adapter file.
             val rawAlphaBase = storedBase.removePrefix("lora.")
+            val qwenModel = modelDir.name in setOf(
+                "qwen_image_2_1", "qwen_image_2_1_turbo",
+                "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+            )
             val baseWithoutPrefix = when {
+                qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
                 rawAlphaBase.startsWith("lora_unet_") ->
                     normalizeQwenKohyaStem(rawAlphaBase)
-                modelDir.name in setOf(
-                    "qwen_image_2_1", "qwen_image_2_1_turbo",
-                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                ) -> normalizeQwenPeftModule(rawAlphaBase)
-                else -> normalizeQwenKohyaStem(rawAlphaBase)
+                else -> rawAlphaBase
             }
             val candidates = listOf(
                 baseWithoutPrefix,

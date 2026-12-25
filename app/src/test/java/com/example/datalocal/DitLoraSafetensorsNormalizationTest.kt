@@ -44,7 +44,12 @@ class DitLoraSafetensorsNormalizationTest {
                 // Exercise the native lora.down/up + alpha hybrid layout too.
                 TensorSpec("$prefix.12.attn.to_k.lora.down.weight", intArrayOf(2, 4)),
                 TensorSpec("$prefix.12.attn.to_k.lora.up.weight", intArrayOf(3, 2)),
-                TensorSpec("$prefix.12.attn.to_k.weight.alpha", intArrayOf())
+                TensorSpec("$prefix.12.attn.to_k.weight.alpha", intArrayOf()),
+                // Legacy MyAI output from builds that appended .weight twice.
+                // The new build must repair this already-imported file in place.
+                TensorSpec("lora.model.diffusion_model.transformer_blocks.25.attn.to_q.weight.weight.lora_down", intArrayOf(2, 4)),
+                TensorSpec("lora.model.diffusion_model.transformer_blocks.25.attn.to_q.weight.weight.lora_up", intArrayOf(3, 2)),
+                TensorSpec("lora.model.diffusion_model.transformer_blocks.25.attn.to_q.weight.weight.alpha", intArrayOf())
             )
             val originalPayload = writeSafetensors(file, tensors)
 
@@ -61,12 +66,15 @@ class DitLoraSafetensorsNormalizationTest {
                 "lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.alpha",
                 "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.lora_down",
                 "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.lora_up",
-                "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.alpha"
+                "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.alpha",
+                "lora.model.diffusion_model.transformer_blocks.25.attn.to_q.weight.lora_down",
+                "lora.model.diffusion_model.transformer_blocks.25.attn.to_q.weight.lora_up",
+                "lora.model.diffusion_model.transformer_blocks.25.attn.to_q.weight.alpha"
             )
 
             assertEquals(expectedKeys, actualKeys)
             assertTrue(actualKeys.none { it.contains(".weight.weight.") })
-            assertEquals(9, actualKeys.size)
+            assertEquals(12, actualKeys.size)
             // Header rewriting must not alter or reorder the Safetensors payload.
             assertArrayEquals(originalPayload, normalizedPayload)
         } finally {
