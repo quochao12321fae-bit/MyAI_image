@@ -1068,6 +1068,32 @@ class DitLoraSharedStorageTest {
             assertTrue(dtypeError is java.io.IOException)
             assertTrue(dtypeError?.message.orEmpty().contains("dtype BF16"))
 
+            val wrongAlphaDtype = File(shared, DitLoraIdentity.OMNI_V02_BASE)
+            writeSyntheticChatRlabsPeftAdapter(
+                wrongAlphaDtype,
+                rank = 128,
+                dtype = "BF16",
+                alphaDtype = "I32"
+            )
+            val alphaDtypeError = runCatching {
+                repository.validateSafetensorsLoraHeader(wrongAlphaDtype)
+            }.exceptionOrNull()
+            assertTrue(alphaDtypeError is java.io.IOException)
+            assertTrue(alphaDtypeError?.message.orEmpty().contains("alpha"))
+
+            val wrongAlphaShape = File(shared, DitLoraIdentity.OMNI_V02_BASE)
+            writeSyntheticChatRlabsPeftAdapter(
+                wrongAlphaShape,
+                rank = 128,
+                dtype = "BF16",
+                alphaShape = listOf(2)
+            )
+            val alphaShapeError = runCatching {
+                repository.validateSafetensorsLoraHeader(wrongAlphaShape)
+            }.exceptionOrNull()
+            assertTrue(alphaShapeError is java.io.IOException)
+            assertTrue(alphaShapeError?.message.orEmpty().contains("scalar"))
+
             val missingTarget = File(shared, DitLoraIdentity.OMNI_V02_TURBO_4)
             writeSyntheticChatRlabsPeftAdapter(
                 missingTarget,
@@ -1090,6 +1116,7 @@ class DitLoraSharedStorageTest {
         rank: Int = 2,
         dtype: String = "F32",
         alphaDtype: String = "F32",
+        alphaShape: List<Int> = emptyList(),
         omitTarget: String? = null
     ) {
         // Exact published target set: 224 module pairs across 32 blocks.
@@ -1126,14 +1153,14 @@ class DitLoraSharedStorageTest {
                     .put("shape", JSONArray().put(4).put(rank))
                     .put("data_offsets", JSONArray().put(offset + factorBytes).put(offset + 2L * factorBytes)))
                 val alphaBytes = when (alphaDtype) {
-                    "F32" -> 4L
+                    "F32", "I32" -> 4L
                     "F16", "BF16" -> 2L
                     "F64" -> 8L
                     else -> error("Unsupported fixture alpha dtype: $alphaDtype")
                 }
                 header.put("$prefix.alpha", JSONObject()
                     .put("dtype", alphaDtype)
-                    .put("shape", JSONArray())
+                    .put("shape", JSONArray().apply { alphaShape.forEach { put(it) } })
                     .put("data_offsets", JSONArray().put(offset + 2L * factorBytes).put(offset + 2L * factorBytes + alphaBytes)))
                 offset += 2L * factorBytes + alphaBytes
             }
