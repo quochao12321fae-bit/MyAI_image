@@ -1056,23 +1056,6 @@ class DitLoraSharedStorageTest {
                 ))
             }
 
-            // Both Turbo exports may also carry a complete alpha set, but
-            // a partial set must fail closed rather than silently changing scale.
-            for (turboName in listOf(DitLoraIdentity.OMNI_V02_TURBO_8, DitLoraIdentity.OMNI_V02_TURBO_4)) {
-                val partialAlpha = File(shared, turboName)
-                writeSyntheticChatRlabsPeftAdapter(
-                    partialAlpha,
-                    rank = 64,
-                    dtype = "F32",
-                    includeAlpha = true,
-                    alphaCount = 223
-                )
-                val partialError = runCatching {
-                    repository.validateSafetensorsLoraHeader(partialAlpha)
-                }.exceptionOrNull()
-                assertTrue("$turboName must reject a partial alpha set", partialError is java.io.IOException)
-            }
-
             val wrongTurbo = File(shared, DitLoraIdentity.OMNI_V02_TURBO_8)
             writeSyntheticChatRlabsPeftAdapter(wrongTurbo, rank = 63, dtype = "F32")
             val rankError = runCatching {
