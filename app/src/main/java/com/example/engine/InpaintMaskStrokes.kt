@@ -4,6 +4,53 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+
+/**
+ * Converts touch coordinates from the clipped, zoomable viewport into the
+ * untransformed image coordinate system. graphicsLayer scales around its
+ * center by default, so the center pivot must be included in the inverse.
+ */
+object MaskViewportTransform {
+    fun screenToNormalized(
+        position: Offset,
+        size: Size,
+        scale: Float,
+        translation: Offset
+    ): NormalizedMaskPoint {
+        val width = size.width.coerceAtLeast(1f)
+        val height = size.height.coerceAtLeast(1f)
+        val safeScale = scale.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val localX = ((position.x - width / 2f - translation.x) / safeScale) + width / 2f
+        val localY = ((position.y - height / 2f - translation.y) / safeScale) + height / 2f
+        return NormalizedMaskPoint(
+            x = (localX / width).coerceIn(0f, 1f),
+            y = (localY / height).coerceIn(0f, 1f)
+        )
+    }
+
+    /** Keep the point under the two-finger centroid stable while zooming. */
+    fun zoomTranslation(
+        centroid: Offset,
+        pan: Offset,
+        size: Size,
+        currentTranslation: Offset,
+        zoomFactor: Float
+    ): Offset {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val relativeCentroid = centroid - center
+        val next = relativeCentroid -
+            (relativeCentroid - currentTranslation) * zoomFactor + pan
+        val maxX = size.width * (zoomFactor.coerceAtLeast(1f) - 1f) / 2f
+        val maxY = size.height * (zoomFactor.coerceAtLeast(1f) - 1f) / 2f
+        return if (zoomFactor <= 1.001f) Offset.Zero else Offset(
+            next.x.coerceIn(-maxX, maxX),
+            next.y.coerceIn(-maxY, maxY)
+        )
+    }
+}
+
 /** A point measured against the exact source-image bounds, not the screen crop. */
 data class NormalizedMaskPoint(
     val x: Float,
