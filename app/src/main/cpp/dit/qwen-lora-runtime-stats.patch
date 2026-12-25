@@ -24,8 +24,8 @@ diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
 +        return false;
 +    }
 +    const bool generated = sd::pipeline::generate_image(sd_ctx->sd, params, images_out, num_images_out);
-+    if (generated) {
-+        sd_ctx->sd->lora_stat();
-+    }
++    // A failed pipeline can still have executed denoiser graphs and applied adapters.
++    // Emit actual coverage before returning false so the caller can retain that evidence.
++    sd_ctx->sd->lora_stat();
 +    return generated;
  }

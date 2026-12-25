@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import org.json.JSONObject
 
 private val ANATOMY_LORA_FILE_NAMES = setOf(
     "genitalia-anatomy-2.1-v1.safetensors",
@@ -473,14 +474,31 @@ private val DIT_LORA_CATALOG = listOf(
 )
 
 @Composable
-fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, isRuntimeBusy: Boolean = false) {
+fun DitLoraManagerCard(
+    modelId: String,
+    modelName: String,
+    modelsRootDir: File,
+    isRuntimeBusy: Boolean = false,
+    modelDirectory: File? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repository = remember(modelId, modelsRootDir) {
+    val resolvedModelDir = remember(modelId, modelsRootDir, modelDirectory) {
+        modelDirectory ?: File(modelsRootDir, modelId)
+    }
+    val repository = remember(modelId, resolvedModelDir, modelsRootDir) {
         DitLoraRepository(
-            modelDir = File(modelsRootDir, modelId),
+            modelDir = resolvedModelDir,
             sharedLoraDir = File(modelsRootDir, "shared_dit_loras/adapters")
         )
+    }
+    var latestNativeReport by remember(modelId, resolvedModelDir) { mutableStateOf<JSONObject?>(null) }
+
+    suspend fun refreshNativeReport() {
+        latestNativeReport = withContext(Dispatchers.IO) {
+            val reportFile = File(resolvedModelDir, "myai_lora_runtime_report.json")
+            if (reportFile.isFile) runCatching { JSONObject(reportFile.readText()) }.getOrNull() else null
+        }
     }
     var adapters by remember(modelId) { mutableStateOf(emptyList<ManagedDitLora>()) }
     var useLoras by remember(modelId) { mutableStateOf(false) }
@@ -507,8 +525,13 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
         }
     }
 
+    LaunchedEffect(isRuntimeBusy) {
+        if (!isRuntimeBusy) refreshNativeReport()
+    }
+
     LaunchedEffect(repository, libraryRevision) {
         try {
+            refreshNativeReport()
             val loaded = withContext(Dispatchers.IO) {
                 val migrated = repository.activatePreviouslyInstalledAnatomyAdapters()
                 Triple(repository.list(), repository.isUseLoraEnabled(), migrated)
@@ -874,6 +897,74 @@ fun DitLoraManagerCard(modelId: String, modelName: String, modelsRootDir: File, 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            latestNativeReport?.let { report ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        val outcome = report.optString("outcome", "unknown")
+                        Text(
+                            "Báo cáo tensor gần nhất · ${if (outcome == "success") "Inference hoàn tất" else "Inference thất bại"}",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Model: ${report.optString("model_id")} · ${report.optString("mode")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (outcome == "failed") {
+                            Text(
+                                "Giai đoạn: ${report.optString("failure_stage", "không rõ")}\nLỗi: ${report.optString("error", "không có thông tin")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        val rows = report.optJSONArray("adapters")
+                        if (rows != null) {
+                            for (index in 0 until rows.length()) {
+                                val row = rows.optJSONObject(index) ?: continue
+                                val applied = if (row.isNull("applied")) "?" else row.optInt("applied").toString()
+                                val compatible = if (row.isNull("compatible")) "?" else row.optInt("compatible").toString()
+                                val skipped = if (row.isNull("skipped")) "?" else row.optInt("skipped").toString()
+                                val unmatched = if (row.isNull("unmatched")) "?" else row.optInt("unmatched").toString()
+                                val percent = if (row.isNull("application_percent")) "?" else "${row.optInt("application_percent")}%"
+                                Text(
+                                    "${row.optString("file")} · ${row.optString("native_status")}",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Text(
+                                    "Đã áp dụng: $applied/$compatible ($percent) · Shape bị bỏ qua: $skipped · Không khớp: $unmatched",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                val examples = row.optJSONArray("unmatched_examples")
+                                if (examples != null && examples.length() > 0) {
+                                    Text(
+                                        "Ví dụ tên tensor không khớp: " +
+                                            (0 until minOf(3, examples.length())).joinToString(" | ") { examples.optString(it) },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                if (row.isNull("applied")) {
+                                    Text("Chưa có bộ đếm native cho adapter này; trạng thái áp dụng chưa xác định.", style = MaterialTheme.typography.labelSmall)
+                                } else if (row.optBoolean("fully_applied")) {
+                                    Text("Toàn bộ tensor tương thích đã được áp dụng; hiệu quả hình ảnh vẫn cần A/B test.", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Text(
+                            "Bộ đếm xác nhận tensor được ghép trong native graph, không xác nhận chất lượng hoặc tác động thị giác.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             status?.let { message ->

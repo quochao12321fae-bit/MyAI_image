@@ -313,7 +313,8 @@ fun SettingsScreen(
                         modelId = selectedDitModel.id,
                         modelName = selectedDitModel.displayName,
                         modelsRootDir = viewModel.downloadManager.modelsRootDir,
-                        isRuntimeBusy = isGenerating || switchingModelId != null
+                        isRuntimeBusy = isGenerating || switchingModelId != null,
+                        modelDirectory = viewModel.downloadManager.getModelDir(selectedDitModel.id)
                     )
                 }
             }

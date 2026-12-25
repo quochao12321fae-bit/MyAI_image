@@ -47,6 +47,7 @@ class NativeLoraTensorDiagnosticsTest {
             assertEquals(384, pussy?.compatibleTensorCount)
             assertEquals(64, pussy?.unmatchedTensorCount)
             assertEquals("partially_applied", pussy?.status)
+            assertEquals(83, pussy?.applicationPercent)
             assertEquals(
                 listOf("img_mlp.gate_up.weight.lora_up"),
                 pussy?.unmatchedTensorNames

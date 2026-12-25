@@ -201,6 +201,10 @@ internal data class NativeLoraTensorStats(
             fullyApplied -> "all_compatible_tensors_applied"
             else -> "partially_applied"
         }
+
+    val applicationPercent: Int
+        get() = if (compatibleTensorCount <= 0) 0
+        else ((appliedTensorCount * 100L) / compatibleTensorCount).toInt().coerceIn(0, 100)
 }
 
 /**
@@ -279,6 +283,86 @@ internal fun parseNativeLoraTensorStats(
         unmatchedTensorNames = unmatchedNames,
         unmatchedTensorKeyCount = unmatchedKeyCount
     )
+}
+
+/**
+ * Persists native LoRA evidence from exactly one inference. A handoff/import is
+ * never promoted to "applied"; missing native counters remain explicitly unknown.
+ */
+private fun persistNativeLoraRuntimeReport(
+    modelDir: File,
+    modelId: String,
+    backendType: String,
+    mode: String,
+    outcome: String,
+    failureStage: String?,
+    errorMessage: String?,
+    masterEnabled: Boolean,
+    adapters: List<ManagedDitLora>,
+    reports: Map<String, NativeLoraTensorStats?>
+) {
+    if (adapters.isEmpty()) return
+    val report = JSONObject().apply {
+        put("schema_version", 1)
+        put("timestamp_ms", System.currentTimeMillis())
+        put("model_id", modelId)
+        put("backend_type", backendType)
+        put("mode", mode)
+        put("outcome", outcome)
+        put("failure_stage", failureStage ?: JSONObject.NULL)
+        put("error", errorMessage ?: JSONObject.NULL)
+        put("lora_master_enabled", masterEnabled)
+        put("adapters", org.json.JSONArray().apply {
+            adapters.forEach { adapter ->
+                val stats = reports[adapter.fileName]
+                put(JSONObject().apply {
+                    put("file", adapter.fileName)
+                    put("strength", adapter.strength.toDouble())
+                    put("sent_to_backend", true)
+                    put("native_status", stats?.status ?: "not_reported")
+                    put("applied", stats?.appliedTensorCount ?: JSONObject.NULL)
+                    put("compatible", stats?.compatibleTensorCount ?: JSONObject.NULL)
+                    put("skipped", stats?.skippedTensorCount ?: JSONObject.NULL)
+                    put("unmatched", stats?.unmatchedTensorCount ?: JSONObject.NULL)
+                    put("total", stats?.totalTensorCount ?: JSONObject.NULL)
+                    put("application_percent", stats?.applicationPercent ?: JSONObject.NULL)
+                    put("unmatched_examples", org.json.JSONArray().apply {
+                        stats?.unmatchedTensorNames?.forEach { put(it) }
+                    })
+                    put("fully_applied", stats?.fullyApplied ?: JSONObject.NULL)
+                    put("visually_verified", false)
+                })
+            }
+        })
+    }
+    val destination = File(modelDir, "myai_lora_runtime_report.json")
+    val temporary = File(modelDir, "myai_lora_runtime_report.json.part")
+    val backup = File(modelDir, "myai_lora_runtime_report.json.backup")
+    runCatching {
+        if (!modelDir.exists() && !modelDir.mkdirs()) {
+            throw java.io.IOException("Không tạo được thư mục lưu báo cáo LoRA.")
+        }
+        FileOutputStream(temporary).use { output ->
+            output.write(report.toString(2).toByteArray(Charsets.UTF_8))
+            output.flush()
+            output.fd.sync()
+        }
+        if (backup.exists() && !backup.delete()) {
+            throw java.io.IOException("Không dọn được bản sao báo cáo LoRA cũ.")
+        }
+        val hadPrevious = destination.exists()
+        if (hadPrevious && !destination.renameTo(backup)) {
+            throw java.io.IOException("Không tạo được bản sao an toàn của báo cáo LoRA cũ.")
+        }
+        if (!temporary.renameTo(destination)) {
+            if (hadPrevious && backup.exists()) backup.renameTo(destination)
+            throw java.io.IOException("Không công bố được báo cáo LoRA mới.")
+        }
+        if (backup.exists()) backup.delete()
+    }.onFailure {
+        temporary.delete()
+        EngineDiagnosticLogger.warn("DitLoRA", "Không lưu được báo cáo tensor LoRA: ${it.message}")
+    }
 }
 
 enum class LocalDreamConnectionMode(val label: String) {
@@ -1459,6 +1543,18 @@ class LocalDreamImageSynthesizer(
             val nativeLoraReports = loraSnapshot.associate { lora ->
                 lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
             }
+            persistNativeLoraRuntimeReport(
+                modelDir = session.modelDir,
+                modelId = request.model.id,
+                backendType = session.backendTypeFlag,
+                mode = if (editRequest == null) "text_to_image" else editRequest.editMode.name.lowercase(),
+                outcome = "success",
+                failureStage = null,
+                errorMessage = null,
+                masterEnabled = loraMasterEnabled,
+                adapters = loraSnapshot,
+                reports = nativeLoraReports
+            )
 
             // Private, local inference receipt. Tensor counters prove native matches only;
             // they do not certify semantic correctness or the visual effect of the LoRA.
@@ -1604,6 +1700,21 @@ class LocalDreamImageSynthesizer(
                     val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
                     val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
                         .ifBlank { "no native LoRA tensor evidence" }
+                    val failureReports = loraSnapshot.associate { lora ->
+                        lora.fileName to parseNativeLoraTensorStats(evidence, lora.fileName)
+                    }
+                    persistNativeLoraRuntimeReport(
+                        modelDir = session.modelDir,
+                        modelId = request.model.id,
+                        backendType = session.backendTypeFlag,
+                        mode = if (editRequest == null) "text_to_image" else editRequest.editMode.name.lowercase(),
+                        outcome = "failed",
+                        failureStage = generationStage,
+                        errorMessage = error.message ?: error.javaClass.simpleName,
+                        masterEnabled = loraMasterEnabled,
+                        adapters = loraSnapshot,
+                        reports = failureReports
+                    )
                     EngineDiagnosticLogger.error(
                         "DitLoRA",
                         "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
