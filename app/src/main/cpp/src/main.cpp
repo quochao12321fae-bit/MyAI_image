@@ -584,9 +584,19 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
             } catch (const std::exception &e) {
               nlohmann::json err = {{"type", "error"}, {"message", e.what()}};
               std::string ev = "event: error\ndata: " + err.dump() + "\n\n";
-              sink.write(ev.c_str(), ev.size());
+              // Complete the chunked response cleanly after sending the SSE error.
+              // Returning false makes cpp-httplib abort write_content_chunked before
+              // it emits the terminating zero-length chunk, which the Android client
+              // then reports as EOF while parsing the next chunk size.
+              const bool error_sent = sink.is_writable() &&
+                                      sink.write(ev.c_str(), ev.size());
               sink.done();
-              return false;
+              std::cerr << "Generate stream failed: " << e.what()
+                        << "; error_event_sent=" << error_sent << std::endl;
+              // sink.done() marks the provider as finished. Return true so
+              // cpp-httplib exits its provider loop normally and writes the
+              // final HTTP chunk terminator.
+              return true;
             }
           });
     } catch (const nlohmann::json::parse_error &e) {
