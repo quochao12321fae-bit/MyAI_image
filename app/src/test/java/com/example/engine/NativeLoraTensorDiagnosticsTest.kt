@@ -19,9 +19,9 @@ class NativeLoraTensorDiagnosticsTest {
         EngineDiagnosticLogger.clear()
         try {
             val fileName = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
-            val longNativeLine = "(448 / 448) LoRA tensors have been applied, " +
-                "native_diagnostic_context=" + "x".repeat(520) +
-                ", lora_file_path = /models/shared_dit_loras/adapters/$fileName"
+            val longNativeLine = "[native diagnostic prefix] " + "x".repeat(520) +
+                " (448 / 448) LoRA tensors have been applied, " +
+                "lora_file_path = /models/shared_dit_loras/adapters/$fileName"
 
             // The old stdout bridge used line.take(400), which cut off lora_file_path.
             assertNull(
