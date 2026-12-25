@@ -6,10 +6,12 @@ on:
       - myai-next-localdream
       - feature/qwen21-turbo-lora-validation
       - feature/qwen21-uncensored-models
+      - feature/nomos8kdat-upscaler
   pull_request:
     branches:
       - myai-next-localdream
       - feature/qwen21-uncensored-models
+      - feature/nomos8kdat-upscaler
   workflow_dispatch:
 
 permissions:
