@@ -391,12 +391,27 @@ class PipelineDit : public Pipeline {
     const bool native_edit =
         isNativeEditModel() && (!req.reference_images.empty() || req.img2img);
     const bool hasOmniTurbo = hasAnyOmniTurbo;
-    // Omni Turbo must follow the clean-reference workflow: do not also seed a
-    // partially denoised init latent just because the generic UI strength is 0.65.
+    // Stock Qwen Image 2.1 Turbo has no model-native inpaint conditioning in
+    // the pinned upstream pipeline: its mask is enforced by MyAI's strict
+    // output compositor. Use the complete 8-step clean-reference schedule so
+    // the candidate edit is not weakened by the generic 0.65 img2img strength;
+    // the compositor still copies every unmasked source pixel exactly.
+    const bool fullScheduleForMaskedQwenTurbo =
+        qwen_turbo_ && req.img2img && req.has_mask;
+    // Omni Turbo clean-reference editing also ignores the generic UI strength.
+    const bool fullScheduleForOmniTurbo =
+        hasOmniTurbo && req.img2img && !req.has_mask;
     const float effective_denoise_strength =
-        hasOmniTurbo && req.img2img && !req.has_mask ? 1.0f : req.denoise_strength;
-    if (hasOmniTurbo && req.img2img && effective_denoise_strength != req.denoise_strength) {
-      QNN_INFO("Omni v0.2 Turbo I2I: clean-reference mode; full 4/8-step schedule retained (UI edit strength ignored).");
+        (fullScheduleForMaskedQwenTurbo || fullScheduleForOmniTurbo)
+            ? 1.0f
+            : req.denoise_strength;
+    if (fullScheduleForMaskedQwenTurbo) {
+      QNN_INFO("[MyAI-Inpaint] stock Qwen Turbo mask edit: denoise_strength %.3f -> 1.0; " 
+               "full 8-step candidate generation; strict white-mask composite preserves unmasked pixels.",
+               req.denoise_strength);
+    }
+    if (fullScheduleForOmniTurbo) {
+      QNN_INFO("Omni Turbo I2I: clean-reference mode; full 4/8-step schedule retained (UI edit strength ignored).");
     }
     const bool edit_from_base =
         native_edit && req.img2img &&
@@ -563,6 +578,19 @@ class PipelineDit : public Pipeline {
       params.mask_image = mask_gray.data();
       params.mask_width = req.width;
       params.mask_height = req.height;
+      const auto minmax = std::minmax_element(mask_gray.begin(), mask_gray.end());
+      const size_t editablePixels = static_cast<size_t>(std::count_if(
+          mask_gray.begin(), mask_gray.end(), [](uint8_t value) { return value >= 128; }));
+      QNN_INFO("[MyAI-Inpaint] model=%s; init=%dx%d; mask=%dx%d; mask_min=%u; mask_max=%u; " 
+               "editable_pixels=%zu/%zu; denoise=%.3f; native_mask_forwarded=1",
+               model_dir_name_.c_str(), params.init_width, params.init_height,
+               params.mask_width, params.mask_height,
+               static_cast<unsigned>(*minmax.first),
+               static_cast<unsigned>(*minmax.second),
+               editablePixels, mask_gray.size(), effective_denoise_strength);
+    } else if (req.has_mask) {
+      QNN_WARN("[MyAI-Inpaint] request has_mask=1 but converted mask buffer is empty; " 
+               "mask will not be forwarded.");
     }
     if (!reference_ptrs.empty()) {
       params.reference_images_rgb = reference_ptrs.data();
