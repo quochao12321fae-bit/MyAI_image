@@ -174,37 +174,43 @@ object EngineDiagnosticLogger {
  */
 internal data class NativeLoraTensorStats(
     val appliedTensorCount: Int,
+    // Raw denominator printed by stable-diffusion.cpp. For Omni v0.2 this
+    // includes 224 scalar .alpha metadata tensors that configure the adapter
+    // but are not graph weight factors and therefore are not counted as applied.
     val compatibleTensorCount: Int,
     val skippedTensorCount: Int,
     val totalTensorCount: Int,
     val unmatchedTensorNames: List<String> = emptyList(),
-    val unmatchedTensorKeyCount: Int = 0
+    val unmatchedTensorKeyCount: Int = 0,
+    // Number of actual runtime weight-factor tensors expected to attach to the graph.
+    // Normally equals compatibleTensorCount; curated Omni v0.2 expects 448
+    // (224 lora_down + 224 lora_up), regardless of its 672-entry file header.
+    val runtimeExpectedTensorCount: Int = compatibleTensorCount
 ) {
-    // Prefer the native unmatched-key counter when present. The applied/compatible
-    // counters alone can report a false full pass if source keys were not mapped.
     val unmatchedTensorCount: Int
         get() = maxOf(
-            (compatibleTensorCount - appliedTensorCount).coerceAtLeast(0),
+            (runtimeExpectedTensorCount - appliedTensorCount).coerceAtLeast(0),
             unmatchedTensorKeyCount
         )
     val hasAnyAppliedTensor: Boolean
         get() = appliedTensorCount > 0
     val fullyApplied: Boolean
         get() = appliedTensorCount > 0 &&
-            appliedTensorCount == compatibleTensorCount &&
+            appliedTensorCount == runtimeExpectedTensorCount &&
+            compatibleTensorCount >= runtimeExpectedTensorCount &&
             skippedTensorCount == 0 &&
             unmatchedTensorCount == 0 &&
             unmatchedTensorNames.isEmpty()
     val status: String
         get() = when {
             appliedTensorCount <= 0 -> "no_tensors_applied"
-            fullyApplied -> "all_compatible_tensors_applied"
+            fullyApplied -> "all_runtime_weight_tensors_applied"
             else -> "partially_applied"
         }
 
     val applicationPercent: Int
-        get() = if (compatibleTensorCount <= 0) 0
-        else ((appliedTensorCount * 100L) / compatibleTensorCount).toInt().coerceIn(0, 100)
+        get() = if (runtimeExpectedTensorCount <= 0) 0
+        else ((appliedTensorCount * 100L) / runtimeExpectedTensorCount).toInt().coerceIn(0, 100)
 }
 
 /**
@@ -294,13 +300,24 @@ internal fun parseNativeLoraTensorStats(
     val applied = matchingStats(appliedPattern) ?: return null
     val skipped = matchingStats(skippedPattern)
     val (unmatchedKeyCount, unmatchedNames) = matchingUnmatched()
+    val identity = DitLoraIdentity.canonicalFileName(fileName)
+    // ChatR Labs Omni v0.2 files contain 224 lora_down + 224 lora_up
+    // factors. Main and Turbo 8-step also contain 224 scalar alpha metadata
+    // entries, which explain the native 448/672 counter without indicating
+    // missing graph weights. Turbo 4-step commonly has no alpha entries (448/448).
+    val runtimeExpected = if (identity in setOf(
+            DitLoraIdentity.OMNI_V02_BASE,
+            DitLoraIdentity.OMNI_V02_TURBO_8,
+            DitLoraIdentity.OMNI_V02_TURBO_4
+        )) 448 else applied.second
     return NativeLoraTensorStats(
         appliedTensorCount = applied.first,
         compatibleTensorCount = applied.second,
         skippedTensorCount = skipped?.first ?: 0,
         totalTensorCount = skipped?.second ?: applied.second,
         unmatchedTensorNames = unmatchedNames,
-        unmatchedTensorKeyCount = unmatchedKeyCount
+        unmatchedTensorKeyCount = unmatchedKeyCount,
+        runtimeExpectedTensorCount = runtimeExpected
     )
 }
 
@@ -341,6 +358,7 @@ private fun persistNativeLoraRuntimeReport(
                     put("native_status", stats?.status ?: "not_reported")
                     put("applied", stats?.appliedTensorCount ?: JSONObject.NULL)
                     put("compatible", stats?.compatibleTensorCount ?: JSONObject.NULL)
+                    put("runtime_expected", stats?.runtimeExpectedTensorCount ?: JSONObject.NULL)
                     put("skipped", stats?.skippedTensorCount ?: JSONObject.NULL)
                     put("unmatched", stats?.unmatchedTensorCount ?: JSONObject.NULL)
                     put("total", stats?.totalTensorCount ?: JSONObject.NULL)
