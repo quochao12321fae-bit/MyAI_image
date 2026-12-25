@@ -612,7 +612,8 @@ class PipelineDit : public Pipeline {
         static_cast<int>(reference_ptrs.size()) +
         (params.init_image_rgb != nullptr ? 1 : 0);
     Callbacks callbacks{&req, &progress_callback, nullptr, {}, 0, 0, 0, false,
-                        native_edit && params.init_image_rgb == nullptr,
+                        fullScheduleForMaskedQwenTurbo ||
+                            (native_edit && params.init_image_rgb == nullptr),
                         pre_sample_steps};
     const auto start = std::chrono::high_resolution_clock::now();
 
