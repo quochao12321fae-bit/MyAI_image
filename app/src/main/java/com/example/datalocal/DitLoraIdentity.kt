@@ -37,7 +37,10 @@ internal object DitLoraIdentity {
         F23G_FILE,
         "nsfw_qwen_lora.safetensors",
         "nsfw qwen lora.safetensors",
-        "nsfw-qwen-lora.safetensors"
+        "nsfw-qwen-lora.safetensors",
+        // Raw Hugging Face URL path (%20) was sanitized by the importer into _20.
+        "nsfw_20qwen_20lora.safetensors",
+        "nsfw%20qwen%20lora.safetensors"
     )
 
     /**
