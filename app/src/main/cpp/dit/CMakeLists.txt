@@ -16,14 +16,14 @@ set(SDCPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../3rdparty/stable-diffusion.cpp")
 # that already reverse-applies is left alone, so reconfiguring is idempotent.
 function(apply_local_patch patch_file work_dir)
     execute_process(
-        COMMAND git apply --recount --reverse --check "${patch_file}"
+        COMMAND git apply --reverse --check "${patch_file}"
         WORKING_DIRECTORY "${work_dir}"
         RESULT_VARIABLE already_applied
         OUTPUT_QUIET ERROR_QUIET
     )
     if(NOT already_applied EQUAL 0)
         execute_process(
-            COMMAND git apply --recount "${patch_file}"
+            COMMAND git apply "${patch_file}"
             WORKING_DIRECTORY "${work_dir}"
             RESULT_VARIABLE patch_result
             ERROR_VARIABLE patch_error
