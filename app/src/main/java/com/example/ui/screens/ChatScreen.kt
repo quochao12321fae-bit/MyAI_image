@@ -2174,7 +2174,7 @@ private fun ReferenceAttachmentsStrip(
                     onClick = onDoneEditing,
                     colors = myAiPrimaryButtonColors(),
                     modifier = Modifier.fillMaxWidth().testTag("reference_edit_done_button")
-                ) { Text("Xong") }
+                ) { Text("Xác nhận và tiếp tục") }
             }
     }
 }
