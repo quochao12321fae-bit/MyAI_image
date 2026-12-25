@@ -1245,11 +1245,20 @@ class LocalDreamImageSynthesizer(
                     } catch (e: java.io.EOFException) {
                         val processAlive = embeddedProcess?.isAlive
                         val exitCode = embeddedProcessExitCode()
+                        val activeLoras = loraSnapshot.joinToString { it.fileName + "@" + it.strength }
+                            .ifBlank { "none" }
+                        val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
+                            .asReversed()
+                            .filter { it.tag == "sd_core" }
+                            .takeLast(10)
+                            .joinToString(" || ") { it.message.replace('\\n', ' ').take(180) }
+                            .ifBlank { "no sd_core lines captured for this process" }
                         val detail = "HTTP chunked/SSE stream ended unexpectedly while reading a line; " +
                             "http=${httpStatus}; model=${request.model.id}; stage=${generationStage}; " +
                             "last_event=${lastSseEvent}; lines=${sseLinesRead}; data_events=${sseDataEventsRead}; " +
                             "last_line_elapsed_ms=${sseLastLineElapsedMs}; " +
-                            "native_process_alive=${processAlive}; native_exit_code=${exitCode ?: "unknown"}"
+                            "native_process_alive=${processAlive}; native_exit_code=${exitCode ?: "unknown"}; " +
+                            "active_loras=${activeLoras}; native_tail=${nativeTail}"
                         EngineDiagnosticLogger.error("LocalDreamTransport", detail)
                         throw java.io.EOFException(detail).also { it.initCause(e) }
                     } ?: break
