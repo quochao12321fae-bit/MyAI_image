@@ -1517,10 +1517,11 @@ class DitLoraRepository(
 
         // ChatR Labs Turbo 4-step was previously accepted and applied with
         // 224 down/up pairs but no per-module alpha tensors (448 tensors total).
-        // Keep that real export usable: the native LoRA loader supplies its
-        // normal default scaling when alpha is absent. Alpha remains mandatory
-        // for Main and Turbo 8-step; Turbo 4-step may contain either all 224
-        // alpha tensors or none, never a partial alpha set.
+        // Keep that real export usable without fabricating alpha metadata.
+        // Preserve the 224 down/up pairs exactly as provided; the native runtime
+        // receives the same factor tensors that were previously observed to affect
+        // generation. Alpha remains mandatory for Main and Turbo 8-step; Turbo
+        // 4-step may contain either all 224 alpha tensors or none, never a partial set.
         val alphaOptional = identity == DitLoraIdentity.OMNI_V02_TURBO_4
         val allowedKeys = if (alphaOptional) {
             listOf(factorKeys, factorKeys + alphaKeys)
