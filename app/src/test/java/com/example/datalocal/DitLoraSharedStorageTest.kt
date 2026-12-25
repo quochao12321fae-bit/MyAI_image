@@ -202,6 +202,36 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
+    fun `PEFT module stems already ending in weight do not gain a second weight suffix`() {
+        val root = createTempDir(prefix = "myai-peft-weight-suffix-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "peft-weight-suffix.safetensors")
+            writeMinimalPeftAdapter(
+                file,
+                prefix = "base_model.model.transformer.transformer_blocks.0.attn.to_k.weight"
+            )
+            val repository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+            repository.save(repository.list().map { it.copy(enabled = true, strength = 1.0f) })
+            repository.setUseLoraEnabled(true)
+            assertEquals(1, repository.loadActive().size)
+            val keys = readSafetensorsKeys(file)
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_down"
+            ))
+            assertTrue(keys.contains(
+                "lora.model.diffusion_model.transformer_blocks.0.attn.to_k.weight.lora_up"
+            ))
+            assertFalse(keys.any { it.contains(".weight.weight.") })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `ChatR Labs native alpha keys do not gain a duplicate weight suffix`() {
         val root = createTempDir(prefix = "myai-omni-alpha-suffix-")
         try {
