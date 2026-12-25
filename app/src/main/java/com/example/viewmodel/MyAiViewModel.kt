@@ -1305,19 +1305,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val referencesSupported = cfg.referenceAttachments.isEmpty() ||
             (model.capabilities.contains(cfg.editMode) &&
                 cfg.referenceAttachments.size <= model.parameterSpec.maxReferenceImages)
-        if (cfg.editMode == ModelTaskCapability.INPAINT_MASK) {
-            val source = cfg.referenceAttachments.singleOrNull()
-            if (source == null) {
-                _statusBannerMessage.value = "Inpaint Mask cần đúng một ảnh gốc. Hãy đính kèm một ảnh trước khi tạo."
-                return false
-            }
-            if (source.width != requestedWidth || source.height != requestedHeight) {
-                _statusBannerMessage.value =
-                    "Inpaint bảo toàn pixel yêu cầu kích thước đầu ra trùng ảnh gốc " +
-                    source.width + "×" + source.height + "px; cấu hình hiện tại là " +
-                    requestedWidth + "×" + requestedHeight + "px. Hãy đặt đúng kích thước ảnh gốc trước khi chạy."
-                return false
-            }
+        if (cfg.editMode == ModelTaskCapability.INPAINT_MASK &&
+            cfg.referenceAttachments.singleOrNull() == null
+        ) {
+            _statusBannerMessage.value = "Inpaint Mask cần đúng một ảnh gốc. Hãy đính kèm một ảnh trước khi tạo."
+            return false
         }
         val requestedWebQuery = intake.webSearchQuery
             ?: if (appSettings.value.autoResearchForImages) original.take(160) else null
