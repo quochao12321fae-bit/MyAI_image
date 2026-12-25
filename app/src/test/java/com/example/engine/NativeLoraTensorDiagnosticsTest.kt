@@ -15,6 +15,33 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class NativeLoraTensorDiagnosticsTest {
     @Test
+    fun `native report parser receives trailing adapter path beyond legacy 400 character limit`() {
+        EngineDiagnosticLogger.clear()
+        try {
+            val fileName = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
+            val longNativeLine = "(448 / 448) LoRA tensors have been applied, " +
+                "native_diagnostic_context=" + "x".repeat(520) +
+                ", lora_file_path = /models/shared_dit_loras/adapters/$fileName"
+
+            // The old stdout bridge used line.take(400), which cut off lora_file_path.
+            assertNull(
+                parseNativeLoraTensorStats(
+                    listOf(DiagnosticLogEntry(level = "INFO", tag = "sd_core", message = longNativeLine.take(400))),
+                    fileName
+                )
+            )
+
+            EngineDiagnosticLogger.info("sd_core", longNativeLine)
+            val retained = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(0L)
+            val stats = parseNativeLoraTensorStats(retained, fileName)
+            assertEquals(448, stats?.appliedTensorCount)
+            assertEquals(448, stats?.compatibleTensorCount)
+            assertTrue(stats?.fullyApplied == true)
+        } finally {
+            EngineDiagnosticLogger.clear()
+        }
+    }
+    @Test
     fun `generic LoRA needs positive runtime application evidence`() {
         val applied = NativeLoraTensorStats(2, 4, 0, 4)
         val none = NativeLoraTensorStats(0, 4, 0, 4)
