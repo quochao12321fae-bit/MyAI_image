@@ -1515,14 +1515,17 @@ class DitLoraRepository(
             if (key != "__metadata__") actualKeys += key
         }
 
-        // ChatR Labs Turbo 4-step was previously accepted and applied with
-        // 224 down/up pairs but no per-module alpha tensors (448 tensors total).
-        // Keep that real export usable without fabricating alpha metadata.
-        // Preserve the 224 down/up pairs exactly as provided; the native runtime
-        // receives the same factor tensors that were previously observed to affect
-        // generation. Alpha remains mandatory for Main and Turbo 8-step; Turbo
-        // 4-step may contain either all 224 alpha tensors or none, never a partial set.
-        val alphaOptional = identity == DitLoraIdentity.OMNI_V02_TURBO_4
+        // The published Turbo 4-step adapter is a 448-entry PEFT export:
+        // 224 down/up factor pairs and no per-module alpha metadata. The 8-step
+        // Turbo export follows the same distilled adapter layout and the device
+        // report confirms the same 448 factor keys with alpha absent. Do not
+        // fabricate alpha tensors: upstream stable-diffusion.cpp defaults the
+        // LoRA scale to 1.0 when neither .scale nor .alpha exists, equivalent
+        // to alpha=rank. Main Omni v0.2 remains a 672-entry export with alpha.
+        // Turbo adapters may contain either all 224 alpha scalars or none;
+        // a partially present alpha set remains malformed and is rejected.
+        val alphaOptional = identity == DitLoraIdentity.OMNI_V02_TURBO_4 ||
+            identity == DitLoraIdentity.OMNI_V02_TURBO_8
         val allowedKeys = if (alphaOptional) {
             listOf(factorKeys, factorKeys + alphaKeys)
         } else {
