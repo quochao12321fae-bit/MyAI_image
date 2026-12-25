@@ -1874,7 +1874,8 @@ class LocalDreamImageSynthesizer(
                 val detail = "Ảnh đã được lưu và xác thực tại ${committed.imageFile.absolutePath}; " +
                     "bỏ qua lỗi hậu xử lý ở bước '$generationStage': ${error.message ?: error.javaClass.simpleName}. " +
                     "Giữ kết quả ảnh đã tạo."
-                EngineDiagnosticLogger.warn("LocalDreamHTTP", detail)
+                // Logging is best-effort too; it must never override the image return.
+                runCatching { EngineDiagnosticLogger.warn("LocalDreamHTTP", detail) }
                 hasPassedGenerationSmokeTest = true
                 committed.copy(
                     durationMs = (SystemClock.elapsedRealtime() - startWallClockMs).coerceAtLeast(1L),
