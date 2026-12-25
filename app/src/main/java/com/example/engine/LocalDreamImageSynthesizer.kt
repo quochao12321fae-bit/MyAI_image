@@ -638,7 +638,10 @@ class LocalDreamImageSynthesizer(
                                         nativeTail.add(line.take(400))
                                         if (nativeTail.size > 35) nativeTail.removeAt(0)
                                     }
-                                    EngineDiagnosticLogger.info("sd_core", line.take(400))
+                                    // Preserve the complete native line for tensor parsing. Truncating at 400
+                                    // chars removes the trailing lora_file_path and makes a real
+                                    // applied-count report appear as UNKNOWN in the UI.
+                                    EngineDiagnosticLogger.info("sd_core", line.take(12000))
                                 }
                             }
                         }
