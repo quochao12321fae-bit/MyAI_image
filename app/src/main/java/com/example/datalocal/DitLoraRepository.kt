@@ -1456,13 +1456,16 @@ class DitLoraRepository(
     }
 
     /**
-     * Current ChatR Labs Omni v0.2 exports define exactly 224 Qwen targets in
-     * 32 blocks (7 target modules each). Each target has lora_down, lora_up and
-     * one scalar alpha tensor: 672 tensors total. Main factors are rank-128 BF16;
-     * both distilled Turbo factor pairs are rank-64 FP32. Alpha is retained as
-     * native per-module metadata and validated independently as a scalar.
-     * This validation is filename-scoped to the three curated releases and does
-     * not restrict user-imported adapters generally.
+     * ChatR Labs Omni v0.2 targets exactly 224 Qwen modules in 32 blocks
+     * (7 targets per block). Main contains 448 rank-128 BF16 factor tensors plus
+     * 224 scalar alpha metadata tensors (672 total). The official 8-step and
+     * 4-step Turbo exports each contain 448 rank-64 FP32 PEFT factors only.
+     * Their training metadata declares rank/alpha 64/64 and the published
+     * export folds alpha/rank into lora_B, so no standalone alpha tensors are
+     * missing: native must apply the stored factors at multiplier 1.0 and must
+     * not synthesize or apply a second alpha scale. A complete explicit alpha
+     * set is still accepted for alternate exports; partial sets are rejected.
+     * This validation is filename-scoped to the three curated releases.
      */
     private fun validateChatRlabsOmniV02Layout(fileName: String, header: JSONObject) {
         val identity = DitLoraIdentity.canonicalFileName(fileName)
@@ -1515,15 +1518,14 @@ class DitLoraRepository(
             if (key != "__metadata__") actualKeys += key
         }
 
-        // The published Turbo 4-step adapter is a 448-entry PEFT export:
-        // 224 down/up factor pairs and no per-module alpha metadata. The 8-step
-        // Turbo export follows the same distilled adapter layout and the device
-        // report confirms the same 448 factor keys with alpha absent. Do not
-        // fabricate alpha tensors: upstream stable-diffusion.cpp defaults the
-        // LoRA scale to 1.0 when neither .scale nor .alpha exists, equivalent
-        // to alpha=rank. Main Omni v0.2 remains a 672-entry export with alpha.
-        // Turbo adapters may contain either all 224 alpha scalars or none;
-        // a partially present alpha set remains malformed and is rejected.
+        // Official Turbo 4/8 exports each publish 448 PEFT factors, not 672
+        // entries. ChatR Labs records rank/alpha=64/64 and folds alpha/rank
+        // (1.0) into lora_B during export. Therefore the absent 224 alpha keys
+        // are intentional, not lost tensors. The native adapter must use the
+        // already-scaled factors with its default multiplier 1.0; do not invent
+        // alpha entries or multiply by alpha/rank a second time. Accept a full
+        // explicit alpha set only for alternate exports; reject partial sets.
+        // Omni Main is different: its 224 alpha scalars are retained (672 total).
         val alphaOptional = identity == DitLoraIdentity.OMNI_V02_TURBO_4 ||
             identity == DitLoraIdentity.OMNI_V02_TURBO_8
         val allowedKeys = if (alphaOptional) {
