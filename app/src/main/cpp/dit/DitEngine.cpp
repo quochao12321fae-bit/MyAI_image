@@ -101,7 +101,7 @@ void forward_log(enum sd_log_level_t level, const char *text, void *) {
     // Preserve the native error before generate_image() returns false.
     // Otherwise the C ABI reports only the generic "generate_image failed"
     // string and the Android UI cannot expose the model/runtime cause.
-    if (level == SD_LOG_ERROR && text[0] != '\\0') {
+    if (level == SD_LOG_ERROR && text[0] != '\0') {
       g_active.ctx->last_error.assign(text, std::min<std::size_t>(
           std::strlen(text), 1200));
     }
