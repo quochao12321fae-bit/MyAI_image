@@ -1686,18 +1686,26 @@ class LocalDreamImageSynthesizer(
             val adaptersWithoutRuntimeApplication = loraSnapshot.filterNot { lora ->
                 hasSufficientNativeLoraEvidence(lora.fileName, nativeLoraReports[lora.fileName])
             }
-            if (adaptersWithoutRuntimeApplication.isNotEmpty()) {
-                val failedNames = adaptersWithoutRuntimeApplication.joinToString { it.fileName }
-                // Do not return an image as a successful LoRA run when native
-                // reported zero applied tensors or did not report this adapter.
-                imageFile.delete()
-                if (thumbFile != imageFile) thumbFile.delete()
-                persistedOutput = null
-                hasPassedGenerationSmokeTest = false
-                generationStage = "xác minh tensor LoRA sau inference"
-                throw IllegalStateException(
-                    "LoRA đã bật nhưng không được xác nhận áp dụng vào graph native: $failedNames. " +
-                        "Ảnh lượt này bị loại bỏ thay vì trả về kết quả từ model gốc."
+            // LoRA diagnostics must never invalidate an image that the backend has
+            // already generated, decoded, saved, and verified. A missing/partial
+            // native counter is an adapter warning, not an image-generation failure.
+            // Keep the original PNG and thumbnail; report the exact adapter evidence
+            // so the user can distinguish full, partial, and unknown application.
+            val loraWarning = adaptersWithoutRuntimeApplication
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString { adapter ->
+                    val stats = nativeLoraReports[adapter.fileName]
+                    if (stats == null) {
+                        "${adapter.fileName} (native evidence unavailable)"
+                    } else {
+                        "${adapter.fileName} (applied=${stats.appliedTensorCount}/${stats.runtimeExpectedTensorCount}, " +
+                            "unmatched=${stats.unmatchedTensorCount}, skipped=${stats.skippedTensorCount})"
+                    }
+                }
+            if (loraWarning != null) {
+                EngineDiagnosticLogger.warn(
+                    "DitLoRA",
+                    "Ảnh vẫn được giữ vì inference đã hoàn tất; LoRA cần kiểm tra thêm: $loraWarning"
                 )
             }
             persistNativeLoraRuntimeReport(
@@ -1705,9 +1713,9 @@ class LocalDreamImageSynthesizer(
                 modelId = request.model.id,
                 backendType = session.backendTypeFlag,
                 mode = if (editRequest == null) "text_to_image" else editRequest.editMode.name.lowercase(),
-                outcome = "success",
+                outcome = if (loraWarning == null) "success" else "success_with_lora_warning",
                 failureStage = null,
-                errorMessage = null,
+                errorMessage = loraWarning,
                 masterEnabled = loraMasterEnabled,
                 adapters = loraSnapshot,
                 reports = nativeLoraReports
