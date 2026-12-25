@@ -1156,12 +1156,19 @@ class DitLoraSharedStorageTest {
                     .put("dtype", dtype)
                     .put("shape", JSONArray().put(4).put(rank))
                     .put("data_offsets", JSONArray().put(offset + factorBytes).put(offset + 2L * factorBytes)))
-                val alphaBytes = if (includeAlpha) when (alphaDtype) {
+                val alphaElementBytes = when (alphaDtype) {
                     "F32", "I32" -> 4L
                     "F16", "BF16" -> 2L
                     "F64" -> 8L
                     else -> error("Unsupported fixture alpha dtype: $alphaDtype")
-                } else 0L
+                }
+                val alphaElementCount = alphaShape.fold(1L) { count, dimension ->
+                    require(dimension > 0) { "Fixture alpha dimensions must be positive." }
+                    Math.multiplyExact(count, dimension.toLong())
+                }
+                // Keep the synthetic payload descriptor-valid so the test reaches
+                // validateAdapterScalar() instead of failing the earlier byte-count check.
+                val alphaBytes = if (includeAlpha) alphaElementCount * alphaElementBytes else 0L
                 if (includeAlpha) {
                     header.put("$prefix.alpha", JSONObject()
                         .put("dtype", alphaDtype)
