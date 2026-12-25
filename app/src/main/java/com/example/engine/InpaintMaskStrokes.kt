@@ -36,15 +36,16 @@ object MaskViewportTransform {
         pan: Offset,
         size: Size,
         currentTranslation: Offset,
-        zoomFactor: Float
+        nextScale: Float,
+        scaleFactor: Float
     ): Offset {
         val center = Offset(size.width / 2f, size.height / 2f)
         val relativeCentroid = centroid - center
         val next = relativeCentroid -
-            (relativeCentroid - currentTranslation) * zoomFactor + pan
-        val maxX = size.width * (zoomFactor.coerceAtLeast(1f) - 1f) / 2f
-        val maxY = size.height * (zoomFactor.coerceAtLeast(1f) - 1f) / 2f
-        return if (zoomFactor <= 1.001f) Offset.Zero else Offset(
+            (relativeCentroid - currentTranslation) * scaleFactor + pan
+        val maxX = size.width * (nextScale.coerceAtLeast(1f) - 1f) / 2f
+        val maxY = size.height * (nextScale.coerceAtLeast(1f) - 1f) / 2f
+        return if (nextScale <= 1.001f) Offset.Zero else Offset(
             next.x.coerceIn(-maxX, maxX),
             next.y.coerceIn(-maxY, maxY)
         )
