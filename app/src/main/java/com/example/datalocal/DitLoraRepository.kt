@@ -1446,7 +1446,12 @@ class DitLoraRepository(
     }
 
     private fun normalizeQwenPeftModule(original: String): String {
-        var module = original.trim('.')
+        // Some PEFT exports include the target parameter suffix in the module
+        // stem (e.g. transformer_blocks.0.attn.to_k.weight.lora_A.weight).
+        // The native namespace adds exactly one .weight before .lora_down/up/alpha.
+        // Strip only this terminal parameter suffix to avoid producing
+        // *.weight.weight.alpha, which native Qwen can never resolve.
+        var module = original.trim('.').removeSuffix(".weight")
 
         // Remove only known Diffusers/PEFT wrappers. Never translate text
         // encoders, VAE, or arbitrary nested modules into Qwen DiT weights.
