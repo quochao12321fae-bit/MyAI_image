@@ -1515,7 +1515,7 @@ class DitLoraRepository(
             val missing = (expectedKeys - actualKeys).sorted()
             val unexpected = (actualKeys - expectedKeys).sorted()
             throw IOException(
-                "$label không đúng layout ChatR Labs v0.2: cần 224 cặp/448 tensor, " +
+                "$label không đúng layout ChatR Labs v0.2: cần 224 cặp/672 tensor, " +
                     "đang có ${actualKeys.size}; thiếu ${missing.size}, thừa ${unexpected.size}. " +
                     "Thiếu: ${missing.take(5).joinToString().ifBlank { "không có" }}. " +
                     "Ngoài layout: ${unexpected.take(5).joinToString().ifBlank { "không có" }}."
