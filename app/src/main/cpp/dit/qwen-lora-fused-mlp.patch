@@ -196,3 +196,56 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +        }
      }
  };
+
+
+@@ -199,8 +199,25 @@
+             if (iter != lora_tensors.end()) {
+                 lora_down = ggml_ext_cast_f32(ctx, backend, iter->second);
+             }
+ 
+             if (lora_up == nullptr || lora_down == nullptr) {
+-                break;
++                // A split Qwen MLP can map its second projection to the
++                // ".1" slot. Do not let an absent/incomplete slot 0 stop
++                // lookup before a valid later slot is visited.
++                if (lora_up != nullptr) skipped_incompatible_lora_tensors.insert(lora_up_name);
++                if (lora_down != nullptr) skipped_incompatible_lora_tensors.insert(lora_down_name);
++                if (lora_mid != nullptr) skipped_incompatible_lora_tensors.insert(lora_mid_name);
++                if (lora_tensors.find(scale_name) != lora_tensors.end()) {
++                    skipped_incompatible_lora_tensors.insert(scale_name);
++                } else if (lora_tensors.find(alpha_name) != lora_tensors.end()) {
++                    skipped_incompatible_lora_tensors.insert(alpha_name);
++                }
++                const std::string next_prefix =
++                    "lora." + model_tensor_name + "." + std::to_string(index + 1) + ".";
++                const bool has_next = lora_tensors.find(next_prefix + "lora_up") != lora_tensors.end() ||
++                                      lora_tensors.find(next_prefix + "lora_down") != lora_tensors.end();
++                if (has_next) {
++                    index++;
++                    continue;
++                }
++                break;
+             }
+@@ -721,8 +738,25 @@
+             if (lora_up == nullptr || lora_down == nullptr) {
+-                break;
++                // Continue to later split-projection slots instead of
++                // terminating the complete fused-target lookup at slot 0.
++                if (lora_up != nullptr) skipped_incompatible_lora_tensors.insert(lora_up_name);
++                if (lora_down != nullptr) skipped_incompatible_lora_tensors.insert(lora_down_name);
++                if (lora_mid != nullptr) skipped_incompatible_lora_tensors.insert(lora_mid_name);
++                if (lora_tensors.find(scale_name) != lora_tensors.end()) {
++                    skipped_incompatible_lora_tensors.insert(scale_name);
++                } else if (lora_tensors.find(alpha_name) != lora_tensors.end()) {
++                    skipped_incompatible_lora_tensors.insert(alpha_name);
++                }
++                const std::string next_prefix =
++                    "lora." + model_tensor_name + "." + std::to_string(index + 1) + ".";
++                const bool has_next = lora_tensors.find(next_prefix + "lora_up") != lora_tensors.end() ||
++                                      lora_tensors.find(next_prefix + "lora_down") != lora_tensors.end();
++                if (has_next) {
++                    index++;
++                    continue;
++                }
++                break;
+             }
