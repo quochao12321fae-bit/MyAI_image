@@ -1132,7 +1132,7 @@ class DitLoraRepository(
         validateTensorDescriptors(header, file.length() - 8L - headerLength)
     }
 
-    private fun validateSafetensorsLoraHeader(file: File) {
+    internal fun validateSafetensorsLoraHeader(file: File) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
@@ -1464,12 +1464,15 @@ class DitLoraRepository(
     }
 
     private fun normalizeQwenPeftModule(original: String): String {
-        // Some PEFT exports include the target parameter suffix in the module
-        // stem (e.g. transformer_blocks.0.attn.to_k.weight.lora_A.weight).
-        // The native namespace adds exactly one .weight before .lora_down/up/alpha.
-        // Strip only this terminal parameter suffix to avoid producing
-        // *.weight.weight.alpha, which native Qwen can never resolve.
-        var module = original.trim('.').removeSuffix(".weight")
+        // Some exports repeat the target parameter suffix in the module stem,
+        // e.g. transformer_blocks.20.img_mlp.out.weight.weight.lora_A.weight.
+        // The native Qwen graph has exactly one terminal ".weight" before
+        // .lora_down/.lora_up/.alpha. Remove every redundant terminal copy here;
+        // the PEFT conversion below adds exactly one back.
+        var module = original.trim('.')
+        while (module.endsWith(".weight")) {
+            module = module.removeSuffix(".weight")
+        }
 
         // Remove only known Diffusers/PEFT wrappers. Never translate text
         // encoders, VAE, or arbitrary nested modules into Qwen DiT weights.

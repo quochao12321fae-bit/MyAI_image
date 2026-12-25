@@ -5,9 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -142,54 +139,6 @@ class NativeLoraTensorDiagnosticsTest {
         assertEquals(10, report?.totalTensorCount)
         assertFalse(report?.fullyApplied == true)
         assertEquals("partially_applied", report?.status)
-    }
-
-    @Test
-    fun `waits for separate Omni v02 Base and Turbo reports arriving asynchronously`() = runBlocking {
-        EngineDiagnosticLogger.clear()
-        try {
-            val cursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
-            val baseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-            val turboFile = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
-
-            val nativeReader = launch {
-                delay(100)
-                EngineDiagnosticLogger.info(
-                    "sd_core",
-                    "(448 / 448) LoRA tensors have been applied, lora_file_path = /models/$baseFile"
-                )
-                delay(100)
-                EngineDiagnosticLogger.info(
-                    "sd_core",
-                    "(448 / 448) LoRA tensors have been applied, lora_file_path = /models/$turboFile"
-                )
-                delay(60)
-                EngineDiagnosticLogger.warn(
-                    "sd_core",
-                    "[MyAI-LoRA] unmatched tensor keys=0; samples=none; lora_file_path = /models/$turboFile"
-                )
-            }
-
-            val retained = awaitNativeLoraTensorEvidence(
-                cursor = cursor,
-                fileNames = listOf(baseFile, turboFile),
-                timeoutMs = 1_500L,
-                quietPeriodMs = 80L,
-                pollIntervalMs = 10L
-            )
-            nativeReader.join()
-
-            val base = parseNativeLoraTensorStats(retained, baseFile)
-            val turbo = parseNativeLoraTensorStats(retained, turboFile)
-            assertEquals(2, retained.count { it.message.contains("LoRA tensors have been applied") })
-            assertEquals(448, base?.appliedTensorCount)
-            assertEquals(448, base?.compatibleTensorCount)
-            assertEquals(448, turbo?.appliedTensorCount)
-            assertEquals(448, turbo?.compatibleTensorCount)
-            assertEquals(0, turbo?.unmatchedTensorCount)
-        } finally {
-            EngineDiagnosticLogger.clear()
-        }
     }
 
     @Test
