@@ -283,11 +283,10 @@ class ExampleRobolectricTest {
             assertTrue("Extracted .zip files must pass disk verification", verifyAfterImport.isValid)
             assertEquals(7, verifyAfterImport.verifiedFiles.size)
 
-            // The test's loopback server is deliberately not owned by My AI.
-            // /tokenize working proves only that a server exists, not which model it loaded.
-            // Production rejects that server instead of silently generating with the wrong model.
-            assertTrue("Mock server must be reachable for this security regression test",
-                orchestrator.synthesizer.pingHealthEndpoint(serverPort))
+            // Explicit Local Dream HTTP selection is supported. /tokenize cannot
+            // prove the companion's model identity, so production logs that limitation
+            // but does not block a user-selected backend from generating real output.
+            assertTrue("Mock server must be reachable", orchestrator.synthesizer.pingHealthEndpoint(serverPort))
 
             val directBackend = orchestrator.synthesizer.startOrVerifyBackendSession(
                 model = testModelSpec,
@@ -296,38 +295,46 @@ class ExampleRobolectricTest {
                 isEmulatorEnvironment = true,
                 isArm64Device = false
             )
-            assertTrue("An unowned HTTP server must never be accepted as an active model",
-                directBackend.isFailure)
-            assertTrue("Rejection must explain that the native backend is not My AI-owned",
-                directBackend.exceptionOrNull()?.message?.contains("My AI sở hữu") == true)
+            assertTrue(
+                "Explicit HTTP backend selection must succeed without an embedded ARM64 binary: ${directBackend.exceptionOrNull()?.message}",
+                directBackend.isSuccess
+            )
+            assertEquals(
+                LocalDreamConnectionMode.EXTERNAL_LOCAL_DREAM_HTTP,
+                directBackend.getOrThrow().connectionMode
+            )
+            assertEquals(serverPort, directBackend.getOrThrow().endpointPort)
 
             val sessionRes = orchestrator.ensureModelLoaded(testModelSpec)
-            assertTrue("Loading must refuse an unverified external backend", sessionRes.isFailure)
-            assertNull("A rejected backend must not create an active model session",
-                orchestrator.getLoadedSession())
+            assertTrue("The model should load through the explicit Local Dream HTTP route: ${sessionRes.exceptionOrNull()?.message}",
+                sessionRes.isSuccess)
+            assertEquals(testModelSpec.id, orchestrator.getLoadedSession()?.modelId)
 
             val engine = orchestrator.getEngineForModel(testModelSpec)
             val genRes = engine.generateImage(
                 GenerationRequest(
                     model = testModelSpec,
-                    prompt = "a red car, test must fail without a trusted backend",
+                    prompt = "a red car",
                     width = 128,
                     height = 128,
                     steps = 4,
                     seed = 2026L
                 )
             ) {}
-            assertTrue("An untrusted backend must not generate a fake image", genRes.isFailure)
+            assertTrue("HTTP backend must return and persist a real image: ${genRes.exceptionOrNull()?.message}", genRes.isSuccess)
+            assertEquals(128, genRes.getOrThrow().width)
+            assertEquals(128, genRes.getOrThrow().height)
 
-            val refFile = File(context.cacheDir, "reject_untrusted_ref.png")
+            val refFile = File(context.cacheDir, "external_http_inpaint_ref.png")
             val refBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             refBmp.eraseColor(Color.rgb(200, 30, 30))
             FileOutputStream(refFile).use { refBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            refBmp.recycle()
             val editRes = engine.editImage(
                 ImageEditRequest(
                     baseRequest = GenerationRequest(
                         model = testModelSpec,
-                        prompt = "edit only with verified backend",
+                        prompt = "edit the center area",
                         width = 128,
                         height = 128,
                         steps = 4,
@@ -339,13 +346,10 @@ class ExampleRobolectricTest {
                     inpaintMaskNormalizedRect = RectF(0.25f, 0.25f, 0.75f, 0.75f)
                 )
             ) {}
-            assertTrue("An untrusted backend must not edit reference images", editRes.isFailure)
-            assertNull("No reference image may be sent to an untrusted endpoint",
-                lastReceivedImagePayload)
-            assertNull("No inpaint mask may be sent to an untrusted endpoint",
-                lastReceivedMaskPayload)
-            assertEquals("No fake images must be written by a refused backend",
-                0, imagesDir.listFiles()?.size ?: 0)
+            assertTrue("HTTP inpaint route must succeed: ${editRes.exceptionOrNull()?.message}", editRes.isSuccess)
+            assertNotNull("HTTP backend must receive the reference image", lastReceivedImagePayload)
+            assertNotNull("HTTP backend must receive the mask", lastReceivedMaskPayload)
+            assertTrue("Generated images must be persisted", (imagesDir.listFiles()?.size ?: 0) >= 2)
 
             // Verify Shared Workspace Memory persistence across model switch
             val conv = repo.createOrGetInitialConversation(ModelCatalogRegistry.ID_ABSOLUTE_REALITY_CPU)

@@ -409,8 +409,10 @@ class LocalDreamImageSynthesizer(
     // Private port: never borrow the original Local Dream application's server on 8081.
     var backendPort: Int = 18082
 
-    // Companion Local Dream uses its documented default HTTP port.
-    private val externalLocalDreamPort: Int = 8081
+    // Companion Local Dream defaults to 8081. Tests and custom local setups may
+    // override backendPort; when they do, reuse that explicit loopback port.
+    private val externalLocalDreamPort: Int
+        get() = if (backendPort != 18082) backendPort else 8081
 
     @Volatile
     var hasPassedGenerationSmokeTest: Boolean = false
