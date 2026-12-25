@@ -142,6 +142,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.engine.InpaintMaskStroke
 import com.example.engine.NormalizedMaskPoint
+import com.example.engine.MaskViewportTransform
 import com.example.datalocal.ChatMessageEntity
 import com.example.datalocal.GeneratedImageEntity
 import com.example.datalocal.GenerationSkillEntity
@@ -2321,15 +2322,18 @@ private fun InpaintMaskPaintSurface(
                                             val zoom = event.calculateZoom()
                                             val nextScale = (zoomScale * zoom).coerceIn(1f, 5f)
                                             val appliedZoom = nextScale / zoomScale
-                                            val nextOffset = centroid -
-                                                (centroid - zoomOffset) * appliedZoom + pan
-                                            val maxX = size.width * (nextScale - 1f) / 2f
-                                            val maxY = size.height * (nextScale - 1f) / 2f
-                                            zoomScale = nextScale
-                                            zoomOffset = if (nextScale <= 1.001f) Offset.Zero else Offset(
-                                                nextOffset.x.coerceIn(-maxX, maxX),
-                                                nextOffset.y.coerceIn(-maxY, maxY)
+                                            zoomOffset = MaskViewportTransform.zoomTranslation(
+                                                centroid = centroid,
+                                                pan = pan,
+                                                size = androidx.compose.ui.geometry.Size(
+                                                    size.width.toFloat(),
+                                                    size.height.toFloat()
+                                                ),
+                                                currentTranslation = zoomOffset,
+                                                nextScale = nextScale,
+                                                scaleFactor = appliedZoom
                                             )
+                                            zoomScale = nextScale
                                             event.changes.forEach { it.consume() }
                                         }
                                     }
@@ -2348,9 +2352,11 @@ private fun InpaintMaskPaintSurface(
                                 var cancelledByPinch = false
 
                                 fun addPoint(position: Offset) {
-                                    val point = NormalizedMaskPoint(
-                                        x = ((position.x - currentOffset.x) / (canvasWidth * currentScale)).coerceIn(0f, 1f),
-                                        y = ((position.y - currentOffset.y) / (canvasHeight * currentScale)).coerceIn(0f, 1f)
+                                    val point = MaskViewportTransform.screenToNormalized(
+                                        position = position,
+                                        size = androidx.compose.ui.geometry.Size(canvasWidth, canvasHeight),
+                                        scale = currentScale,
+                                        translation = currentOffset
                                     )
                                     val last = points.lastOrNull()
                                     if (last == null ||
