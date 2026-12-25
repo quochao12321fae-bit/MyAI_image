@@ -384,10 +384,37 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
 
   sd_image_t *images = nullptr;
   int image_count = 0;
-  const bool ok = generate_image(ctx->sd, &gen, &images, &image_count);
+  bool ok = false;
+  auto clear_generation_callbacks = [&]() {
+    // These callbacks point at the stack-owned ActiveGeneration/Callbacks state.
+    // Always unregister them before engine_generate returns or unwinds.
+    sd_set_progress_callback(nullptr, nullptr);
+    sd_set_preview_callback(nullptr, PREVIEW_NONE, 0, false, false, nullptr);
+  };
 
-  sd_set_progress_callback(nullptr, nullptr);
-  sd_set_preview_callback(nullptr, PREVIEW_NONE, 0, false, false, nullptr);
+  try {
+    ok = generate_image(ctx->sd, &gen, &images, &image_count);
+  } catch (const std::exception &e) {
+    clear_generation_callbacks();
+    const bool cancelled = g_active.cancelled;
+    g_active = ActiveGeneration{};
+    if (cancelled) sd_cancel_generation(ctx->sd, SD_CANCEL_RESET);
+    ctx->last_error = std::string("generate_image exception: ") + e.what();
+    if (g_log_cb) g_log_cb(SD_LOG_ERROR, ctx->last_error.c_str(), g_log_user_data);
+    if (images) free_sd_images(images, std::max(0, image_count));
+    return false;
+  } catch (...) {
+    clear_generation_callbacks();
+    const bool cancelled = g_active.cancelled;
+    g_active = ActiveGeneration{};
+    if (cancelled) sd_cancel_generation(ctx->sd, SD_CANCEL_RESET);
+    ctx->last_error = "generate_image raised a non-standard native exception";
+    if (g_log_cb) g_log_cb(SD_LOG_ERROR, ctx->last_error.c_str(), g_log_user_data);
+    if (images) free_sd_images(images, std::max(0, image_count));
+    return false;
+  }
+
+  clear_generation_callbacks();
   const bool cancelled = g_active.cancelled;
   g_active = ActiveGeneration{};
   // Clear the sticky cancel flag so the context stays usable afterwards.
