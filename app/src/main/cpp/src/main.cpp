@@ -597,6 +597,18 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
               // cpp-httplib exits its provider loop normally and writes the
               // final HTTP chunk terminator.
               return true;
+            } catch (...) {
+              const std::string message =
+                  "Unknown non-standard exception escaped native generation";
+              nlohmann::json err = {{"type", "error"}, {"message", message}};
+              const std::string ev =
+                  "event: error\ndata: " + err.dump() + "\n\n";
+              const bool error_sent = sink.is_writable() &&
+                                      sink.write(ev.c_str(), ev.size());
+              sink.done();
+              std::cerr << message
+                        << "; error_event_sent=" << error_sent << std::endl;
+              return true;
             }
           });
     } catch (const nlohmann::json::parse_error &e) {
@@ -617,6 +629,13 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
       nlohmann::json err = {
           {"error",
            {{"message", "Server Err: " + std::string(e.what())},
+            {"type", "server_error"}}}};
+      res.status = 500;
+      res.set_content(err.dump(), "application/json");
+    } catch (...) {
+      nlohmann::json err = {
+          {"error",
+           {{"message", "Unknown non-standard exception while preparing generation"},
             {"type", "server_error"}}}};
       res.status = 500;
       res.set_content(err.dump(), "application/json");
