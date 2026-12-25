@@ -40,7 +40,11 @@ class DitLoraSafetensorsNormalizationTest {
                 // ...attn.to_k.weight.alpha
                 TensorSpec("$prefix.9.attn.to_k.weight.lora_A.weight", intArrayOf(2, 4)),
                 TensorSpec("$prefix.9.attn.to_k.weight.lora_B.weight", intArrayOf(3, 2)),
-                TensorSpec("$prefix.9.attn.to_k.weight.alpha", intArrayOf())
+                TensorSpec("$prefix.9.attn.to_k.weight.alpha", intArrayOf()),
+                // Exercise the native lora.down/up + alpha hybrid layout too.
+                TensorSpec("$prefix.12.attn.to_k.lora.down.weight", intArrayOf(2, 4)),
+                TensorSpec("$prefix.12.attn.to_k.lora.up.weight", intArrayOf(3, 2)),
+                TensorSpec("$prefix.12.attn.to_k.weight.alpha", intArrayOf())
             )
             val originalPayload = writeSafetensors(file, tensors)
 
@@ -54,12 +58,15 @@ class DitLoraSafetensorsNormalizationTest {
                 "lora.model.diffusion_model.transformer_blocks.20.img_mlp.out.weight.alpha",
                 "lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.lora_down",
                 "lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.lora_up",
-                "lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.alpha"
+                "lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.alpha",
+                "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.lora_down",
+                "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.lora_up",
+                "lora.model.diffusion_model.transformer_blocks.12.attn.to_k.weight.alpha"
             )
 
             assertEquals(expectedKeys, actualKeys)
             assertTrue(actualKeys.none { it.contains(".weight.weight.") })
-            assertEquals(6, actualKeys.size)
+            assertEquals(9, actualKeys.size)
             // Header rewriting must not alter or reorder the Safetensors payload.
             assertArrayEquals(originalPayload, normalizedPayload)
         } finally {

@@ -1352,7 +1352,16 @@ class DitLoraRepository(
             // carries a synthetic trailing ".weight" in nativeDown/nativeUp.
             // Match the exact module with that one documented suffix variant;
             // never pair by order, substring, or another adapter file.
-            val baseWithoutPrefix = normalizeQwenKohyaStem(storedBase.removePrefix("lora."))
+            val rawAlphaBase = storedBase.removePrefix("lora.")
+            val baseWithoutPrefix = when {
+                rawAlphaBase.startsWith("lora_unet_") ->
+                    normalizeQwenKohyaStem(rawAlphaBase)
+                modelDir.name in setOf(
+                    "qwen_image_2_1", "qwen_image_2_1_turbo",
+                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+                ) -> normalizeQwenPeftModule(rawAlphaBase)
+                else -> normalizeQwenKohyaStem(rawAlphaBase)
+            }
             val candidates = listOf(
                 baseWithoutPrefix,
                 "$baseWithoutPrefix.weight"
