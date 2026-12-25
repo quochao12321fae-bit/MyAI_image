@@ -1251,7 +1251,7 @@ class LocalDreamImageSynthesizer(
                             .asReversed()
                             .filter { it.tag == "sd_core" }
                             .takeLast(10)
-                            .joinToString(" || ") { it.message.replace('\\n', ' ').take(180) }
+                            .joinToString(" || ") { it.message.replace('\n', ' ').take(180) }
                             .ifBlank { "no sd_core lines captured for this process" }
                         val detail = "HTTP chunked/SSE stream ended unexpectedly while reading a line; " +
                             "http=${httpStatus}; model=${request.model.id}; stage=${generationStage}; " +
