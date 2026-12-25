@@ -1125,8 +1125,8 @@ class LocalDreamImageSynthesizer(
             if (editRequest.referenceImagePaths.size != 1) {
                 throw IllegalArgumentException("Inpaint cần đúng một ảnh gốc.")
             }
-            if (editRequest.inpaintMaskNormalizedRect == null) {
-                throw IllegalArgumentException("Inpaint cần một vùng mask hợp lệ.")
+            if (editRequest.inpaintMaskNormalizedRect == null && editRequest.inpaintMaskStrokes.isEmpty()) {
+                throw IllegalArgumentException("Inpaint cần vẽ vùng mask hoặc chọn vùng chữ nhật.")
             }
         }
 
@@ -1179,11 +1179,12 @@ class LocalDreamImageSynthesizer(
             if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty()) {
                 val refs = editRequest.referenceImagePaths
                 val maskRect = editRequest.inpaintMaskNormalizedRect
+                val hasMask = maskRect != null || editRequest.inpaintMaskStrokes.isNotEmpty()
                 val nativeDitReferenceModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
                 val nativeDitMaskModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
-                if (maskRect != null && isDit && !nativeDitMaskModel) {
+                if (hasMask && isDit && !nativeDitMaskModel) {
                     throw IllegalArgumentException(
                         "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
                     )
@@ -1196,7 +1197,7 @@ class LocalDreamImageSynthesizer(
                     "ImageEditRouting",
                     "model=${request.model.id}; mode=${editRequest.editMode}; " +
                         "contract=${if (useNativeReferenceConditioning) "native_reference" else "init_image"}; " +
-                        "references=${refs.size}; mask=${maskRect != null}; " +
+                        "references=${refs.size}; mask=$hasMask; strokes=${editRequest.inpaintMaskStrokes.size}; " +
                         "init_image=${!useNativeReferenceConditioning || sendInitImageAlongsideReferences}; " +
                         "strength=${if (!useNativeReferenceConditioning || sendInitImageAlongsideReferences) editRequest.editStrength.coerceIn(0.05f, 0.99f) else "n/a"}"
                 )
@@ -1226,8 +1227,13 @@ class LocalDreamImageSynthesizer(
                             put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
                         } finally { scaledRef.recycle() }
                     }
-                    if (maskRect != null) {
-                        val maskBmp = createMaskBitmap(width, height, maskRect)
+                    if (hasMask) {
+                        val maskBmp = InpaintMaskRenderer.render(
+                            width = width,
+                            height = height,
+                            strokes = editRequest.inpaintMaskStrokes,
+                            fallbackRect = maskRect ?: RectF(0.25f, 0.25f, 0.75f, 0.75f)
+                        )
                         try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
                     }
                 } else {
@@ -1235,7 +1241,7 @@ class LocalDreamImageSynthesizer(
                         "Chế độ ảnh gốc/Mask chỉ nhận đúng một ảnh; hiện có ${refs.size} ảnh. Hãy bỏ bớt ảnh hoặc tắt mask."
                     )
                     val refPath = refs.single()
-                    if (maskRect != null) {
+                    if (hasMask) {
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeFile(refPath, bounds)
                         if (bounds.outWidth != width || bounds.outHeight != height) {
@@ -1255,8 +1261,13 @@ class LocalDreamImageSynthesizer(
                         put("image", bitmapToPngBase64(refBmp))
                         put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
                     } finally { refBmp.recycle() }
-                    if (maskRect != null) {
-                        val maskBmp = createMaskBitmap(width, height, maskRect)
+                    if (hasMask) {
+                        val maskBmp = InpaintMaskRenderer.render(
+                            width = width,
+                            height = height,
+                            strokes = editRequest.inpaintMaskStrokes,
+                            fallbackRect = maskRect ?: RectF(0.25f, 0.25f, 0.75f, 0.75f)
+                        )
                         try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
                     }
                 }

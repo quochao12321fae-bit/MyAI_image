@@ -87,7 +87,8 @@ import com.example.ai.RequestConstraintPolicy
 import com.example.ai.GenerationCommandInterpreter
 import com.example.ai.MultilingualPromptFormParser
 import com.example.datalocal.ImageGenerationExperienceEntity
-import com.example.engine.MaskEditHistory
+import com.example.engine.InpaintMaskHistory
+import com.example.engine.InpaintMaskStroke
 import com.example.engine.PrecisionCompositor
 import com.example.modelcatalog.InstalledModelsRepository
 import com.example.quality.CheckStatus
@@ -145,6 +146,7 @@ data class GenerationConfigUiState(
     val editMode: ModelTaskCapability = ModelTaskCapability.IMAGE_TO_IMAGE,
     val editStrength: Float = 0.65f,
     val inpaintMaskRect: RectF = RectF(0.25f, 0.25f, 0.75f, 0.75f),
+    val inpaintMaskStrokes: List<InpaintMaskStroke> = emptyList(),
     val referenceAttachments: List<ReferenceImageAttachment> = emptyList(),
     val cropRatioOption: Pair<Int, Int>? = null
 )
@@ -224,7 +226,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val installedModelsRepository = InstalledModelsRepository(downloadManager)
-    private val maskEditHistory = MaskEditHistory()
+    private val maskStrokeHistory = InpaintMaskHistory()
     private val _canUndoMask = MutableStateFlow(false)
     val canUndoMask: StateFlow<Boolean> = _canUndoMask.asStateFlow()
     private val _canRedoMask = MutableStateFlow(false)
@@ -1030,34 +1032,47 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _generationConfig.update { it.copy(editStrength = strength) }
     }
 
+    /** Retained for legacy rectangular-mask callers; the image painter is preferred. */
     fun updateInpaintMaskRect(left: Float, top: Float, right: Float, bottom: Float) {
-        val nextRect = maskEditHistory.push(left, top, right, bottom)
-        _canUndoMask.value = maskEditHistory.canUndo
-        _canRedoMask.value = maskEditHistory.canRedo
-        _generationConfig.update {
-            it.copy(inpaintMaskRect = nextRect)
-        }
+        val nextRect = com.example.engine.MaskEditHistory.sanitize(RectF(left, top, right, bottom))
+        maskStrokeHistory.reset()
+        _canUndoMask.value = false
+        _canRedoMask.value = false
+        _generationConfig.update { it.copy(inpaintMaskRect = nextRect, inpaintMaskStrokes = emptyList()) }
+    }
+
+    fun addInpaintMaskStroke(stroke: InpaintMaskStroke) {
+        val next = maskStrokeHistory.add(stroke)
+        _canUndoMask.value = maskStrokeHistory.canUndo
+        _canRedoMask.value = maskStrokeHistory.canRedo
+        _generationConfig.update { it.copy(inpaintMaskStrokes = next) }
     }
 
     fun undoMaskRect() {
-        val prev = maskEditHistory.undo() ?: return
-        _canUndoMask.value = maskEditHistory.canUndo
-        _canRedoMask.value = maskEditHistory.canRedo
-        _generationConfig.update { it.copy(inpaintMaskRect = prev) }
+        val previous = maskStrokeHistory.undo()
+        _canUndoMask.value = maskStrokeHistory.canUndo
+        _canRedoMask.value = maskStrokeHistory.canRedo
+        _generationConfig.update { it.copy(inpaintMaskStrokes = previous) }
     }
 
     fun redoMaskRect() {
-        val next = maskEditHistory.redo() ?: return
-        _canUndoMask.value = maskEditHistory.canUndo
-        _canRedoMask.value = maskEditHistory.canRedo
-        _generationConfig.update { it.copy(inpaintMaskRect = next) }
+        val next = maskStrokeHistory.redo()
+        _canUndoMask.value = maskStrokeHistory.canUndo
+        _canRedoMask.value = maskStrokeHistory.canRedo
+        _generationConfig.update { it.copy(inpaintMaskStrokes = next) }
     }
 
+    /** Restore the default rectangular selection and clear all freehand strokes. */
     fun resetMaskRect() {
-        val def = maskEditHistory.reset()
-        _canUndoMask.value = maskEditHistory.canUndo
-        _canRedoMask.value = maskEditHistory.canRedo
-        _generationConfig.update { it.copy(inpaintMaskRect = def) }
+        val empty = maskStrokeHistory.reset()
+        _canUndoMask.value = false
+        _canRedoMask.value = false
+        _generationConfig.update {
+            it.copy(
+                inpaintMaskRect = RectF(0.25f, 0.25f, 0.75f, 0.75f),
+                inpaintMaskStrokes = empty
+            )
+        }
     }
 
 
@@ -1089,7 +1104,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     } else if (!supportsMulti && current.referenceAttachments.isNotEmpty()) {
                         _statusBannerMessage.value = "Model này chỉ nhận 1 ảnh tham chiếu; ảnh trước đã được thay thế."
                     }
-                    current.copy(referenceAttachments = updatedList, editMode = nextEditMode)
+                    val imageChanged = updatedList.singleOrNull()?.internalPath != current.referenceAttachments.singleOrNull()?.internalPath
+                    if (imageChanged) {
+                        maskStrokeHistory.reset()
+                        _canUndoMask.value = false
+                        _canRedoMask.value = false
+                    }
+                    current.copy(
+                        referenceAttachments = updatedList,
+                        editMode = nextEditMode,
+                        inpaintMaskStrokes = if (imageChanged) emptyList() else current.inpaintMaskStrokes
+                    )
                 }
             }.onFailure { err ->
                 _statusBannerMessage.value = err.message ?: "Lỗi khi xử lý ảnh tham chiếu."
@@ -1117,10 +1142,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             fileSizeKb = (file.length() / 1024L).coerceAtLeast(1L),
             aspectRatioLabel = GenerationResolutionPolicy.normalizedAspectRatio(bounds.outWidth, bounds.outHeight)
         )
+        maskStrokeHistory.reset()
+        _canUndoMask.value = false
+        _canRedoMask.value = false
         _generationConfig.update {
             it.copy(
                 referenceAttachments = listOf(attachment),
-                editMode = mode
+                editMode = mode,
+                inpaintMaskStrokes = emptyList()
             )
         }
         _currentDestination.value = MainDestination.CHAT
@@ -1130,18 +1159,32 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     fun removeReferenceAttachment(path: String) {
         _generationConfig.update { current ->
             val remaining = current.referenceAttachments.filterNot { it.internalPath == path }
+            val imageChanged = remaining.singleOrNull()?.internalPath != current.referenceAttachments.singleOrNull()?.internalPath
+            if (imageChanged) {
+                maskStrokeHistory.reset()
+                _canUndoMask.value = false
+                _canRedoMask.value = false
+            }
             current.copy(
                 referenceAttachments = remaining,
                 editMode = if (remaining.size <= 1 && current.editMode == ModelTaskCapability.MULTI_REFERENCE) {
                     ModelTaskCapability.IMAGE_TO_IMAGE
-                } else current.editMode
+                } else current.editMode,
+                inpaintMaskStrokes = if (imageChanged) emptyList() else current.inpaintMaskStrokes
             )
         }
     }
 
     fun clearReferenceAttachments() {
+        maskStrokeHistory.reset()
+        _canUndoMask.value = false
+        _canRedoMask.value = false
         _generationConfig.update {
-            it.copy(referenceAttachments = emptyList(), editMode = ModelTaskCapability.IMAGE_TO_IMAGE)
+            it.copy(
+                referenceAttachments = emptyList(),
+                editMode = ModelTaskCapability.IMAGE_TO_IMAGE,
+                inpaintMaskStrokes = emptyList()
+            )
         }
     }
 
@@ -1301,7 +1344,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             },
             editMode = cfg.editMode,
             editStrength = cfg.editStrength,
-            maskBounds = cfg.inpaintMaskRect.toString(),
+            maskBounds = maskFingerprint(cfg),
             negativePrompt = if (directMode) cfg.negativePrompt else if (cfg.negativePrompt.isNotBlank()) cfg.negativePrompt
                 else if (appSettings.value.autoAppendDefaultNegativePrompt)
                     appSettings.value.defaultNegativePromptText
@@ -1338,6 +1381,26 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _promptPreflight.value = null
     }
 
+    private fun maskFingerprint(config: GenerationConfigUiState): String {
+        val source = if (config.inpaintMaskStrokes.isEmpty()) {
+            "rect:${config.inpaintMaskRect}"
+        } else {
+            buildString {
+                config.inpaintMaskStrokes.forEach { stroke ->
+                    append(if (stroke.erase) 'E' else 'P')
+                    append(':').append(stroke.radius).append(':')
+                    stroke.points.forEach { point ->
+                        append(point.x).append(',').append(point.y).append(';')
+                    }
+                    append('|')
+                }
+            }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(source.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte) }
+    }
+
     /** Final prompt is frozen after approval: no hidden RAG/research/style suffix afterwards. */
     fun approvePromptPreflight(
         approvedPrompt: String,
@@ -1352,7 +1415,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             cfg.steps != preview.steps || cfg.guidanceScale != preview.cfg ||
             cfg.sampler != preview.sampler || cfg.referenceAttachments.size != preview.attachmentCount ||
             cfg.editMode != preview.editMode || cfg.editStrength != preview.editStrength ||
-            cfg.inpaintMaskRect.toString() != preview.maskBounds
+            maskFingerprint(cfg) != preview.maskBounds
         ) {
             _promptPreflight.value = null
             _statusBannerMessage.value = "Model hoặc mô tả đã thay đổi. Vui lòng duyệt lại trước khi tạo ảnh."
@@ -1656,7 +1719,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                         editMode = config.editMode,
                         referenceImagePaths = refPaths,
                         editStrength = config.editStrength,
-                        inpaintMaskNormalizedRect = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskRect else null
+                        inpaintMaskNormalizedRect = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskRect else null,
+                        inpaintMaskStrokes = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskStrokes else emptyList()
                     )
                     engine.editImage(editReq) { progress ->
                         _generationProgress.value = progress

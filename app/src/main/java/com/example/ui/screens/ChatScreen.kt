@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,6 +17,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,6 +109,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -123,6 +135,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.engine.InpaintMaskStroke
+import com.example.engine.NormalizedMaskPoint
 import com.example.datalocal.ChatMessageEntity
 import com.example.datalocal.GeneratedImageEntity
 import com.example.datalocal.GenerationSkillEntity
@@ -688,11 +702,12 @@ fun ChatScreen(
                     showEditStrength = activeSpec.localDreamBackendType != "qwen21" ||
                         generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
+                    inpaintMaskStrokes = generationConfig.inpaintMaskStrokes,
                     canUndoMask = canUndoMask,
                     canRedoMask = canRedoMask,
                     onSelectEditMode = { viewModel.updateEditMode(it) },
                     onEditStrengthChange = { viewModel.updateEditStrength(it) },
-                    onMaskRectChange = { l, t, r, b -> viewModel.updateInpaintMaskRect(l, t, r, b) },
+                    onMaskStrokeCommitted = { viewModel.addInpaintMaskStroke(it) },
                     onUndoMask = { viewModel.undoMaskRect() },
                     onRedoMask = { viewModel.redoMaskRect() },
                     onResetMask = { viewModel.resetMaskRect() },
@@ -1922,11 +1937,12 @@ private fun ReferenceAttachmentsStrip(
     editStrength: Float,
     showEditStrength: Boolean = true,
     inpaintMaskRect: android.graphics.RectF,
+    inpaintMaskStrokes: List<InpaintMaskStroke>,
     canUndoMask: Boolean = false,
     canRedoMask: Boolean = false,
     onSelectEditMode: (ModelTaskCapability) -> Unit,
     onEditStrengthChange: (Float) -> Unit,
-    onMaskRectChange: (Float, Float, Float, Float) -> Unit,
+    onMaskStrokeCommitted: (InpaintMaskStroke) -> Unit,
     onUndoMask: () -> Unit = {},
     onRedoMask: () -> Unit = {},
     onResetMask: () -> Unit = {},
@@ -1934,6 +1950,8 @@ private fun ReferenceAttachmentsStrip(
     onClearAll: () -> Unit
 ) {
     val editModes = supportedCapabilities.filter { it != ModelTaskCapability.TEXT_TO_IMAGE }
+    var maskBrushSizeDp by rememberSaveable { mutableStateOf(28f) }
+    var eraseMask by rememberSaveable { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -2048,34 +2066,66 @@ private fun ReferenceAttachmentsStrip(
                 }
 
                 if (selectedEditMode == ModelTaskCapability.INPAINT_MASK) {
+                    Text(
+                        "Bôi trực tiếp lên ảnh: vùng đỏ sẽ được tạo lại, vùng không tô sẽ được giữ nguyên.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Vùng Mask X (${(inpaintMaskRect.left * 100).toInt()}%-${(inpaintMaskRect.right * 100).toInt()}%)",
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.width(140.dp)
+                        FilterChip(
+                            selected = !eraseMask,
+                            onClick = { eraseMask = false },
+                            label = { Text("Tô vùng") },
+                            modifier = Modifier.testTag("mask_paint_mode")
                         )
-                        Slider(
-                            value = inpaintMaskRect.left,
-                            onValueChange = { newLeft ->
-                                onMaskRectChange(
-                                    newLeft,
-                                    inpaintMaskRect.top,
-                                    (newLeft + 0.45f).coerceAtMost(0.95f),
-                                    inpaintMaskRect.bottom
-                                )
-                            },
-                            valueRange = 0.05f..0.55f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.onSurface,
-                                activeTrackColor = myAiAccentColor(),
-                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            modifier = Modifier.weight(1f)
+                        FilterChip(
+                            selected = eraseMask,
+                            onClick = { eraseMask = true },
+                            label = { Text("Tẩy vùng") },
+                            modifier = Modifier.testTag("mask_erase_mode")
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "${maskBrushSizeDp.toInt()} dp",
+                            style = MaterialTheme.typography.labelSmall
                         )
                     }
+                    Slider(
+                        value = maskBrushSizeDp,
+                        onValueChange = { maskBrushSizeDp = it },
+                        valueRange = 6f..84f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.onSurface,
+                            activeTrackColor = myAiAccentColor(),
+                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("mask_brush_size")
+                    )
+
+                    val maskSource = attachments.singleOrNull()
+                    if (maskSource != null) {
+                        InpaintMaskPaintSurface(
+                            attachment = maskSource,
+                            strokes = inpaintMaskStrokes,
+                            fallbackRect = inpaintMaskRect,
+                            brushSizeDp = maskBrushSizeDp,
+                            erase = eraseMask,
+                            onStrokeCommitted = onMaskStrokeCommitted
+                        )
+                    } else {
+                        Text(
+                            "Inpaint Mask cần đúng một ảnh gốc. Hãy giữ lại một ảnh để vẽ vùng cần sửa.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("mask_single_image_required")
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2086,25 +2136,193 @@ private fun ReferenceAttachmentsStrip(
                             enabled = canUndoMask,
                             modifier = Modifier.testTag("mask_undo_button")
                         ) {
-                            Text("Hoàn tác (Undo)", style = MaterialTheme.typography.labelSmall)
+                            Text("Hoàn tác")
                         }
                         TextButton(
                             onClick = onRedoMask,
                             enabled = canRedoMask,
                             modifier = Modifier.testTag("mask_redo_button")
                         ) {
-                            Text("Làm lại (Redo)", style = MaterialTheme.typography.labelSmall)
+                            Text("Làm lại")
                         }
+                        Spacer(Modifier.weight(1f))
                         TextButton(
                             onClick = onResetMask,
                             modifier = Modifier.testTag("mask_reset_button")
                         ) {
-                            Text("Đặt lại vùng", style = MaterialTheme.typography.labelSmall)
+                            Text("Đặt lại")
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InpaintMaskPaintSurface(
+    attachment: com.example.datalocal.ReferenceImageAttachment,
+    strokes: List<InpaintMaskStroke>,
+    fallbackRect: android.graphics.RectF,
+    brushSizeDp: Float,
+    erase: Boolean,
+    onStrokeCommitted: (InpaintMaskStroke) -> Unit
+) {
+    var previewStroke by remember(attachment.internalPath) {
+        mutableStateOf<InpaintMaskStroke?>(null)
+    }
+    val density = LocalDensity.current
+    val brushWidthPx = with(density) { brushSizeDp.dp.toPx() }
+    val imageRatio = (attachment.width.toFloat() / attachment.height.toFloat())
+        .coerceIn(0.1f, 10f)
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val widthForMaxHeight = 360.dp * imageRatio
+            val displayWidth = minOf(maxWidth, widthForMaxHeight)
+            val displayHeight = displayWidth / imageRatio
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(displayWidth, displayHeight)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    .testTag("mask_paint_surface")
+            ) {
+                AsyncImage(
+                    model = File(attachment.internalPath),
+                    contentDescription = "Ảnh gốc để tô Inpaint Mask",
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Canvas(modifier = Modifier.fillMaxSize().testTag("mask_overlay_canvas")) {
+                    drawIntoCanvas { composeCanvas ->
+                        val nativeCanvas = composeCanvas.nativeCanvas
+                        // Eraser strokes use CLEAR inside this isolated transparent layer;
+                        // the reference image below is never erased.
+                        val layer = nativeCanvas.saveLayer(0f, 0f, size.width, size.height, null)
+
+                        if (strokes.isEmpty() && previewStroke == null) {
+                            val rect = android.graphics.RectF(
+                                fallbackRect.left.coerceIn(0f, 1f) * size.width,
+                                fallbackRect.top.coerceIn(0f, 1f) * size.height,
+                                fallbackRect.right.coerceIn(0f, 1f) * size.width,
+                                fallbackRect.bottom.coerceIn(0f, 1f) * size.height
+                            )
+                            nativeCanvas.drawRect(
+                                rect,
+                                AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                                    color = android.graphics.Color.argb(88, 255, 55, 48)
+                                    style = AndroidPaint.Style.FILL
+                                }
+                            )
+                            nativeCanvas.drawRect(
+                                rect,
+                                AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                                    color = android.graphics.Color.argb(220, 255, 65, 55)
+                                    style = AndroidPaint.Style.STROKE
+                                    strokeWidth = with(density) { 1.5.dp.toPx() }
+                                }
+                            )
+                        }
+
+                        val visibleStrokes = if (previewStroke == null) strokes else strokes + previewStroke!!
+                        visibleStrokes.forEach { stroke ->
+                            val points = stroke.points
+                            if (points.isEmpty()) return@forEach
+                            val strokeWidth = (stroke.radius * 2f * size.width).coerceAtLeast(1f)
+                            val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                                color = if (stroke.erase) android.graphics.Color.TRANSPARENT
+                                    else android.graphics.Color.argb(132, 255, 55, 48)
+                                style = AndroidPaint.Style.STROKE
+                                strokeCap = AndroidPaint.Cap.ROUND
+                                strokeJoin = AndroidPaint.Join.ROUND
+                                this.strokeWidth = strokeWidth
+                                if (stroke.erase) {
+                                    xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                                }
+                            }
+                            val first = points.first()
+                            if (points.size == 1) {
+                                val radius = strokeWidth / 2f
+                                val dotPaint = AndroidPaint(paint).apply {
+                                    style = AndroidPaint.Style.FILL
+                                }
+                                nativeCanvas.drawCircle(first.x * size.width, first.y * size.height, radius, dotPaint)
+                            } else {
+                                val path = AndroidPath().apply {
+                                    moveTo(first.x * size.width, first.y * size.height)
+                                    points.drop(1).forEach { point ->
+                                        lineTo(point.x * size.width, point.y * size.height)
+                                    }
+                                }
+                                nativeCanvas.drawPath(path, paint)
+                            }
+                        }
+                        nativeCanvas.restoreToCount(layer)
+                    }
+                }
+
+                // The display box has exactly the source image aspect ratio, so the
+                // pointer coordinates map 1:1 to normalized source-image coordinates.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(attachment.internalPath, brushSizeDp, erase) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val canvasWidth = size.width.toFloat().coerceAtLeast(1f)
+                                val canvasHeight = size.height.toFloat().coerceAtLeast(1f)
+                                val radius = (brushWidthPx / canvasWidth / 2f)
+                                    .coerceIn(InpaintMaskStroke.MIN_RADIUS, InpaintMaskStroke.MAX_RADIUS)
+                                val points = mutableListOf<NormalizedMaskPoint>()
+
+                                fun addPoint(position: Offset) {
+                                    val point = NormalizedMaskPoint(
+                                        x = (position.x / canvasWidth).coerceIn(0f, 1f),
+                                        y = (position.y / canvasHeight).coerceIn(0f, 1f)
+                                    )
+                                    val last = points.lastOrNull()
+                                    if (last == null ||
+                                        kotlin.math.abs(last.x - point.x) + kotlin.math.abs(last.y - point.y) > 0.0008f
+                                    ) {
+                                        points += point
+                                        previewStroke = InpaintMaskStroke(
+                                            points = points.toList(),
+                                            radius = radius,
+                                            erase = erase
+                                        )
+                                    }
+                                }
+
+                                addPoint(down.position)
+                                var finished = false
+                                while (!finished) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    addPoint(change.position)
+                                    if (change.pressed) {
+                                        change.consume()
+                                    } else {
+                                        change.consume()
+                                        finished = true
+                                    }
+                                }
+                                previewStroke?.let(onStrokeCommitted)
+                                previewStroke = null
+                            }
+                        }
+                        .testTag("mask_paint_input")
+                )
+            }
+        }
+        Text(
+            "${attachment.width}×${attachment.height} · Vùng tô đỏ được sửa · Có thể chuyển sang Tẩy để bảo vệ lại vùng đã tô",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
