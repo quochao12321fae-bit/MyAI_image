@@ -18,13 +18,6 @@ diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
 index d05f88b..ea99966 100644
 --- a/src/model/common/ggml_block.hpp
 +++ b/src/model/common/ggml_block.hpp
-@@ -451,7 +451,7 @@ public:
-         if (bias) {
-             b = params["bias"];
-         }
--        if (ctx->weight_adapter) {
-+        if (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) {
-             WeightAdapter::ForwardParams forward_params;
 @@ -471,6 +471,7 @@ public:
                  return out;
              }
@@ -108,16 +101,6 @@ index d05f88b..ea99966 100644
                                       ggml_tensor* x,
                                       int upscale_factor,
 
-@@ -526,8 +587,8 @@ private:
-                                      int upscale_factor,
-                                      ggml_tensor* residual = nullptr,
-                                      int residual_factor_t = 0) {
-         if (ctx->backend == nullptr ||
--            ctx->weight_adapter || ctx->circular_x_enabled ||
-+            (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) || ctx->circular_x_enabled ||
-             ctx->circular_y_enabled || scale != 1.f) {
-             return nullptr;
-         }
 diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
 --- a/src/core/ggml_runner.h
 +++ b/src/core/ggml_runner.h
@@ -155,3 +138,25 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
      ggml_tensor* patch_weight(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* weight, const std::string& weight_name, bool with_lora_and_lokr) {
          for (auto& lora_model : lora_models) {
              ggml_tensor* diff = lora_model->get_weight_diff(weight_name, backend, ctx, weight, with_lora_and_lokr);
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -451,7 +451,7 @@ public:
+         if (bias) {
+             b = params["bias"];
+         }
+-        if (ctx->weight_adapter) {
++        if (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) {
+             WeightAdapter::ForwardParams forward_params;
+             forward_params.op_type           = WeightAdapter::ForwardParams::op_type_t::OP_CONV2D;
+             forward_params.conv2d.s0         = stride.second;
+@@ -526,8 +526,8 @@ private:
+                                      int upscale_factor,
+                                      ggml_tensor* residual = nullptr,
+                                      int residual_factor_t = 0) {
+         if (ctx->backend == nullptr ||
+-            ctx->weight_adapter || ctx->circular_x_enabled ||
++            (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) || ctx->circular_x_enabled ||
+             ctx->circular_y_enabled || scale != 1.f) {
+             return nullptr;
+         }
