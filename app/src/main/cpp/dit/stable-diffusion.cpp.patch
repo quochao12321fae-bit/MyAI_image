@@ -108,7 +108,7 @@ index d05f88b..ea99966 100644
                                       ggml_tensor* x,
                                       int upscale_factor,
 
-@@ -526,8 +593,8 @@ private:
+@@ -526,8 +587,8 @@ private:
                                       int upscale_factor,
                                       ggml_tensor* residual = nullptr,
                                       int residual_factor_t = 0) {
