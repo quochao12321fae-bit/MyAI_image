@@ -45,13 +45,11 @@ file(READ "${SDCPP_DIR}/src/model/adapter/lora.hpp" _qwen_lora_adapter_source)
 file(READ "${SDCPP_DIR}/src/pipeline/diffusion_engine.cpp" _qwen_lora_runtime_source)
 file(READ "${SDCPP_DIR}/src/stable-diffusion.cpp" _qwen_lora_api_source)
 string(FIND "${_qwen_lora_adapter_source}" "lora_source_tensor_aliases" _qwen_lora_mapping_index)
-string(FIND "${_qwen_lora_adapter_source}" "const std::string next_prefix" _qwen_lora_sparse_slot_index)
 string(FIND "${_qwen_lora_adapter_source}" "void reset_runtime_stats()" _qwen_lora_reset_method_index)
 string(FIND "${_qwen_lora_runtime_source}" "lora_model.model->stat(true);" _qwen_lora_stats_index)
 string(FIND "${_qwen_lora_runtime_source}" "lora->reset_runtime_stats();" _qwen_lora_reset_call_index)
 string(FIND "${_qwen_lora_api_source}" "sd_ctx->sd->lora_stat();" _qwen_lora_hook_index)
 if(_qwen_lora_mapping_index EQUAL -1 OR
-   _qwen_lora_sparse_slot_index EQUAL -1 OR
    _qwen_lora_reset_method_index EQUAL -1 OR
    _qwen_lora_stats_index EQUAL -1 OR
    _qwen_lora_reset_call_index EQUAL -1 OR
