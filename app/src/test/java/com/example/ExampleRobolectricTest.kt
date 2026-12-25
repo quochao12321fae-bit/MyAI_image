@@ -281,7 +281,7 @@ class ExampleRobolectricTest {
 
             val verifyAfterImport = downloadManager.verifyModelInstallationOnDisk(testModelSpec)
             assertTrue("Extracted .zip files must pass disk verification", verifyAfterImport.isValid)
-            assertEquals(7, verifyAfterImport.verifiedFiles.size)
+            assertEquals("Imported Local Dream archive must contain exactly seven verified weights", 7, verifyAfterImport.verifiedFiles.size)
 
             // Explicit Local Dream HTTP selection is supported. /tokenize cannot
             // prove the companion's model identity, so production logs that limitation
@@ -300,15 +300,16 @@ class ExampleRobolectricTest {
                 directBackend.isSuccess
             )
             assertEquals(
+                "Explicit HTTP selection must remain an external HTTP session",
                 LocalDreamConnectionMode.EXTERNAL_LOCAL_DREAM_HTTP,
                 directBackend.getOrThrow().connectionMode
             )
-            assertEquals(serverPort, directBackend.getOrThrow().endpointPort)
+            assertEquals("External HTTP session must use the configured mock-server port", serverPort, directBackend.getOrThrow().endpointPort)
 
             val sessionRes = orchestrator.ensureModelLoaded(testModelSpec)
             assertTrue("The model should load through the explicit Local Dream HTTP route: ${sessionRes.exceptionOrNull()?.message}",
                 sessionRes.isSuccess)
-            assertEquals(testModelSpec.id, orchestrator.getLoadedSession()?.modelId)
+            assertEquals("Orchestrator must load the selected test model", testModelSpec.id, orchestrator.getLoadedSession()?.modelId)
 
             val engine = orchestrator.getEngineForModel(testModelSpec)
             val genRes = engine.generateImage(
@@ -322,8 +323,8 @@ class ExampleRobolectricTest {
                 )
             ) {}
             assertTrue("HTTP backend must return and persist a real image: ${genRes.exceptionOrNull()?.message}", genRes.isSuccess)
-            assertEquals(128, genRes.getOrThrow().width)
-            assertEquals(128, genRes.getOrThrow().height)
+            assertEquals("Generated output width must match request", 128, genRes.getOrThrow().width)
+            assertEquals("Generated output height must match request", 128, genRes.getOrThrow().height)
 
             val refFile = File(context.cacheDir, "external_http_inpaint_ref.png")
             val refBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
@@ -355,7 +356,7 @@ class ExampleRobolectricTest {
             val conv = repo.createOrGetInitialConversation(ModelCatalogRegistry.ID_ABSOLUTE_REALITY_CPU)
             repo.updateConversationModel(conv.id, ModelCatalogRegistry.ID_ABSOLUTE_REALITY_NPU)
             val updatedConv = dao.getConversationById(conv.id)
-            assertEquals(ModelCatalogRegistry.ID_ABSOLUTE_REALITY_NPU, updatedConv?.lastActiveModelId)
+            assertEquals("Workspace must retain the last selected model after switching", ModelCatalogRegistry.ID_ABSOLUTE_REALITY_NPU, updatedConv?.lastActiveModelId)
         } finally {
             server.stop(0)
         }
