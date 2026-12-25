@@ -228,6 +228,13 @@ class DitLoraRepository(
         }
         val omniV01Active = activeNames.any(DitLoraIdentity::isOmniV01)
         val omniV02Active = activeNames.any(DitLoraIdentity::isOmniV02)
+        val f23gActive = DitLoraIdentity.F23G_FILE in activeNames
+        if (f23gActive && (omniV01Active || omniV02Active)) {
+            throw IOException(
+                "NSFW Qwen LoRA (F23G) dùng recipe riêng 25+ bước, CFG 1.0, ER-SDE + Beta; " +
+                    "hãy tắt toàn bộ Omni Base/Turbo trước khi tạo ảnh."
+            )
+        }
         if (omniV01Active && omniV02Active) {
             throw IOException("Không được trộn Omni v0.1 với v0.2; hãy chọn cùng một phiên bản cho cả Main và Turbo.")
         }
