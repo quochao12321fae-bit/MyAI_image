@@ -1311,16 +1311,9 @@ class LocalDreamImageSynthesizer(
                         "Chế độ ảnh gốc/Mask chỉ nhận đúng một ảnh; hiện có ${refs.size} ảnh. Hãy bỏ bớt ảnh hoặc tắt mask."
                     )
                     val refPath = refs.single()
-                    if (hasMask) {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeFile(refPath, bounds)
-                        if (bounds.outWidth != width || bounds.outHeight != height) {
-                            throw IllegalArgumentException(
-                                "Inpaint bảo toàn pixel yêu cầu kích thước ảnh gốc đúng ${width}x${height}; " +
-                                    "ảnh hiện tại là ${bounds.outWidth}x${bounds.outHeight}. Hãy chọn cùng độ phân giải."
-                            )
-                        }
-                    }
+                    // The source may have a different size/aspect ratio from the selected
+                    // output. The backend resizes/crops it to the requested canvas; the
+                    // strict compositor below applies the same output dimensions.
                     val refBmp = BitmapFactory.decodeFile(refPath)
                         ?: throw IllegalArgumentException("Không đọc được ảnh tham chiếu đã chọn.")
                     try {
@@ -1511,25 +1504,30 @@ class LocalDreamImageSynthesizer(
                     ?: throw IllegalArgumentException("Inpaint bảo toàn pixel cần đúng một ảnh gốc."))
                     ?: throw IllegalArgumentException("Không đọc được ảnh gốc để giữ nguyên vùng không chỉnh sửa.")
                 try {
-                    if (original.width != returnedBitmap.width || original.height != returnedBitmap.height) {
-                        throw IllegalArgumentException(
-                            "Không thể đảm bảo pixel ngoài vùng mask: ảnh gốc ${original.width}x${original.height}, " +
-                                "ảnh tạo ${returnedBitmap.width}x${returnedBitmap.height}. " +
-                                "Hãy chọn cùng kích thước; My AI không âm thầm co ảnh và tuyên bố bảo toàn chính xác."
-                        )
-                    }
-                    val bounds = StrictMaskPolicy.bounds(returnedBitmap.width, returnedBitmap.height,
-                        maskRect.left, maskRect.top, maskRect.right, maskRect.bottom)
-                    val sourcePixels = IntArray(original.width * original.height)
-                    val generatedPixels = IntArray(sourcePixels.size)
-                    original.getPixels(sourcePixels, 0, original.width, 0, 0, original.width, original.height)
-                    returnedBitmap.getPixels(generatedPixels, 0, returnedBitmap.width,
-                        0, 0, returnedBitmap.width, returnedBitmap.height)
-                    val exact = StrictMaskPolicy.composeArgb(sourcePixels, generatedPixels,
-                        original.width, original.height, bounds)
-                    Bitmap.createBitmap(original.width, original.height, Bitmap.Config.ARGB_8888).also {
-                        it.setPixels(exact, 0, original.width, 0, 0, original.width, original.height)
-                        EngineDiagnosticLogger.info("StrictInpaint", "Retained source pixels OUTSIDE editable rectangle; model=${request.model.id}")
+                    // Normalize the source to the chosen output canvas before exact
+                    // outside-mask compositing. This preserves the selected output size;
+                    // pixel identity is exact relative to this resized/cropped source.
+                    val sourceCanvas = centerCropBitmap(original, returnedBitmap.width, returnedBitmap.height)
+                    try {
+                        val outWidth = returnedBitmap.width
+                        val outHeight = returnedBitmap.height
+                        val bounds = StrictMaskPolicy.bounds(outWidth, outHeight,
+                            maskRect.left, maskRect.top, maskRect.right, maskRect.bottom)
+                        val sourcePixels = IntArray(outWidth * outHeight)
+                        val generatedPixels = IntArray(sourcePixels.size)
+                        sourceCanvas.getPixels(sourcePixels, 0, outWidth, 0, 0, outWidth, outHeight)
+                        returnedBitmap.getPixels(generatedPixels, 0, outWidth, 0, 0, outWidth, outHeight)
+                        val exact = StrictMaskPolicy.composeArgb(sourcePixels, generatedPixels,
+                            outWidth, outHeight, bounds)
+                        Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888).also {
+                            it.setPixels(exact, 0, outWidth, 0, 0, outWidth, outHeight)
+                            EngineDiagnosticLogger.info(
+                                "StrictInpaint",
+                                "Retained resized-source pixels OUTSIDE editable mask at ${outWidth}x${outHeight}; model=${request.model.id}"
+                            )
+                        }
+                    } finally {
+                        sourceCanvas.recycle()
                     }
                 } finally { original.recycle(); returnedBitmap.recycle() }
             } else returnedBitmap
@@ -1854,6 +1852,35 @@ class LocalDreamImageSynthesizer(
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         return bitmap
+    }
+
+    /**
+     * Resizes with center-crop to the user-selected output canvas without stretching
+     * the reference image. The same normalized mask coordinates then address this canvas.
+     */
+    private fun centerCropBitmap(source: Bitmap, targetWidth: Int, targetHeight: Int): Bitmap {
+        require(targetWidth > 0 && targetHeight > 0)
+        if (source.width == targetWidth && source.height == targetHeight) return source.copy(
+            Bitmap.Config.ARGB_8888,
+            false
+        )
+        val scale = maxOf(
+            targetWidth.toFloat() / source.width.toFloat(),
+            targetHeight.toFloat() / source.height.toFloat()
+        )
+        val scaledWidth = kotlin.math.ceil(source.width * scale).toInt().coerceAtLeast(targetWidth)
+        val scaledHeight = kotlin.math.ceil(source.height * scale).toInt().coerceAtLeast(targetHeight)
+        val scaled = Bitmap.createScaledBitmap(source, scaledWidth, scaledHeight, true)
+        return try {
+            val left = (scaledWidth - targetWidth) / 2
+            val top = (scaledHeight - targetHeight) / 2
+            Bitmap.createBitmap(scaled, left, top, targetWidth, targetHeight).also {
+                if (it !== scaled) scaled.recycle()
+            }
+        } catch (error: Throwable) {
+            if (!scaled.isRecycled) scaled.recycle()
+            throw error
+        }
     }
 
     /** The Local Dream API requires base64-encoded PNG/JPEG, not raw RGB bytes. */
