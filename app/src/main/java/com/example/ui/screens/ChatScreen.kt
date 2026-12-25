@@ -20,7 +20,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -2306,18 +2308,32 @@ private fun InpaintMaskPaintSurface(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(attachment.internalPath) {
-                            detectTransformGestures { centroid, pan, zoom, _ ->
-                                val nextScale = (zoomScale * zoom).coerceIn(1f, 5f)
-                                val appliedZoom = nextScale / zoomScale
-                                val nextOffset = centroid -
-                                    (centroid - zoomOffset) * appliedZoom + pan
-                                val maxX = size.width * (nextScale - 1f) / 2f
-                                val maxY = size.height * (nextScale - 1f) / 2f
-                                zoomScale = nextScale
-                                zoomOffset = if (nextScale <= 1.001f) Offset.Zero else Offset(
-                                    nextOffset.x.coerceIn(-maxX, maxX),
-                                    nextOffset.y.coerceIn(-maxY, maxY)
-                                )
+                            awaitEachGesture {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.none { it.pressed }) break
+                                        // Only two-finger gestures pan/zoom. One finger is
+                                        // reserved exclusively for painting or erasing.
+                                        if (event.changes.count { it.pressed } >= 2) {
+                                            val centroid = event.calculateCentroid(useCurrent = false)
+                                            val pan = event.calculatePan()
+                                            val zoom = event.calculateZoom()
+                                            val nextScale = (zoomScale * zoom).coerceIn(1f, 5f)
+                                            val appliedZoom = nextScale / zoomScale
+                                            val nextOffset = centroid -
+                                                (centroid - zoomOffset) * appliedZoom + pan
+                                            val maxX = size.width * (nextScale - 1f) / 2f
+                                            val maxY = size.height * (nextScale - 1f) / 2f
+                                            zoomScale = nextScale
+                                            zoomOffset = if (nextScale <= 1.001f) Offset.Zero else Offset(
+                                                nextOffset.x.coerceIn(-maxX, maxX),
+                                                nextOffset.y.coerceIn(-maxY, maxY)
+                                            )
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
                             }
                         }
                         .pointerInput(attachment.internalPath, brushSizeDp, erase) {
