@@ -679,8 +679,8 @@ class DitLoraSharedStorageTest {
             val omniBase = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
             val turbo8 = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
             val turbo4 = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-            writeSyntheticChatRlabsPeft448Adapter(File(shared, turbo8), rank = 64, dtype = "F32")
-            writeSyntheticChatRlabsPeft448Adapter(File(shared, turbo4), rank = 64, dtype = "F32")
+            writeSyntheticChatRlabsPeftAdapter(File(shared, turbo8), rank = 64, dtype = "F32")
+            writeSyntheticChatRlabsPeftAdapter(File(shared, turbo4), rank = 64, dtype = "F32")
 
             // The regular Qwen Image 2.1 Base checkpoint uses the same raw
             // transformer recipe: Turbo remains locked until Omni v0.2 is present.
@@ -714,7 +714,7 @@ class DitLoraSharedStorageTest {
             rawQwen.setUseLoraEnabled(true)
             assertTrue(rawQwen.loadActive().isEmpty())
 
-            writeSyntheticChatRlabsPeft448Adapter(File(shared, omniBase), rank = 128, dtype = "BF16")
+            writeSyntheticChatRlabsPeftAdapter(File(shared, omniBase), rank = 128, dtype = "BF16")
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 rawQwen.list().first { it.fileName == omniBase }.compatibilityStatus)
             rawQwen.save(rawQwen.list().map { item ->
@@ -784,7 +784,7 @@ class DitLoraSharedStorageTest {
             assertTrue("Turbo v0.1 must remain locked without its v0.1 Base", repository.loadActive().isEmpty())
 
             // Installing v0.1 Base unlocks only the matching v0.1 Turbo family.
-            writeSyntheticChatRlabsPeft448Adapter(File(shared, omniBase), rank = 128, dtype = "BF16")
+            writeSyntheticChatRlabsPeftAdapter(File(shared, omniBase), rank = 128, dtype = "BF16")
             val all = repository.list()
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 all.first { it.fileName == omniBase }.compatibilityStatus)
@@ -825,7 +825,7 @@ class DitLoraSharedStorageTest {
             val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
             val omniBase = "chatrlabs-omni-lora-v0.2-bf16_1.safetensors"
             val turbo8 = "chatrlabs-omni-turbo-v0.2-8step-fp32_1.safetensors"
-            writeSyntheticChatRlabsPeft448Adapter(File(shared, turbo8), rank = 64, dtype = "F32")
+            writeSyntheticChatRlabsPeftAdapter(File(shared, turbo8), rank = 64, dtype = "F32")
 
             val repository = DitLoraRepository(baseDir, shared)
             val turboBeforeCompanion = repository.list().single()
@@ -834,7 +834,7 @@ class DitLoraSharedStorageTest {
             repository.setUseLoraEnabled(true)
             assertTrue("Turbo duplicate must remain locked without Omni base", repository.loadActive().isEmpty())
 
-            writeSyntheticChatRlabsPeft448Adapter(File(shared, omniBase), rank = 128, dtype = "BF16")
+            writeSyntheticChatRlabsPeftAdapter(File(shared, omniBase), rank = 128, dtype = "BF16")
             val all = repository.list()
             repository.save(all.map { it.copy(enabled = true, strength = 1.0f) })
             val active = repository.loadActive()
@@ -858,8 +858,8 @@ class DitLoraSharedStorageTest {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val main = File(shared, DitLoraIdentity.OMNI_V01_BASE)
             val turbo8 = File(shared, DitLoraIdentity.OMNI_V01_TURBO_8)
-            writeSyntheticChatRlabsPeft448Adapter(main)
-            writeSyntheticChatRlabsPeft448Adapter(turbo8)
+            writeSyntheticChatRlabsPeftAdapter(main)
+            writeSyntheticChatRlabsPeftAdapter(turbo8)
 
             val repository = DitLoraRepository(
                 File(root, "qwen_image_2_1").apply { mkdirs() },
@@ -884,7 +884,8 @@ class DitLoraSharedStorageTest {
                 val keys = readSafetensorsKeys(file)
                 assertEquals(224, keys.count { it.endsWith(".lora_down") })
                 assertEquals(224, keys.count { it.endsWith(".lora_up") })
-                assertEquals(448, keys.size)
+                assertEquals(672, keys.size)
+                assertEquals(224, keys.count { it.endsWith(".alpha") })
                 assertTrue(keys.contains(
                     "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
                 ))
@@ -976,12 +977,12 @@ class DitLoraSharedStorageTest {
 
 
     @Test
-    fun `ChatR Labs style PEFT adapter normalizes all 448 A B tensors across 32 Qwen blocks`() {
-        val root = createTempDir(prefix = "myai-chatrlabs-448-")
+    fun `ChatR Labs style PEFT adapter normalizes A B alpha tensors across 32 Qwen blocks`() {
+        val root = createTempDir(prefix = "myai-chatrlabs-672-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val adapter = File(shared, "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors")
-            writeSyntheticChatRlabsPeft448Adapter(adapter, rank = 64, dtype = "F32")
+            writeSyntheticChatRlabsPeftAdapter(adapter, rank = 64, dtype = "F32")
 
             val repository = DitLoraRepository(
                 File(root, "qwen_image_2_1_omni").apply { mkdirs() },
@@ -994,7 +995,8 @@ class DitLoraSharedStorageTest {
             val keys = readSafetensorsKeys(adapter)
             assertEquals(224, keys.count { it.endsWith(".lora_down") })
             assertEquals(224, keys.count { it.endsWith(".lora_up") })
-            assertEquals(448, keys.size)
+            assertEquals(672, keys.size)
+            assertEquals(224, keys.count { it.endsWith(".alpha") })
             assertTrue(keys.none { it.contains(".lora_A") || it.contains(".lora_B") })
             assertTrue(keys.contains(
                 "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
@@ -1030,7 +1032,7 @@ class DitLoraSharedStorageTest {
 
             cases.forEach { (fileName, format) ->
                 val file = File(shared, fileName)
-                writeSyntheticChatRlabsPeft448Adapter(
+                writeSyntheticChatRlabsPeftAdapter(
                     file,
                     rank = format.first,
                     dtype = format.second
@@ -1051,7 +1053,7 @@ class DitLoraSharedStorageTest {
             }
 
             val wrongTurbo = File(shared, DitLoraIdentity.OMNI_V02_TURBO_8)
-            writeSyntheticChatRlabsPeft448Adapter(wrongTurbo, rank = 63, dtype = "F32")
+            writeSyntheticChatRlabsPeftAdapter(wrongTurbo, rank = 63, dtype = "F32")
             val rankError = runCatching {
                 repository.validateSafetensorsLoraHeader(wrongTurbo)
             }.exceptionOrNull()
@@ -1059,7 +1061,7 @@ class DitLoraSharedStorageTest {
             assertTrue(rankError?.message.orEmpty().contains("rank 64"))
 
             val wrongMain = File(shared, DitLoraIdentity.OMNI_V02_BASE)
-            writeSyntheticChatRlabsPeft448Adapter(wrongMain, rank = 128, dtype = "F32")
+            writeSyntheticChatRlabsPeftAdapter(wrongMain, rank = 128, dtype = "F32")
             val dtypeError = runCatching {
                 repository.validateSafetensorsLoraHeader(wrongMain)
             }.exceptionOrNull()
@@ -1067,7 +1069,7 @@ class DitLoraSharedStorageTest {
             assertTrue(dtypeError?.message.orEmpty().contains("dtype BF16"))
 
             val missingTarget = File(shared, DitLoraIdentity.OMNI_V02_TURBO_4)
-            writeSyntheticChatRlabsPeft448Adapter(
+            writeSyntheticChatRlabsPeftAdapter(
                 missingTarget,
                 rank = 64,
                 dtype = "F32",
@@ -1083,7 +1085,7 @@ class DitLoraSharedStorageTest {
         }
     }
 
-    private fun writeSyntheticChatRlabsPeft448Adapter(
+    private fun writeSyntheticChatRlabsPeftAdapter(
         file: File,
         rank: Int = 2,
         dtype: String = "F32",
