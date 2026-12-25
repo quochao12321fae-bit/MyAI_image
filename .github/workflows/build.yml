@@ -195,6 +195,17 @@ jobs:
         shell: bash
         run: bash scripts/ci/gradle-with-dependency-retry.sh :app:testDebugUnitTest
 
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyAI-Next-Unit-Test-Reports
+          path: |
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Prepare dedicated release keystore
         if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         shell: bash
