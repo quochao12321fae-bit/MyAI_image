@@ -62,6 +62,22 @@ internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
 }
 
 /**
+ * ChatR Labs Omni Turbo v0.1/v0.2 adapters are clean-reference-only.
+ * For an explicit mask request, omit only the incompatible Turbo adapter for
+ * this generation; retain the selected Omni base and all unrelated LoRAs.
+ * The user's saved LoRA switches are never modified.
+ */
+internal fun isOmniTurboAdapterUnsupportedForMask(fileName: String): Boolean {
+    val canonical = com.example.datalocal.DitLoraIdentity.canonicalFileName(fileName)
+    return canonical in setOf(
+        "chatrlabs-omni-turbo-8step-fp32.safetensors",
+        "chatrlabs-omni-turbo-4step-fp32.safetensors",
+        "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
+        "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+    )
+}
+
+/**
  * Select the native clean-reference input contract by model and task.
  * Qwen Image 2.1 ordinary editing uses clean reference pixels for Qwen3-VL
  * and VAE conditioning, then samples from a fresh latent. Sending an additional
@@ -1156,7 +1172,30 @@ class LocalDreamImageSynthesizer(
         } else null
         // With the master switch enabled, adapter parsing/validation/load errors
         // are fatal for this request rather than silently dropping every LoRA.
-        val activeDitLoras = ditLoraRepository?.loadActive().orEmpty()
+        val loadedDitLoras = ditLoraRepository?.loadActive().orEmpty()
+        val isMaskInpaintRequest =
+            editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK
+        val omittedIncompatibleTurboLoras = if (isMaskInpaintRequest) {
+            loadedDitLoras.filter { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
+        } else {
+            emptyList()
+        }
+        // Keep mask generation running with the compatible base/other adapters.
+        // Only the clean-reference-only Turbo adapter is omitted from this one
+        // request; persisted user selections remain untouched.
+        val activeDitLoras = if (isMaskInpaintRequest) {
+            loadedDitLoras.filterNot { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
+        } else {
+            loadedDitLoras
+        }
+        if (omittedIncompatibleTurboLoras.isNotEmpty()) {
+            EngineDiagnosticLogger.warn(
+                "ImageEditRouting",
+                "INPAINT_MASK: temporarily omitted clean-reference-only Omni Turbo adapter(s) " +
+                    omittedIncompatibleTurboLoras.joinToString { it.fileName } +
+                    "; compatible LoRAs retained; saved switches unchanged."
+            )
+        }
         // Recipe selection uses stable curated identities, not the storage filename.
         // Duplicate imports may carry a numeric suffix while the native file path must
         // still point at the exact physical file on disk.
