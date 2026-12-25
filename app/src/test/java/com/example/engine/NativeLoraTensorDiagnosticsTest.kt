@@ -40,6 +40,56 @@ class NativeLoraTensorDiagnosticsTest {
     }
 
     @Test
+    fun `Omni v02 alpha metadata warnings remain diagnostic and preserve raw counters`() {
+        val base = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 100L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(448 / 672) LoRA tensors have been applied, lora_file_path = /models/chatrlabs-omni-lora-v0.2-bf16.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 110L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "[MyAI-LoRA] unmatched tensor keys=224; samples=lora.model.diffusion_model.transformer_blocks.20.img_mlp.out.weight.weight.alpha | lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.weight.alpha; lora_file_path = /models/chatrlabs-omni-lora-v0.2-bf16.safetensors"
+                )
+            ),
+            "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+        )
+        val turbo4 = parseNativeLoraTensorStats(
+            listOf(
+                DiagnosticLogEntry(
+                    timestampMs = 200L,
+                    level = "INFO",
+                    tag = "sd_core",
+                    message = "(448 / 448) LoRA tensors have been applied, lora_file_path = /models/chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+                ),
+                DiagnosticLogEntry(
+                    timestampMs = 210L,
+                    level = "WARN",
+                    tag = "sd_core",
+                    message = "[MyAI-LoRA] unmatched tensor keys=224; samples=lora.model.diffusion_model.transformer_blocks.20.img_mlp.out.weight.weight.alpha | lora.model.diffusion_model.transformer_blocks.9.attn.to_k.weight.weight.alpha; lora_file_path = /models/chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+                )
+            ),
+            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
+        )
+
+        assertEquals(448, base?.appliedTensorCount)
+        assertEquals(672, base?.compatibleTensorCount)
+        assertEquals(448, base?.runtimeExpectedTensorCount)
+        assertEquals(224, base?.unmatchedTensorCount)
+        assertEquals(448, turbo4?.appliedTensorCount)
+        assertEquals(448, turbo4?.runtimeExpectedTensorCount)
+        assertEquals(224, turbo4?.unmatchedTensorCount)
+        // These diagnostics may mark an adapter as incomplete, but they must not
+        // be used as a reason to delete an already-generated image.
+        assertFalse(base?.fullyApplied == true)
+        assertFalse(turbo4?.fullyApplied == true)
+    }
+
+    @Test
     fun `preserves full and partial LoRA reports after the general log ring rolls over`() {
         EngineDiagnosticLogger.clear()
         try {
