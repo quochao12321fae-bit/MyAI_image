@@ -281,6 +281,51 @@ internal fun parseNativeLoraTensorStats(
     )
 }
 
+
+/**
+ * Wait for the embedded backend's stdout reader to deliver per-file tensor receipts.
+ * The native process flushes its log lines before the SSE complete event, but the
+ * Android pipe reader runs on another thread and can be scheduled after that event.
+ * Wait for every selected adapter plus a short quiet window so trailing unmatched/
+ * skipped-tensor evidence is included in the same image receipt.
+ */
+internal suspend fun awaitNativeLoraTensorEvidence(
+    cursor: Long,
+    fileNames: Collection<String>,
+    timeoutMs: Long = 5_000L,
+    quietPeriodMs: Long = 250L,
+    pollIntervalMs: Long = 50L
+): List<DiagnosticLogEntry> {
+    require(timeoutMs >= 0L && quietPeriodMs >= 0L && pollIntervalMs > 0L)
+    var entries = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(cursor)
+    if (fileNames.isEmpty()) return entries
+
+    val startedAt = SystemClock.elapsedRealtime()
+    var lastEvidenceChangeAt = startedAt
+    var lastSequence = entries.maxOfOrNull { it.sequence } ?: cursor
+
+    while (true) {
+        val now = SystemClock.elapsedRealtime()
+        val latest = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(cursor)
+        val latestSequence = latest.maxOfOrNull { it.sequence } ?: cursor
+        if (latestSequence != lastSequence) {
+            lastSequence = latestSequence
+            lastEvidenceChangeAt = now
+        }
+        entries = latest
+
+        val everyAdapterReported = fileNames.distinct().all { fileName ->
+            parseNativeLoraTensorStats(entries, fileName) != null
+        }
+        val quiet = now - lastEvidenceChangeAt >= quietPeriodMs
+        if (everyAdapterReported && quiet) return entries
+
+        val elapsed = now - startedAt
+        if (elapsed >= timeoutMs) return entries
+        delay(min(pollIntervalMs, timeoutMs - elapsed).coerceAtLeast(1L))
+    }
+}
+
 enum class LocalDreamConnectionMode(val label: String) {
     EMBEDDED_NATIVE_PROCESS("Option A: Embedded Native Process (libstable_diffusion_core.so)"),
     EXTERNAL_LOCAL_DREAM_HTTP("Option B: Local Dream Backend HTTP (127.0.0.1:8081)")
@@ -1441,23 +1486,38 @@ class LocalDreamImageSynthesizer(
 
 
             // Parse native per-adapter counters only from this generation's log window.
-            // If the backend does not report them, retain an explicit UNKNOWN state.
-            var generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
-            // The backend stdout reader runs on its own thread. Give it a short drain window
-            // after the completed SSE event so native per-adapter counters are not missed.
-            if (loraSnapshot.isNotEmpty()) {
-                val evidenceDeadline = SystemClock.elapsedRealtime() + 750L
-                while (SystemClock.elapsedRealtime() < evidenceDeadline) {
-                    val missingReport = loraSnapshot.any { lora ->
-                        parseNativeLoraTensorStats(generationNativeLogs, lora.fileName) == null
-                    }
-                    if (!missingReport) break
-                    delay(50)
-                    generationNativeLogs = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
-                }
-            }
+            // The native process flushes before SSE complete, but the Android stdout
+            // reader is asynchronous. Wait for all selected files plus a quiet period,
+            // bounded at five seconds, rather than freezing an incomplete 750 ms receipt.
+            val nativeEvidenceWaitStartedAt = SystemClock.elapsedRealtime()
+            val generationNativeLogs = awaitNativeLoraTensorEvidence(
+                cursor = diagnosticEvidenceCursor,
+                fileNames = loraSnapshot.map { it.fileName }
+            )
+            val nativeEvidenceWaitMs =
+                (SystemClock.elapsedRealtime() - nativeEvidenceWaitStartedAt).coerceAtLeast(0L)
             val nativeLoraReports = loraSnapshot.associate { lora ->
                 lora.fileName to parseNativeLoraTensorStats(generationNativeLogs, lora.fileName)
+            }
+            val nativeEvidenceMissingFiles = loraSnapshot
+                .filter { nativeLoraReports[it.fileName] == null }
+                .map { it.fileName }
+            if (nativeEvidenceMissingFiles.isNotEmpty()) {
+                EngineDiagnosticLogger.warn(
+                    "DitLoRA",
+                    "native_tensor_report_missing after ${nativeEvidenceWaitMs}ms; " +
+                        "missing=${nativeEvidenceMissingFiles.joinToString()}; " +
+                        "captured_evidence=${generationNativeLogs.size}"
+                )
+            } else if (loraSnapshot.isNotEmpty()) {
+                EngineDiagnosticLogger.info(
+                    "DitLoRA",
+                    "native_tensor_reports_complete after ${nativeEvidenceWaitMs}ms; " +
+                        loraSnapshot.joinToString { lora ->
+                            val stats = nativeLoraReports[lora.fileName]!!
+                            "${lora.fileName}=${stats.appliedTensorCount}/${stats.compatibleTensorCount}"
+                        }
+                )
             }
 
             // Private, local inference receipt. Tensor counters prove native matches only;
@@ -1490,6 +1550,14 @@ class LocalDreamImageSynthesizer(
                     put("height", outHeight)
                     put("image_sha256", imageHash)
                     put("lora_master_enabled", loraMasterEnabled)
+                    put("native_lora_evidence_wait_ms", nativeEvidenceWaitMs)
+                    put("native_lora_evidence_entry_count", generationNativeLogs.size)
+                    put("native_lora_evidence_reported_files", org.json.JSONArray().apply {
+                        nativeLoraReports.filterValues { it != null }.keys.forEach { put(it) }
+                    })
+                    put("native_lora_evidence_missing_files", org.json.JSONArray().apply {
+                        nativeEvidenceMissingFiles.forEach { put(it) }
+                    })
                     put("loras", org.json.JSONArray().apply {
                         loraSnapshot.forEach { lora ->
                             val tensorStats = nativeLoraReports[lora.fileName]
