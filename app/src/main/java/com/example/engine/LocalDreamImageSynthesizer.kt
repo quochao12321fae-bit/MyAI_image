@@ -1550,10 +1550,20 @@ class LocalDreamImageSynthesizer(
                     // First reproduce the request canvas, then the backend's optional
                     // centered aspect crop (e.g. SDXL fixed-square graph output).
                     val requestSourceCanvas = centerCropBitmap(original, request.width, request.height)
-                    val sourceCanvas = if (requestSourceCanvas.width == outWidth &&
+                    val sourceCanvasCandidate = if (requestSourceCanvas.width == outWidth &&
                         requestSourceCanvas.height == outHeight
                     ) requestSourceCanvas else centerCropBitmap(requestSourceCanvas, outWidth, outHeight).also {
                         requestSourceCanvas.recycle()
+                    }
+                    // centerCropBitmap may return an immutable bitmap when dimensions
+                    // already match. Pixel-preserving compositing writes rows into this
+                    // canvas, so explicitly obtain a mutable ARGB_8888 copy first.
+                    val sourceCanvas = if (sourceCanvasCandidate.isMutable) {
+                        sourceCanvasCandidate
+                    } else {
+                        sourceCanvasCandidate.copy(Bitmap.Config.ARGB_8888, true)?.also {
+                            sourceCanvasCandidate.recycle()
+                        } ?: throw IllegalStateException("Không tạo được bitmap mutable để bảo toàn pixel inpaint.")
                     }
                     val requestMask = renderOutputInpaintMask(
                         sourceWidth = original.width,
