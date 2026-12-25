@@ -35,6 +35,7 @@ function(apply_local_patch patch_file work_dir)
 endfunction()
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/stable-diffusion.cpp.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-fused-mlp.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-fused-slot.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-runtime-stats.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-runtime-reset.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-exact-shape.patch" "${SDCPP_DIR}")
@@ -47,6 +48,7 @@ file(READ "${SDCPP_DIR}/src/model/adapter/lora.hpp" _qwen_lora_adapter_source)
 file(READ "${SDCPP_DIR}/src/pipeline/diffusion_engine.cpp" _qwen_lora_runtime_source)
 file(READ "${SDCPP_DIR}/src/stable-diffusion.cpp" _qwen_lora_api_source)
 string(FIND "${_qwen_lora_adapter_source}" "lora_source_tensor_aliases" _qwen_lora_mapping_index)
+string(FIND "${_qwen_lora_adapter_source}" "do not stop before checking that slot" _qwen_lora_fused_slot_index)
 string(FIND "${_qwen_lora_adapter_source}" "void reset_runtime_stats()" _qwen_lora_reset_method_index)
 string(FIND "${_qwen_lora_runtime_source}" "lora_model.model->stat(true);" _qwen_lora_stats_index)
 string(FIND "${_qwen_lora_runtime_source}" "lora->reset_runtime_stats();" _qwen_lora_reset_call_index)
@@ -56,6 +58,7 @@ string(FIND "${_qwen_lora_adapter_source}" "reject same-numel but shape-incompat
 string(FIND "${_qwen_safetensors_reader_source}" "ST_MAX_HEADER_SIZE" _qwen_safetensors_header_cap_index)
 string(FIND "${_qwen_safetensors_reader_source}" "overlapping safetensors payload ranges" _qwen_safetensors_overlap_check_index)
 if(_qwen_lora_mapping_index EQUAL -1 OR
+   _qwen_lora_fused_slot_index EQUAL -1 OR
    _qwen_lora_reset_method_index EQUAL -1 OR
    _qwen_lora_stats_index EQUAL -1 OR
    _qwen_lora_reset_call_index EQUAL -1 OR

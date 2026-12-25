@@ -1,0 +1,29 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -202,6 +202,12 @@
+             }
+ 
+             if (lora_up == nullptr || lora_down == nullptr) {
++                if (index == 0) {
++                    // Qwen fused gate_up adapters can target only the second
++                    // projection (.1); do not stop before checking that slot.
++                    ++index;
++                    continue;
++                }
+                 break;
+             }
+ 
+@@ -724,6 +730,12 @@
+             }
+ 
+             if (lora_up == nullptr || lora_down == nullptr) {
++                if (index == 0) {
++                    // Qwen fused gate_up adapters can target only the second
++                    // projection (.1); do not stop before checking that slot.
++                    ++index;
++                    continue;
++                }
+                 break;
+             }
+ 
