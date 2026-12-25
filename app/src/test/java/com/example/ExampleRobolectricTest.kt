@@ -347,7 +347,7 @@ class ExampleRobolectricTest {
                     inpaintMaskNormalizedRect = RectF(0.25f, 0.25f, 0.75f, 0.75f)
                 )
             ) {}
-            assertTrue("HTTP inpaint route must succeed: ${editRes.exceptionOrNull()?.message}", editRes.isSuccess)
+            assertTrue("HTTP inpaint route must succeed: ${editRes.exceptionOrNull()?.let { it::class.qualifiedName + ": " + it.stackTraceToString() } ?: "no exception"}; diagnostics=${EngineDiagnosticLogger.getRecentLogs(40).joinToString(" || ") { it.tag + ": " + it.message }}", editRes.isSuccess)
             assertNotNull("HTTP backend must receive the reference image", lastReceivedImagePayload)
             assertNotNull("HTTP backend must receive the mask", lastReceivedMaskPayload)
             assertTrue("Generated images must be persisted", (imagesDir.listFiles()?.size ?: 0) >= 2)
