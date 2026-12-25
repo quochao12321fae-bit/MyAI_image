@@ -47,6 +47,51 @@ class InpaintMaskRendererTest {
     }
 
     @Test
+    fun exactCompositeUsesPaintedMaskPixelsAndPreservesUnpaintedAndErasedPixels() {
+        val width = 100
+        val height = 40
+        val mask = InpaintMaskRenderer.render(
+            width = width,
+            height = height,
+            strokes = listOf(
+                InpaintMaskStroke(
+                    points = listOf(
+                        NormalizedMaskPoint(0.10f, 0.50f),
+                        NormalizedMaskPoint(0.90f, 0.50f)
+                    ),
+                    radius = 0.08f
+                ),
+                InpaintMaskStroke(
+                    points = listOf(NormalizedMaskPoint(0.50f, 0.50f)),
+                    radius = 0.05f,
+                    erase = true
+                )
+            ),
+            fallbackRect = RectF(0.25f, 0.25f, 0.75f, 0.75f)
+        )
+        val sourceValue = Color.rgb(12, 34, 56)
+        val generatedValue = Color.rgb(210, 180, 150)
+        val source = IntArray(width) { sourceValue }
+        val generated = IntArray(width) { generatedValue }
+        val maskRow = IntArray(width)
+        try {
+            mask.getPixels(maskRow, 0, width, 0, height / 2, width, 1)
+            StrictMaskPolicy.compositeMaskRow(source, generated, maskRow)
+
+            assertEquals(generatedValue, source[20]) // Painted area changes.
+            assertEquals(sourceValue, source[50])    // Eraser restores protection.
+            assertEquals(generatedValue, source[80]) // Remaining stroke still changes.
+        } finally {
+            mask.recycle()
+        }
+
+        val untouchedRow = IntArray(width) { sourceValue }
+        val untouchedMask = IntArray(width) { Color.BLACK }
+        StrictMaskPolicy.compositeMaskRow(untouchedRow, generated, untouchedMask)
+        assertTrue(untouchedRow.all { it == sourceValue })
+    }
+
+    @Test
     fun singleTapCreatesRoundEditableDotAndEmptyStrokesKeepLegacyRectangle() {
         val dotBitmap = InpaintMaskRenderer.render(
             width = 300,
