@@ -1095,7 +1095,7 @@ class DitLoraSharedStorageTest {
                 repository.validateSafetensorsLoraHeader(wrongAlphaShape)
             }.exceptionOrNull()
             assertTrue(alphaShapeError is java.io.IOException)
-            assertTrue(alphaShapeError?.message.orEmpty().contains("vô hướng"))
+            assertTrue(alphaShapeError?.message.orEmpty().contains("scalar"))
 
             val missingTarget = File(shared, DitLoraIdentity.OMNI_V02_TURBO_4)
             writeSyntheticChatRlabsPeftAdapter(
