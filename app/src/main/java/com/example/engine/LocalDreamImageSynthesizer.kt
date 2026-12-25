@@ -204,7 +204,7 @@ internal data class NativeLoraTensorStats(
     val status: String
         get() = when {
             appliedTensorCount <= 0 -> "no_tensors_applied"
-            fullyApplied -> "all_runtime_weight_tensors_applied"
+            fullyApplied -> "all_compatible_tensors_applied"
             else -> "partially_applied"
         }
 
