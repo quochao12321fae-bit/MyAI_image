@@ -388,6 +388,11 @@ class LocalDreamUpscalerManager(context: Context) {
         val partialArchive = File(modelRoot, "${spec.id}.zip.part")
         val stagingDirectory = File(modelRoot, "${spec.id}.installing")
         val backupDirectory = File(modelRoot, "${spec.id}.previous")
+        // Recover the last verified install if the process was interrupted between
+        // moving it aside and committing the newly extracted package.
+        if (!destinationDirectory.exists() && backupDirectory.exists()) {
+            backupDirectory.renameTo(destinationDirectory)
+        }
         partialArchive.delete()
         stagingDirectory.deleteRecursively()
         destinationDirectory.parentFile?.mkdirs()
