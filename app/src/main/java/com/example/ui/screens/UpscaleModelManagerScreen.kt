@@ -541,7 +541,11 @@ fun UpscaleModelManagerScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (spec.isCompatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                     )
-                    Text("Model chạy cục bộ; ảnh không được gửi lên Hugging Face.", style = MaterialTheme.typography.bodySmall)
+                    if (spec.runtime == "ONNX") {
+                        Text("Kiến trúc: DAT · scale 4× · RGB · ONNX Runtime CPU", style = MaterialTheme.typography.bodySmall)
+                        Text("Giấy phép: CC BY 4.0 · Tác giả model: Helaman / Philip Hofmann (ghi công khi phân phối).", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Model chạy cục bộ; ảnh không được tải lên máy chủ model.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
