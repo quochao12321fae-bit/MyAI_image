@@ -227,17 +227,17 @@ fun ChatScreen(
     var pendingPrompt by remember { mutableStateOf<String?>(null) }
     var upscaleTargetMessageId by remember { mutableStateOf<Long?>(null) }
     val draftPromptState = rememberSaveable { mutableStateOf(generationConfig.prompt) }
-    var draftNegativePrompt by rememberSaveable { mutableStateOf(generationConfig.negativePrompt) }
-    var draftSeedText by rememberSaveable { mutableStateOf(generationConfig.seedText) }
+    val draftNegativePromptState = rememberSaveable { mutableStateOf(generationConfig.negativePrompt) }
+    val draftSeedTextState = rememberSaveable { mutableStateOf(generationConfig.seedText) }
 
     LaunchedEffect(generationConfig.prompt) {
         if (pendingPrompt == null) draftPromptState.value = generationConfig.prompt
     }
     LaunchedEffect(generationConfig.negativePrompt) {
-        draftNegativePrompt = generationConfig.negativePrompt
+        draftNegativePromptState.value = generationConfig.negativePrompt
     }
     LaunchedEffect(generationConfig.seedText) {
-        draftSeedText = generationConfig.seedText
+        draftSeedTextState.value = generationConfig.seedText
     }
     LaunchedEffect(messages.lastOrNull()?.id) {
         val pending = pendingPrompt
@@ -944,8 +944,8 @@ fun ChatScreen(
     if (showAdvancedSheet) {
         ModalBottomSheet(
             onDismissRequest = {
-                viewModel.updateNegativePrompt(draftNegativePrompt)
-                viewModel.updateSeedConfig(draftSeedText, generationConfig.useRandomSeed)
+                viewModel.updateNegativePrompt(draftNegativePromptState.value)
+                viewModel.updateSeedConfig(draftSeedTextState.value, generationConfig.useRandomSeed)
                 showAdvancedSheet = false
             },
             containerColor = MaterialTheme.colorScheme.surface
@@ -954,13 +954,14 @@ fun ChatScreen(
                 activeSpec = activeSpec,
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 config = generationConfig,
-                negativePrompt = draftNegativePrompt,
+                negativePromptState = draftNegativePromptState,
+                seedTextState = draftSeedTextState,
                 skills = generationSkills,
                 onApplySkill = { skill ->
                     if (viewModel.applyGenerationSkill(skill)) {
                         draftPromptState.value = skill.prompt
-                        draftNegativePrompt = skill.negativePrompt
-                        draftSeedText = skill.seedText
+                        draftNegativePromptState.value = skill.negativePrompt
+                        draftSeedTextState.value = skill.seedText
                         viewModel.updatePrompt(skill.prompt)
                     }
                 },
@@ -970,8 +971,8 @@ fun ChatScreen(
                         modelId = activeSpec.id,
                         config = generationConfig.copy(
                             prompt = draftPromptState.value,
-                            negativePrompt = draftNegativePrompt,
-                            seedText = draftSeedText
+                            negativePrompt = draftNegativePromptState.value,
+                            seedText = draftSeedTextState.value
                         ),
                         existingId = existingId
                     )
@@ -982,18 +983,17 @@ fun ChatScreen(
                 onCfgChange = { viewModel.updateGuidanceScale(it) },
                 onSamplerSelect = { viewModel.updateSampler(it) },
                 onQualitySelect = { viewModel.updateQualityMode(it) },
-                seedText = draftSeedText,
                 onSeedChange = { seedStr, random ->
-                    draftSeedText = seedStr
+                    draftSeedTextState.value = seedStr
                     if (random != generationConfig.useRandomSeed) {
                         viewModel.updateSeedConfig(seedStr, random)
                     }
                 },
-                onNegativePromptChange = { draftNegativePrompt = it },
+                onNegativePromptChange = { draftNegativePromptState.value = it },
                 onCropRatioSelect = { viewModel.setCropRatioForUpload(it) },
                 onClose = {
-                    viewModel.updateNegativePrompt(draftNegativePrompt)
-                    viewModel.updateSeedConfig(draftSeedText, generationConfig.useRandomSeed)
+                    viewModel.updateNegativePrompt(draftNegativePromptState.value)
+                    viewModel.updateSeedConfig(draftSeedTextState.value, generationConfig.useRandomSeed)
                     showAdvancedSheet = false
                 }
             )
@@ -2639,8 +2639,8 @@ private fun AdvancedParametersSheetContent(
     activeSpec: com.example.modelcatalog.AiModelSpec,
     modelsRootDir: File,
     config: GenerationConfigUiState,
-    negativePrompt: String,
-    seedText: String,
+    negativePromptState: MutableState<String>,
+    seedTextState: MutableState<String>,
     skills: List<GenerationSkillEntity>,
     onApplySkill: (GenerationSkillEntity) -> Unit,
     onSaveSkill: (String, String?) -> Unit,
@@ -2656,6 +2656,8 @@ private fun AdvancedParametersSheetContent(
     onClose: () -> Unit
 ) {
     val p = activeSpec.parameterSpec
+    val negativePrompt by negativePromptState
+    val seedText by seedTextState
     var stepsDraft by remember(activeSpec.id, config.steps) {
         mutableStateOf(config.steps.toFloat())
     }
