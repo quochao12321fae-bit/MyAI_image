@@ -935,76 +935,156 @@ class LocalDreamImageSynthesizer(
                 require(nchw || nhwc) { "Nomos ONNX không dùng tensor RGB 3 kênh: ${inputShape.contentToString()}." }
                 val hAxis = if (nchw) 2 else 1
                 val wAxis = if (nchw) 3 else 2
+
                 val expectedH = inputShape[hAxis]
                 val expectedW = inputShape[wAxis]
-                require((expectedH <= 0L || expectedH == targetH.toLong()) &&
-                    (expectedW <= 0L || expectedW == targetW.toLong())) {
-                    "Model Nomos yêu cầu input tĩnh ${expectedW}×${expectedH}; ảnh là ${targetW}×${targetH}. Cần bản ONNX dynamic hoặc pipeline tile."
+                val tileH = if (expectedH > 0L) expectedH.toInt() else 128
+                val tileW = if (expectedW > 0L) expectedW.toInt() else 128
+                require(tileH in 32..256 && tileW in 32..256) {
+                    "Kích thước tile ONNX không an toàn cho thiết bị: ${tileW}×${tileH}."
                 }
-
                 val argb = IntArray(targetW * targetH)
                 inputBitmap.getPixels(argb, 0, targetW, 0, 0, targetW, targetH)
-                val plane = targetW * targetH
-                val inputValues = FloatArray(plane * 3)
-                for (i in argb.indices) {
-                    inputValues[i] = ((argb[i] ushr 16) and 0xff) / 255f
-                    inputValues[plane + i] = ((argb[i] ushr 8) and 0xff) / 255f
-                    inputValues[plane * 2 + i] = (argb[i] and 0xff) / 255f
+                val outputW = targetW * 4
+                val outputH = targetH * 4
+                val outputPixels = outputW * outputH
+                val accumR = FloatArray(outputPixels)
+                val accumG = FloatArray(outputPixels)
+                val accumB = FloatArray(outputPixels)
+                val weightMap = FloatArray(outputPixels)
+
+                fun positions(dimension: Int, tile: Int): List<Int> {
+                    if (dimension <= tile) return listOf(0)
+                    val overlap = min(32, tile / 4)
+                    val stride = tile - overlap
+                    val result = mutableListOf(0)
+                    while (true) {
+                        val current = result.last()
+                        var next = current + stride
+                        if (next + tile >= dimension) next = dimension - tile
+                        if (next <= current) break
+                        result.add(next)
+                        if (next + tile >= dimension) break
+                    }
+                    return result
                 }
-                val tensorShape = if (nchw) longArrayOf(1, 3, targetH.toLong(), targetW.toLong())
-                    else longArrayOf(1, targetH.toLong(), targetW.toLong(), 3)
-                OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(inputValues), tensorShape).use { inputTensor ->
-                    session.run(mapOf(inputName to inputTensor)).use { result ->
-                        val output = result.get(outputName).orElseThrow {
-                            IllegalStateException("Nomos ONNX không trả tensor output.")
-                        } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
-                        output.use {
-                            val shape = (output.info as? TensorInfo)?.shape
-                                ?: throw IllegalStateException("Không đọc được shape tensor output thực tế của Nomos.")
-                            require(shape.size == 4 && shape[0] == 1L) {
-                                "Output Nomos có shape không hỗ trợ: ${shape.contentToString()}."
-                            }
-                            val outNchw = shape[1] == 3L
-                            val outNhwc = shape[3] == 3L
-                            require(outNchw || outNhwc) { "Output Nomos không có 3 kênh RGB: ${shape.contentToString()}." }
-                            val outH = (if (outNchw) shape[2] else shape[1]).toInt()
-                            val outW = (if (outNchw) shape[3] else shape[2]).toInt()
-                            require(outW == targetW * 4 && outH == targetH * 4) {
-                                "Nomos không trả đúng 4×: input ${targetW}×${targetH}, output ${outW}×${outH}."
-                            }
-                            val values = output.floatBuffer
-                            val outPlane = outW * outH
-                            val pixels = IntArray(outPlane)
-                            // DAT exports used by OpenModelDB emit normalized float RGB (0..1).
-                            // Do not guess a 0..255 scale from a single bright pixel.
-                            for (i in 0 until outPlane) {
-                                val r: Float
-                                val g: Float
-                                val b: Float
-                                if (outNchw) {
-                                    r = values.get(i)
-                                    g = values.get(outPlane + i)
-                                    b = values.get(outPlane * 2 + i)
+                val xs = positions(targetW, tileW)
+                val ys = positions(targetH, tileH)
+                val inputPlane = tileW * tileH
+                val outTileW = tileW * 4
+                val outTileH = tileH * 4
+                val outTilePlane = outTileW * outTileH
+
+                for (yi in ys.indices) {
+                    for (xi in xs.indices) {
+                        val tileX = xs[xi]
+                        val tileY = ys[yi]
+                        val tileInput = FloatArray(inputPlane * 3)
+                        for (py in 0 until tileH) {
+                            val sourceY = (tileY + py).coerceAtMost(targetH - 1)
+                            for (px in 0 until tileW) {
+                                val sourceX = (tileX + px).coerceAtMost(targetW - 1)
+                                val pixel = argb[sourceY * targetW + sourceX]
+                                val index = py * tileW + px
+                                if (nchw) {
+                                    tileInput[index] = ((pixel ushr 16) and 0xff) / 255f
+                                    tileInput[inputPlane + index] = ((pixel ushr 8) and 0xff) / 255f
+                                    tileInput[inputPlane * 2 + index] = (pixel and 0xff) / 255f
                                 } else {
-                                    r = values.get(i * 3)
-                                    g = values.get(i * 3 + 1)
-                                    b = values.get(i * 3 + 2)
+                                    tileInput[index * 3] = ((pixel ushr 16) and 0xff) / 255f
+                                    tileInput[index * 3 + 1] = ((pixel ushr 8) and 0xff) / 255f
+                                    tileInput[index * 3 + 2] = (pixel and 0xff) / 255f
                                 }
-                                pixels[i] = Color.rgb(
-                                    (r.coerceIn(0f, 1f) * 255f).roundToInt(),
-                                    (g.coerceIn(0f, 1f) * 255f).roundToInt(),
-                                    (b.coerceIn(0f, 1f) * 255f).roundToInt()
-                                )
                             }
-                            val outputBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-                            try {
-                                outputBitmap.setPixels(pixels, 0, outW, 0, 0, outW, outH)
-                                outputFile.outputStream().buffered().use { stream ->
-                                    check(outputBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                                        "Không ghi được ảnh Nomos 4×."
+                        }
+                        val tensorShape = if (nchw) longArrayOf(1, 3, tileH.toLong(), tileW.toLong())
+                            else longArrayOf(1, tileH.toLong(), tileW.toLong(), 3)
+                        OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(tileInput), tensorShape).use { inputTensor ->
+                            session.run(mapOf(inputName to inputTensor)).use { result ->
+                                val output = result.get(outputName).orElseThrow {
+                                    IllegalStateException("Nomos ONNX không trả tensor output.")
+                                } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
+                                output.use {
+                                    val shape = (output.info as? TensorInfo)?.shape
+                                        ?: throw IllegalStateException("Không đọc được shape tensor output thực tế của Nomos.")
+                                    require(shape.size == 4 && shape[0] == 1L) {
+                                        "Output Nomos có shape không hỗ trợ: ${shape.contentToString()}."
+                                    }
+                                    val outNchw = shape[1] == 3L
+                                    val outNhwc = shape[3] == 3L
+                                    require(outNchw || outNhwc) {
+                                        "Output Nomos không có 3 kênh RGB: ${shape.contentToString()}."
+                                    }
+                                    val actualOutH = (if (outNchw) shape[2] else shape[1]).toInt()
+                                    val actualOutW = (if (outNchw) shape[3] else shape[2]).toInt()
+                                    require(actualOutW == outTileW && actualOutH == outTileH) {
+                                        "Nomos trả tile ${actualOutW}×${actualOutH}, mong đợi ${outTileW}×${outTileH}."
+                                    }
+                                    val values = output.floatBuffer
+                                    val leftOverlap = if (xi > 0) tileW - (tileX - xs[xi - 1]) else 0
+                                    val rightOverlap = if (xi < xs.lastIndex) tileW - (xs[xi + 1] - tileX) else 0
+                                    val topOverlap = if (yi > 0) tileH - (tileY - ys[yi - 1]) else 0
+                                    val bottomOverlap = if (yi < ys.lastIndex) tileH - (ys[yi + 1] - tileY) else 0
+                                    for (py in 0 until outTileH) {
+                                        val globalY = tileY * 4 + py
+                                        if (globalY >= outputH) continue
+                                        var wy = 1f
+                                        if (topOverlap > 0 && py < topOverlap * 4) {
+                                            wy = min(wy, (py + 1f) / (topOverlap * 4 + 1f))
+                                        }
+                                        if (bottomOverlap > 0 && py >= outTileH - bottomOverlap * 4) {
+                                            wy = min(wy, (outTileH - py).toFloat() / (bottomOverlap * 4 + 1f))
+                                        }
+                                        for (px in 0 until outTileW) {
+                                            val globalX = tileX * 4 + px
+                                            if (globalX >= outputW) continue
+                                            var wx = 1f
+                                            if (leftOverlap > 0 && px < leftOverlap * 4) {
+                                                wx = min(wx, (px + 1f) / (leftOverlap * 4 + 1f))
+                                            }
+                                            if (rightOverlap > 0 && px >= outTileW - rightOverlap * 4) {
+                                                wx = min(wx, (outTileW - px).toFloat() / (rightOverlap * 4 + 1f))
+                                            }
+                                            val weight = wx * wy
+                                            val localIndex = py * outTileW + px
+                                            val globalIndex = globalY * outputW + globalX
+                                            if (outNchw) {
+                                                accumR[globalIndex] += values.get(localIndex) * weight
+                                                accumG[globalIndex] += values.get(outTilePlane + localIndex) * weight
+                                                accumB[globalIndex] += values.get(outTilePlane * 2 + localIndex) * weight
+                                            } else {
+                                                accumR[globalIndex] += values.get(localIndex * 3) * weight
+                                                accumG[globalIndex] += values.get(localIndex * 3 + 1) * weight
+                                                accumB[globalIndex] += values.get(localIndex * 3 + 2) * weight
+                                            }
+                                            weightMap[globalIndex] += weight
+                                        }
                                     }
                                 }
-                            } finally { outputBitmap.recycle() }
+                            }
+                        }
+                    }
+                }
+
+                val pixels = IntArray(outputPixels)
+                for (i in 0 until outputPixels) {
+                    require(weightMap[i] > 0f) { "Tile Nomos không phủ kín ảnh đầu ra tại pixel $i." }
+                    val invWeight = 1f / weightMap[i]
+                    pixels[i] = Color.rgb(
+                        (accumR[i] * invWeight).coerceIn(0f, 1f).times(255f).roundToInt(),
+                        (accumG[i] * invWeight).coerceIn(0f, 1f).times(255f).roundToInt(),
+                        (accumB[i] * invWeight).coerceIn(0f, 1f).times(255f).roundToInt()
+                    )
+                }
+                val outputBitmap = Bitmap.createBitmap(outputW, outputH, Bitmap.Config.ARGB_8888)
+                try {
+                    outputBitmap.setPixels(pixels, 0, outputW, 0, 0, outputW, outputH)
+                    outputFile.outputStream().buffered().use { stream ->
+                        check(outputBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                            "Không ghi được ảnh Nomos 4×."
+                        }
+                    }
+                } finally { outputBitmap.recycle() }
                         }
                     }
                 }
