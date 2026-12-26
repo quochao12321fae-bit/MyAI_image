@@ -226,7 +226,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissUpscaleStatusMessage() {
         _upscaleStatusMessage.value = null
-        _upscaleProgressPercent.value = null
+        // A transient status toast may expire while inference is still active;
+        // retain the real tile percentage until the upscale operation finishes.
+        if (!_isUpscaling.value) _upscaleProgressPercent.value = null
     }
 
     val installedModelsRepository = InstalledModelsRepository(downloadManager)
