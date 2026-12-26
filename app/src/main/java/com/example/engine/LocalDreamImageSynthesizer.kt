@@ -1085,10 +1085,7 @@ class LocalDreamImageSynthesizer(
                         }
                     }
                 } finally { outputBitmap.recycle() }
-                        }
-                    }
-                }
-                }
+            }
             } finally {
                 options.close()
             }
