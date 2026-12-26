@@ -7,8 +7,8 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import ai.onnxruntime.OrtEpDevice
-import ai.onnxruntime.qnnpluginep.getEpName as getNomosQnnEpName
-import ai.onnxruntime.qnnpluginep.getLibraryPath as getNomosQnnEpLibraryPath
+import ai.onnxruntime.qnnpluginep.getEpName as getUpscalerQnnEpName
+import ai.onnxruntime.qnnpluginep.getLibraryPath as getUpscalerQnnEpLibraryPath
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
@@ -57,7 +57,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
 
-private const val NOMOS_QNN_EP_REGISTRATION_NAME = "QNNExecutionProvider"
+private const val UPSCALER_QNN_EP_REGISTRATION_NAME = "QNNExecutionProvider"
 
 /**
  * The Qualcomm QNN plugin is registered once for the process lifetime. ORT's environment is a
@@ -71,12 +71,12 @@ private object UpscalerQnnPluginRegistry {
     fun devices(environment: OrtEnvironment): List<OrtEpDevice> {
         if (!registered) {
             environment.registerExecutionProviderLibrary(
-                NOMOS_QNN_EP_REGISTRATION_NAME,
-                getNomosQnnEpLibraryPath()
+                UPSCALER_QNN_EP_REGISTRATION_NAME,
+                getUpscalerQnnEpLibraryPath()
             )
             registered = true
         }
-        return environment.epDevices.filter { it.epName == getNomosQnnEpName() }
+        return environment.epDevices.filter { it.epName == getUpscalerQnnEpName() }
     }
 }
 
@@ -87,9 +87,9 @@ private data class UpscalerOrtRuntimeSession(
 )
 
 /**
- * Prefer QNN HTP only when the entire static Nomos graph can be assigned to HTP.
+ * Prefer QNN HTP only when the entire static ONNX graph can be assigned to HTP.
  * CPU fallback is explicitly disabled for the QNN probe so an unsupported graph cannot be
- * misreported as NPU execution. A failed probe falls back to the unchanged CPU ONNX path.
+ * misreported as NPU execution. A failed probe falls back to ONNX Runtime CPU.
  */
 private fun createUpscalerOrtRuntimeSession(
     environment: OrtEnvironment,
@@ -980,7 +980,7 @@ class LocalDreamImageSynthesizer(
         }
         require(modelFile.extension.equals("bin", ignoreCase = true) ||
             modelFile.extension.equals("mnn", ignoreCase = true)) {
-            "Model upscale phải là QNN .bin, MNN .mnn hoặc ONNX DAT .onnx đã được nhận diện."
+            "Model upscale phải là QNN .bin, MNN .mnn hoặc ONNX .onnx đã được nhận diện."
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1114,7 +1114,7 @@ class LocalDreamImageSynthesizer(
 
 
     /**
-     * DAT/ONNX path is separate from Local Dream's QNN/MNN endpoint.
+     * ONNX tiled path is separate from Local Dream's QNN/MNN endpoint.
      * Inspect tensor metadata and fail closed rather than guessing layouts.
      */
     private suspend fun upscaleOnnxTiled(
@@ -1346,8 +1346,13 @@ class LocalDreamImageSynthesizer(
                                             output.use {
                                                 val outputInfo = output.info as? TensorInfo
                                                     ?: throw IllegalStateException("Không đọc được metadata tensor output.")
-                                                require(outputInfo.type == OnnxJavaType.FLOAT) {
-                                                    "${modelDisplayName} yêu cầu output FLOAT32; kiểu thực tế: ${outputInfo.type}."
+                                                require(outputInfo.type in setOf(
+                                                    OnnxJavaType.FLOAT,
+                                                    OnnxJavaType.FLOAT16,
+                                                    OnnxJavaType.BFLOAT16,
+                                                    OnnxJavaType.UINT8
+                                                )) {
+                                                    "${modelDisplayName} yêu cầu output FLOAT32/FLOAT16/BFLOAT16/UINT8; kiểu thực tế: ${outputInfo.type}."
                                                 }
                                                 val shape = outputInfo.shape
                                                 require(shape.size == 4 && shape[0] == 1L) {
@@ -1363,7 +1368,28 @@ class LocalDreamImageSynthesizer(
                                                 require(actualOutW == outTileW && actualOutH == outTileH) {
                                                     "${modelDisplayName} trả tile ${actualOutW}×${actualOutH}, mong đợi ${outTileW}×${outTileH}."
                                                 }
-                                                val values = output.floatBuffer
+                                                // Qualcomm's ONNX reference runner supports float outputs
+                                                // in [0,1] or [0,255], and UINT8 outputs. Convert all
+                                                // supported types into the same normalized RGB domain.
+                                                val floatValues = output.floatBuffer
+                                                val byteValues = if (outputInfo.type == OnnxJavaType.UINT8) output.byteBuffer else null
+                                                require(floatValues != null || byteValues != null) {
+                                                    "Không thể đọc output tensor kiểu ${outputInfo.type} của ${modelDisplayName}."
+                                                }
+                                                val floatOutputScale = if (floatValues != null) {
+                                                    var maximum = Float.NEGATIVE_INFINITY
+                                                    for (index in 0 until floatValues.capacity()) {
+                                                        val value = floatValues.get(index)
+                                                        if (value.isFinite()) maximum = maxOf(maximum, value)
+                                                    }
+                                                    if (maximum > 1.5f) 1f / 255f else 1f
+                                                } else 1f
+                                                fun outputRgbValue(index: Int): Float =
+                                                    if (floatValues != null) {
+                                                        floatValues.get(index) * floatOutputScale
+                                                    } else {
+                                                        ((byteValues!!.get(index).toInt() and 0xff) / 255f)
+                                                    }
                                                 val leftOverlap = if (xi > 0) tileW - (tileX - xs[xi - 1]) else 0
                                                 val rightOverlap = if (xi < xs.lastIndex) tileW - (xs[xi + 1] - tileX) else 0
                                                 val topOverlap = if (yi > 0) tileH - (tileY - ys[yi - 1]) else 0
@@ -1400,13 +1426,13 @@ class LocalDreamImageSynthesizer(
                                                         val g: Float
                                                         val b: Float
                                                         if (outNchw) {
-                                                            r = values.get(localIndex)
-                                                            g = values.get(outputTilePlane + localIndex)
-                                                            b = values.get(outputTilePlane * 2 + localIndex)
+                                                            r = outputRgbValue(localIndex)
+                                                            g = outputRgbValue(outputTilePlane + localIndex)
+                                                            b = outputRgbValue(outputTilePlane * 2 + localIndex)
                                                         } else {
-                                                            r = values.get(localIndex * 3)
-                                                            g = values.get(localIndex * 3 + 1)
-                                                            b = values.get(localIndex * 3 + 2)
+                                                            r = outputRgbValue(localIndex * 3)
+                                                            g = outputRgbValue(localIndex * 3 + 1)
+                                                            b = outputRgbValue(localIndex * 3 + 2)
                                                         }
                                                         require(r.isFinite() && g.isFinite() && b.isFinite()) {
                                                             "${modelDisplayName} tạo NaN/Infinity tại tile ${xi + 1},${yi + 1}."
