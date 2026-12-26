@@ -917,7 +917,8 @@ class LocalDreamImageSynthesizer(
                 setInterOpNumThreads(1)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
-            env.createSession(modelFile.absolutePath, options).use { session ->
+            try {
+                env.createSession(modelFile.absolutePath, options).use { session ->
                 require(session.inputNames.size == 1 && session.outputNames.isNotEmpty()) {
                     "Đồ thị Nomos ONNX không có cấu trúc input/output được hỗ trợ."
                 }
@@ -1007,6 +1008,9 @@ class LocalDreamImageSynthesizer(
                         }
                     }
                 }
+                }
+            } finally {
+                options.close()
             }
             require(outputFile.isFile && outputFile.length() > 1024L) { "Nomos không tạo được ảnh đầu ra." }
             val elapsed = SystemClock.elapsedRealtime() - startedAt
