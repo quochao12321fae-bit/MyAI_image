@@ -187,6 +187,12 @@ fun ModelManagerScreen(
         }
     }
 
+    val autoCustomModelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.importAutoDetectedCustomDitModel(uris)
+    }
+
     var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
     val importFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -348,66 +354,55 @@ fun ModelManagerScreen(
                         )
                     }
                 }
-                OutlinedButton(
-                    onClick = {
-                        customDitPlan = null
-                        customDitError = null
-                        customDitManifestLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .height(42.dp)
-                        .testTag("custom_dit_import_open_button"),
-                    border = BorderStroke(1.dp, myAiAccentColor())
-                ) {
-                    Icon(Icons.Outlined.Memory, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Custom DiT · nhập manifest + trọng số", maxLines = 1)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (selectedTab == ModelManagerTab.CUSTOM_MODELS) {
                     OutlinedButton(
-                        onClick = { showLocalImportDialog = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .testTag("local_model_import_open_button"),
+                        onClick = { autoCustomModelLauncher.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                            .height(46.dp).testTag("local_model_import_open_button"),
                         border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Tệp trên máy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Tệp trên máy · tự nhận diện model", maxLines = 1)
                     }
-                    OutlinedButton(
-                        onClick = {
-                            huggingFacePlan = null
-                            huggingFaceError = null
-                            showHuggingFaceDialog = true
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .testTag("huggingface_import_open_button"),
-                        border = BorderStroke(1.dp, myAiAccentColor())
+                    Text(
+                        "Chọn các tệp model. MyAI sẽ đối chiếu cấu trúc gói DiT được hỗ trợ; không cần manifest hoặc chọn pipeline trước.",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        OutlinedButton(
+                            onClick = { showLocalImportDialog = true },
+                            modifier = Modifier.weight(1f).height(46.dp).testTag("local_model_import_open_button"),
+                            border = BorderStroke(1.dp, myAiAccentColor())
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Tệp trên máy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = { huggingFacePlan = null; huggingFaceError = null; showHuggingFaceDialog = true },
+                            modifier = Modifier.weight(1f).height(46.dp).testTag("huggingface_import_open_button"),
+                            border = BorderStroke(1.dp, myAiAccentColor())
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
+                    Text(
+                        "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
 
                 Row(
                     modifier = Modifier
