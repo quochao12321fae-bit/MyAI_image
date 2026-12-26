@@ -28,6 +28,15 @@ foreach(lib QnnHtp QnnSystem)
     file(COPY "${QNN_SDK_ROOT}/lib/aarch64-android/lib${lib}.so"
         DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/qnnlibs")
 endforeach()
+
+# Universal QNN DLC models (including Qualcomm Real-ESRGAN W8A8) are
+# composed/prepared on-device. HTP requires the online prepare library.
+set(_qnn_htp_prepare "${QNN_SDK_ROOT}/lib/aarch64-android/libQnnHtpPrepare.so")
+if(EXISTS "${_qnn_htp_prepare}")
+    file(COPY "${_qnn_htp_prepare}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/qnnlibs")
+else()
+    message(WARNING "libQnnHtpPrepare.so is missing; QNN DLC model preparation may fail on HTP.")
+endif()
 # QNN 2.51: newer DSP families can ship Stub + Skel without the
 # extra libQnnHtpVXX.so companion. Package only vendor-provided binaries.
 foreach(arch 68 69 73 75 79 81 85)
