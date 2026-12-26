@@ -1212,7 +1212,8 @@ class ModelDownloadManager(
     ): Result<String> = withContext(Dispatchers.IO) {
         if (uris.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Chưa chọn tệp model nào."))
-        }        if (targetComponentFileName != null && uris.size != 1) {
+        }
+        if (targetComponentFileName != null && uris.size != 1) {
             return@withContext Result.failure(
                 IllegalArgumentException("Thay một thành phần cần chọn đúng một tệp.")
             )
@@ -1296,7 +1297,9 @@ class ModelDownloadManager(
                     sourceName.equals(candidate.fileName, ignoreCase = true) ||
                         (!remoteName.isNullOrBlank() && sourceName.equals(remoteName, ignoreCase = true))
                 } ?: if (targetComponentFileName != null && uris.size == 1) {
-                    spec.requiredWeightFiles.firstOrNull { it.fileName.equals(targetComponentFileName, ignoreCase = true) }
+                    spec.requiredWeightFiles.firstOrNull {
+                        it.fileName.equals(targetComponentFileName, ignoreCase = true)
+                    } ?: throw IOException("Không tìm thấy thành phần đích '$targetComponentFileName'.")
                 } else if (spec.requiredWeightFiles.size == 1) {
                     spec.requiredWeightFiles.single()
                 } else {
