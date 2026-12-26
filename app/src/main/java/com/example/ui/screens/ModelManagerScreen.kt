@@ -1054,6 +1054,14 @@ private fun MinimalModelCatalogCard(
                             color = myAiAccentContentColor()
                         )
                     }
+                    if (spec.id.startsWith("custom_")) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Chế độ thử nghiệm: cảnh báo tương thích chưa xác minh không khóa nút Dùng thử; kết quả nạp thật sẽ quyết định.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 MyAiStatusBadge(
@@ -1106,7 +1114,14 @@ private fun MinimalModelCatalogCard(
                         isInstalled -> {
                             Button(
                                 onClick = onSelectModel,
-                                enabled = eval.readinessMatrix.canLoadModel,
+                                // Custom models are explicitly trialable once their
+                                // files are installed and verified. Heuristic compatibility
+                                // estimates must not disable the native load attempt.
+                                enabled = if (spec.id.startsWith("custom_")) {
+                                    isInstalled
+                                } else {
+                                    eval.readinessMatrix.canLoadModel
+                                },
                                 colors = if (isSelectedActive) {
                                     ButtonDefaults.buttonColors(
                                         containerColor = myAiSelectedContainerColor(),
@@ -1127,7 +1142,11 @@ private fun MinimalModelCatalogCard(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isSelectedActive) "Đang dùng" else "Dùng",
+                                    text = when {
+                                        isSelectedActive -> "Đang dùng"
+                                        spec.id.startsWith("custom_") -> "Dùng thử"
+                                        else -> "Dùng"
+                                    },
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
