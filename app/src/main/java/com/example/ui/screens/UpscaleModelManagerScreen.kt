@@ -534,7 +534,7 @@ fun UpscaleModelManagerScreen(
                     Text("Phù hợp: ${spec.bestFor}", style = MaterialTheme.typography.bodySmall)
                     Text("Biến thể thiết bị: ${spec.chipsetLabel}", style = MaterialTheme.typography.bodySmall)
                     Text("Tệp: ${spec.fileName} · ${spec.sizeLabel}", style = MaterialTheme.typography.bodySmall)
-                    Text("Nguồn: Hugging Face · xororz/upscaler", style = MaterialTheme.typography.bodySmall)
+                    Text(if (spec.runtime == "ONNX") "Nguồn: 4xNomos8kDAT · OpenModelDB / Google Drive" else "Nguồn: Hugging Face · xororz/upscaler", style = MaterialTheme.typography.bodySmall)
                     Text(
                         if (spec.isCompatible) "Tệp tải về được kiểm tra SHA-256 trước khi đưa vào sử dụng."
                         else spec.compatibilityMessage.orEmpty(),
