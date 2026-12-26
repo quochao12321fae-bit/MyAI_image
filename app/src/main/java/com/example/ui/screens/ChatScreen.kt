@@ -505,7 +505,6 @@ fun ChatScreen(
                             },
                             onUpscale = { modelId ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
-                                    ?: msg.thumbnailPath?.takeIf { it.isNotBlank() }
                                 val imageId = msg.generatedImageId
                                 if (imageId != null && sourcePath != null) {
                                     upscaleTargetMessageId = msg.id
@@ -1659,7 +1658,7 @@ private fun ChatMessageCard(
                             onClick = { showUpscaleOptions = true },
                             enabled = !isUpscaling &&
                                 message.generatedImageId != null &&
-                                (!message.generatedImagePath.isNullOrBlank() || !message.thumbnailPath.isNullOrBlank()) &&
+                                !message.generatedImagePath.isNullOrBlank() &&
                                 !message.editMode.startsWith("AI_UPSCALE_"),
                             border = BorderStroke(1.dp, myAiAccentColor()),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
