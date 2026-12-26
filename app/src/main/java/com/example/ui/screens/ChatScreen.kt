@@ -502,7 +502,7 @@ fun ChatScreen(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
                             },
-                            onUpscale = { modelId, scale ->
+                            onUpscale = { modelId ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
                                     ?: msg.thumbnailPath?.takeIf { it.isNotBlank() }
                                 val imageId = msg.generatedImageId
@@ -531,7 +531,6 @@ fun ChatScreen(
                                             createdAt = msg.createdAt
                                         ),
                                         modelId = modelId,
-                                        outputScale = scale
                                     )
                                 }
                             },
@@ -1320,7 +1319,7 @@ private fun ChatMessageCard(
     onSaveToDevice: (String) -> Unit,
     onShareImage: (String) -> Unit,
     onCopyPrompt: (String) -> Unit,
-    onUpscale: (String, Int) -> Unit,
+    onUpscale: (String) -> Unit,
     isUpscaling: Boolean,
     isUpscaleTarget: Boolean,
     upscaleStatusMessage: String?
@@ -1335,7 +1334,6 @@ private fun ChatMessageCard(
     }
     var showUpscaleOptions by remember { mutableStateOf(false) }
     var selectedUpscalerId by remember { mutableStateOf("ultrasharp_v2_lite") }
-    var selectedUpscaleScale by remember { mutableIntStateOf(4) }
     val refPaths = message.referencePathsList()
     val bubbleShape = if (message.isUser) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
@@ -1408,25 +1406,11 @@ private fun ChatMessageCard(
     if (showUpscaleOptions) {
         AlertDialog(
             onDismissRequest = { showUpscaleOptions = false },
-            title = { Text("AI Upscale") },
+            title = { Text("AI Upscale 4×") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Chọn mức phóng đại", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(2, 4, 8).forEach { scale ->
-                            FilterChip(
-                                selected = selectedUpscaleScale == scale,
-                                onClick = { selectedUpscaleScale = scale },
-                                label = { Text("${scale}×") }
-                            )
-                        }
-                    }
                     Text(
-                        when (selectedUpscaleScale) {
-                            4 -> "AI native 4×: model tái tạo chi tiết trực tiếp ở độ phân giải gấp bốn."
-                            2 -> "AI 4× trước, sau đó thu về 2× bằng lọc ảnh chất lượng cao. Kích thước đầu ra đúng 2×."
-                            else -> "AI 4× trước, sau đó phóng tiếp lên 8× bằng lọc ảnh chất lượng cao. Kích thước đúng 8×; phần 4×→8× không phải AI native."
-                        },
+                        "Giữ nguyên độ phân giải ảnh nguồn. Model AI xử lý trực tiếp và tạo ảnh đầu ra 4×.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1452,13 +1436,23 @@ private fun ChatMessageCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    FilterChip(
+                        selected = selectedUpscalerId == "realesrgan_x4plus_qualcomm_w8a8",
+                        onClick = { selectedUpscalerId = "realesrgan_x4plus_qualcomm_w8a8" },
+                        label = { Text("Real-ESRGAN x4plus · Qualcomm W8A8") }
+                    )
+                    Text(
+                        "Ảnh chụp tổng quát · QNN DLC · Hexagon NPU",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     showUpscaleOptions = false
-                    onUpscale(selectedUpscalerId, selectedUpscaleScale)
-                }) { Text("Bắt đầu Upscale ${selectedUpscaleScale}×") }
+                    onUpscale(selectedUpscalerId)
+                }) { Text("Bắt đầu Upscale 4×") }
             },
             dismissButton = {
                 TextButton(onClick = { showUpscaleOptions = false }) { Text("Hủy") }
@@ -1663,7 +1657,7 @@ private fun ChatMessageCard(
                             enabled = !isUpscaling &&
                                 message.generatedImageId != null &&
                                 (!message.generatedImagePath.isNullOrBlank() || !message.thumbnailPath.isNullOrBlank()) &&
-                                message.editMode != "AI_UPSCALE_4X",
+                                !message.editMode.startsWith("AI_UPSCALE_"),
                             border = BorderStroke(1.dp, myAiAccentColor()),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
@@ -1675,7 +1669,7 @@ private fun ChatMessageCard(
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                if (message.editMode == "AI_UPSCALE_4X") uiCopy(selectedLanguage, "Đã phóng đại", "Upscaled", "已放大")
+                                if (message.editMode.startsWith("AI_UPSCALE_")) uiCopy(selectedLanguage, "Đã phóng đại", "Upscaled", "已放大")
                                 else uiCopy(selectedLanguage, "Upscale", "Upscale", "超分"),
                                 style = MaterialTheme.typography.labelLarge
                             )
