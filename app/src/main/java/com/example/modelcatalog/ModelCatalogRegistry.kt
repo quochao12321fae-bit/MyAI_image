@@ -1616,7 +1616,9 @@ object ModelCatalogRegistry {
             }
             synchronized(dynamicCustomModels) {
                 // Keep previously imported Hugging Face specs when a catalog JSON is refreshed.
-                val imported = dynamicCustomModels.filter { it.id.startsWith("hf_") }
+                val imported = dynamicCustomModels.filter {
+                    it.id.startsWith("hf_") || it.id.startsWith("custom_")
+                }
                 dynamicCustomModels.clear()
                 dynamicCustomModels.addAll(imported)
                 parsed.filterNot { candidate -> imported.any { it.id == candidate.id } }
