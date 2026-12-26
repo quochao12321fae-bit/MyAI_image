@@ -391,7 +391,9 @@ class LocalDreamUpscalerManager(context: Context) {
         // Recover the last verified install if the process was interrupted between
         // moving it aside and committing the newly extracted package.
         if (!destinationDirectory.exists() && backupDirectory.exists()) {
-            backupDirectory.renameTo(destinationDirectory)
+            require(backupDirectory.renameTo(destinationDirectory)) {
+                "Không thể khôi phục model đã cài trước đó sau lần cài đặt bị gián đoạn."
+            }
         }
         partialArchive.delete()
         stagingDirectory.deleteRecursively()
