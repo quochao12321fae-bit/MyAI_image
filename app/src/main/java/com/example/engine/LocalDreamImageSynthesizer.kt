@@ -744,49 +744,24 @@ class LocalDreamImageSynthesizer(
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
         require(modelFile.extension.equals("bin", ignoreCase = true) ||
+            modelFile.extension.equals("dlc", ignoreCase = true) ||
             modelFile.extension.equals("mnn", ignoreCase = true)) {
-            "Model upscale phải là tệp QNN .bin hoặc MNN .mnn đã biên dịch."
+            "Model upscale phải là QNN .bin/.dlc hoặc MNN .mnn đã biên dịch."
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Không đọc được ảnh đầu vào." }
 
-        // Keep the native float accumulation buffer within a mobile-friendly budget.
-        // Large camera photos are proportionally downsampled before inference.
-        val originalWidth = bounds.outWidth
-        val originalHeight = bounds.outHeight
-        val maxPixels = if (outputScale == 8) 256L * 1024L else 512L * 1024L
-        val dimensionScale = min(1.0, maxInputDimension.toDouble() / maxOf(originalWidth, originalHeight))
-        val areaScale = min(1.0, sqrt(maxPixels.toDouble() / (originalWidth.toLong() * originalHeight.toLong())))
-        val scale = min(dimensionScale, areaScale)
-        val targetWidth = maxOf(1, (originalWidth * scale).roundToInt())
-        val targetHeight = maxOf(1, (originalHeight * scale).roundToInt())
-
-        var sampleSize = 1
-        while (originalWidth / (sampleSize * 2) >= targetWidth &&
-            originalHeight / (sampleSize * 2) >= targetHeight) {
-            sampleSize *= 2
-        }
-        val decodeOptions = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val decodedBitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOptions)
+        // Preserve the exact source dimensions. The native pipeline tiles the image;
+        // it must not downsample AI-generated output to fit an arbitrary pixel budget.
+        val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath,
+            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
             ?: throw IllegalArgumentException("Không đọc được ảnh đầu vào.")
-        val bitmap = if (decodedBitmap.width != targetWidth || decodedBitmap.height != targetHeight) {
-            Bitmap.createScaledBitmap(decodedBitmap, targetWidth, targetHeight, true).also {
-                if (it !== decodedBitmap) decodedBitmap.recycle()
-            }
-        } else decodedBitmap
 
         try {
             val width = bitmap.width
             val height = bitmap.height
-            require(width.toLong() * height.toLong() <= maxPixels) {
-                "Ảnh đầu vào vượt ngân sách bộ nhớ cho upscale 4× trên thiết bị di động."
-            }
-
             val argb = IntArray(width * height)
             bitmap.getPixels(argb, 0, width, 0, 0, width, height)
             val rgb = ByteArray(width * height * 3)
