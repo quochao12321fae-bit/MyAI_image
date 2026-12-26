@@ -430,16 +430,17 @@ class WorkspaceRepository(
                 }
             }
 
-            outputFile = File(referenceUploadsDir, "ref_${java.util.UUID.randomUUID()}.png")
+            val targetFile = File(referenceUploadsDir, "ref_${java.util.UUID.randomUUID()}.png")
+            outputFile = targetFile
             val finalW = working.width
             val finalH = working.height
-            FileOutputStream(outputFile).use { stream ->
+            FileOutputStream(targetFile).use { stream ->
                 check(working.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
                     "Không thể ghi ảnh đã nhập vào bộ nhớ MyAI."
                 }
                 stream.fd.sync()
             }
-            check(outputFile.length() > 0L) { "Ảnh đã nhập bị rỗng." }
+            check(targetFile.length() > 0L) { "Ảnh đã nhập bị rỗng." }
 
             val gcd = gcd(finalW, finalH).coerceAtLeast(1)
             val ratioStr = "${finalW / gcd}:${finalH / gcd}"
@@ -448,19 +449,18 @@ class WorkspaceRepository(
                     ?.use { cursor ->
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     }
-            }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: outputFile.name
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: targetFile.name
 
             Result.success(
                 ReferenceImageAttachment(
-                    internalPath = outputFile.absolutePath,
+                    internalPath = targetFile.absolutePath,
                     originalName = displayName,
                     width = finalW,
                     height = finalH,
-                    fileSizeKb = (outputFile.length() / 1024L).coerceAtLeast(1L),
+                    fileSizeKb = (targetFile.length() / 1024L).coerceAtLeast(1L),
                     aspectRatioLabel = ratioStr
                 )
-            )
-        } catch (error: Exception) {
+            )        } catch (error: Exception) {
             outputFile?.takeIf { it.exists() }?.delete()
             Result.failure(error)
         } finally {
