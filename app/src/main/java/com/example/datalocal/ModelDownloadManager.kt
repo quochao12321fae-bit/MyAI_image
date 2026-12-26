@@ -1212,6 +1212,10 @@ class ModelDownloadManager(
     ): Result<String> = withContext(Dispatchers.IO) {
         if (uris.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Chưa chọn tệp model nào."))
+        }        if (targetComponentFileName != null && uris.size != 1) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Thay một thành phần cần chọn đúng một tệp.")
+            )
         }
         if (currentlyLoadedModelId != null && currentlyLoadedModelId == spec.id) {
             return@withContext Result.failure(
