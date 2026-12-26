@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,9 +74,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.datalocal.ThemeModePreference
 import com.example.ui.components.MyAiMinimalDrawer
+import com.example.ui.components.MyAiBrandWordmark
+import com.example.ui.components.MyAiHiddenRgbRing
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.FullScreenImageDialog
 import com.example.ui.screens.GalleryScreen
@@ -171,6 +175,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val currentMessages by viewModel.currentMessages.collectAsStateWithLifecycle()
     val generationConfig by viewModel.generationConfig.collectAsStateWithLifecycle()
     val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
+    val isHiddenMode by viewModel.isHiddenMode.collectAsStateWithLifecycle()
+    val loadingModelId by viewModel.loadingModelId.collectAsStateWithLifecycle()
     val generationProgress by viewModel.generationProgress.collectAsStateWithLifecycle()
     val isResearchEnabled by viewModel.isResearchModeEnabledInChat.collectAsStateWithLifecycle()
     val isResearchLoading by viewModel.isResearchLoading.collectAsStateWithLifecycle()
@@ -206,7 +212,24 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val hiddenDarkTheme = when (appSettings.themeMode) {
+        ThemeModePreference.DARK -> true
+        ThemeModePreference.LIGHT -> false
+        ThemeModePreference.SYSTEM -> isSystemInDarkTheme()
+    }
+    val hiddenModelId = loadingModelId ?: loadedSession?.modelId ?: activeModelId
+    val hiddenModelName = evaluatedModels.firstOrNull { it.spec.id == hiddenModelId }
+        ?.spec?.displayName ?: hiddenModelId
 
+    if (isHiddenMode) {
+        MyAiHiddenModeScreen(
+            darkTheme = hiddenDarkTheme,
+            isGenerating = isGenerating,
+            isPreparingModel = loadingModelId != null,
+            modelName = hiddenModelName,
+            onMyTap = viewModel::registerMyAiWordmarkTap
+        )
+    } else {
     ModalNavigationDrawer(
         drawerState = drawerState,
         scrimColor = com.example.ui.theme.MyAiScrim,
@@ -346,7 +369,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                                     isResearchEnabled = isResearchEnabled,
                                     isResearchLoading = isResearchLoading,
                                     latestResearchResult = latestResearchResult,
-                                    onOpenDrawer = { scope.launch { drawerState.open() } }
+                                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                                    onBrandWordmarkTap = viewModel::registerMyAiWordmarkTap
                                 )
 
                                 MainDestination.HISTORY -> HistoryAndMemoryScreen(
@@ -424,5 +448,67 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
             upscaleStatusMessage = upscaleStatusMessage,
             onDismissUpscaleStatus = viewModel::dismissUpscaleStatusMessage
         )
+    }
+    }
+}
+
+@Composable
+private fun MyAiHiddenModeScreen(
+    darkTheme: Boolean,
+    isGenerating: Boolean,
+    isPreparingModel: Boolean,
+    modelName: String,
+    onMyTap: () -> Unit
+) {
+    val backgroundColor = if (darkTheme) androidx.compose.ui.graphics.Color.Black
+        else androidx.compose.ui.graphics.Color.White
+    val foregroundColor = if (darkTheme) androidx.compose.ui.graphics.Color.White
+        else androidx.compose.ui.graphics.Color.Black
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(backgroundColor)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("myai_hidden_mode")
+    ) {
+        MyAiBrandWordmark(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 18.dp, top = 10.dp)
+                .size(width = 72.dp, height = 30.dp),
+            description = "MY AI hidden mode control",
+            fontSize = 17.sp,
+            color = foregroundColor,
+            onMyTap = onMyTap
+        )
+
+        MyAiBrandWordmark(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(width = 220.dp, height = 78.dp),
+            description = "MY AI",
+            fontSize = 42.sp,
+            color = foregroundColor
+        )
+
+        if (isGenerating || isPreparingModel) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 20.dp, end = 20.dp, bottom = 42.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = modelName + if (isGenerating) " · Đang tạo ảnh…" else " · Đang chuẩn bị model…",
+                    color = foregroundColor,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                MyAiHiddenRgbRing(modifier = Modifier.size(38.dp))
+            }
+        }
     }
 }

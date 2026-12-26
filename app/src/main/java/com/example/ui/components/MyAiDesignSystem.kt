@@ -78,9 +78,11 @@ import com.example.ui.theme.MyAiWarningTint
 fun MyAiBrandWordmark(
     modifier: Modifier = Modifier,
     description: String = "My AI",
-    fontSize: TextUnit = 18.sp
+    fontSize: TextUnit = 18.sp,
+    color: Color? = null,
+    onMyTap: (() -> Unit)? = null
 ) {
-    val myColor = MaterialTheme.colorScheme.primary
+    val myColor = color ?: MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
@@ -92,7 +94,8 @@ fun MyAiBrandWordmark(
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             color = myColor,
-            maxLines = 1
+            maxLines = 1,
+            modifier = if (onMyTap != null) Modifier.clickable { onMyTap() } else Modifier
         )
         Spacer(Modifier.width(5.dp))
         Text(

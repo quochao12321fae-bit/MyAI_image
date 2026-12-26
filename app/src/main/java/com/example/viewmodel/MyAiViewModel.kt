@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -27,6 +28,7 @@ import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.MyAiDatabase
 import com.example.datalocal.ReferenceImageAttachment
 import com.example.datalocal.ResearchRecordEntity
+import com.example.datalocal.SavedGenerationParameters
 import com.example.datalocal.ThemeModePreference
 import com.example.datalocal.UserAppSettings
 import com.example.datalocal.WorkspaceContextRuleEntity
@@ -192,6 +194,10 @@ data class PromptPreflightUiState(
 class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
+    private val hiddenModePreferences = context.getSharedPreferences(
+        "my_ai_runtime_state",
+        android.content.Context.MODE_PRIVATE
+    )
     private val database = MyAiDatabase.getInstance(context)
     private val dao = database.myAiDao()
 
@@ -323,6 +329,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
+
+    private val _isHiddenMode = MutableStateFlow(
+        hiddenModePreferences.getBoolean("hidden_mode_enabled", false)
+    )
+    val isHiddenMode: StateFlow<Boolean> = _isHiddenMode.asStateFlow()
+    private var myWordmarkTapCount = 0
+    private var lastMyWordmarkTapAtMs = 0L
 
     private val _generationProgress = MutableStateFlow<GenerationProgress?>(null)
     val generationProgress: StateFlow<GenerationProgress?> = _generationProgress.asStateFlow()
@@ -644,6 +657,30 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
+    fun setHiddenMode(enabled: Boolean) {
+        _isHiddenMode.value = enabled
+        hiddenModePreferences.edit().putBoolean("hidden_mode_enabled", enabled).apply()
+        myWordmarkTapCount = 0
+        lastMyWordmarkTapAtMs = 0L
+    }
+
+    /** Four rapid taps on the MY letters toggle the persistent hidden interface. */
+    fun registerMyAiWordmarkTap() {
+        val now = SystemClock.elapsedRealtime()
+        myWordmarkTapCount = if (
+            lastMyWordmarkTapAtMs > 0L && now - lastMyWordmarkTapAtMs <= 2_000L
+        ) {
+            myWordmarkTapCount + 1
+        } else {
+            1
+        }
+        lastMyWordmarkTapAtMs = now
+
+        if (myWordmarkTapCount >= 4) {
+            setHiddenMode(!_isHiddenMode.value)
+        }
+    }
+
     fun refreshDiagnosticLogs() {
         _diagnosticLogs.value = EngineDiagnosticLogger.getRecentLogs()
     }
@@ -777,14 +814,35 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         } else null
         val preferredSteps = preferencesManager.getPreferredModelSteps(spec.id)
             ?.takeIf { it in p.minSteps..p.maxSteps }
+        val saved = preferencesManager.getSavedGenerationParameters(spec.id)
+        val savedDimensionsValid = saved != null &&
+            saved.width in 128..cap && saved.height in 128..cap &&
+            saved.width % 8 == 0 && saved.height % 8 == 0
+        val savedEditMode = saved?.editMode
+            ?.let { runCatching { ModelTaskCapability.valueOf(it) }.getOrNull() }
+            ?.takeIf { spec.capabilities.contains(it) }
+
         _generationConfig.update { current ->
             current.copy(
-                width = p.defaultWidth.coerceAtMost(cap),
-                height = p.defaultHeight.coerceAtMost(cap),
-                steps = preferredSteps ?: downloadedDefaults?.steps ?: p.defaultSteps,
-                guidanceScale = downloadedDefaults?.cfg ?: p.defaultGuidanceScale,
-                sampler = downloadedDefaults?.scheduler ?: p.defaultSampler,
-                editMode = if (spec.capabilities.contains(current.editMode)) current.editMode else ModelTaskCapability.IMAGE_TO_IMAGE
+                width = if (savedDimensionsValid) saved!!.width else p.defaultWidth.coerceAtMost(cap),
+                height = if (savedDimensionsValid) saved!!.height else p.defaultHeight.coerceAtMost(cap),
+                steps = saved?.steps?.takeIf { it in p.minSteps..p.maxSteps }
+                    ?: preferredSteps ?: downloadedDefaults?.steps ?: p.defaultSteps,
+                guidanceScale = saved?.guidanceScale?.takeIf {
+                    it.isFinite() && it in p.minGuidanceScale..p.maxGuidanceScale
+                } ?: downloadedDefaults?.cfg ?: p.defaultGuidanceScale,
+                seedText = saved?.seedText ?: current.seedText,
+                useRandomSeed = saved?.useRandomSeed ?: current.useRandomSeed,
+                sampler = saved?.sampler?.takeIf { it in p.supportedSamplers }
+                    ?: downloadedDefaults?.scheduler ?: p.defaultSampler,
+                qualityMode = saved?.qualityMode?.takeIf { it.isNotBlank() } ?: current.qualityMode,
+                editMode = savedEditMode ?: if (spec.capabilities.contains(current.editMode))
+                    current.editMode else ModelTaskCapability.IMAGE_TO_IMAGE,
+                editStrength = saved?.editStrength?.takeIf { it.isFinite() && it in 0.05f..1f }
+                    ?: current.editStrength,
+                cropRatioOption = if (
+                    saved?.cropRatioWidth != null && saved.cropRatioHeight != null
+                ) saved.cropRatioWidth to saved.cropRatioHeight else current.cropRatioOption
             )
         }
     }
@@ -1561,6 +1619,30 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             // Never let a transient error banner from the previous request look like
             // the result of the new generation.
             _statusBannerMessage.value = null
+            runCatching {
+                preferencesManager.setSavedGenerationParameters(
+                    spec.id,
+                    SavedGenerationParameters(
+                        width = config.width,
+                        height = config.height,
+                        steps = config.steps,
+                        guidanceScale = config.guidanceScale,
+                        seedText = config.seedText,
+                        useRandomSeed = config.useRandomSeed,
+                        sampler = config.sampler,
+                        qualityMode = config.qualityMode,
+                        editMode = config.editMode.name,
+                        editStrength = config.editStrength,
+                        cropRatioWidth = config.cropRatioOption?.first,
+                        cropRatioHeight = config.cropRatioOption?.second
+                    )
+                )
+            }.onFailure { error ->
+                EngineDiagnosticLogger.warn(
+                    "GenerationPreferences",
+                    "Không lưu được thông số model: " + (error.message ?: error.javaClass.simpleName)
+                )
+            }
             // The orchestrator and engine load path already verify installed weights and
             // backend compatibility. Avoid repeating the same disk scan/support probe here.
             val hw = hardwareDetector.inspectDevice()

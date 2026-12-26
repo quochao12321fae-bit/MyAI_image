@@ -61,6 +61,21 @@ data class UserAppSettings(
     val maxQualityRetries: Int = 1
 )
 
+data class SavedGenerationParameters(
+    val width: Int,
+    val height: Int,
+    val steps: Int,
+    val guidanceScale: Float,
+    val seedText: String,
+    val useRandomSeed: Boolean,
+    val sampler: String,
+    val qualityMode: String,
+    val editMode: String,
+    val editStrength: Float,
+    val cropRatioWidth: Int? = null,
+    val cropRatioHeight: Int? = null
+)
+
 class AppPreferencesManager(private val context: Context) {
 
     private object Keys {
@@ -76,6 +91,7 @@ class AppPreferencesManager(private val context: Context) {
         val ALLOW_INTERNET_RESEARCH = booleanPreferencesKey("allow_internet_research")
         val AUTO_RESEARCH_IMAGES = booleanPreferencesKey("auto_research_images")
         val MODEL_STEPS_JSON = stringPreferencesKey("preferred_model_steps_json")
+        val MODEL_GENERATION_PARAMETERS_JSON = stringPreferencesKey("model_generation_parameters_json")
         val SAVE_CHAT_HISTORY = booleanPreferencesKey("save_chat_history")
 
         // Section 11 Content Filter & Prompt Control Keys
@@ -193,6 +209,59 @@ class AppPreferencesManager(private val context: Context) {
                 .getOrDefault(org.json.JSONObject())
             if (steps == null) root.remove(modelId) else root.put(modelId, steps)
             prefs[Keys.MODEL_STEPS_JSON] = root.toString()
+        }
+    }
+
+    suspend fun getSavedGenerationParameters(modelId: String): SavedGenerationParameters? {
+        val prefs = context.dataStore.data.first()
+        val saved = runCatching {
+            org.json.JSONObject(prefs[Keys.MODEL_GENERATION_PARAMETERS_JSON] ?: "{}")
+                .optJSONObject(modelId)
+        }.getOrNull() ?: return null
+
+        return runCatching {
+            SavedGenerationParameters(
+                width = saved.optInt("width", 0),
+                height = saved.optInt("height", 0),
+                steps = saved.optInt("steps", 0),
+                guidanceScale = saved.optDouble("guidance_scale", Double.NaN).toFloat(),
+                seedText = saved.optString("seed_text", ""),
+                useRandomSeed = saved.optBoolean("use_random_seed", true),
+                sampler = saved.optString("sampler", ""),
+                qualityMode = saved.optString("quality_mode", ""),
+                editMode = saved.optString("edit_mode", ""),
+                editStrength = saved.optDouble("edit_strength", Double.NaN).toFloat(),
+                cropRatioWidth = saved.optInt("crop_ratio_width", 0).takeIf { it > 0 },
+                cropRatioHeight = saved.optInt("crop_ratio_height", 0).takeIf { it > 0 }
+            )
+        }.getOrNull()?.takeIf {
+            it.width > 0 && it.height > 0 && it.steps > 0 &&
+                it.guidanceScale.isFinite() && it.sampler.isNotBlank()
+        }
+    }
+
+    suspend fun setSavedGenerationParameters(modelId: String, parameters: SavedGenerationParameters) {
+        context.dataStore.edit { prefs ->
+            val root = runCatching {
+                org.json.JSONObject(prefs[Keys.MODEL_GENERATION_PARAMETERS_JSON] ?: "{}")
+            }.getOrDefault(org.json.JSONObject())
+
+            val modelSettings = org.json.JSONObject().apply {
+                put("width", parameters.width)
+                put("height", parameters.height)
+                put("steps", parameters.steps)
+                put("guidance_scale", parameters.guidanceScale.toDouble())
+                put("seed_text", parameters.seedText)
+                put("use_random_seed", parameters.useRandomSeed)
+                put("sampler", parameters.sampler)
+                put("quality_mode", parameters.qualityMode)
+                put("edit_mode", parameters.editMode)
+                put("edit_strength", parameters.editStrength.toDouble())
+                parameters.cropRatioWidth?.let { put("crop_ratio_width", it) }
+                parameters.cropRatioHeight?.let { put("crop_ratio_height", it) }
+            }
+            root.put(modelId, modelSettings)
+            prefs[Keys.MODEL_GENERATION_PARAMETERS_JSON] = root.toString()
         }
     }
 

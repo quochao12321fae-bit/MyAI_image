@@ -198,7 +198,8 @@ fun ChatScreen(
     isResearchEnabled: Boolean,
     isResearchLoading: Boolean,
     latestResearchResult: ResearchSynthesisResult?,
-    onOpenDrawer: () -> Unit
+    onOpenDrawer: () -> Unit,
+    onBrandWordmarkTap: () -> Unit
 ) {
     val preflight by viewModel.promptPreflight.collectAsState()
     val userSettings by viewModel.appSettings.collectAsState()
@@ -385,7 +386,8 @@ fun ChatScreen(
                     MyAiBrandWordmark(
                         modifier = Modifier.size(width = 60.dp, height = 28.dp)
                             .testTag("myai_in_app_header_logo"),
-                        fontSize = 16.sp
+                        fontSize = 16.sp,
+                        onMyTap = onBrandWordmarkTap
                     )
                     Spacer(Modifier.weight(1f))
                     Spacer(Modifier.width(6.dp))
