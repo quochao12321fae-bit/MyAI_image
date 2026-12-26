@@ -1100,6 +1100,16 @@ class LocalDreamImageSynthesizer(
                         require(stripePixelsLong <= Int.MAX_VALUE.toLong()) {
                             "Ảnh quá rộng cho bộ đệm tile-row; không tự động thu nhỏ ảnh nguồn."
                         }
+                        val stripeBytes = stripePixelsLong * 8L
+                        val runtime = Runtime.getRuntime()
+                        val allocatedHeap = runtime.totalMemory() - runtime.freeMemory()
+                        val availableHeap = (runtime.maxMemory() - allocatedHeap).coerceAtLeast(0L)
+                        val safeStripeBudget = minOf(160L * 1024L * 1024L, availableHeap / 2L)
+                        require(stripeBytes + outputW.toLong() * 3L <= safeStripeBudget) {
+                            "Không đủ heap an toàn cho dải ghép ảnh gốc " + sourceW + "×" + sourceH + ". " +
+                                "Cần khoảng " + (stripeBytes / (1024L * 1024L)) + " MiB; heap còn khả dụng " +
+                                (availableHeap / (1024L * 1024L)) + " MiB. Ảnh không bị thu nhỏ; hãy giải phóng RAM rồi thử lại."
+                        }
                         val stripePixels = stripePixelsLong.toInt()
                         val blendedPixels = IntArray(stripePixels)
                         val weightMap = FloatArray(stripePixels)
