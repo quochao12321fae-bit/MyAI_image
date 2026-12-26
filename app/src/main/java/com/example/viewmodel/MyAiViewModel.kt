@@ -231,6 +231,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     val isUpscalerPreparing: StateFlow<Boolean> = _isUpscalerPreparing.asStateFlow()
     private var upscalerPreparationJob: Job? = null
     private var upscalerPreparationToken: Long = 0L
+    private var preparingUpscalerModelId: String? = null
 
     private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
     val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
@@ -2550,9 +2551,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
         // The dialog can be opened with a model that has not been downloaded yet.
         // Download + verify + prepare now, so the user does not pay that cold-start
-        // cost after pressing "Bắt đầu Upscale".
+        // cost after pressing "Bắt đầu Upscale". Repeated taps on the same chip
+        // must not start a second download into the same .part file.
+        if (_isUpscalerPreparing.value && preparingUpscalerModelId == modelId) return
         upscalerPreparationJob?.cancel()
         val token = ++upscalerPreparationToken
+        preparingUpscalerModelId = modelId
         _isUpscalerPreparing.value = true
         upscalerPreparationJob = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -2586,7 +2590,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     EngineDiagnosticLogger.warn("LocalDreamUpscaler", _upscaleStatusMessage.value.orEmpty())
                 }
             } finally {
-                if (token == upscalerPreparationToken) _isUpscalerPreparing.value = false
+                if (token == upscalerPreparationToken) {
+                    _isUpscalerPreparing.value = false
+                    preparingUpscalerModelId = null
+                }
             }
         }
     }
