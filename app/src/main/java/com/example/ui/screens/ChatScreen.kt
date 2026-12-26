@@ -205,6 +205,7 @@ fun ChatScreen(
     val feedbackTick by viewModel.feedbackTick.collectAsState()
     val generationSkills by viewModel.generationSkills.collectAsState(initial = emptyList())
     val isUpscaling by viewModel.isUpscaling.collectAsState()
+    val isUpscalerPreparing by viewModel.isUpscalerPreparing.collectAsState()
     val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsState()
     val upscaleProgressPercent by viewModel.upscaleProgressPercent.collectAsState()
     val context = LocalContext.current
@@ -554,6 +555,7 @@ fun ChatScreen(
                                 }
                             },
                             isUpscaling = isUpscaling,
+                            isUpscalerPreparing = isUpscalerPreparing,
                             isUpscaleTarget = upscaleTargetMessageId == msg.id,
                             upscaleStatusMessage = if (upscaleTargetMessageId == msg.id) upscaleStatusMessage else null,
                             upscaleProgressPercent = if (upscaleTargetMessageId == msg.id) upscaleProgressPercent else null
@@ -1390,6 +1392,7 @@ private fun ChatMessageCard(
     selectedUpscalerModelId: String,
     onPrepareUpscaler: (String) -> Unit,
     isUpscaling: Boolean,
+    isUpscalerPreparing: Boolean,
     isUpscaleTarget: Boolean,
     upscaleStatusMessage: String?,
     upscaleProgressPercent: Int?
@@ -1491,6 +1494,23 @@ private fun ChatMessageCard(
                     )
                     HorizontalDivider()
                     Text("Chọn model AI", style = MaterialTheme.typography.titleSmall)
+                    if (isUpscalerPreparing) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = myAiAccentColor()
+                            )
+                            Text(
+                                "Đang khởi tạo model trên NPU; ảnh chưa bắt đầu phóng đại.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     FilterChip(
                         selected = selectedUpscalerId == "ultrasharp_v2_lite",
                         onClick = {
