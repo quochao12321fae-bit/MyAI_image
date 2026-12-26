@@ -520,6 +520,7 @@ fun ChatScreen(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
                             },
+                            selectedUpscalerModelId = viewModel.selectedUpscalerModelId(),
                             onPrepareUpscaler = viewModel::prepareUpscalerModel,
                             onUpscale = { modelId ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
@@ -1386,6 +1387,7 @@ private fun ChatMessageCard(
     onShareImage: (String) -> Unit,
     onCopyPrompt: (String) -> Unit,
     onUpscale: (String) -> Unit,
+    selectedUpscalerModelId: String,
     onPrepareUpscaler: (String) -> Unit,
     isUpscaling: Boolean,
     isUpscaleTarget: Boolean,
@@ -1401,7 +1403,9 @@ private fun ChatMessageCard(
         loraTensorReceipts = provenanceImagePath?.let { loadLoraTensorReceipt(it) }.orEmpty()
     }
     var showUpscaleOptions by remember { mutableStateOf(false) }
-    var selectedUpscalerId by remember { mutableStateOf(viewModel.selectedUpscalerModelId()) }
+    var selectedUpscalerId by remember(message.id, selectedUpscalerModelId) {
+        mutableStateOf(selectedUpscalerModelId)
+    }
     LaunchedEffect(showUpscaleOptions) {
         if (showUpscaleOptions) onPrepareUpscaler(selectedUpscalerId)
     }
