@@ -1472,8 +1472,8 @@ object ModelCatalogRegistry {
 
     /** Adds a runtime-verified custom model while preserving built-in catalog entries. */
     fun registerDynamicModel(spec: AiModelSpec): Result<Unit> = runCatching {
-        require(spec.id.isNotBlank() && spec.id.startsWith("hf_")) {
-            "ID model nhập từ Hugging Face không hợp lệ."
+        require(spec.id.isNotBlank() && (spec.id.startsWith("hf_") || spec.id.startsWith("custom_"))) {
+            "ID model nhập không hợp lệ; chỉ chấp nhận model Hugging Face hoặc Custom Model đã xác minh."
         }
         require(buildBuiltInCatalog().none { it.id == spec.id }) {
             "ID model trùng với model tích hợp sẵn."
