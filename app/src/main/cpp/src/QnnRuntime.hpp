@@ -69,6 +69,30 @@ inline std::unique_ptr<QnnModel> createModel(const std::string &modelPath,
   // Hand off the model library handle so the QnnModel destructor can dlclose
   // it. Otherwise lowram mode leaks one .so handle per load cycle.
   if (app) app->m_modelHandle = modelHandle;
+
+  // DLCs are universal QNN graphs, not HTP context binaries. Keep a provider
+  // handle alive because systemDlcComposeGraphs requires the full QnnInterface_t
+  // provider, while QnnSampleApp keeps only its versioned function table.
+  if (app && std::filesystem::path(modelPath).extension() == ".dlc") {
+    void *providerLibrary = dlopen(g_backendPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (providerLibrary == nullptr) {
+      QNN_ERROR("Could not open QNN backend provider for DLC model: %s",
+                dlerror());
+      return nullptr;
+    }
+    auto getProviders = reinterpret_cast<decltype(&QnnInterface_getProviders)>(
+        dlsym(providerLibrary, "QnnInterface_getProviders"));
+    const QnnInterface_t **providers = nullptr;
+    uint32_t providerCount = 0;
+    if (getProviders == nullptr ||
+        getProviders(&providers, &providerCount) != QNN_SUCCESS ||
+        providers == nullptr || providerCount == 0) {
+      QNN_ERROR("Could not resolve QNN interface provider for DLC.");
+      dlclose(providerLibrary);
+      return nullptr;
+    }
+    app->setQnnInterfaceProvider(providers[0], providerLibrary);
+  }
   return app;
 }
 
@@ -77,7 +101,8 @@ inline std::unique_ptr<QnnModel> createModel(const std::string &modelPath,
 inline int initializeApp(const std::string &modelName,
                          std::unique_ptr<QnnModel> &app,
                          const uint8_t *buffer = nullptr,
-                         uint64_t bufferSize = 0) {
+                         uint64_t bufferSize = 0,
+                         const std::string &dlcPath = "") {
   using qnn::tools::sample_app::StatusCode;
   if (!app) return EXIT_FAILURE;
 
@@ -102,7 +127,10 @@ inline int initializeApp(const std::string &modelName,
   if (StatusCode::SUCCESS != app->registerOpPackages())
     return app->reportError(modelName + " Register Op Packages failure");
 
-  if (buffer && bufferSize > 0) {
+  if (!dlcPath.empty()) {
+    if (StatusCode::SUCCESS != app->createFromDlc(dlcPath))
+      return app->reportError(modelName + " Create From QNN DLC failure");
+  } else if (buffer && bufferSize > 0) {
     if (StatusCode::SUCCESS != app->createFromBuffer(buffer, bufferSize))
       return app->reportError(modelName + " Create From Buffer failure");
   } else {
