@@ -2387,10 +2387,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             var resultFile: File? = null
             var thumbnailFile: File? = null
             var persisted = false
+            var upscaleStage = "Kiểm tra thiết bị"
+            var activeModelName = modelId
+            var tileProgressLabel = "chưa bắt đầu"
             try {
+                upscaleStage = "Đọc thông tin phần cứng"
                 val hardware = hardwareDetector.inspectDevice()
                 _hardwareProfile.value = hardware
+                upscaleStage = "Kiểm tra model và khả năng tương thích"
                 val modelSpec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
+                activeModelName = modelSpec.displayName
+                upscaleStage = "Tải và xác minh file model"
                 _upscaleStatusMessage.value = "Đang chuẩn bị model ${modelSpec.fileName} (${modelSpec.sizeLabel})…"
                 val modelFile = localDreamUpscalerManager.ensureInstalled(hardware, modelId) { downloaded, total ->
                     val downloadedMb = downloaded / (1024f * 1024f)
@@ -2402,6 +2409,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _upscaleProgressFraction.value = null
 
+                upscaleStage = "Giải phóng bộ nhớ và runtime của model tạo ảnh"
                 val currentSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
                 val mustReleaseGenerationBackend = modelSpec.runtime == "ONNX" || currentSession?.activeBackend != ComputeBackend.QNN_HTP_NPU
                 if (currentSession != null && mustReleaseGenerationBackend) {
@@ -2413,6 +2421,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _loadedSession.value = null
                 }
 
+                upscaleStage = if (modelSpec.runtime == "ONNX") "Mở model ONNX và chạy inference DAT" else "Khởi động native upscaler"
                 _upscaleStatusMessage.value = "Đang upscale ảnh bằng ${modelSpec.displayName} 4× trên thiết bị…"
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
@@ -2420,6 +2429,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     maxInputDimension = 768,
                     outputScale = outputScale,
                     onTileProgress = { completedTiles, totalTiles ->
+                        upscaleStage = "Chạy inference và ghép tile"
+                        tileProgressLabel = "$completedTiles/$totalTiles"
                         _upscaleProgressFraction.value = if (totalTiles > 0) {
                             (completedTiles.toFloat() / totalTiles.toFloat()).coerceIn(0f, 1f)
                         } else null
@@ -2433,10 +2444,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 resultFile = upscaleResult.imageFile
 
+                upscaleStage = "Tạo thumbnail"
                 _upscaleProgressFraction.value = null
                 _upscaleStatusMessage.value = "Đang tạo thumbnail và lưu ảnh mới vào Gallery…"
                 val createdThumbnail = createUpscaleThumbnail(upscaleResult.imageFile)
                 thumbnailFile = createdThumbnail
+                upscaleStage = "Lưu ảnh kết quả vào Gallery"
                 val saved = workspaceRepository.recordUpscaledGalleryImage(
                     source = image,
                     imageFile = upscaleResult.imageFile,
@@ -2461,11 +2474,38 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     thumbnailFile?.delete()
                     resultFile?.delete()
                 }
-                val message = "AI Upscale thất bại: ${error.message ?: error.javaClass.simpleName}"
+                val rootCause = generateSequence(error as Throwable?) { it.cause }.last()
+                val timestamp = System.currentTimeMillis()
+                val logId = "UPSCALE-$timestamp-${Thread.currentThread().id}"
+                val sourceFile = File(image.imagePath)
+                val failureSummary = rootCause.message?.takeIf { it.isNotBlank() }
+                    ?: rootCause.javaClass.simpleName
+                val diagnostic = buildString {
+                    appendLine("AI_UPSCALE_FAILED")
+                    appendLine("log_id=$logId")
+                    appendLine("stage=$upscaleStage")
+                    appendLine("model=$activeModelName")
+                    appendLine("model_id=$modelId")
+                    appendLine("source_exists=${sourceFile.isFile}")
+                    appendLine("source_bytes=${sourceFile.takeIf { it.isFile }?.length() ?: 0L}")
+                    appendLine("tile_progress=$tileProgressLabel")
+                    appendLine("persisted=$persisted")
+                    appendLine("exception=${error.javaClass.name}: ${error.message}")
+                    appendLine("root_cause=${rootCause.javaClass.name}: ${rootCause.message}")
+                    appendLine("stack_trace:")
+                    append(${error.stackTraceToString()}.take(12000))
+                    if (rootCause !== error) {
+                        appendLine()
+                        appendLine("root_cause_stack_trace:")
+                        append(${rootCause.stackTraceToString()}.take(6000))
+                    }
+                }
+                EngineDiagnosticLogger.error("LocalDreamUpscaler", diagnostic)
+                refreshDiagnosticLogs()
+                val message = "AI Upscale thất bại\nGiai đoạn: $upscaleStage\nModel: $activeModelName\nLỗi gốc: $failureSummary\nTile: $tileProgressLabel\nMã log: $logId"
                 _upscaleProgressFraction.value = null
                 _upscaleStatusMessage.value = message
-                _statusBannerMessage.value = message
-                EngineDiagnosticLogger.error("LocalDreamUpscaler", message)
+                _statusBannerMessage.value = "AI Upscale thất bại ở bước $upscaleStage: $failureSummary"
             } finally {
                 _isUpscaling.value = false
             }
