@@ -106,6 +106,7 @@ enum class MainDestination(val title: String) {
     HISTORY("Lịch sử"),
     GALLERY("Thư viện"),
     MODELS("Model"),
+    UPSCALERS("Upscale"),
     SCHEDULED("Đã lên lịch"),
     PLUGINS("Plugin"),
     SETTINGS("Cài đặt")
