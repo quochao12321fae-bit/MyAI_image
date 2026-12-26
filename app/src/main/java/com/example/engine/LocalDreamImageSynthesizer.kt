@@ -44,8 +44,6 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
-import kotlin.math.abs
-import kotlin.math.max
 
 /**
  * Parses Local Dream's /tokenize response.
@@ -960,9 +958,8 @@ class LocalDreamImageSynthesizer(
                             IllegalStateException("Nomos ONNX không trả tensor output.")
                         } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
                         output.use {
-                            val outputInfo = session.outputInfo[outputName]?.info as? TensorInfo
-                                ?: throw IllegalStateException("Không đọc được metadata output của Nomos.")
-                            val shape = outputInfo.shape
+                            val shape = (output.info as? TensorInfo)?.shape
+                                ?: throw IllegalStateException("Không đọc được shape tensor output thực tế của Nomos.")
                             require(shape.size == 4 && shape[0] == 1L) {
                                 "Output Nomos có shape không hỗ trợ: ${shape.contentToString()}."
                             }
@@ -977,21 +974,20 @@ class LocalDreamImageSynthesizer(
                             val values = output.floatBuffer
                             val outPlane = outW * outH
                             val pixels = IntArray(outPlane)
-                            var maxValue = 0f
-                            for (i in 0 until outPlane * 3) maxValue = max(maxValue, abs(values.get(i)))
-                            val divisor = if (maxValue > 1.5f) 255f else 1f
+                            // DAT exports used by OpenModelDB emit normalized float RGB (0..1).
+                            // Do not guess a 0..255 scale from a single bright pixel.
                             for (i in 0 until outPlane) {
                                 val r: Float
                                 val g: Float
                                 val b: Float
                                 if (outNchw) {
-                                    r = values.get(i) / divisor
-                                    g = values.get(outPlane + i) / divisor
-                                    b = values.get(outPlane * 2 + i) / divisor
+                                    r = values.get(i)
+                                    g = values.get(outPlane + i)
+                                    b = values.get(outPlane * 2 + i)
                                 } else {
-                                    r = values.get(i * 3) / divisor
-                                    g = values.get(i * 3 + 1) / divisor
-                                    b = values.get(i * 3 + 2) / divisor
+                                    r = values.get(i * 3)
+                                    g = values.get(i * 3 + 1)
+                                    b = values.get(i * 3 + 2)
                                 }
                                 pixels[i] = Color.rgb(
                                     (r.coerceIn(0f, 1f) * 255f).roundToInt(),
