@@ -56,6 +56,8 @@ import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.modelcatalog.HuggingFaceModelImporter
 import com.example.modelcatalog.HuggingFaceModelImportPlan
 import com.example.modelcatalog.HuggingFaceArchitecture
+import com.example.modelcatalog.CustomDitModelImporter
+import com.example.modelcatalog.CustomDitImportPlan
 import com.example.modelcatalog.LocalDreamModelConfig
 import com.example.modelcatalog.ModelEvaluationResult
 import com.example.modelcatalog.ModelInstallState
@@ -596,24 +598,27 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            // Restore previously imported Hugging Face model definitions before scanning installed files.
+            // Restore both remote imports and local Custom DiT profiles before scanning installed files.
             withContext(Dispatchers.IO) {
-                val importedDir = File(context.filesDir, "huggingface_imports")
-                importedDir.listFiles()
-                    ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
-                    .orEmpty()
-                    .forEach { definitionFile ->
-                        runCatching {
-                            HuggingFaceModelImporter.restoreSpec(definitionFile.readText()).getOrThrow()
-                        }.onSuccess { spec ->
-                            ModelCatalogRegistry.registerDynamicModel(spec)
-                        }.onFailure { error ->
-                            EngineDiagnosticLogger.error(
-                                "HuggingFaceImport",
-                                "Không khôi phục được ${definitionFile.name}: ${error.message}"
-                            )
+                val importSources = listOf(
+                    File(context.filesDir, "huggingface_imports") to HuggingFaceModelImporter::restoreSpec,
+                    File(context.filesDir, "custom_model_profiles") to CustomDitModelImporter::restore
+                )
+                importSources.forEach { (importedDir, restore) ->
+                    importedDir.listFiles()
+                        ?.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
+                        .orEmpty()
+                        .forEach { definitionFile ->
+                            runCatching { restore(definitionFile.readText()).getOrThrow() }
+                                .onSuccess { spec -> ModelCatalogRegistry.registerDynamicModel(spec) }
+                                .onFailure { error ->
+                                    EngineDiagnosticLogger.error(
+                                        "CustomModelImport",
+                                        "Không khôi phục được ${definitionFile.name}: ${error.message}"
+                                    )
+                                }
                         }
-                    }
+                }
             }
             _catalogVersionTick.update { it + 1 }
             workspaceRepository.seedDefaultWorkspaceRulesIfEmpty()
@@ -2280,6 +2285,58 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             Result.failure(error)
         }
     }
+
+    /**
+     * Registers a user-defined DiT profile, imports files using the explicit
+     * manifest mapping, then runs the same strict on-disk verification path as
+     * built-in models. It never invents a native backend.
+     */
+    fun importCustomDitModel(plan: CustomDitImportPlan, uris: List<Uri>) {
+        viewModelScope.launch {
+            try {
+                require(uris.isNotEmpty()) { "Chưa chọn tệp trọng số cho Custom Model." }
+                ModelCatalogRegistry.registerDynamicModel(plan.spec).getOrThrow()
+                val profileDir = File(context.filesDir, "custom_model_profiles").apply { mkdirs() }
+                val profileFile = File(profileDir, "${plan.spec.id}.json")
+                val temporary = File(profileDir, "${plan.spec.id}.json.tmp")
+                temporary.writeText(plan.persistedDefinition)
+                if (profileFile.exists() && !profileFile.delete()) {
+                    throw IllegalStateException("Không thể cập nhật metadata Custom Model cũ.")
+                }
+                if (!temporary.renameTo(profileFile)) {
+                    temporary.delete()
+                    throw IllegalStateException("Không thể lưu metadata Custom Model.")
+                }
+                _catalogVersionTick.update { it + 1 }
+                val result = downloadManager.importLocalModelFiles(
+                    spec = plan.spec,
+                    uris = uris,
+                    currentlyLoadedModelId = _loadedSession.value?.modelId
+                )
+                result.onSuccess { sha ->
+                    downloadManager.autoDetectExistingModelsOnDisk()
+                    _hardwareProfile.value = hardwareDetector.inspectDevice()
+                    _catalogVersionTick.update { it + 1 }
+                    EngineDiagnosticLogger.info(
+                        "CustomModelImport",
+                        "Đã nhập ${plan.spec.displayName} bằng profile ${plan.spec.localDreamBackendType}; ${uris.size} file nguồn; SHA-256: $sha."
+                    )
+                    _statusBannerMessage.value =
+                        "Đã nhập và xác minh Custom Model '${plan.spec.displayName}'. Tiếp theo hãy kiểm tra khả năng nạp trên thiết bị."
+                }.onFailure { error ->
+                    EngineDiagnosticLogger.error("CustomModelImport", "Nhập ${plan.spec.displayName} thất bại: ${error.message}")
+                    _statusBannerMessage.value = error.message ?: "Không thể nhập Custom Model."
+                }
+            } catch (error: Exception) {
+                EngineDiagnosticLogger.error("CustomModelImport", "Không thể đăng ký Custom Model: ${error.message}")
+                _statusBannerMessage.value = error.message ?: "Không thể đăng ký Custom Model."
+            }
+            refreshDiagnosticLogs()
+        }
+    }
+
+    fun analyzeCustomDitManifest(manifestText: String): Result<CustomDitImportPlan> =
+        CustomDitModelImporter.analyze(manifestText)
 
     fun importLocalModelUri(spec: AiModelSpec, uri: Uri) {
         importLocalModelUris(spec, listOf(uri))
