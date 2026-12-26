@@ -41,7 +41,8 @@ class LocalDreamUpscalerManager(context: Context) {
         val isCompatible: Boolean,
         val compatibilityMessage: String? = null,
         val downloadUrl: String? = null,
-        val runtime: String = "QNN"
+        val runtime: String = "QNN",
+        val expectedSizeBytes: Long? = null
     ) {
         val url: String
             get() = downloadUrl ?: "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
@@ -113,12 +114,13 @@ class LocalDreamUpscalerManager(context: Context) {
             folderName = "4xNomos8kDAT",
             fileName = "4xNomos8kDAT.onnx",
             sha256 = NOMOS_DAT_SHA256,
-            sizeLabel = "85.8 MB",
+            sizeLabel = "85.8 MiB",
             chipsetLabel = if (nomosCompatible) "ONNX Runtime · CPU ARM64" else "Thiết bị chưa hỗ trợ ARM64",
             isCompatible = nomosCompatible,
             compatibilityMessage = if (nomosCompatible) null else "4xNomos8kDAT yêu cầu Android ARM64.",
             downloadUrl = NOMOS_DAT_URL,
-            runtime = "ONNX"
+            runtime = "ONNX",
+            expectedSizeBytes = NOMOS_DAT_SIZE_BYTES
         )
         return listOf(nomos) + definitions.map { definition ->
             val variant = definition.variants.getValue(chipset)
@@ -188,20 +190,26 @@ class LocalDreamUpscalerManager(context: Context) {
 
         destination.delete()
         val partial = File(destination.parentFile, "${spec.fileName}.part")
+        val installing = File(destination.parentFile, "${spec.fileName}.installing")
         partial.delete()
+        installing.delete()
         val request = Request.Builder()
             .url(spec.url)
-            .header("User-Agent", "MyAI-Android-Upscaler/1.1")
+            .header("User-Agent", "MyAI-Android-Upscaler/1.2")
+            .header("Accept", "application/octet-stream")
             .get()
             .build()
 
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("Không tải được ${spec.displayName} (HTTP ${response.code}).")
+                    throw IllegalStateException("Không tải được ${spec.displayName} (HTTP ${response.code}, host=${response.request.url.host}).")
                 }
                 val body = response.body ?: throw IllegalStateException("Máy chủ không trả dữ liệu model upscale.")
                 val total = body.contentLength()
+                if (spec.expectedSizeBytes != null && total >= 0L && total != spec.expectedSizeBytes) {
+                    throw SecurityException("Kích thước model từ máy chủ sai: ${total} byte, mong đợi ${spec.expectedSizeBytes} byte.")
+                }
                 var copied = 0L
                 body.byteStream().use { input ->
                     FileOutputStream(partial).use { output ->
@@ -211,27 +219,41 @@ class LocalDreamUpscalerManager(context: Context) {
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             copied += count
-                            onProgress(copied, total)
+                            onProgress(copied, if (total > 0L) total else spec.expectedSizeBytes ?: -1L)
                         }
                         output.fd.sync()
                     }
+                }
+                if (total >= 0L && copied != total) {
+                    throw IllegalStateException("Tải model chưa đủ dữ liệu: nhận ${copied}/${total} byte.")
                 }
             }
 
             if (!partial.isFile || partial.length() < 1024L) {
                 throw IllegalStateException("Tệp model ${spec.displayName} tải về bị thiếu hoặc rỗng.")
             }
+            if (spec.expectedSizeBytes != null && partial.length() != spec.expectedSizeBytes) {
+                throw SecurityException("Kích thước model sai: ${partial.length()} byte, mong đợi ${spec.expectedSizeBytes} byte.")
+            }
             if (!sha256(partial).equals(spec.sha256, ignoreCase = true)) {
                 throw SecurityException("SHA-256 của ${spec.displayName} không khớp; đã từ chối cài đặt.")
             }
-            if (!partial.renameTo(destination)) {
-                partial.copyTo(destination, overwrite = true)
+            // Keep the final path invisible until the complete file is hash-verified.
+            if (!partial.renameTo(installing)) {
+                partial.copyTo(installing, overwrite = true)
                 partial.delete()
+            }
+            if (!sha256(installing).equals(spec.sha256, ignoreCase = true)) {
+                throw SecurityException("Model bị thay đổi khi cài đặt; đã từ chối sử dụng.")
+            }
+            if (!installing.renameTo(destination)) {
+                throw IllegalStateException("Không thể đưa model đã xác minh vào thư mục cài đặt.")
             }
             destination.setReadable(true, true)
             destination
         } catch (error: Exception) {
             partial.delete()
+            installing.delete()
             destination.delete()
             throw error
         }
@@ -294,7 +316,9 @@ class LocalDreamUpscalerManager(context: Context) {
         const val ANIME_ID = "realesrgan_anime_6b"
         const val NOMOS_DAT_ID = "4x_nomos8kdat"
         const val NOMOS_DAT_SHA256 = "e5c10de92a14544764ca4e4dc0269f7de3cd2e4975b1d149ad687fd195eb9de1"
-        const val NOMOS_DAT_URL = "https://drive.google.com/uc?export=download&id=1PyugI5imMP__vLrYYJKvUC_OUO6RcFYG"
+        const val NOMOS_DAT_SIZE_BYTES = 89_983_270L
+        // Immutable Hugging Face mirror, independently verified against the OpenModelDB SHA-256.
+        const val NOMOS_DAT_URL = "https://huggingface.co/notaneimu/onnx-image-models/resolve/4cd6fa6bf614d37d00350c6cac174897582ed4bc/4xNomos8kDAT.onnx"
         private const val KEY_SELECTED_MODEL = "selected_upscaler_model_id"
     }
 }
