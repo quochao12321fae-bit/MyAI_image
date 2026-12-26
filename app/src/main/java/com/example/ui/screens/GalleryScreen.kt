@@ -585,7 +585,9 @@ fun FullScreenImageDialog(
     onOpenConversation: () -> Unit,
     onEditOrVariation: (ModelTaskCapability) -> Unit,
     onDelete: () -> Unit,
-    onUpscale: () -> Unit,
+    selectedUpscalerModelId: String,
+    onUpscale: (String) -> Unit,
+    onPrepareUpscaler: (String) -> Unit,
     isUpscaling: Boolean,
     upscaleProgressPercent: Int?,
     upscaleStatusMessage: String?,
@@ -593,6 +595,13 @@ fun FullScreenImageDialog(
 ) {
     val context = LocalContext.current
     var showOriginalReference by remember { mutableStateOf(false) }
+    var showUpscaleOptions by remember { mutableStateOf(false) }
+    var selectedUpscalerId by remember(image.id, selectedUpscalerModelId) {
+        mutableStateOf(selectedUpscalerModelId)
+    }
+    LaunchedEffect(showUpscaleOptions) {
+        if (showUpscaleOptions) onPrepareUpscaler(selectedUpscalerId)
+    }
     var showImageInfo by remember { mutableStateOf(false) }
     var imageProvenance by remember(image.imagePath) { mutableStateOf<ImageProvenanceUi?>(null) }
     var imageProvenanceLoaded by remember(image.imagePath) { mutableStateOf(false) }
@@ -620,6 +629,72 @@ fun FullScreenImageDialog(
     }
     val createdAtLabel = remember(image.createdAt) {
         SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.getDefault()).format(Date(image.createdAt))
+    }
+
+    if (showUpscaleOptions) {
+        AlertDialog(
+            onDismissRequest = { showUpscaleOptions = false },
+            title = { Text("AI Upscale 4×") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Chọn engine xử lý trước khi bắt đầu. Ảnh gốc vẫn được giữ nguyên; đầu ra có độ phân giải 4×.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider()
+                    Text("Model upscale", style = MaterialTheme.typography.titleSmall)
+                    FilterChip(
+                        selected = selectedUpscalerId == "ultrasharp_v2_lite",
+                        onClick = {
+                            selectedUpscalerId = "ultrasharp_v2_lite"
+                            onPrepareUpscaler(selectedUpscalerId)
+                        },
+                        label = { Text("4× UltraSharp V2 Lite") }
+                    )
+                    Text(
+                        "Ảnh chụp · chân dung · phong cảnh · sản phẩm",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilterChip(
+                        selected = selectedUpscalerId == "realesrgan_anime_6b",
+                        onClick = {
+                            selectedUpscalerId = "realesrgan_anime_6b"
+                            onPrepareUpscaler(selectedUpscalerId)
+                        },
+                        label = { Text("4× RealESRGAN Anime 6B") }
+                    )
+                    Text(
+                        "Anime · manga · tranh minh họa",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilterChip(
+                        selected = selectedUpscalerId == "realesrgan_x4plus_qualcomm_w8a8",
+                        onClick = {
+                            selectedUpscalerId = "realesrgan_x4plus_qualcomm_w8a8"
+                            onPrepareUpscaler(selectedUpscalerId)
+                        },
+                        label = { Text("Real-ESRGAN x4plus · Qualcomm W8A8") }
+                    )
+                    Text(
+                        "Ảnh chụp tổng quát · QNN DLC · Hexagon NPU",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUpscaleOptions = false
+                    onUpscale(selectedUpscalerId)
+                }) { Text("Bắt đầu Upscale 4×") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpscaleOptions = false }) { Text("Hủy") }
+            }
+        )
     }
 
     Dialog(
@@ -759,7 +834,7 @@ fun FullScreenImageDialog(
                         Spacer(Modifier.width(4.dp))
                         Text("Lưu ảnh", color = MaterialTheme.colorScheme.onSurface)
                     }
-                    TextButton(onClick = onUpscale, enabled = !isUpscaling && !image.editMode.startsWith("AI_UPSCALE_")) {
+                    TextButton(onClick = { showUpscaleOptions = true }, enabled = !isUpscaling && !image.editMode.startsWith("AI_UPSCALE_")) {
                         if (isUpscaling) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = myAiAccentColor())
                         } else {

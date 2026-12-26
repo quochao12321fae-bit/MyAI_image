@@ -2372,6 +2372,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * kept resident until another diffusion model claims HTP memory.
      */
     fun prepareUpscalerModel(modelId: String) {
+        localDreamUpscalerManager.selectModel(modelId)
         if (_isUpscaling.value || _isUpscalerPreparing.value || _isGenerating.value ||
             _loadingModelId.value != null || activeGenerationJob?.isActive == true
         ) return

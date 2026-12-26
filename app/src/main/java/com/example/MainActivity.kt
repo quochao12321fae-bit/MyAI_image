@@ -416,7 +416,9 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                 viewModel.useGeneratedImageAsReference(activeModalImage.imagePath, mode)
             },
             onDelete = { viewModel.deleteGalleryImage(activeModalImage) },
-            onUpscale = { viewModel.upscaleGalleryImage(activeModalImage) },
+            selectedUpscalerModelId = viewModel.selectedUpscalerModelId(),
+            onUpscale = { modelId -> viewModel.upscaleGalleryImage(activeModalImage, modelId) },
+            onPrepareUpscaler = viewModel::prepareUpscalerModel,
             isUpscaling = isUpscaling,
             upscaleProgressPercent = upscaleProgressPercent,
             upscaleStatusMessage = upscaleStatusMessage,
