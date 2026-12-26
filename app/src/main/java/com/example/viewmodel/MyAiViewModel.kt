@@ -2450,6 +2450,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val createdThumbnail = createUpscaleThumbnail(upscaleResult.imageFile)
                 thumbnailFile = createdThumbnail
                 upscaleStage = "Lưu ảnh kết quả vào Gallery"
+                val inputResolutionNote = if (
+                    upscaleResult.originalInputWidth != null &&
+                    upscaleResult.originalInputHeight != null &&
+                    upscaleResult.processedInputWidth != null &&
+                    upscaleResult.processedInputHeight != null &&
+                    (upscaleResult.originalInputWidth != upscaleResult.processedInputWidth ||
+                        upscaleResult.originalInputHeight != upscaleResult.processedInputHeight)
+                ) {
+                    " · input ${upscaleResult.originalInputWidth}×${upscaleResult.originalInputHeight} → " +
+                        "${upscaleResult.processedInputWidth}×${upscaleResult.processedInputHeight}"
+                } else ""
                 val saved = workspaceRepository.recordUpscaledGalleryImage(
                     source = image,
                     imageFile = upscaleResult.imageFile,
@@ -2457,14 +2468,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     width = upscaleResult.width,
                     height = upscaleResult.height,
                     durationMs = upscaleResult.durationMs,
-                    backendUsed = upscaleResult.backendLabel,
+                    backendUsed = upscaleResult.backendLabel + inputResolutionNote,
                     upscalerId = modelSpec.id,
                     upscalerName = modelSpec.displayName,
                     outputScale = outputScale
                 )
                 persisted = true
                 _fullScreenImage.value = saved
-                val success = "Đã upscale ${outputScale}×: ${saved.width}×${saved.height}px · ${upscaleResult.durationMs} ms. Ảnh gốc vẫn được giữ nguyên."
+                val success = "Đã upscale ${outputScale}×: ${saved.width}×${saved.height}px${inputResolutionNote} · ${upscaleResult.durationMs} ms. Ảnh gốc vẫn được giữ nguyên."
                 _upscaleProgressFraction.value = 1f
                 _upscaleStatusMessage.value = success
                 _statusBannerMessage.value = success
