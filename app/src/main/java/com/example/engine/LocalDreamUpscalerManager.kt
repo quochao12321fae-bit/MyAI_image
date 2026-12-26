@@ -126,7 +126,7 @@ class LocalDreamUpscalerManager(context: Context) {
             isCompatible = nomosCompatible,
             compatibilityMessage = if (nomosCompatible) null else "4xNomos8kDAT yêu cầu Android ARM64.",
             downloadUrl = NOMOS_DAT_URL,
-            runtime = "ONNX · QNN HTP / CPU",
+            runtime = "ONNX",
             expectedSizeBytes = NOMOS_DAT_SIZE_BYTES
         )
         val realEsrganBackendLabel = when {
@@ -489,7 +489,7 @@ class LocalDreamUpscalerManager(context: Context) {
                 val entry = zip.nextEntry ?: break
                 entryCount++
                 require(entryCount <= maxEntries) { "Gói model có quá nhiều thành phần." }
-                val normalized = entry.name.replace('\\', '/')
+                val normalized = entry.name.replace('\\', '/').trimEnd('/')
                 require(normalized.isNotBlank() && !normalized.startsWith("/") &&
                     !normalized.matches(Regex("^[A-Za-z]:.*"))) {
                     "Gói model chứa đường dẫn không an toàn."
