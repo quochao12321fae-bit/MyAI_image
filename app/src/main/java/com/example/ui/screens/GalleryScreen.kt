@@ -92,6 +92,8 @@ import org.json.JSONObject
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.datalocal.GeneratedImageEntity
+import com.example.engine.LocalDreamUpscalerManager
+import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelTaskCapability
 import com.example.ui.components.MyAiEmptyStateCard
@@ -583,12 +585,24 @@ fun FullScreenImageDialog(
     onOpenConversation: () -> Unit,
     onEditOrVariation: (ModelTaskCapability) -> Unit,
     onDelete: () -> Unit,
-    onUpscale: () -> Unit,
+    onUpscale: (String) -> Unit,
+    hardwareProfile: HardwareProfile,
     isUpscaling: Boolean,
     upscaleStatusMessage: String?,
     onDismissUpscaleStatus: () -> Unit
 ) {
     val context = LocalContext.current
+    val upscalerManager = remember(context) { LocalDreamUpscalerManager(context) }
+    val upscalerCatalog = remember(hardwareProfile) { upscalerManager.catalogFor(hardwareProfile) }
+    var installedUpscalerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedUpscalerId by remember { mutableStateOf(upscalerManager.selectedModelId()) }
+    var showUpscalerPicker by remember { mutableStateOf(false) }
+    LaunchedEffect(upscalerCatalog) {
+        installedUpscalerIds = withContext(Dispatchers.IO) {
+            upscalerCatalog.filter { it.isCompatible && upscalerManager.isInstalled(hardwareProfile, it.id) }.map { it.id }.toSet()
+        }
+        selectedUpscalerId = upscalerManager.selectedModelId()
+    }
     var showOriginalReference by remember { mutableStateOf(false) }
     var showImageInfo by remember { mutableStateOf(false) }
     var imageProvenance by remember(image.imagePath) { mutableStateOf<ImageProvenanceUi?>(null) }
@@ -617,6 +631,47 @@ fun FullScreenImageDialog(
     }
     val createdAtLabel = remember(image.createdAt) {
         SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.getDefault()).format(Date(image.createdAt))
+    }
+
+    if (showUpscalerPicker) {
+        AlertDialog(
+            onDismissRequest = { showUpscalerPicker = false },
+            title = { Text("Chọn model Upscale") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Chỉ hiển thị model đã tải và xác minh trên thiết bị.")
+                    upscalerCatalog.forEach { spec ->
+                        val ready = spec.id in installedUpscalerIds
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selectedUpscalerId == spec.id) myAiSelectedContainerColor() else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (selectedUpscalerId == spec.id) myAiAccentColor() else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = ready) {
+                                selectedUpscalerId = spec.id
+                                upscalerManager.selectModel(spec.id)
+                                showUpscalerPicker = false
+                                onUpscale(spec.id)
+                            }
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(spec.displayName, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    when {
+                                        !spec.isCompatible -> spec.compatibilityMessage ?: "Không tương thích"
+                                        !ready -> "Chưa tải model — mở Model > Upscale để cài đặt"
+                                        selectedUpscalerId == spec.id -> "Đã chọn · sẵn sàng"
+                                        else -> "Đã tải · chạm để dùng"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showUpscalerPicker = false }) { Text("Đóng") } }
+        )
     }
 
     Dialog(
@@ -756,7 +811,7 @@ fun FullScreenImageDialog(
                         Spacer(Modifier.width(4.dp))
                         Text("Lưu ảnh", color = MaterialTheme.colorScheme.onSurface)
                     }
-                    TextButton(onClick = onUpscale, enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X") {
+                    TextButton(onClick = { showUpscalerPicker = true }, enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X") {
                         if (isUpscaling) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = myAiAccentColor())
                         } else {
