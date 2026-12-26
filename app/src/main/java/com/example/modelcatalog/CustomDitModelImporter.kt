@@ -68,9 +68,12 @@ object CustomDitModelImporter {
             require(destination !in targetToSource) { "Trùng thành phần đích '$destination'." }
             val required = template.requiredWeightFiles.firstOrNull { it.fileName == destination }
                 ?: throw IllegalArgumentException("Backend không yêu cầu thành phần '$destination'.")
-            val minimum = item.optLong("minSizeBytes", required.minValidSizeBytes)
-            require(minimum >= required.minValidSizeBytes && minimum > 0L) {
-                "Dung lượng tối thiểu của '$destination' không được thấp hơn yêu cầu runtime."
+            // Do not inherit a built-in checkpoint's byte-size floor: custom
+            // fine-tunes/quantized variants can be legitimately much smaller.
+            // A non-empty file is staged; the native loader is the compatibility test.
+            val minimum = item.optLong("minSizeBytes", 1L)
+            require(minimum > 0L) {
+                "Ngưỡng dung lượng của '$destination' phải lớn hơn 0 byte."
             }
             val sha = item.optString("sha256").trim().lowercase()
             require(sha.isEmpty() || sha.matches(Regex("[a-f0-9]{64}"))) {
@@ -105,8 +108,10 @@ object CustomDitModelImporter {
             developer = "Người dùng",
             baseModelAuthor = template.baseModelAuthor,
             architecture = "Custom DiT • profile ${template.id} • ${template.localDreamBackendType}",
-            downloadSizeBytes = requiredFiles.sumOf { it.minValidSizeBytes },
-            approximateSizeLabel = "Custom model",
+            // Keep the template's catalog estimate for storage planning; it is
+            // explicitly an estimate, not a compatibility gate or actual file size.
+            downloadSizeBytes = template.downloadSizeBytes,
+            approximateSizeLabel = "Ước tính theo profile: ${template.approximateSizeLabel}",
             officialSourceUrl = "local://custom-model",
             downloadPackageUrl = "local://custom-model/$id",
             isZipArchive = false,
@@ -125,7 +130,7 @@ object CustomDitModelImporter {
             checks = listOf(
                 "Đã xác định profile runtime: ${template.displayName}.",
                 "Đã ánh xạ đủ ${requiredFiles.size} thành phần bắt buộc, không trùng tên.",
-                "Đã kiểm tra đường dẫn file, dung lượng tối thiểu và SHA-256 nếu được khai báo.",
+                "Đã kiểm tra ánh xạ file và SHA-256 nếu được khai báo; dung lượng chỉ cần > 0 byte.",
                 "Đây là fine-tune/biến thể dùng pipeline có sẵn; không phải backend kiến trúc tùy ý."
             )
         )
