@@ -116,16 +116,27 @@ inline xt::xarray<uint8_t> upscaleTiled(
     }
   }
 
-  weight_map = xt::maximum(weight_map, 1e-8f);
-  xt::xarray<float> weight_expanded =
-      xt::reshape_view(weight_map, {1, 1, output_h, output_w});
+  // Normalize directly into the final interleaved RGB8 buffer. Avoid materializing
+  // separate normalized-float, transposed, clamped and scaled full-frame copies;
+  // for 4160x4160 these intermediates can otherwise add hundreds of MiB.
+  const size_t output_pixels = static_cast<size_t>(output_w) * output_h;
+  xt::xarray<uint8_t> output_uint8 =
+      xt::empty<uint8_t>({1, output_h, output_w, 3});
+  const float *accumulated = accumulated_output.data();
+  const float *weights = weight_map.data();
+  uint8_t *rgb = output_uint8.data();
 
-  xt::xarray<float> normalized_output = accumulated_output / weight_expanded;
-
-  auto output_hwc = xt::transpose(normalized_output, {0, 2, 3, 1});
-  auto output_clamped = xt::clip(output_hwc, 0.0f, 1.0f);
-  auto output_normalized = output_clamped * 255.0f;
-  xt::xarray<uint8_t> output_uint8 = xt::cast<uint8_t>(output_normalized);
+  for (size_t pixel = 0; pixel < output_pixels; ++pixel) {
+    const float inv_weight = 1.0f / std::max(weights[pixel], 1e-8f);
+    for (int channel = 0; channel < 3; ++channel) {
+      const float value =
+          std::clamp(accumulated[static_cast<size_t>(channel) * output_pixels +
+                                 pixel] * inv_weight,
+                     0.0f, 1.0f);
+      rgb[pixel * 3 + channel] =
+          static_cast<uint8_t>(value * 255.0f);
+    }
+  }
 
   return output_uint8;
 }
