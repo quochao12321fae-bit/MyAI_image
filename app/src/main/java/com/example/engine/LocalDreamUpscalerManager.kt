@@ -6,10 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 
 /**
  * Catalog and installer for Local Dream's device-specific QNN upscaler contexts.
@@ -42,7 +44,8 @@ class LocalDreamUpscalerManager(context: Context) {
         val compatibilityMessage: String? = null,
         val downloadUrl: String? = null,
         val runtime: String = "QNN",
-        val expectedSizeBytes: Long? = null
+        val expectedSizeBytes: Long? = null,
+        val downloadArchive: Boolean = false
     ) {
         val url: String
             get() = downloadUrl ?: "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
@@ -126,7 +129,46 @@ class LocalDreamUpscalerManager(context: Context) {
             runtime = "ONNX · QNN HTP / CPU",
             expectedSizeBytes = NOMOS_DAT_SIZE_BYTES
         )
-        return listOf(nomos) + definitions.map { definition ->
+        val realEsrganBackendLabel = when {
+            !hardware.isArm64Supported -> "Thiết bị chưa hỗ trợ ARM64"
+            hardware.isQualcommSnapdragon -> "QNN HTP ưu tiên · CPU fallback"
+            else -> "ONNX Runtime CPU"
+        }
+        val realEsrganX4Plus = listOf(
+            ModelSpec(
+                id = REAL_ESRGAN_X4PLUS_W8A8_ID,
+                displayName = "Real-ESRGAN x4plus · W8A8",
+                shortDescription = "Bản lượng tử hóa W8A8 do Qualcomm phát hành; ưu tiên tốc độ HTP, có CPU fallback.",
+                bestFor = "Ảnh chụp • ảnh nén • phục hồi chi tiết • tốc độ",
+                folderName = "real_esrgan_x4plus",
+                fileName = "real_esrgan_x4plus_w8a8.onnx",
+                sha256 = "",
+                sizeLabel = "16.7 MB · weights",
+                chipsetLabel = realEsrganBackendLabel,
+                isCompatible = hardware.isArm64Supported,
+                compatibilityMessage = if (hardware.isArm64Supported) null else "Real-ESRGAN x4plus yêu cầu Android ARM64.",
+                downloadUrl = REAL_ESRGAN_X4PLUS_W8A8_URL,
+                runtime = "ONNX",
+                downloadArchive = true
+            ),
+            ModelSpec(
+                id = REAL_ESRGAN_X4PLUS_FLOAT_ID,
+                displayName = "Real-ESRGAN x4plus · FP32",
+                shortDescription = "Bản FLOAT32 chính thức của Qualcomm; dùng làm mốc chất lượng để so sánh với W8A8.",
+                bestFor = "Ảnh chụp • phục hồi chất lượng • đối chiếu W8A8",
+                folderName = "real_esrgan_x4plus",
+                fileName = "real_esrgan_x4plus_float.onnx",
+                sha256 = "",
+                sizeLabel = "63.9 MB · weights",
+                chipsetLabel = realEsrganBackendLabel,
+                isCompatible = hardware.isArm64Supported,
+                compatibilityMessage = if (hardware.isArm64Supported) null else "Real-ESRGAN x4plus yêu cầu Android ARM64.",
+                downloadUrl = REAL_ESRGAN_X4PLUS_FLOAT_URL,
+                runtime = "ONNX",
+                downloadArchive = true
+            )
+        )
+        return listOf(nomos) + realEsrganX4Plus + definitions.map { definition ->
             val variant = definition.variants.getValue(chipset)
             ModelSpec(
                 id = definition.id,
@@ -145,11 +187,17 @@ class LocalDreamUpscalerManager(context: Context) {
         }
     }
 
+    private fun isKnownModelId(modelId: String): Boolean =
+        modelId == NOMOS_DAT_ID ||
+            modelId == REAL_ESRGAN_X4PLUS_W8A8_ID ||
+            modelId == REAL_ESRGAN_X4PLUS_FLOAT_ID ||
+            definitions.any { it.id == modelId }
+
     fun selectedModelId(): String = preferences.getString(KEY_SELECTED_MODEL, ULTRASHARP_ID)
-        ?.takeIf { id -> id == NOMOS_DAT_ID || definitions.any { it.id == id } } ?: ULTRASHARP_ID
+        ?.takeIf(::isKnownModelId) ?: ULTRASHARP_ID
 
     fun selectModel(modelId: String) {
-        require(modelId == NOMOS_DAT_ID || definitions.any { it.id == modelId }) { "Model upscale không có trong danh mục." }
+        require(isKnownModelId(modelId)) { "Model upscale không có trong danh mục." }
         preferences.edit().putString(KEY_SELECTED_MODEL, modelId).apply()
     }
 
@@ -170,7 +218,21 @@ class LocalDreamUpscalerManager(context: Context) {
     fun isInstalled(hardware: HardwareProfile, modelId: String): Boolean = runCatching {
         val spec = modelSpecFor(hardware, modelId)
         val file = modelFile(spec)
-        file.isFile && file.length() > 0L && sha256(file).equals(spec.sha256, ignoreCase = true)
+        if (!file.isFile || file.length() <= 1024L) return@runCatching false
+        if (!spec.downloadArchive) {
+            sha256(file).equals(spec.sha256, ignoreCase = true)
+        } else {
+            val directory = File(modelRoot, spec.id)
+            val metadata = readInstallMetadata(directory)
+            val recordedHash = metadata["model_sha256"].orEmpty()
+            val relativePath = metadata["model_relative_path"].orEmpty()
+            val canonicalDirectory = directory.canonicalFile
+            val canonicalFile = file.canonicalFile
+            relativePath.isNotBlank() &&
+                canonicalFile.path.startsWith(canonicalDirectory.path + File.separator) &&
+                recordedHash.matches(Regex("[0-9a-fA-F]{64}")) &&
+                sha256(file).equals(recordedHash, ignoreCase = true)
+        }
     }.getOrDefault(false)
 
     fun installedFile(spec: ModelSpec): File = modelFile(spec)
@@ -186,6 +248,9 @@ class LocalDreamUpscalerManager(context: Context) {
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
         val spec = modelSpecFor(hardware, modelId)
+        if (spec.downloadArchive) {
+            return@withContext ensureArchiveInstalled(spec, onProgress)
+        }
         val destination = modelFile(spec)
         destination.parentFile?.mkdirs()
         if (destination.isFile && destination.length() > 0L &&
@@ -265,17 +330,30 @@ class LocalDreamUpscalerManager(context: Context) {
 
     fun deleteModel(hardware: HardwareProfile, modelId: String): Boolean {
         val spec = modelSpecFor(hardware, modelId)
+        val directory = File(modelRoot, spec.id)
         val file = modelFile(spec)
-        val deleted = !file.exists() || file.delete()
+        val deleted = if (spec.downloadArchive) {
+            !directory.exists() || directory.deleteRecursively()
+        } else {
+            !file.exists() || file.delete()
+        }
         if (deleted && selectedModelId() == modelId) {
-            val fallbackId = definitions.firstOrNull { it.id != modelId }?.id ?: ULTRASHARP_ID
-            selectModel(fallbackId)
+            selectModel(if (modelId == ULTRASHARP_ID) NOMOS_DAT_ID else ULTRASHARP_ID)
         }
         return deleted
     }
 
     private fun modelFile(spec: ModelSpec): File {
-        val destination = File(File(modelRoot, spec.id), spec.fileName)
+        val directory = File(modelRoot, spec.id)
+        if (spec.downloadArchive) {
+            val relativePath = readInstallMetadata(directory)["model_relative_path"].orEmpty()
+            if (relativePath.isNotBlank()) {
+                val canonicalDirectory = directory.canonicalFile
+                val candidate = File(directory, relativePath).canonicalFile
+                if (candidate.path.startsWith(canonicalDirectory.path + File.separator)) return candidate
+            }
+        }
+        val destination = File(directory, spec.fileName)
         // Migrate the first UltraSharp file created by the earlier one-model patch
         // instead of downloading it again. Never migrate a file whose hash differs.
         if (spec.id == ULTRASHARP_ID && !destination.exists()) {
@@ -289,6 +367,176 @@ class LocalDreamUpscalerManager(context: Context) {
             }
         }
         return destination
+    }
+
+
+    /**
+     * Installs Qualcomm's official ONNX ZIP packages. The upstream release manifest
+     * does not publish a SHA-256 for these archives, so we verify ZIP entry CRCs,
+     * require exactly one ONNX graph, validate its size, and persist a local SHA-256
+     * fingerprint. Runtime tensor metadata is validated again before inference.
+     */
+    private fun ensureArchiveInstalled(
+        spec: ModelSpec,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): File {
+        val destinationDirectory = File(modelRoot, spec.id)
+        val partialArchive = File(modelRoot, "${spec.id}.zip.part")
+        val stagingDirectory = File(modelRoot, "${spec.id}.installing")
+        val backupDirectory = File(modelRoot, "${spec.id}.previous")
+        partialArchive.delete()
+        stagingDirectory.deleteRecursively()
+        destinationDirectory.parentFile?.mkdirs()
+
+        try {
+            val request = Request.Builder()
+                .url(spec.url)
+                .header("User-Agent", "MyAI-Android-Upscaler/1.2")
+                .header("Accept", "application/zip, application/octet-stream")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException(
+                        "Không tải được ${spec.displayName} (HTTP ${response.code}, host=${response.request.url.host})."
+                    )
+                }
+                val body = response.body ?: throw IllegalStateException("Máy chủ không trả gói model.")
+                val total = body.contentLength()
+                var copied = 0L
+                body.byteStream().use { input ->
+                    FileOutputStream(partialArchive).use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            copied += count
+                            onProgress(copied, if (total > 0L) total else -1L)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                if (total > 0L && copied != total) {
+                    throw IllegalStateException("Gói tải chưa đủ dữ liệu: nhận ${copied}/${total} bytes.")
+                }
+            }
+
+            require(partialArchive.isFile && partialArchive.length() > 1024L) {
+                "Gói Real-ESRGAN tải về bị thiếu hoặc rỗng."
+            }
+            val archiveHash = sha256(partialArchive)
+            extractZipSafely(partialArchive, stagingDirectory)
+
+            val onnxFiles = stagingDirectory.walkTopDown()
+                .filter { it.isFile && it.extension.equals("onnx", ignoreCase = true) }
+                .toList()
+            require(onnxFiles.size == 1) {
+                "Gói Qualcomm phải chứa đúng một file ONNX; tìm thấy ${onnxFiles.size}. Đã từ chối cài đặt."
+            }
+            val onnxFile = onnxFiles.single()
+            require(onnxFile.length() >= 1024L * 1024L) {
+                "File ONNX trong gói ${spec.displayName} nhỏ bất thường (${onnxFile.length()} bytes)."
+            }
+            val relativeModelPath = onnxFile.relativeTo(stagingDirectory).invariantSeparatorsPath
+            val modelHash = sha256(onnxFile)
+            File(stagingDirectory, INSTALL_METADATA_FILE).writeText(
+                "version=1\n" +
+                    "model_relative_path=$relativeModelPath\n" +
+                    "model_sha256=$modelHash\n" +
+                    "archive_sha256=$archiveHash\n" +
+                    "archive_bytes=${partialArchive.length()}\n" +
+                    "source_url=${spec.url}\n"
+            )
+
+            backupDirectory.deleteRecursively()
+            if (destinationDirectory.exists() && !destinationDirectory.renameTo(backupDirectory)) {
+                throw IllegalStateException("Không thể bảo toàn bản model cũ trước khi cài đặt bản mới.")
+            }
+            if (!stagingDirectory.renameTo(destinationDirectory)) {
+                if (backupDirectory.exists()) backupDirectory.renameTo(destinationDirectory)
+                throw IllegalStateException("Không thể đưa model đã giải nén vào thư mục cài đặt.")
+            }
+            backupDirectory.deleteRecursively()
+
+            val installed = modelFile(spec)
+            require(installed.isFile && sha256(installed).equals(modelHash, ignoreCase = true)) {
+                "Không xác minh được file ONNX sau khi cài đặt."
+            }
+            return installed
+        } catch (error: Exception) {
+            stagingDirectory.deleteRecursively()
+            throw error
+        } finally {
+            partialArchive.delete()
+            if (backupDirectory.exists() && !destinationDirectory.exists()) {
+                backupDirectory.renameTo(destinationDirectory)
+            }
+        }
+    }
+
+    /** Rejects absolute paths, traversal, duplicate entries and oversized ZIP payloads. */
+    private fun extractZipSafely(archive: File, destination: File) {
+        val maxEntries = 256
+        val maxExpandedBytes = 256L * 1024L * 1024L
+        val seenNames = HashSet<String>()
+        var expandedBytes = 0L
+        var entryCount = 0
+        destination.mkdirs()
+        val root = destination.canonicalFile
+        ZipInputStream(BufferedInputStream(archive.inputStream())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entryCount++
+                require(entryCount <= maxEntries) { "Gói model có quá nhiều thành phần." }
+                val normalized = entry.name.replace('\\', '/')
+                require(normalized.isNotBlank() && !normalized.startsWith("/") &&
+                    !normalized.matches(Regex("^[A-Za-z]:.*"))) {
+                    "Gói model chứa đường dẫn không an toàn."
+                }
+                val segments = normalized.split('/')
+                require(segments.none { it == ".." || it == "." || it.isBlank() }) {
+                    "Gói model chứa đường dẫn thư mục không an toàn."
+                }
+                require(seenNames.add(normalized)) { "Gói model chứa entry trùng lặp: $normalized" }
+
+                val output = File(destination, normalized).canonicalFile
+                require(output.path.startsWith(root.path + File.separator)) {
+                    "Gói model cố ghi dữ liệu ra ngoài thư mục cài đặt."
+                }
+                if (entry.isDirectory || normalized.endsWith("/")) {
+                    require(output.mkdirs() || output.isDirectory) { "Không tạo được thư mục giải nén." }
+                } else {
+                    output.parentFile?.let { require(it.mkdirs() || it.isDirectory) }
+                    FileOutputStream(output).use { stream ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            expandedBytes += count
+                            require(expandedBytes <= maxExpandedBytes) {
+                                "Gói model vượt giới hạn giải nén an toàn 256 MiB."
+                            }
+                            stream.write(buffer, 0, count)
+                        }
+                        stream.fd.sync()
+                    }
+                }
+                // ZipInputStream verifies each entry's CRC when it reaches the end.
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun readInstallMetadata(directory: File): Map<String, String> {
+        val metadata = File(directory, INSTALL_METADATA_FILE)
+        if (!metadata.isFile) return emptyMap()
+        return runCatching {
+            metadata.readLines().mapNotNull { line ->
+                val split = line.indexOf('=')
+                if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
+            }.toMap()
+        }.getOrDefault(emptyMap())
     }
 
     private fun chipsetVariant(socModel: String): String {
@@ -319,6 +567,11 @@ class LocalDreamUpscalerManager(context: Context) {
         const val ULTRASHARP_ID = "ultrasharp_v2_lite"
         const val ANIME_ID = "realesrgan_anime_6b"
         const val NOMOS_DAT_ID = "4x_nomos8kdat"
+        const val REAL_ESRGAN_X4PLUS_W8A8_ID = "real_esrgan_x4plus_w8a8"
+        const val REAL_ESRGAN_X4PLUS_FLOAT_ID = "real_esrgan_x4plus_float"
+        private const val REAL_ESRGAN_X4PLUS_W8A8_URL = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/real_esrgan_x4plus/releases/v0.70.0/real_esrgan_x4plus-onnx-w8a8.zip"
+        private const val REAL_ESRGAN_X4PLUS_FLOAT_URL = "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/real_esrgan_x4plus/releases/v0.70.0/real_esrgan_x4plus-onnx-float.zip"
+        private const val INSTALL_METADATA_FILE = ".myai-upscaler-install"
         const val NOMOS_DAT_SHA256 = "e5c10de92a14544764ca4e4dc0269f7de3cd2e4975b1d149ad687fd195eb9de1"
         const val NOMOS_DAT_SIZE_BYTES = 89_983_270L
         // Immutable Hugging Face mirror, independently verified against the OpenModelDB SHA-256.
