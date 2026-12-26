@@ -140,10 +140,10 @@ class LocalDreamUpscalerManager(context: Context) {
     }
 
     fun selectedModelId(): String = preferences.getString(KEY_SELECTED_MODEL, ULTRASHARP_ID)
-        ?.takeIf { id -> definitions.any { it.id == id } } ?: ULTRASHARP_ID
+        ?.takeIf { id -> id == NOMOS_DAT_ID || definitions.any { it.id == id } } ?: ULTRASHARP_ID
 
     fun selectModel(modelId: String) {
-        require(definitions.any { it.id == modelId }) { "Model upscale không có trong danh mục." }
+        require(modelId == NOMOS_DAT_ID || definitions.any { it.id == modelId }) { "Model upscale không có trong danh mục." }
         preferences.edit().putString(KEY_SELECTED_MODEL, modelId).apply()
     }
 
