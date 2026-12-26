@@ -3,6 +3,7 @@ package com.example.datalocal
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -314,57 +315,72 @@ class WorkspaceRepository(
         uri: Uri,
         cropAspectRatio: Pair<Int, Int>? = null
     ): Result<ReferenceImageAttachment> = withContext(Dispatchers.IO) {
+        var decoded: Bitmap? = null
+        var outputFile: File? = null
         try {
             val resolver = context.contentResolver
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, boundsOpts)
-            } ?: return@withContext Result.failure(
-                IllegalArgumentException("Không thể mở tệp hình ảnh đã chọn.")
-            )
-            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
-                return@withContext Result.failure(
-                    IllegalArgumentException("Định dạng tệp ảnh không hợp lệ.")
-                )
-            }
-            // Keep reference images at up to 2K for high-resolution Qwen/Klein editing.
-            // Pick the largest power-of-two sample that does not undershoot the target;
-            // the old loop divided by sampleSize (instead of the next sample) and
-            // could turn a 3000px source into a 750px working image before saving.
             val maxDim = 2048
-            var sampleSize = 1
-            while (
-                maxOf(
-                    boundsOpts.outWidth / (sampleSize * 2),
-                    boundsOpts.outHeight / (sampleSize * 2)
-                ) >= maxDim
-            ) {
-                sampleSize *= 2
-            }
 
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            var decoded = resolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, decodeOpts)
-            } ?: return@withContext Result.failure(
-                IllegalArgumentException("Định dạng tệp ảnh không hợp lệ.")
-            )
-
-            // Reopen the content stream for EXIF metadata; the compressed source is
-            // never duplicated into a full-size byte array in app memory.
-            val exifOrientation = runCatching {
-                resolver.openInputStream(uri)?.use { input ->
-                    ExifInterface(input).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
+            // ImageDecoder supports modern gallery formats (including HEIF/HEIC and
+            // platform-supported AVIF) and content:// providers more reliably than
+            // BitmapFactory. Decode directly to a bounded software bitmap.
+            decoded = try {
+                val source = ImageDecoder.createSource(resolver, uri)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = true
+                    val sourceWidth = info.size.width.coerceAtLeast(1)
+                    val sourceHeight = info.size.height.coerceAtLeast(1)
+                    val scale = minOf(
+                        1f,
+                        maxDim.toFloat() / maxOf(sourceWidth, sourceHeight).toFloat()
                     )
-                } ?: ExifInterface.ORIENTATION_NORMAL
-            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-            decoded = applyExifOrientation(decoded, exifOrientation)
+                    decoder.setTargetSize(
+                        (sourceWidth * scale).toInt().coerceAtLeast(1),
+                        (sourceHeight * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+            } catch (modernDecodeError: Exception) {
+                // Compatibility fallback for providers/formats ImageDecoder cannot read.
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, bounds)
+                } ?: throw IllegalArgumentException(
+                    "Không thể mở ảnh đã chọn. Hãy thử chọn ảnh bằng mục 'Duyệt tệp ảnh'.",
+                    modernDecodeError
+                )
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    throw IllegalArgumentException(
+                        "Không đọc được định dạng ảnh này. Hãy chọn JPG, PNG hoặc WebP.",
+                        modernDecodeError
+                    )
+                }
+                var sampleSize = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > maxDim) {
+                    sampleSize *= 2
+                }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val bitmap = resolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, options)
+                } ?: throw IllegalArgumentException(
+                    "Không giải mã được ảnh đã chọn.",
+                    modernDecodeError
+                )
+                val orientation = runCatching {
+                    resolver.openInputStream(uri)?.use { input ->
+                        ExifInterface(input).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                applyExifOrientation(bitmap, orientation)
+            }
 
-            // Apply optional aspect-ratio center crop if requested
+            // Apply optional aspect-ratio center crop without touching the source file.
             if (cropAspectRatio != null && cropAspectRatio.first > 0 && cropAspectRatio.second > 0) {
                 val targetRatio = cropAspectRatio.first.toFloat() / cropAspectRatio.second.toFloat()
                 val currentRatio = decoded.width.toFloat() / decoded.height.toFloat()
@@ -373,57 +389,78 @@ class WorkspaceRepository(
                     val cropH: Int
                     if (currentRatio > targetRatio) {
                         cropH = decoded.height
-                        cropW = (cropH * targetRatio).toInt().coerceAtLeast(64)
+                        cropW = (cropH * targetRatio).toInt().coerceAtLeast(1)
                     } else {
                         cropW = decoded.width
-                        cropH = (cropW / targetRatio).toInt().coerceAtLeast(64)
+                        cropH = (cropW / targetRatio).toInt().coerceAtLeast(1)
                     }
                     val startX = ((decoded.width - cropW) / 2).coerceAtLeast(0)
                     val startY = ((decoded.height - cropH) / 2).coerceAtLeast(0)
-                    val cropped = Bitmap.createBitmap(decoded, startX, startY, min(cropW, decoded.width - startX), min(cropH, decoded.height - startY))
-                    if (cropped != decoded) {
+                    val cropped = Bitmap.createBitmap(
+                        decoded,
+                        startX,
+                        startY,
+                        min(cropW, decoded.width - startX),
+                        min(cropH, decoded.height - startY)
+                    )
+                    if (cropped !== decoded) {
                         decoded.recycle()
                         decoded = cropped
                     }
                 }
             }
 
-            // Keep the final working copy within the 2K edge after crop/orientation.
+            // Keep the final working copy bounded even after EXIF rotation/cropping.
             val decodedMaxEdge = max(decoded.width, decoded.height)
             if (decodedMaxEdge > maxDim) {
                 val scale = maxDim.toFloat() / decodedMaxEdge.toFloat()
-                val targetWidth = (decoded.width * scale + 0.5f).toInt().coerceAtLeast(1)
-                val targetHeight = (decoded.height * scale + 0.5f).toInt().coerceAtLeast(1)
-                val resized = Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+                val resized = Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale + 0.5f).toInt().coerceAtLeast(1),
+                    (decoded.height * scale + 0.5f).toInt().coerceAtLeast(1),
+                    true
+                )
                 if (resized !== decoded) {
                     decoded.recycle()
                     decoded = resized
                 }
             }
 
-            val outFile = File(referenceUploadsDir, "ref_${System.currentTimeMillis()}.png")
-            FileOutputStream(outFile).use { fos ->
-                decoded.compress(Bitmap.CompressFormat.PNG, 95, fos)
-            }
+            outputFile = File(referenceUploadsDir, "ref_${java.util.UUID.randomUUID()}.png")
             val finalW = decoded.width
             val finalH = decoded.height
-            decoded.recycle()
+            FileOutputStream(outputFile).use { stream ->
+                check(decoded.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    "Không thể ghi ảnh đã nhập vào bộ nhớ MyAI."
+                }
+                stream.fd.sync()
+            }
+            check(outputFile.length() > 0L) { "Ảnh đã nhập bị rỗng." }
 
             val gcd = gcd(finalW, finalH).coerceAtLeast(1)
             val ratioStr = "${finalW / gcd}:${finalH / gcd}"
+            val displayName = runCatching {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: outputFile.name
 
             Result.success(
                 ReferenceImageAttachment(
-                    internalPath = outFile.absolutePath,
-                    originalName = uri.lastPathSegment ?: outFile.name,
+                    internalPath = outputFile.absolutePath,
+                    originalName = displayName,
                     width = finalW,
                     height = finalH,
-                    fileSizeKb = (outFile.length() / 1024L).coerceAtLeast(1L),
+                    fileSizeKb = (outputFile.length() / 1024L).coerceAtLeast(1L),
                     aspectRatioLabel = ratioStr
                 )
             )
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (error: Exception) {
+            outputFile?.takeIf { it.exists() }?.delete()
+            Result.failure(error)
+        } finally {
+            decoded?.takeIf { !it.isRecycled }?.recycle()
         }
     }
 
