@@ -1045,6 +1045,9 @@ class LocalDreamImageSynthesizer(
                                     }
                                     val actualOutH = (if (outNchw) shape[2] else shape[1]).toInt()
                                     val actualOutW = (if (outNchw) shape[3] else shape[2]).toInt()
+                                    require(actualOutW > 0 && actualOutH > 0) {
+                                        "Nomos trả kích thước output không hợp lệ: ${actualOutW}×${actualOutH}."
+                                    }
                                     require(actualOutW == outTileW && actualOutH == outTileH) {
                                         "Nomos trả tile ${actualOutW}×${actualOutH}, mong đợi ${outTileW}×${outTileH}."
                                     }
@@ -1142,7 +1145,8 @@ class LocalDreamImageSynthesizer(
                 "4xNomos8kDAT ONNX CPU: original=${sourceW}x${sourceH}; model_input=${targetW}x${targetH}; " +
                     "output=${targetW * 4}x${targetH * 4}; scale=4x; elapsed=${elapsed}ms.")
             return LocalDreamUpscaleResult(outputFile, targetW * 4, targetH * 4, elapsed, "4xNomos8kDAT · ONNX Runtime CPU")
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
+            // Also clean temporary output on native-link errors and OutOfMemoryError.
             outputFile.delete()
             throw error
         } finally { inputBitmap.recycle() }
