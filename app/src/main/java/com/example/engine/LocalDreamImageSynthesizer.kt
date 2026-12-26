@@ -1282,7 +1282,10 @@ class LocalDreamImageSynthesizer(
 
         // Keep only the compact PNG bytes for the manual mask across inference.
         // This avoids rasterizing the same brush strokes a second time after generation.
+        var nativeReferenceFilesForPayload: List<File>? = null
+        var initImagePngBytes: ByteArray? = null
         var inpaintMaskPngBytes: ByteArray? = null
+        var denoiseStrengthForPayload: Double? = null
 
         // Immutable per-generation LoRA snapshot; never reconstruct history from current settings.
         var loraSnapshot = emptyList<ManagedDitLora>()
@@ -1371,20 +1374,16 @@ class LocalDreamImageSynthesizer(
                             ?: throw IllegalArgumentException("Không đọc được ảnh gốc.")
                     } else null
                     try {
-                        val encodedRefs = org.json.JSONArray()
-                        refs.forEach { path ->
-                            // These reference files are already normalized PNGs (or valid
-                            // generated JPEG/PNG files). The native decoder accepts their
-                            // original encoded bytes, so avoid a bitmap decode + PNG re-encode.
-                            encodedRefs.put(fileToBase64(File(path)))
-                        }
-                        put("reference_images", encodedRefs)
+                        // The native decoder accepts the original PNG/JPEG stream. Keep
+                        // file handles as paths and Base64-encode directly into the HTTP
+                        // request body later, avoiding a large in-memory JSON String copy.
+                        nativeReferenceFilesForPayload = refs.map(::File)
                         if (sendInitImageAlongsideReferences) {
                             val refBmp = initReferenceBitmap!!
                             val initCanvas = centerCropBitmap(refBmp, width, height)
                             try {
-                                put("image", bitmapToPngBase64(initCanvas))
-                                put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
+                                initImagePngBytes = bitmapToPngBytes(initCanvas)
+                                denoiseStrengthForPayload = editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble()
                                 if (hasMask) {
                                     val maskBmp = renderOutputInpaintMask(
                                         sourceWidth = refBmp.width,
@@ -1396,7 +1395,6 @@ class LocalDreamImageSynthesizer(
                                     try {
                                         val pngBytes = bitmapToPngBytes(maskBmp)
                                         inpaintMaskPngBytes = pngBytes
-                                        put("mask", Base64.encodeToString(pngBytes, Base64.NO_WRAP))
                                     } finally {
                                         maskBmp.recycle()
                                     }
@@ -1422,8 +1420,8 @@ class LocalDreamImageSynthesizer(
                     try {
                         // Encode the exact target canvas used by the post-inference pixel
                         // compositor. The mask follows the same source-to-output transform.
-                        put("image", bitmapToPngBase64(initCanvas))
-                        put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
+                        initImagePngBytes = bitmapToPngBytes(initCanvas)
+                        denoiseStrengthForPayload = editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble()
                         if (hasMask) {
                             val maskBmp = renderOutputInpaintMask(
                                 sourceWidth = refBmp.width,
@@ -1435,7 +1433,6 @@ class LocalDreamImageSynthesizer(
                             try {
                                 val pngBytes = bitmapToPngBytes(maskBmp)
                                 inpaintMaskPngBytes = pngBytes
-                                put("mask", Base64.encodeToString(pngBytes, Base64.NO_WRAP))
                             } finally {
                                 maskBmp.recycle()
                             }
@@ -1476,6 +1473,7 @@ class LocalDreamImageSynthesizer(
             readTimeout = 15 * 60_000
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "text/event-stream")
+            setChunkedStreamingMode(64 * 1024)
         }
 
         var persistedOutput: GenerationOutput? = null
@@ -1483,9 +1481,44 @@ class LocalDreamImageSynthesizer(
         var lastSseEvent = "none"
         var httpStatus = -1
         try {
-            val bodyBytes = payload.toString().toByteArray(Charsets.UTF_8)
             conn.outputStream.use { out ->
-                out.write(bodyBytes)
+                val scalarJson = payload.toString()
+                check(scalarJson.endsWith("}")) { "Generation request JSON is incomplete." }
+                out.write(scalarJson.dropLast(1).toByteArray(Charsets.UTF_8))
+
+                fun writeExtraField(name: String, writeValue: () -> Unit) {
+                    out.write(",\\"$name\\":".toByteArray(Charsets.UTF_8))
+                    writeValue()
+                }
+
+                nativeReferenceFilesForPayload?.let { referenceFiles ->
+                    writeExtraField("reference_images") {
+                        out.write('['.code)
+                        referenceFiles.forEachIndexed { index, file ->
+                            if (index > 0) out.write(','.code)
+                            writeBase64JsonString(out) { encoded ->
+                                file.inputStream().use { input -> input.copyTo(encoded, 64 * 1024) }
+                            }
+                        }
+                        out.write(']'.code)
+                    }
+                }
+                initImagePngBytes?.let { pngBytes ->
+                    writeExtraField("image") {
+                        writeBase64JsonString(out) { encoded -> encoded.write(pngBytes) }
+                    }
+                }
+                denoiseStrengthForPayload?.let { strength ->
+                    writeExtraField("denoise_strength") {
+                        out.write(strength.toString().toByteArray(Charsets.UTF_8))
+                    }
+                }
+                inpaintMaskPngBytes?.let { pngBytes ->
+                    writeExtraField("mask") {
+                        writeBase64JsonString(out) { encoded -> encoded.write(pngBytes) }
+                    }
+                }
+                out.write('}'.code)
                 out.flush()
             }
 
@@ -2088,6 +2121,28 @@ class LocalDreamImageSynthesizer(
             if (!scaled.isRecycled) scaled.recycle()
             throw error
         }
+    }
+
+    /** Write one quoted Base64 JSON string without buffering the encoded value in memory. */
+    private fun writeBase64JsonString(
+        output: java.io.OutputStream,
+        writeSource: (java.io.OutputStream) -> Unit
+    ) {
+        output.write('"'.code)
+        android.util.Base64OutputStream(NonClosingOutputStream(output), Base64.NO_WRAP).use { encoded ->
+            writeSource(encoded)
+        }
+        output.write('"'.code)
+    }
+
+    private class NonClosingOutputStream(
+        private val delegate: java.io.OutputStream
+    ) : java.io.OutputStream() {
+        override fun write(value: Int) = delegate.write(value)
+        override fun write(buffer: ByteArray, offset: Int, length: Int) =
+            delegate.write(buffer, offset, length)
+        override fun flush() = delegate.flush()
+        override fun close() = delegate.flush()
     }
 
     /** Encode an existing PNG/JPEG without a decode/re-encode round trip. */
