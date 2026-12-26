@@ -42,7 +42,11 @@ class LocalDreamUpscalerManager(context: Context) {
         val compatibilityMessage: String? = null
     ) {
         val url: String
-            get() = "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
+            get() = if (id == REAL_ESRGAN_X4PLUS_ID) {
+                "https://huggingface.co/qualcomm/Real-ESRGAN-x4plus/resolve/408300b7d80299d1df18abf31fd083d53dd7346e/Real-ESRGAN-x4plus_w8a8.dlc"
+            } else {
+                "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
+            }
     }
 
     private data class Variant(
@@ -88,6 +92,20 @@ class LocalDreamUpscalerManager(context: Context) {
                 "8gen4" to Variant("8gen4", "04680cf168adde187b708403ebc1834a0c2b548a6b1e7a44e91d6ead33b16769", "8.35 MB"),
                 "min" to Variant("min", "0c0a4189317db6e0a372b4dfeab5de65a3d7b409b95e1eae5edc4a2586a5cd19", "10.5 MB")
             )
+        ),
+        Definition(
+            id = REAL_ESRGAN_X4PLUS_ID,
+            displayName = "Real-ESRGAN x4plus · Qualcomm W8A8",
+            shortDescription = "Upscale ảnh chụp tổng quát bằng QNN DLC W8A8 trên Hexagon NPU.",
+            bestFor = "Ảnh chụp • chân dung • phong cảnh • ảnh AI",
+            folderName = "qualcomm_real_esrgan_x4plus",
+            variants = mapOf(
+                "8gen1" to Variant("w8a8", "8b08380107bd07192d65891938d21383b378a25a78a0fa0c55ca23bdad4f74b1", "18.7 MB"),
+                "8gen2" to Variant("w8a8", "8b08380107bd07192d65891938d21383b378a25a78a0fa0c55ca23bdad4f74b1", "18.7 MB"),
+                "8gen3" to Variant("w8a8", "8b08380107bd07192d65891938d21383b378a25a78a0fa0c55ca23bdad4f74b1", "18.7 MB"),
+                "8gen4" to Variant("w8a8", "8b08380107bd07192d65891938d21383b378a25a78a0fa0c55ca23bdad4f74b1", "18.7 MB"),
+                "min" to Variant("w8a8", "8b08380107bd07192d65891938d21383b378a25a78a0fa0c55ca23bdad4f74b1", "18.7 MB")
+            )
         )
     )
 
@@ -110,10 +128,16 @@ class LocalDreamUpscalerManager(context: Context) {
                 shortDescription = definition.shortDescription,
                 bestFor = definition.bestFor,
                 folderName = definition.folderName,
-                fileName = "upscaler_${variant.suffix}.bin",
+                fileName = if (definition.id == REAL_ESRGAN_X4PLUS_ID) {
+                    "Real-ESRGAN-x4plus_w8a8.dlc"
+                } else {
+                    "upscaler_${variant.suffix}.bin"
+                },
                 sha256 = variant.sha256,
                 sizeLabel = variant.sizeLabel,
-                chipsetLabel = label,
+                chipsetLabel = if (definition.id == REAL_ESRGAN_X4PLUS_ID) {
+                    "Qualcomm QNN DLC · Universal"
+                } else label,
                 isCompatible = compatible,
                 compatibilityMessage = if (compatible) null else
                     "Bản model QNN này hiện yêu cầu Android ARM64 và Snapdragon có Hexagon NPU."
@@ -274,6 +298,7 @@ class LocalDreamUpscalerManager(context: Context) {
     companion object {
         const val ULTRASHARP_ID = "ultrasharp_v2_lite"
         const val ANIME_ID = "realesrgan_anime_6b"
+        const val REAL_ESRGAN_X4PLUS_ID = "realesrgan_x4plus_qualcomm_w8a8"
         private const val KEY_SELECTED_MODEL = "selected_upscaler_model_id"
     }
 }
