@@ -702,15 +702,23 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       if (!req.has_header("X-Upscaler-Path"))
         throw std::invalid_argument("Missing 'X-Upscaler-Path' header");
       const std::string modelPath = req.get_header_value("X-Upscaler-Path");
-      if (modelPath.size() < 4 || modelPath.substr(modelPath.size() - 4) != ".dlc") {
+      if (modelPath.size() < 4) {
         res.status = 200;
-        res.set_content(R"({"prepared":false,"reason":"non_dlc_model"})", "application/json");
+        res.set_content(R"({"prepared":false,"reason":"unsupported_model"})", "application/json");
         return;
       }
+      std::string extension = modelPath.substr(modelPath.size() - 4);
+      std::transform(extension.begin(), extension.end(), extension.begin(), ::tolower);
+      if (extension == ".mnn") {
+        res.status = 200;
+        res.set_content(R"({"prepared":false,"reason":"mnn_loads_on_request"})", "application/json");
+        return;
+      }
+      const bool isDlcModel = extension == ".dlc";
       std::unique_lock<std::mutex> lock(g_generation_mutex);
       if (!qnn_runtime::isInitialized())
         throw std::runtime_error("QNN runtime is not initialized for upscaling");
-      (void)getOrLoadCachedUpscaler(modelPath, true);
+      (void)getOrLoadCachedUpscaler(modelPath, isDlcModel);
       res.status = 200;
       res.set_content(R"({"prepared":true})", "application/json");
     } catch (const std::exception &e) {
@@ -789,9 +797,10 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
             "QNN runtime is not initialized for upscaling");
       }
 
-      // Keep QNN upscaling and generation mutually exclusive. The upscaler is
-      // released at the end of this request, so it does not stay resident when
-      // the user returns to generation.
+      // Keep QNN upscaling and generation mutually exclusive. A dedicated
+      // upscaler process keeps its selected graph resident between requests;
+      // borrowed generation processes explicitly release that cache before
+      // the next diffusion request.
       inference_lock = std::unique_lock<std::mutex>(g_generation_mutex);
 
       std::vector<uint8_t> image_data(req.body.begin(), req.body.end());

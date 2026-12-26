@@ -929,8 +929,6 @@ class LocalDreamImageSynthesizer(
                 "Cổng upscale $dedicatedUpscalerPort đang được tiến trình khác sử dụng. My AI không kết nối tiến trình không thuộc ứng dụng."
             )
         }
-        val nativeDir = nativeLibDirPath?.let(::File)
-            ?: throw IllegalStateException("Thiếu đường dẫn thư viện native của My AI.")
         val nativeExec = File(nativeDir, "libstable_diffusion_core.so")
         if (!nativeExec.isFile || !nativeExec.canExecute()) {
             throw IllegalStateException("Thiếu native core có quyền thực thi: ${nativeExec.absolutePath}. Cần build APK có libstable_diffusion_core.so.")
