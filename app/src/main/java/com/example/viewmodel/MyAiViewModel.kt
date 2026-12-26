@@ -1442,9 +1442,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             val lost = RequestConstraintPolicy.missingLiterals(intake, final)
-            if (lost.isNotEmpty() && !applyPrecisionOverlay) {
-                _statusBannerMessage.value = "Prompt duyệt đã mất chữ/mã bắt buộc: ${lost.take(3).joinToString()}. Hãy sửa lại hoặc bật Precision Overlay."
-                return
+                if (lost.isNotEmpty() && !applyPrecisionOverlay) {
+                    _statusBannerMessage.value = "Prompt duyệt đã mất chữ/mã bắt buộc: ${lost.take(3).joinToString()}. Hãy sửa lại hoặc bật Precision Overlay."
+                    return
+                }
             }
         }
         val selectedModel = ModelCatalogRegistry.findById(preview.modelId) ?: return
