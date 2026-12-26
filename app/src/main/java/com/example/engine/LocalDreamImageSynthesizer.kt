@@ -86,6 +86,9 @@ private data class UpscalerOrtRuntimeSession(
     val backendLabel: String
 )
 
+private class QnnUpscalerTileFailure(cause: Throwable) :
+    IllegalStateException("QNN HTP failed after tile processing started; restart the complete image on CPU.", cause)
+
 /**
  * Prefer QNN HTP only when the entire static ONNX graph can be assigned to HTP.
  * CPU fallback is explicitly disabled for the QNN probe so an unsupported graph cannot be
@@ -93,9 +96,12 @@ private data class UpscalerOrtRuntimeSession(
  */
 private fun createUpscalerOrtRuntimeSession(
     environment: OrtEnvironment,
-    modelFile: File
+    modelFile: File,
+    forceCpu: Boolean = false
 ): UpscalerOrtRuntimeSession {
-    val qnnDevices = try {
+    val qnnDevices = if (forceCpu) {
+        emptyList()
+    } else try {
         UpscalerQnnPluginRegistry.devices(environment)
     } catch (error: Exception) {
         EngineDiagnosticLogger.warn(
@@ -135,6 +141,11 @@ private fun createUpscalerOrtRuntimeSession(
                     "${error.javaClass.simpleName}: ${error.message}"
             )
         }
+    } else if (forceCpu) {
+        EngineDiagnosticLogger.warn(
+            "LocalDreamUpscaler",
+            "Restarting complete upscale on ONNX Runtime CPU after a QNN HTP tile failure."
+        )
     } else {
         EngineDiagnosticLogger.info(
             "LocalDreamUpscaler",
@@ -1121,7 +1132,8 @@ class LocalDreamImageSynthesizer(
         sourceFile: File,
         modelFile: File,
         modelDisplayName: String,
-        onTileProgress: (completedTiles: Int, totalTiles: Int) -> Unit
+        onTileProgress: (completedTiles: Int, totalTiles: Int) -> Unit,
+        forceCpu: Boolean = false
     ): LocalDreamUpscaleResult {
         val startedAt = SystemClock.elapsedRealtime()
         // Read only the current source patch. The original image is never resized
@@ -1148,7 +1160,7 @@ class LocalDreamImageSynthesizer(
             var streamNanosForLog = 0L
             try {
                 val env = OrtEnvironment.getEnvironment()
-                val runtimeSession = createUpscalerOrtRuntimeSession(env, modelFile)
+                val runtimeSession = createUpscalerOrtRuntimeSession(env, modelFile, forceCpu)
                 var runtimeFallbackSessionForCleanup: OrtSession? = null
                 var runtimeFallbackOptionsForCleanup: OrtSession.SessionOptions? = null
                 var activeBackendLabel = runtimeSession.backendLabel
@@ -1310,10 +1322,12 @@ class LocalDreamImageSynthesizer(
                                             activeInferenceSession.run(mapOf(inputName to inputTensor))
                                         } catch (qnnRunError: Exception) {
                                             if (runtimeSession.backendLabel != "QNN HTP NPU" ||
-                                                completedTiles != 0 ||
                                                 runtimeFallbackSessionForCleanup != null
                                             ) {
                                                 throw qnnRunError
+                                            }
+                                            if (completedTiles != 0) {
+                                                throw QnnUpscalerTileFailure(qnnRunError)
                                             }
                                             val cpuFallbackOptions = OrtSession.SessionOptions()
                                             try {
@@ -1539,6 +1553,19 @@ class LocalDreamImageSynthesizer(
                     originalInputHeight = sourceH,
                     processedInputWidth = sourceW,
                     processedInputHeight = sourceH
+                )
+            } catch (fallback: QnnUpscalerTileFailure) {
+                outputFile.delete()
+                EngineDiagnosticLogger.warn(
+                    "LocalDreamUpscaler",
+                    "${modelDisplayName}: QNN failed after inference began; discarding partial output and restarting all tiles on CPU."
+                )
+                return upscaleOnnxTiled(
+                    sourceFile = sourceFile,
+                    modelFile = modelFile,
+                    modelDisplayName = modelDisplayName,
+                    onTileProgress = onTileProgress,
+                    forceCpu = true
                 )
             } catch (error: Throwable) {
                 outputFile.delete()
