@@ -970,10 +970,10 @@ class LocalDreamImageSynthesizer(
     }
 
     /**
-     * Runs the real Local Dream /upscale endpoint. The native pipeline always
-     * registers this endpoint; when a generation backend is already owned by
-     * this app we reuse it. Otherwise we launch the same native executable in
-     * --upscaler_mode on a private port. The model itself is never faked.
+     * Runs the selected AI 4× upscaler locally.
+     * ONNX models use full-resolution tile/stripe streaming with QNN HTP preferred
+     * and a clean full-image CPU retry if HTP fails. QNN .bin and MNN .mnn models
+     * continue through Local Dream's native /upscale endpoint.
      */
     suspend fun upscaleImage(
         sourceFile: File,
