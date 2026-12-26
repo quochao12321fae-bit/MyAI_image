@@ -430,6 +430,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     if (activeModalImage != null) {
         FullScreenImageDialog(
             image = activeModalImage,
+            galleryImages = galleryImages,
+            onNavigateImage = { viewModel.openFullScreenImage(it) },
             onDismiss = { viewModel.openFullScreenImage(null) },
             onToggleFavorite = { viewModel.toggleFavorite(activeModalImage) },
             onSaveToDevice = { viewModel.saveImageToDeviceGallery(activeModalImage.imagePath) },
