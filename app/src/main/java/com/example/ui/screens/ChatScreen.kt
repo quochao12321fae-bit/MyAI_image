@@ -577,7 +577,7 @@ fun ChatScreen(
                                         .widthIn(max = 320.dp)
                                         .clickable {
                                             if (!isGenerating) {
-                                                draftPrompt = pending
+                                                draftPromptState.value = pending
                                                 viewModel.updatePrompt(pending)
                                                 pendingPrompt = null
                                             }
