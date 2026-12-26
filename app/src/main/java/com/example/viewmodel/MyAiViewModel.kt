@@ -2393,8 +2393,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val currentSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
-                if (currentSession != null && currentSession.activeBackend != ComputeBackend.QNN_HTP_NPU) {
-                    _upscaleStatusMessage.value = "Đang giải phóng backend ${currentSession.activeBackend} để dành NPU cho upscale…"
+                val mustReleaseGenerationBackend = modelSpec.runtime == "ONNX" || currentSession?.activeBackend != ComputeBackend.QNN_HTP_NPU
+                if (currentSession != null && mustReleaseGenerationBackend) {
+                    _upscaleStatusMessage.value = "Đang giải phóng backend ${currentSession.activeBackend} để dành bộ nhớ cho ${modelSpec.displayName}…"
                     val unload = engineOrchestrator.unloadAllModels()
                     if (unload.isFailure) {
                         throw IllegalStateException("Không thể giải phóng backend hiện tại: ${unload.exceptionOrNull()?.message}")
