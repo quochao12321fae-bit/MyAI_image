@@ -221,8 +221,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
     val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
 
+    private val _upscaleProgressPercent = MutableStateFlow<Int?>(null)
+    val upscaleProgressPercent: StateFlow<Int?> = _upscaleProgressPercent.asStateFlow()
+
     fun dismissUpscaleStatusMessage() {
         _upscaleStatusMessage.value = null
+        _upscaleProgressPercent.value = null
     }
 
     val installedModelsRepository = InstalledModelsRepository(downloadManager)
@@ -2348,6 +2352,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _isUpscaling.value = true
+        _upscaleProgressPercent.value = null
         _upscaleStatusMessage.value = "Đang kiểm tra thiết bị và model upscale cục bộ…"
         viewModelScope.launch(Dispatchers.IO) {
             var resultFile: File? = null
@@ -2377,7 +2382,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 _upscaleStatusMessage.value = "Đang upscale ảnh bằng ${modelSpec.displayName} 4× trên thiết bị…"
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
-                    modelFile = modelFile
+                    modelFile = modelFile,
+                    onProgress = { percent -> _upscaleProgressPercent.value = percent }
                 )
                 resultFile = upscaleResult.imageFile
 
