@@ -1140,6 +1140,7 @@ class LocalDreamImageSynthesizer(
         // or materialized as one full-size Bitmap/IntArray.
         val decoder = BitmapRegionDecoder.newInstance(sourceFile.absolutePath, false)
             ?: throw IllegalArgumentException("Không mở được ảnh nguồn bằng BitmapRegionDecoder.")
+        var decoderRecycled = false
         try {
             val sourceW = decoder.width
             val sourceH = decoder.height
@@ -1556,6 +1557,8 @@ class LocalDreamImageSynthesizer(
                 )
             } catch (fallback: QnnUpscalerTileFailure) {
                 outputFile.delete()
+                decoder.recycle()
+                decoderRecycled = true
                 EngineDiagnosticLogger.warn(
                     "LocalDreamUpscaler",
                     "${modelDisplayName}: QNN failed after inference began; discarding partial output and restarting all tiles on CPU."
@@ -1572,7 +1575,7 @@ class LocalDreamImageSynthesizer(
                 throw error
             }
         } finally {
-            decoder.recycle()
+            if (!decoderRecycled) decoder.recycle()
         }
     }
 
