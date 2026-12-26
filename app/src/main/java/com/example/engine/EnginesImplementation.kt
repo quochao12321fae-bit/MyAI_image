@@ -110,8 +110,16 @@ abstract class BaseOnDeviceEngine(
         val backendRes = synthesizer.startOrVerifyBackendSession(
             model = model,
             localModelDir = localModelDir,
-            selectedBackend = preferredBackend?.takeIf { model.supportedBackends.contains(it) }
-                ?: support.selectedBackend,
+            // For Custom DiT, honor a requested route only when it is the
+            // route whose real runtime presence was established below. Do not
+            // let a stale preference override the available trial backend.
+            selectedBackend = if (model.id.startsWith("custom_")) {
+                preferredBackend?.takeIf { it == support.selectedBackend }
+                    ?: support.selectedBackend
+            } else {
+                preferredBackend?.takeIf { model.supportedBackends.contains(it) }
+                    ?: support.selectedBackend
+            },
             isEmulatorEnvironment = hardware.isEmulator,
             isArm64Device = hardware.isArm64Supported
         )
@@ -374,6 +382,42 @@ class FluxKleinEngine(
         model: AiModelSpec,
         hasVerifiedQnnBinary: Boolean
     ): EngineSupportReport {
+        if (model.id.startsWith("custom_")) {
+            // Custom profiles are experimental: bypass heuristic SoC/RAM/model
+            // compatibility verdicts and let the real backend attempt the load.
+            // Only objective prerequisites are checked here: an arm64 native
+            // core + DiT engine, or a responding explicitly supported HTTP backend.
+            val nativeDitReady = hardware.isArm64Supported &&
+                hardware.hasNativeCoreExecutable &&
+                hardware.hasDitEngineExecutable
+            val externalReady = hardware.isLocalDreamHttpServerReachable &&
+                model.supportedBackends.contains(ComputeBackend.LOCAL_DREAM_HTTP)
+            val backend = when {
+                nativeDitReady && model.supportedBackends.contains(ComputeBackend.QNN_HTP_NPU) ->
+                    ComputeBackend.QNN_HTP_NPU
+                externalReady -> ComputeBackend.LOCAL_DREAM_HTTP
+                else -> ComputeBackend.NONE
+            }
+            val reason = when (backend) {
+                ComputeBackend.QNN_HTP_NPU ->
+                    "Custom DiT trial mode: runtime native và DiT engine có mặt. Khả năng tương thích tensor sẽ do native loader xác định."
+                ComputeBackend.LOCAL_DREAM_HTTP ->
+                    "Custom DiT trial mode: backend HTTP đang phản hồi. Danh tính model và tương thích tensor cần được xác nhận bằng lần chạy thực tế."
+                else ->
+                    "Chưa thể thử nạp: cần native ARM64 + DiT engine hoặc backend HTTP được hỗ trợ đang phản hồi."
+            }
+            return EngineSupportReport(
+                isSupported = backend != ComputeBackend.NONE,
+                compatibilityStatus = if (backend == ComputeBackend.NONE) {
+                    ModelCompatibilityStatus.MISSING_RUNTIME
+                } else {
+                    ModelCompatibilityStatus.EXPERIMENTAL
+                },
+                selectedBackend = backend,
+                diagnosticMessage = reason
+            )
+        }
+
         val eval = hardwareDetector.evaluateModelCompatibility(model, hardware, hasVerifiedQnnBinary)
         return EngineSupportReport(
             isSupported = eval.compatibilityStatus.canExecuteLocally,
