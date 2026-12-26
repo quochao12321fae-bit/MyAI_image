@@ -194,13 +194,16 @@ fun ModelManagerScreen(
     }
 
     var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
+    var pendingImportComponent by remember { mutableStateOf<String?>(null) }
     val importFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         val spec = pendingImportSpec
+        val component = pendingImportComponent
         pendingImportSpec = null
+        pendingImportComponent = null
         if (uris.isNotEmpty() && spec != null) {
-            viewModel.importLocalModelUris(spec, uris)
+            viewModel.importLocalModelUris(spec, uris, component)
         }
     }
 
@@ -572,8 +575,9 @@ fun ModelManagerScreen(
             eval = activeDetail,
             isDefaultModel = activeDetail.spec.id == appSettings.defaultModelId,
             onSetDefault = { viewModel.setDefaultModel(activeDetail.spec.id) },
-            onImportLocalFile = {
+            onImportLocalFile = { component ->
                 pendingImportSpec = activeDetail.spec
+                pendingImportComponent = component
                 importFileLauncher.launch(arrayOf("*/*"))
             },
             onDeleteModel = {
@@ -1247,7 +1251,7 @@ private fun ModelDetailDialog(
     eval: ModelEvaluationResult,
     isDefaultModel: Boolean,
     onSetDefault: () -> Unit,
-    onImportLocalFile: () -> Unit,
+    onImportLocalFile: (String?) -> Unit,
     onDeleteModel: () -> Unit,
     onSelectRecommendedAlternative: (String) -> Unit,
     onDismiss: () -> Unit
@@ -1318,10 +1322,23 @@ private fun ModelDetailDialog(
                 )
                 spec.requiredWeightFiles.forEach { rf ->
                     val isVerified = eval.verifiedFilesOnDisk.contains(rf.fileName)
-                    Text(
-                        text = "• ${rf.fileName} — ${if (isVerified) "Đã xác minh" else "Chưa có"}",
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "• ${rf.fileName} — ${if (isVerified) "Đã xác minh" else "Chưa có"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (spec.id.startsWith("custom_")) {
+                            TextButton(
+                                onClick = { onImportLocalFile(rf.fileName) },
+                                modifier = Modifier.testTag("replace_component_${rf.fileName}")
+                            ) { Text(if (isVerified) "Thay" else "Nạp") }
+                        }
+                    }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -1334,7 +1351,7 @@ private fun ModelDetailDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = onImportLocalFile,
+                        onClick = { onImportLocalFile(null) },
                         border = BorderStroke(1.dp, myAiAccentColor()),
                         modifier = Modifier.testTag("import_model_${spec.id}")
                     ) {
