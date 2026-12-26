@@ -599,11 +599,16 @@ fun FullScreenImageDialog(
     var installedUpscalerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedUpscalerId by remember { mutableStateOf(upscalerManager.selectedModelId()) }
     var showUpscalerPicker by remember { mutableStateOf(false) }
-    LaunchedEffect(upscalerCatalog) {
-        installedUpscalerIds = withContext(Dispatchers.IO) {
-            upscalerCatalog.filter { it.isCompatible && upscalerManager.isInstalled(hardwareProfile, it.id) }.map { it.id }.toSet()
+    LaunchedEffect(upscalerCatalog, showUpscalerPicker) {
+        // Refresh whenever the picker opens; users may have installed a model from
+        // Model Manager while this full-screen viewer remained in composition.
+        if (showUpscalerPicker || installedUpscalerIds.isEmpty()) {
+            installedUpscalerIds = withContext(Dispatchers.IO) {
+                upscalerCatalog.filter { it.isCompatible && upscalerManager.isInstalled(hardwareProfile, it.id) }
+                    .map { it.id }.toSet()
+            }
+            selectedUpscalerId = upscalerManager.selectedModelId()
         }
-        selectedUpscalerId = upscalerManager.selectedModelId()
     }
     var showOriginalReference by remember { mutableStateOf(false) }
     var showImageInfo by remember { mutableStateOf(false) }
