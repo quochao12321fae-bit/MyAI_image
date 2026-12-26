@@ -442,7 +442,11 @@ data class LocalDreamUpscaleResult(
     val width: Int,
     val height: Int,
     val durationMs: Long,
-    val backendLabel: String
+    val backendLabel: String,
+    val originalInputWidth: Int? = null,
+    val originalInputHeight: Int? = null,
+    val processedInputWidth: Int? = null,
+    val processedInputHeight: Int? = null
 )
 
 /**
@@ -868,7 +872,11 @@ class LocalDreamImageSynthesizer(
                     height = finalHeight,
                     durationMs = elapsed,
                     backendLabel = (if (modelFile.extension.equals("mnn", true)) "Local Dream MNN" else "Local Dream QNN / Hexagon NPU") +
-                        " · native AI 4×"
+                        " · native AI 4×",
+                    originalInputWidth = originalWidth,
+                    originalInputHeight = originalHeight,
+                    processedInputWidth = width,
+                    processedInputHeight = height
                 )
             } catch (error: Exception) {
                 outputFile.delete()
@@ -1144,7 +1152,17 @@ class LocalDreamImageSynthesizer(
             EngineDiagnosticLogger.info("LocalDreamUpscaler",
                 "4xNomos8kDAT ONNX CPU: original=${sourceW}x${sourceH}; model_input=${targetW}x${targetH}; " +
                     "output=${targetW * 4}x${targetH * 4}; scale=4x; elapsed=${elapsed}ms.")
-            return LocalDreamUpscaleResult(outputFile, targetW * 4, targetH * 4, elapsed, "4xNomos8kDAT · ONNX Runtime CPU")
+            return LocalDreamUpscaleResult(
+                imageFile = outputFile,
+                width = targetW * 4,
+                height = targetH * 4,
+                durationMs = elapsed,
+                backendLabel = "4xNomos8kDAT · ONNX Runtime CPU",
+                originalInputWidth = sourceW,
+                originalInputHeight = sourceH,
+                processedInputWidth = targetW,
+                processedInputHeight = targetH
+            )
         } catch (error: Throwable) {
             // Also clean temporary output on native-link errors and OutOfMemoryError.
             outputFile.delete()
