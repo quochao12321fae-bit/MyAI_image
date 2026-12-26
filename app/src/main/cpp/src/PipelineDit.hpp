@@ -638,10 +638,10 @@ class PipelineDit : public Pipeline {
                            std::chrono::high_resolution_clock::now() - start)
                            .count();
 
-    if (out_channels != 3 && out_channels != 4) {
-      api_->free_image(out_pixels);
-      throw std::runtime_error("DiT returned unsupported channel count: " +
-                               std::to_string(out_channels));
+    if ((out_channels != 3 && out_channels != 4) || !out_pixels ||
+        out_width <= 0 || out_height <= 0) {
+      if (out_pixels) api_->free_image(out_pixels);
+      throw std::runtime_error("DiT returned invalid output buffer or dimensions");
     }
     GenerationResult result;
     result.image_data.assign(
@@ -649,8 +649,20 @@ class PipelineDit : public Pipeline {
                                      out_channels);
     api_->free_image(out_pixels);
     if (req.has_mask && req.user_supplied_mask) {
-      if (out_width != req.width || out_height != req.height)
-        throw std::runtime_error("DiT inpaint output size mismatch");
+      // Qwen's native VAE/DiT path can return a canvas rounded to its internal
+      // patch grid instead of the exact request canvas. The mask and source
+      // image are always expressed in request coordinates. Normalize only the
+      // generated candidate to that canvas before compositing; the final
+      // unmasked pixels are still copied/blended from the original request.
+      if (out_width != req.width || out_height != req.height) {
+        QNN_WARN("[MyAI-Inpaint] DiT returned %dx%d for requested %dx%d; resizing generated candidate before strict mask composite.",
+                 out_width, out_height, req.width, req.height);
+        result.image_data = resizeInterleavedImage(
+            result.image_data, out_width, out_height, req.width, req.height,
+            out_channels);
+        out_width = req.width;
+        out_height = req.height;
+      }
       blendInpaintResult(result.image_data, out_channels, req);
     }
     // The two explicitly selected Qwen Uncensored checkpoints are designed for
@@ -756,6 +768,52 @@ class PipelineDit : public Pipeline {
       gray[i] = static_cast<uint8_t>(std::lround(v));
     }
     return gray;
+  }
+
+  // Bilinear resize for interleaved RGB8/RGBA8 candidate images. Used only
+  // when a DiT backend returns a patch-grid-rounded canvas for a masked edit.
+  // Source image and mask remain untouched in request coordinates.
+  static std::vector<uint8_t> resizeInterleavedImage(
+      const std::vector<uint8_t> &source, int source_width, int source_height,
+      int target_width, int target_height, int channels) {
+    if (source_width <= 0 || source_height <= 0 || target_width <= 0 ||
+        target_height <= 0 || (channels != 3 && channels != 4) ||
+        source.size() != static_cast<size_t>(source_width) * source_height *
+                             channels) {
+      throw std::invalid_argument("Invalid DiT resize input");
+    }
+    std::vector<uint8_t> output(static_cast<size_t>(target_width) *
+                                target_height * channels);
+    const float scale_x = static_cast<float>(source_width) / target_width;
+    const float scale_y = static_cast<float>(source_height) / target_height;
+    for (int y = 0; y < target_height; ++y) {
+      const float fy = (static_cast<float>(y) + 0.5f) * scale_y - 0.5f;
+      const int y0 = std::clamp(static_cast<int>(std::floor(fy)), 0,
+                                source_height - 1);
+      const int y1 = std::min(y0 + 1, source_height - 1);
+      const float wy = std::clamp(fy - std::floor(fy), 0.0f, 1.0f);
+      for (int x = 0; x < target_width; ++x) {
+        const float fx = (static_cast<float>(x) + 0.5f) * scale_x - 0.5f;
+        const int x0 = std::clamp(static_cast<int>(std::floor(fx)), 0,
+                                  source_width - 1);
+        const int x1 = std::min(x0 + 1, source_width - 1);
+        const float wx = std::clamp(fx - std::floor(fx), 0.0f, 1.0f);
+        for (int c = 0; c < channels; ++c) {
+          const auto at = [&](int sx, int sy) {
+            return static_cast<float>(
+                source[(static_cast<size_t>(sy) * source_width + sx) *
+                           channels +
+                       c]);
+          };
+          const float top = at(x0, y0) * (1.0f - wx) + at(x1, y0) * wx;
+          const float bottom = at(x0, y1) * (1.0f - wx) + at(x1, y1) * wx;
+          output[(static_cast<size_t>(y) * target_width + x) * channels + c] =
+              static_cast<uint8_t>(std::clamp(
+                  std::lround(top * (1.0f - wy) + bottom * wy), 0L, 255L));
+        }
+      }
+    }
+    return output;
   }
 
   // Latent masking keeps the unpainted region structurally fixed, but a VAE
