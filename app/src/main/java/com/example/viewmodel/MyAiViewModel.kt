@@ -2333,8 +2333,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * Runs the selected Local Dream 4x upscaler fully on-device.
      * The original gallery entry is never overwritten; a new derivative is saved.
      */
-    fun upscaleGalleryImage(image: GeneratedImageEntity, modelId: String = localDreamUpscalerManager.selectedModelId(), outputScale: Int = 4) {
-        require(outputScale in setOf(2, 4, 8)) { "Mức upscale không hợp lệ." }
+    fun upscaleGalleryImage(image: GeneratedImageEntity, modelId: String = localDreamUpscalerManager.selectedModelId()) {
         if (_isUpscaling.value) {
             _statusBannerMessage.value = "AI Upscale đang chạy. Hãy đợi tác vụ hiện tại hoàn tất."
             return
@@ -2378,9 +2377,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 _upscaleStatusMessage.value = "Đang upscale ảnh bằng ${modelSpec.displayName} 4× trên thiết bị…"
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
-                    modelFile = modelFile,
-                    maxInputDimension = if (outputScale == 8) 512 else 768,
-                    outputScale = outputScale
+                    modelFile = modelFile
                 )
                 resultFile = upscaleResult.imageFile
 
@@ -2397,11 +2394,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     backendUsed = upscaleResult.backendLabel,
                     upscalerId = modelSpec.id,
                     upscalerName = modelSpec.displayName,
-                    outputScale = outputScale
+                    outputScale = 4
                 )
                 persisted = true
                 _fullScreenImage.value = saved
-                val success = "Đã upscale ${outputScale}×: ${saved.width}×${saved.height}px · ${upscaleResult.durationMs} ms. Ảnh gốc vẫn được giữ nguyên."
+                val success = "Đã upscale 4×: ${saved.width}×${saved.height}px · ${upscaleResult.durationMs} ms. Ảnh gốc vẫn được giữ nguyên."
                 _upscaleStatusMessage.value = success
                 _statusBannerMessage.value = success
                 refreshDiagnosticLogs()
