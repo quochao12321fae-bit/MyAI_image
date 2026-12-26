@@ -573,7 +573,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 ModelFilterCategory.LIGHTWEIGHT -> item.spec.isLightweight
                 ModelFilterCategory.HEAVY -> !item.spec.isLightweight
             }
-            matchesQuery && matchesTab && (tab == ModelManagerTab.CUSTOM_MODELS ||\n                (matchesRuntime && matchesArch && matchesSize && matchesCategory))
+            matchesQuery && matchesTab && (tab == ModelManagerTab.CUSTOM_MODELS ||
+                (matchesRuntime && matchesArch && matchesSize && matchesCategory))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
