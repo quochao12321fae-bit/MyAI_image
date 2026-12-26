@@ -14,9 +14,9 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
- * Catalog and installer for Local Dream's device-specific QNN upscaler contexts.
- * We keep each family in its own directory so users can install multiple models
- * and switch between them without overwriting the active weights.
+ * Catalog and installer for native QNN contexts and universal ONNX upscaler packages.
+ * Each model has an isolated directory so multiple variants can be installed and
+ * selected without overwriting another model's weights or external ONNX data.
  */
 class LocalDreamUpscalerManager(context: Context) {
     private val appContext = context.applicationContext
