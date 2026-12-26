@@ -205,6 +205,7 @@ fun ChatScreen(
     val generationSkills by viewModel.generationSkills.collectAsState(initial = emptyList())
     val isUpscaling by viewModel.isUpscaling.collectAsState()
     val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsState()
+    val upscaleProgressPercent by viewModel.upscaleProgressPercent.collectAsState()
     val context = LocalContext.current
     // MYAI_DIRECT_ROUTE_20261028_V2
     val focusManager = LocalFocusManager.current
@@ -536,7 +537,8 @@ fun ChatScreen(
                             },
                             isUpscaling = isUpscaling,
                             isUpscaleTarget = upscaleTargetMessageId == msg.id,
-                            upscaleStatusMessage = if (upscaleTargetMessageId == msg.id) upscaleStatusMessage else null
+                            upscaleStatusMessage = if (upscaleTargetMessageId == msg.id) upscaleStatusMessage else null,
+                            upscaleProgressPercent = if (upscaleTargetMessageId == msg.id) upscaleProgressPercent else null
                         )
                     }
 
@@ -1322,7 +1324,8 @@ private fun ChatMessageCard(
     onUpscale: (String) -> Unit,
     isUpscaling: Boolean,
     isUpscaleTarget: Boolean,
-    upscaleStatusMessage: String?
+    upscaleStatusMessage: String?,
+    upscaleProgressPercent: Int?
 ) {
     val provenanceImagePath = message.generatedImagePath
     var loraTensorReceipts by remember(provenanceImagePath) {
@@ -1719,6 +1722,24 @@ private fun ChatMessageCard(
                             modifier = Modifier.size(34.dp)
                         ) {
                             MyAiLineIcon(MyAiLineIconType.COPY, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (isUpscaleTarget && isUpscaling) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = upscaleProgressPercent?.let { "Đang xử lý các tile AI · $it%" }
+                                    ?: (upscaleStatusMessage ?: "Đang khởi tạo model upscale…"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            MyAiRgbProgressIndicator(
+                                progress = upscaleProgressPercent?.div(100f),
+                                modifier = Modifier.fillMaxWidth(),
+                                height = 8.dp
+                            )
                         }
                     }
                     if (isUpscaleTarget && !upscaleStatusMessage.isNullOrBlank()) {
