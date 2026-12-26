@@ -155,6 +155,8 @@ dependencies {
   // implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // CPU ONNX Runtime for DAT-family upscalers such as 4xNomos8kDAT.
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
