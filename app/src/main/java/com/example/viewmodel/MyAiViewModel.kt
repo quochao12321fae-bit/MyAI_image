@@ -1234,7 +1234,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * Opens a mandatory review before any image model is loaded. A native LLM is NOT assumed.
      * This form is explicit and does not invent unseen objects or alter the prompt.
      */
-    fun requestPromptPreflight(): Boolean {
+    suspend fun requestPromptPreflight(): Boolean {
         if (_isGenerating.value || _loadingModelId.value != null) return false
         var cfg = _generationConfig.value
         val original = cfg.prompt.trim()
@@ -1328,7 +1328,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             sampler = cfg.sampler,
             attachmentCount = cfg.referenceAttachments.size,
             approvedSources = try {
-                ReferenceSourceGuard.snapshot(cfg.referenceAttachments.map { it.internalPath })
+                withContext(Dispatchers.IO) {
+                    ReferenceSourceGuard.snapshot(cfg.referenceAttachments.map { it.internalPath })
+                }
             } catch (error: Exception) {
                 _statusBannerMessage.value = error.message ?: "Không xác minh được ảnh tham khảo."
                 return false
@@ -1393,7 +1395,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Final prompt is frozen after approval: no hidden RAG/research/style suffix afterwards. */
-    fun approvePromptPreflight(
+    suspend fun approvePromptPreflight(
         approvedPrompt: String,
         approvedNegativePrompt: String,
         useReferenceImages: Boolean,
@@ -1412,9 +1414,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             _statusBannerMessage.value = "Model hoặc mô tả đã thay đổi. Vui lòng duyệt lại trước khi tạo ảnh."
             return
         }
-        if (!ReferenceSourceGuard.unchanged(
-                preview.approvedSources, cfg.referenceAttachments.map { it.internalPath }
-            )) {
+        val sourcesUnchanged = withContext(Dispatchers.IO) {
+            ReferenceSourceGuard.unchanged(
+                preview.approvedSources,
+                cfg.referenceAttachments.map { it.internalPath }
+            )
+        }
+        if (!sourcesUnchanged) {
             _promptPreflight.value = null
             _statusBannerMessage.value = "Ảnh tham khảo đã thay đổi sau bước duyệt. Hãy duyệt lại để tránh sử dụng nhầm ảnh."
             return
@@ -1553,7 +1559,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
             _loadingModelId.value = spec.id
             val preferredBackend = resolvePreferredBackend(appSettings.value.backendSelectionMode)
-            val loadResult = engineOrchestrator.ensureModelLoaded(spec, preferredBackend, requestToken)
+            val loadResult = engineOrchestrator.ensureModelLoaded(
+                spec,
+                preferredBackend,
+                requestToken,
+                hardwareSnapshot = hw
+            )
             _loadingModelId.value = null
 
             if (loadResult.isFailure) {
@@ -1910,7 +1921,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 useGeneratedImageAsReference(path, ModelTaskCapability.VARIATION)
             }
         }
-        requestPromptPreflight()
+        viewModelScope.launch { requestPromptPreflight() }
     }
 
     // Model Manager Actions

@@ -463,8 +463,11 @@ class ModelDownloadManager(
      * The fast path checks directory state, completion marker, required file type,
      * minimum sizes, and interrupted import/download markers only.
      */
-    fun inspectModelInstallationFast(spec: AiModelSpec): ModelVerificationReport {
-        val modelDir = getModelDir(spec.id)
+    fun inspectModelInstallationFast(
+        spec: AiModelSpec,
+        customModelDir: File? = null
+    ): ModelVerificationReport {
+        val modelDir = customModelDir ?: getModelDir(spec.id)
         if (!modelDir.isDirectory) {
             return ModelVerificationReport(
                 modelId = spec.id,

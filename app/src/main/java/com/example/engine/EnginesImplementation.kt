@@ -169,9 +169,11 @@ abstract class BaseOnDeviceEngine(
             return Result.failure(IllegalStateException(err))
         }
 
-        // Re-verify weight files still exist on disk before running inference
+        // The model was cryptographically verified when this session was loaded.
+        // Before each inference, use the metadata-only guard to catch deleted, truncated,
+        // or interrupted files without hashing multi-GB transformer weights again.
         val verifyReport = withContext(Dispatchers.IO) {
-            downloadManager.verifyModelInstallationOnDisk(request.model, bSession.modelDir)
+            downloadManager.inspectModelInstallationFast(request.model, bSession.modelDir)
         }
         if (!verifyReport.isValid) {
             currentSession = null
@@ -243,8 +245,10 @@ abstract class BaseOnDeviceEngine(
             )
         }
 
+        // Full SHA-256 verification already ran when this session was loaded.
+        // Keep a cheap existence/size/marker check here to catch removed or truncated files.
         val verifyReport = withContext(Dispatchers.IO) {
-            downloadManager.verifyModelInstallationOnDisk(request.baseRequest.model, bSession.modelDir)
+            downloadManager.inspectModelInstallationFast(request.baseRequest.model, bSession.modelDir)
         }
         if (!verifyReport.isValid) {
             currentSession = null
@@ -419,7 +423,8 @@ class EngineOrchestrator(
     suspend fun ensureModelLoaded(
         model: AiModelSpec,
         preferredBackend: ComputeBackend? = null,
-        requestToken: String? = null
+        requestToken: String? = null,
+        hardwareSnapshot: HardwareProfile? = null
     ): Result<LoadedModelSession> = modelSwitchMutex.withLock {
         // VLM activity is a real mutual-exclusion condition. A previous failed
         // unload, however, must not become a permanent deadlock: retry releasing
@@ -460,7 +465,11 @@ class EngineOrchestrator(
         // the same authoritative verification, so scanning the package here is redundant.
         if (activeEngine != null) {
             val diskVerify = withContext(Dispatchers.IO) {
-                downloadManager.verifyModelInstallationOnDisk(model, modelDir)
+                if (currentSession?.modelId == model.id) {
+                    downloadManager.inspectModelInstallationFast(model, modelDir)
+                } else {
+                    downloadManager.verifyModelInstallationOnDisk(model, modelDir)
+                }
             }
             if (!diskVerify.isValid) {
                 val msg = diskVerify.failureReason
@@ -505,7 +514,7 @@ class EngineOrchestrator(
             ownerId = model.id,
             requestToken = requestToken
         )
-        val hardware = hardwareDetector.inspectDevice()
+        val hardware = hardwareSnapshot ?: hardwareDetector.inspectDevice()
         val loadResult = targetEngine.loadModel(model, modelDir, hardware, preferredBackend)
         if (loadResult.isSuccess) {
             activeEngine = targetEngine

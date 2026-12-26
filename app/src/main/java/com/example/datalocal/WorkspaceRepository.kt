@@ -315,11 +315,18 @@ class WorkspaceRepository(
         cropAspectRatio: Pair<Int, Int>? = null
     ): Result<ReferenceImageAttachment> = withContext(Dispatchers.IO) {
         try {
-            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return@withContext Result.failure(IllegalArgumentException("Không thể mở tệp hình ảnh đã chọn."))
-
+            val resolver = context.contentResolver
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+            resolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, boundsOpts)
+            } ?: return@withContext Result.failure(
+                IllegalArgumentException("Không thể mở tệp hình ảnh đã chọn.")
+            )
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("Định dạng tệp ảnh không hợp lệ.")
+                )
+            }
             // Keep reference images at up to 2K for high-resolution Qwen/Klein editing.
             // Pick the largest power-of-two sample that does not undershoot the target;
             // the old loop divided by sampleSize (instead of the next sample) and
@@ -339,17 +346,21 @@ class WorkspaceRepository(
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            var decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
-                ?: return@withContext Result.failure(IllegalArgumentException("Định dạng tệp ảnh không hợp lệ."))
+            var decoded = resolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, decodeOpts)
+            } ?: return@withContext Result.failure(
+                IllegalArgumentException("Định dạng tệp ảnh không hợp lệ.")
+            )
 
-            // Normalize EXIF orientation (90/180/270/flip) so portrait photos are upright in working copy
+            // Reopen the content stream for EXIF metadata; the compressed source is
+            // never duplicated into a full-size byte array in app memory.
             val exifOrientation = runCatching {
-                ByteArrayInputStream(rawBytes).use { bais ->
-                    ExifInterface(bais).getAttributeInt(
+                resolver.openInputStream(uri)?.use { input ->
+                    ExifInterface(input).getAttributeInt(
                         ExifInterface.TAG_ORIENTATION,
                         ExifInterface.ORIENTATION_NORMAL
                     )
-                }
+                } ?: ExifInterface.ORIENTATION_NORMAL
             }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
             decoded = applyExifOrientation(decoded, exifOrientation)
 

@@ -1280,6 +1280,10 @@ class LocalDreamImageSynthesizer(
             }
         }
 
+        // Keep only the compact PNG bytes for the manual mask across inference.
+        // This avoids rasterizing the same brush strokes a second time after generation.
+        var inpaintMaskPngBytes: ByteArray? = null
+
         // Immutable per-generation LoRA snapshot; never reconstruct history from current settings.
         var loraSnapshot = emptyList<ManagedDitLora>()
         var loraMasterEnabled = false
@@ -1357,35 +1361,55 @@ class LocalDreamImageSynthesizer(
                     if (editRequest.editMode == ModelTaskCapability.IMAGE_TO_IMAGE && refs.size != 1) {
                         throw IllegalArgumentException("Qwen Img2Img cần đúng một ảnh gốc; dùng Kết hợp đa ảnh cho nhiều ảnh tham chiếu.")
                     }
-                    val encodedRefs = org.json.JSONArray()
-                    refs.forEach { path ->
-                        val bmp = BitmapFactory.decodeFile(path)
-                            ?: throw IllegalArgumentException("Không đọc được ảnh tham khảo ${File(path).name}")
-                        try { encodedRefs.put(bitmapToPngBase64(bmp)) } finally { bmp.recycle() }
+                    if (sendInitImageAlongsideReferences && refs.size != 1) {
+                        throw IllegalArgumentException("Qwen Inpaint Mask cần đúng một ảnh gốc.")
                     }
-                    put("reference_images", encodedRefs)
-                    if (sendInitImageAlongsideReferences) {
-                        if (refs.size != 1) throw IllegalArgumentException("Qwen Inpaint Mask cần đúng một ảnh gốc.")
-                        val refBmp = BitmapFactory.decodeFile(refs.single())
+                    // Qwen Mask2I needs both the native clean reference and the legacy
+                    // init_image. Decode the one source only once and reuse that bitmap.
+                    val initReferenceBitmap = if (sendInitImageAlongsideReferences) {
+                        BitmapFactory.decodeFile(refs.single())
                             ?: throw IllegalArgumentException("Không đọc được ảnh gốc.")
-                        val initCanvas = centerCropBitmap(refBmp, width, height)
-                        try {
-                            put("image", bitmapToPngBase64(initCanvas))
-                            put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
-                            if (hasMask) {
-                                val maskBmp = renderOutputInpaintMask(
-                                    sourceWidth = refBmp.width,
-                                    sourceHeight = refBmp.height,
-                                    targetWidth = width,
-                                    targetHeight = height,
-                                    editRequest = editRequest
-                                )
-                                try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                    } else null
+                    try {
+                        val encodedRefs = org.json.JSONArray()
+                        refs.forEach { path ->
+                            val bmp = initReferenceBitmap ?: BitmapFactory.decodeFile(path)
+                                ?: throw IllegalArgumentException("Không đọc được ảnh tham khảo ${File(path).name}")
+                            try {
+                                encodedRefs.put(bitmapToPngBase64(bmp))
+                            } finally {
+                                if (bmp !== initReferenceBitmap) bmp.recycle()
                             }
-                        } finally {
-                            initCanvas.recycle()
-                            refBmp.recycle()
                         }
+                        put("reference_images", encodedRefs)
+                        if (sendInitImageAlongsideReferences) {
+                            val refBmp = initReferenceBitmap!!
+                            val initCanvas = centerCropBitmap(refBmp, width, height)
+                            try {
+                                put("image", bitmapToPngBase64(initCanvas))
+                                put("denoise_strength", editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble())
+                                if (hasMask) {
+                                    val maskBmp = renderOutputInpaintMask(
+                                        sourceWidth = refBmp.width,
+                                        sourceHeight = refBmp.height,
+                                        targetWidth = width,
+                                        targetHeight = height,
+                                        editRequest = editRequest
+                                    )
+                                    try {
+                                        val pngBytes = bitmapToPngBytes(maskBmp)
+                                        inpaintMaskPngBytes = pngBytes
+                                        put("mask", Base64.encodeToString(pngBytes, Base64.NO_WRAP))
+                                    } finally {
+                                        maskBmp.recycle()
+                                    }
+                                }
+                            } finally {
+                                initCanvas.recycle()
+                            }
+                        }
+                    } finally {
+                        initReferenceBitmap?.recycle()
                     }
                 } else {
                     if (refs.size != 1) throw IllegalArgumentException(
@@ -1411,7 +1435,13 @@ class LocalDreamImageSynthesizer(
                                 targetHeight = height,
                                 editRequest = editRequest
                             )
-                            try { put("mask", bitmapToPngBase64(maskBmp)) } finally { maskBmp.recycle() }
+                            try {
+                                val pngBytes = bitmapToPngBytes(maskBmp)
+                                inpaintMaskPngBytes = pngBytes
+                                put("mask", Base64.encodeToString(pngBytes, Base64.NO_WRAP))
+                            } finally {
+                                maskBmp.recycle()
+                            }
                         }
                     } finally {
                         initCanvas.recycle()
@@ -1609,7 +1639,10 @@ class LocalDreamImageSynthesizer(
                             sourceCanvasCandidate.recycle()
                         } ?: throw IllegalStateException("Không tạo được bitmap mutable để bảo toàn pixel inpaint.")
                     }
-                    val requestMask = renderOutputInpaintMask(
+                    val requestMask = inpaintMaskPngBytes?.let { bytes ->
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            ?: throw IllegalStateException("Không giải mã lại được mask đã gửi tới backend.")
+                    } ?: renderOutputInpaintMask(
                         sourceWidth = original.width,
                         sourceHeight = original.height,
                         targetWidth = request.width,
@@ -2061,13 +2094,14 @@ class LocalDreamImageSynthesizer(
     }
 
     /** The Local Dream API requires base64-encoded PNG/JPEG, not raw RGB bytes. */
-    private fun bitmapToPngBase64(bitmap: Bitmap): String {
-        val bytes = ByteArrayOutputStream().use { output ->
+    private fun bitmapToPngBytes(bitmap: Bitmap): ByteArray =
+        ByteArrayOutputStream().use { output ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "PNG encoding failed" }
             output.toByteArray()
         }
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
-    }
+
+    private fun bitmapToPngBase64(bitmap: Bitmap): String =
+        Base64.encodeToString(bitmapToPngBytes(bitmap), Base64.NO_WRAP)
 
     private fun createMaskBitmap(width: Int, height: Int, normRect: RectF): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

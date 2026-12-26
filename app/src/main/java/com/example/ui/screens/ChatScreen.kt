@@ -226,9 +226,13 @@ fun ChatScreen(
     var pendingPrompt by remember { mutableStateOf<String?>(null) }
     var upscaleTargetMessageId by remember { mutableStateOf<Long?>(null) }
     var draftPrompt by rememberSaveable { mutableStateOf(generationConfig.prompt) }
+    var draftNegativePrompt by rememberSaveable { mutableStateOf(generationConfig.negativePrompt) }
 
     LaunchedEffect(generationConfig.prompt) {
         if (pendingPrompt == null) draftPrompt = generationConfig.prompt
+    }
+    LaunchedEffect(generationConfig.negativePrompt) {
+        draftNegativePrompt = generationConfig.negativePrompt
     }
     LaunchedEffect(messages.lastOrNull()?.id) {
         val pending = pendingPrompt
@@ -248,13 +252,19 @@ fun ChatScreen(
     fun submitPrompt() {
         if (isGenerating || pendingPrompt != null || draftPrompt.isBlank()) return
         followLatest = true
-        viewModel.updatePrompt(draftPrompt)
-        val accepted = viewModel.requestPromptPreflight()
-        if (!accepted) return
-        pendingPrompt = draftPrompt.trim()
+        val promptToSubmit = draftPrompt.trim()
+        pendingPrompt = promptToSubmit
         draftPrompt = ""
         keyboardController?.hide()
         focusManager.clearFocus()
+        scrollScope.launch {
+            viewModel.updatePrompt(promptToSubmit)
+            val accepted = viewModel.requestPromptPreflight()
+            if (!accepted && pendingPrompt == promptToSubmit) {
+                pendingPrompt = null
+                draftPrompt = promptToSubmit
+            }
+        }
     }
 
     if (preflight?.requiresReview == true) {
@@ -269,7 +279,9 @@ fun ChatScreen(
                 viewModel.updatePrompt(restore)
             },
             onApprove = { prompt, negative, includeRefs, applyPrecision ->
-                viewModel.approvePromptPreflight(prompt, negative, includeRefs, applyPrecision)
+                scrollScope.launch {
+                    viewModel.approvePromptPreflight(prompt, negative, includeRefs, applyPrecision)
+                }
             }
         )
     }
@@ -774,10 +786,7 @@ fun ChatScreen(
                     ) {
                         BasicTextField(
                             value = draftPrompt,
-                            onValueChange = {
-                                draftPrompt = it
-                                viewModel.updatePrompt(it)
-                            },
+                            onValueChange = { draftPrompt = it },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
@@ -968,7 +977,10 @@ fun ChatScreen(
     // Advanced Generation Parameters Bottom Sheet
     if (showAdvancedSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showAdvancedSheet = false },
+            onDismissRequest = {
+                viewModel.updateNegativePrompt(draftNegativePrompt)
+                showAdvancedSheet = false
+            },
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             AdvancedParametersSheetContent(
@@ -979,6 +991,7 @@ fun ChatScreen(
                 onApplySkill = { skill ->
                     if (viewModel.applyGenerationSkill(skill)) {
                         draftPrompt = skill.prompt
+                        draftNegativePrompt = skill.negativePrompt
                         viewModel.updatePrompt(skill.prompt)
                     }
                 },
@@ -986,7 +999,10 @@ fun ChatScreen(
                     viewModel.saveGenerationSkill(
                         name = name,
                         modelId = activeSpec.id,
-                        config = generationConfig.copy(prompt = draftPrompt),
+                        config = generationConfig.copy(
+                            prompt = draftPrompt,
+                            negativePrompt = draftNegativePrompt
+                        ),
                         existingId = existingId
                     )
                 },
@@ -997,9 +1013,12 @@ fun ChatScreen(
                 onSamplerSelect = { viewModel.updateSampler(it) },
                 onQualitySelect = { viewModel.updateQualityMode(it) },
                 onSeedChange = { seedStr, random -> viewModel.updateSeedConfig(seedStr, random) },
-                onNegativePromptChange = { viewModel.updateNegativePrompt(it) },
+                onNegativePromptChange = { draftNegativePrompt = it },
                 onCropRatioSelect = { viewModel.setCropRatioForUpload(it) },
-                onClose = { showAdvancedSheet = false }
+                onClose = {
+                    viewModel.updateNegativePrompt(draftNegativePrompt)
+                    showAdvancedSheet = false
+                }
             )
         }
     }
@@ -2925,7 +2944,7 @@ private fun AdvancedParametersSheetContent(
         if (p.supportsNegativePrompt) {
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
-                value = config.negativePrompt,
+                value = draftNegativePrompt,
                 onValueChange = onNegativePromptChange,
                 label = { Text("Negative Prompt (Những chi tiết cần loại bỏ)") },
                 maxLines = 2,
