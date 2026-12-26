@@ -57,6 +57,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -589,6 +590,7 @@ fun FullScreenImageDialog(
     hardwareProfile: HardwareProfile,
     isUpscaling: Boolean,
     upscaleStatusMessage: String?,
+    upscaleProgressFraction: Float?,
     onDismissUpscaleStatus: () -> Unit
 ) {
     val context = LocalContext.current
@@ -852,22 +854,52 @@ fun FullScreenImageDialog(
                     }
                 }
 
-                if (!upscaleStatusMessage.isNullOrBlank()) {
-                    Row(
+                if (!upscaleStatusMessage.isNullOrBlank() || isUpscaling) {
+                    val upscaleFailed = upscaleStatusMessage?.startsWith("AI Upscale thất bại") == true
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surface)
-                            .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = upscaleStatusMessage,
-                            color = if (upscaleStatusMessage.startsWith("AI Upscale thất bại")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = onDismissUpscaleStatus, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Đóng thông báo", tint = MaterialTheme.colorScheme.onSurface)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = upscaleStatusMessage ?: "AI Upscale đang xử lý trên thiết bị…",
+                                color = if (upscaleFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (!isUpscaling) {
+                                IconButton(onClick = onDismissUpscaleStatus, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Đóng thông báo", tint = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                        if (isUpscaling) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Tiến trình Upscale", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = upscaleProgressFraction?.let { "${(it.coerceIn(0f, 1f) * 100f).toInt()}%" } ?: "Đang xử lý",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (upscaleProgressFraction != null) {
+                                LinearProgressIndicator(
+                                    progress = { upscaleProgressFraction.coerceIn(0f, 1f) },
+                                    color = myAiAccentColor(),
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    color = myAiAccentColor(),
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
+                                )
+                            }
                         }
                     }
                 }
