@@ -650,6 +650,38 @@ std::atomic<int> g_upscale_tiles_done{0};
 std::atomic<int> g_upscale_tiles_total{0};
 std::atomic<bool> g_upscale_active{false};
 
+// Keep one QNN context resident in the dedicated upscale process. The first
+// request pays model initialization; subsequent requests using the same DLC
+// reuse the loaded graph instead of rebuilding the Hexagon context each time.
+std::unique_ptr<QnnModel> g_cached_upscaler_model;
+std::string g_cached_upscaler_path;
+
+QnnModel &getOrLoadCachedUpscaler(const std::string &modelPath,
+                                  bool isDlcModel) {
+  if (g_cached_upscaler_model && g_cached_upscaler_path == modelPath)
+    return *g_cached_upscaler_model;
+
+  // Changing the selected model releases the previous context before loading
+  // the new one, so two large upscalers never remain resident together.
+  g_cached_upscaler_model.reset();
+  g_cached_upscaler_path.clear();
+  auto candidate = qnn_runtime::createModel(modelPath, "upscaler");
+  if (!candidate) {
+    throw std::runtime_error("Failed to create upscaler model from: " + modelPath);
+  }
+  const auto status = isDlcModel
+      ? qnn_runtime::initializeApp("Upscaler", candidate, nullptr, 0, modelPath)
+      : qnn_runtime::initializeApp("Upscaler", candidate);
+  if (status != EXIT_SUCCESS) {
+    candidate.reset();
+    throw std::runtime_error("Failed to initialize upscaler model");
+  }
+  g_cached_upscaler_path = modelPath;
+  g_cached_upscaler_model = std::move(candidate);
+  QNN_INFO("Upscaler context loaded and cached: %s", modelPath.c_str());
+  return *g_cached_upscaler_model;
+}
+
 struct UpscaleProgressRequestScope {
   UpscaleProgressRequestScope() {
     g_upscale_tiles_done.store(0, std::memory_order_relaxed);
@@ -663,6 +695,40 @@ struct UpscaleProgressRequestScope {
 }  // namespace
 
 static void registerUpscaleEndpoint(httplib::Server &svr) {
+  // The UI may warm an already-installed DLC as soon as the user selects it.
+  // This moves the long QNN context creation out of the actual image operation.
+  svr.Post("/upscale/prepare", [](const httplib::Request &req, httplib::Response &res) {
+    try {
+      if (!req.has_header("X-Upscaler-Path"))
+        throw std::invalid_argument("Missing 'X-Upscaler-Path' header");
+      const std::string modelPath = req.get_header_value("X-Upscaler-Path");
+      if (modelPath.size() < 4 || modelPath.substr(modelPath.size() - 4) != ".dlc") {
+        res.status = 200;
+        res.set_content(R"({"prepared":false,"reason":"non_dlc_model"})", "application/json");
+        return;
+      }
+      std::unique_lock<std::mutex> lock(g_generation_mutex);
+      if (!qnn_runtime::isInitialized())
+        throw std::runtime_error("QNN runtime is not initialized for upscaling");
+      (void)getOrLoadCachedUpscaler(modelPath, true);
+      res.status = 200;
+      res.set_content(R"({"prepared":true})", "application/json");
+    } catch (const std::exception &e) {
+      nlohmann::json err = {{"error", {{"message", e.what()}}}};
+      res.status = 500;
+      res.set_content(err.dump(), "application/json");
+    }
+  });
+
+  // Release a warmed context before another generation task needs HTP memory.
+  svr.Post("/upscale/release", [](const httplib::Request &, httplib::Response &res) {
+    std::unique_lock<std::mutex> lock(g_generation_mutex);
+    g_cached_upscaler_model.reset();
+    g_cached_upscaler_path.clear();
+    res.status = 200;
+    res.set_content(R"({"released":true})", "application/json");
+  });
+
   svr.Get("/upscale_progress", [](const httplib::Request &, httplib::Response &res) {
     nlohmann::json status = {
         {"active", g_upscale_active.load(std::memory_order_acquire)},
@@ -699,6 +765,9 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
         std::string opencl_str = req.get_header_value("X-Use-OpenCL");
         use_opencl = (opencl_str == "true" || opencl_str == "1");
       }
+      const bool cache_qnn_model = req.has_header("X-Upscaler-Cache") &&
+          (req.get_header_value("X-Upscaler-Cache") == "true" ||
+           req.get_header_value("X-Upscaler-Cache") == "1");
 
       // Determine model type based on file extension.
       bool is_mnn_model = false;
@@ -762,6 +831,14 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
                   g_upscale_tiles_total.store(total, std::memory_order_relaxed);
                   g_upscale_tiles_done.store(completed, std::memory_order_relaxed);
                 });
+      } else if (cache_qnn_model) {
+        (void)getOrLoadCachedUpscaler(upscaler_path, is_dlc_model);
+        upscaled = upscaler::upscaleWithQnn(
+            process_image, process_width, process_height, g_cached_upscaler_model,
+            [](int completed, int total) {
+              g_upscale_tiles_total.store(total, std::memory_order_relaxed);
+              g_upscale_tiles_done.store(completed, std::memory_order_relaxed);
+            });
       } else {
         tempUpscalerApp = qnn_runtime::createModel(upscaler_path, "upscaler");
         if (!tempUpscalerApp) {
@@ -831,7 +908,7 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
 
       if (tempUpscalerApp) {
         tempUpscalerApp.reset();
-        QNN_INFO("Upscaler model released");
+        QNN_INFO("Upscaler model released after non-cached request");
       }
 
     } catch (const std::invalid_argument &e) {
