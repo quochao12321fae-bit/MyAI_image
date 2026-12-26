@@ -2469,7 +2469,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 _upscaleStatusMessage.value = success
                 _statusBannerMessage.value = success
                 refreshDiagnosticLogs()
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 if (!persisted) {
                     thumbnailFile?.delete()
                     resultFile?.delete()
@@ -2480,6 +2481,16 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val sourceFile = File(image.imagePath)
                 val failureSummary = rootCause.message?.takeIf { it.isNotBlank() }
                     ?: rootCause.javaClass.simpleName
+                val errorTrace = if (error is OutOfMemoryError) {
+                    "<stack trace omitted: process reported OutOfMemoryError>"
+                } else {
+                    runCatching { error.stackTraceToString().take(12000) }.getOrDefault("<stack trace unavailable>")
+                }
+                val rootTrace = if (rootCause is OutOfMemoryError) {
+                    "<stack trace omitted: root cause is OutOfMemoryError>"
+                } else {
+                    runCatching { rootCause.stackTraceToString().take(6000) }.getOrDefault("<root stack trace unavailable>")
+                }
                 val diagnostic = buildString {
                     appendLine("AI_UPSCALE_FAILED")
                     appendLine("log_id=$logId")
@@ -2493,11 +2504,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     appendLine("exception=${error.javaClass.name}: ${error.message}")
                     appendLine("root_cause=${rootCause.javaClass.name}: ${rootCause.message}")
                     appendLine("stack_trace:")
-                    append(error.stackTraceToString().take(12000))
+                    append(errorTrace)
                     if (rootCause !== error) {
                         appendLine()
                         appendLine("root_cause_stack_trace:")
-                        append(rootCause.stackTraceToString().take(6000))
+                        append(rootTrace)
                     }
                 }
                 EngineDiagnosticLogger.error("LocalDreamUpscaler", diagnostic)
