@@ -6,6 +6,9 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import ai.onnxruntime.OrtEpDevice
+import ai.onnxruntime.qnnpluginep.getEpName as getNomosQnnEpName
+import ai.onnxruntime.qnnpluginep.getLibraryPath as getNomosQnnEpLibraryPath
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
@@ -53,6 +56,108 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
+
+private const val NOMOS_QNN_EP_REGISTRATION_NAME = "QNNExecutionProvider"
+
+/**
+ * The Qualcomm QNN plugin is registered once for the process lifetime. ORT's environment is a
+ * JVM singleton, and unregistering while a session/device handle is alive is unsafe.
+ */
+private object NomosQnnPluginRegistry {
+    @Volatile
+    private var registered = false
+
+    @Synchronized
+    fun devices(environment: OrtEnvironment): List<OrtEpDevice> {
+        if (!registered) {
+            environment.registerExecutionProviderLibrary(
+                NOMOS_QNN_EP_REGISTRATION_NAME,
+                getNomosQnnEpLibraryPath()
+            )
+            registered = true
+        }
+        return environment.epDevices.filter { it.epName == getNomosQnnEpName() }
+    }
+}
+
+private data class NomosOrtRuntimeSession(
+    val session: OrtSession,
+    val options: OrtSession.SessionOptions,
+    val backendLabel: String
+)
+
+/**
+ * Prefer QNN HTP only when the entire static Nomos graph can be assigned to HTP.
+ * CPU fallback is explicitly disabled for the QNN probe so an unsupported graph cannot be
+ * misreported as NPU execution. A failed probe falls back to the unchanged CPU ONNX path.
+ */
+private fun createNomosOrtRuntimeSession(
+    environment: OrtEnvironment,
+    modelFile: File
+): NomosOrtRuntimeSession {
+    val qnnDevices = try {
+        NomosQnnPluginRegistry.devices(environment)
+    } catch (error: Exception) {
+        EngineDiagnosticLogger.warn(
+            "LocalDreamUpscaler",
+            "Nomos QNN plugin registration/device discovery failed; using CPU: ${error.message}"
+        )
+        emptyList()
+    }
+
+    if (qnnDevices.isNotEmpty()) {
+        val qnnOptions = OrtSession.SessionOptions()
+        try {
+            qnnOptions.setIntraOpNumThreads(1)
+            qnnOptions.setInterOpNumThreads(1)
+            qnnOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            qnnOptions.addExecutionProvider(
+                qnnDevices,
+                mapOf(
+                    "backend_type" to "htp",
+                    "htp_performance_mode" to "balanced",
+                    "htp_graph_finalization_optimization_mode" to "2"
+                )
+            )
+            qnnOptions.addConfigEntry("session.disable_cpu_ep_fallback", "1")
+            val qnnSession = environment.createSession(modelFile.absolutePath, qnnOptions)
+            EngineDiagnosticLogger.info(
+                "LocalDreamUpscaler",
+                "Nomos execution provider selected: QNN HTP; devices=${qnnDevices.size}; " +
+                    "CPU EP fallback disabled; performance=balanced; graphOptimization=2."
+            )
+            return NomosOrtRuntimeSession(qnnSession, qnnOptions, "QNN HTP NPU")
+        } catch (error: Exception) {
+            runCatching { qnnOptions.close() }
+            EngineDiagnosticLogger.warn(
+                "LocalDreamUpscaler",
+                "Nomos graph/device is not fully usable on QNN HTP; falling back to CPU: " +
+                    "${error.javaClass.simpleName}: ${error.message}"
+            )
+        }
+    } else {
+        EngineDiagnosticLogger.info(
+            "LocalDreamUpscaler",
+            "No Qualcomm QNN HTP device was exposed by this runtime; using CPU ONNX Runtime."
+        )
+    }
+
+    val cpuOptions = OrtSession.SessionOptions()
+    try {
+        cpuOptions.setIntraOpNumThreads(4)
+        cpuOptions.setInterOpNumThreads(1)
+        cpuOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        val cpuSession = environment.createSession(modelFile.absolutePath, cpuOptions)
+        EngineDiagnosticLogger.info(
+            "LocalDreamUpscaler",
+            "Nomos execution provider selected: ONNX Runtime CPU (QNN unavailable/unsupported)."
+        )
+        return NomosOrtRuntimeSession(cpuSession, cpuOptions, "ONNX Runtime CPU")
+    } catch (error: Exception) {
+        runCatching { cpuOptions.close() }
+        throw error
+    }
+}
 
 /**
  * Parses Local Dream's /tokenize response.
@@ -1040,13 +1145,13 @@ class LocalDreamImageSynthesizer(
             var streamNanosForLog = 0L
             try {
                 val env = OrtEnvironment.getEnvironment()
-                val options = OrtSession.SessionOptions().apply {
-                    setIntraOpNumThreads(4)
-                    setInterOpNumThreads(1)
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                }
+                val runtimeSession = createNomosOrtRuntimeSession(env, modelFile)
+                var runtimeFallbackSessionForCleanup: OrtSession? = null
+                var runtimeFallbackOptionsForCleanup: OrtSession.SessionOptions? = null
+                var activeBackendLabel = runtimeSession.backendLabel
                 try {
-                    env.createSession(modelFile.absolutePath, options).use { session ->
+                    runtimeSession.session.use { session ->
+                        var activeInferenceSession = session
                         require(session.inputNames.size == 1 && session.outputNames.isNotEmpty()) {
                             "Đồ thị Nomos ONNX không có cấu trúc input/output được hỗ trợ."
                         }
@@ -1198,8 +1303,40 @@ class LocalDreamImageSynthesizer(
                                     }
                                     OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(tileInput), tensorShape).use { inputTensor ->
                                         val inferenceStartedNanos = SystemClock.elapsedRealtimeNanos()
-                                        session.run(mapOf(inputName to inputTensor)).use { result ->
-                                            inferenceNanosForLog += SystemClock.elapsedRealtimeNanos() - inferenceStartedNanos
+                                        val inferenceResult = try {
+                                            activeInferenceSession.run(mapOf(inputName to inputTensor))
+                                        } catch (qnnRunError: Exception) {
+                                            if (runtimeSession.backendLabel != "QNN HTP NPU" ||
+                                                completedTiles != 0 ||
+                                                runtimeFallbackSessionForCleanup != null
+                                            ) {
+                                                throw qnnRunError
+                                            }
+                                            val cpuFallbackOptions = OrtSession.SessionOptions()
+                                            try {
+                                                cpuFallbackOptions.setIntraOpNumThreads(4)
+                                                cpuFallbackOptions.setInterOpNumThreads(1)
+                                                cpuFallbackOptions.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                                                val cpuFallbackSession = env.createSession(modelFile.absolutePath, cpuFallbackOptions)
+                                                runtimeFallbackOptionsForCleanup = cpuFallbackOptions
+                                                runtimeFallbackSessionForCleanup = cpuFallbackSession
+                                                activeInferenceSession = cpuFallbackSession
+                                                activeBackendLabel = "ONNX Runtime CPU (QNN runtime fallback)"
+                                                EngineDiagnosticLogger.warn(
+                                                    "LocalDreamUpscaler",
+                                                    "Nomos HTP failed on the first tile; retrying the image on CPU: " +
+                                                        "${qnnRunError.javaClass.simpleName}: ${qnnRunError.message}"
+                                                )
+                                                cpuFallbackSession.run(mapOf(inputName to inputTensor))
+                                            } catch (fallbackError: Exception) {
+                                                if (runtimeFallbackOptionsForCleanup !== cpuFallbackOptions) {
+                                                    runCatching { cpuFallbackOptions.close() }
+                                                }
+                                                throw fallbackError
+                                            }
+                                        }
+                                        inferenceNanosForLog += SystemClock.elapsedRealtimeNanos() - inferenceStartedNanos
+                                        inferenceResult.use { result ->
                                             val output = result.get(outputName).orElseThrow {
                                                 IllegalStateException("Nomos ONNX không trả tensor output.")
                                             } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
@@ -1348,7 +1485,9 @@ class LocalDreamImageSynthesizer(
                         }
                     }
                 } finally {
-                    options.close()
+                    runCatching { runtimeFallbackSessionForCleanup?.close() }
+                    runCatching { runtimeFallbackOptionsForCleanup?.close() }
+                    runtimeSession.options.close()
                 }
                 require(outputFile.isFile && outputFile.length() > 1024L) {
                     "Nomos không tạo được ảnh PNG đầu ra."
@@ -1356,7 +1495,7 @@ class LocalDreamImageSynthesizer(
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
                 EngineDiagnosticLogger.info(
                     "LocalDreamUpscaler",
-                    "4xNomos8kDAT streaming ONNX CPU: source=${sourceW}x${sourceH}; output=${outputW}x${outputH}; " +
+                    "4xNomos8kDAT streaming ${activeBackendLabel}: source=${sourceW}x${sourceH}; output=${outputW}x${outputH}; " +
                         "tiles=${totalTilesForLog}; stripeBytes=${stripeBytesForLog}; elapsed=${elapsed}ms; " +
                         "prepare=${prepareNanosForLog / 1_000_000}ms; inference=${inferenceNanosForLog / 1_000_000}ms; " +
                         "stitch=${stitchNanosForLog / 1_000_000}ms; stream=${streamNanosForLog / 1_000_000}ms; png=BEST_SPEED."
@@ -1366,7 +1505,7 @@ class LocalDreamImageSynthesizer(
                     width = outputW,
                     height = outputH,
                     durationMs = elapsed,
-                    backendLabel = "4xNomos8kDAT · ONNX Runtime CPU · streaming full-resolution",
+                    backendLabel = "4xNomos8kDAT · ${activeBackendLabel} · streaming full-resolution",
                     originalInputWidth = sourceW,
                     originalInputHeight = sourceH,
                     processedInputWidth = sourceW,
