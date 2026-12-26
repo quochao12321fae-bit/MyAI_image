@@ -5,6 +5,7 @@ import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareCapabilityDetector
 import com.example.modelcatalog.HardwareProfile
+import com.example.modelcatalog.ModelCompatibilityStatus
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
