@@ -11,6 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -578,6 +579,8 @@ fun GalleryScreen(
 @Composable
 fun FullScreenImageDialog(
     image: GeneratedImageEntity,
+    galleryImages: List<GeneratedImageEntity>,
+    onNavigateImage: (GeneratedImageEntity) -> Unit,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onSaveToDevice: () -> Unit,
@@ -594,6 +597,10 @@ fun FullScreenImageDialog(
     onDismissUpscaleStatus: () -> Unit
 ) {
     val context = LocalContext.current
+    val viewerImages = remember(galleryImages, image.id) {
+        galleryImages.takeIf { list -> list.any { it.id == image.id } } ?: listOf(image)
+    }
+    val viewerIndex = viewerImages.indexOfFirst { it.id == image.id }.coerceAtLeast(0)
     var showOriginalReference by remember { mutableStateOf(false) }
     var showUpscaleOptions by remember { mutableStateOf(false) }
     var selectedUpscalerId by remember(image.id, selectedUpscalerModelId) {
@@ -718,7 +725,7 @@ fun FullScreenImageDialog(
                         Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Text(
-                        text = if (showOriginalReference) "Ảnh gốc" else "Xem ảnh",
+                        text = (if (showOriginalReference) "Ảnh gốc" else "Xem ảnh") + " · ${viewerIndex + 1}/${viewerImages.size}",
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -741,11 +748,33 @@ fun FullScreenImageDialog(
                 }
 
                 // Immersive image canvas; pinch to zoom, drag while zoomed, double tap to reset/zoom.
+                var horizontalSwipe by remember(image.id) { mutableStateOf(0f) }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .background(MaterialTheme.colorScheme.background)
+                        .pointerInput(image.id, imageScale, viewerImages.size, showOriginalReference) {
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, dragAmount ->
+                                    if (imageScale <= 1.01f && !showOriginalReference && viewerImages.size > 1) {
+                                        horizontalSwipe += dragAmount
+                                        change.consume()
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (imageScale <= 1.01f && !showOriginalReference) {
+                                        val threshold = size.width * 0.16f
+                                        when {
+                                            horizontalSwipe <= -threshold && viewerIndex < viewerImages.lastIndex -> onNavigateImage(viewerImages[viewerIndex + 1])
+                                            horizontalSwipe >= threshold && viewerIndex > 0 -> onNavigateImage(viewerImages[viewerIndex - 1])
+                                        }
+                                    }
+                                    horizontalSwipe = 0f
+                                },
+                                onDragCancel = { horizontalSwipe = 0f }
+                            )
+                        }
                         .pointerInput(image.id, showOriginalReference) {
                             detectTapGestures(
                                 onDoubleTap = {
@@ -777,6 +806,20 @@ fun FullScreenImageDialog(
                                 translationY = imageOffset.y
                             }
                     )
+                    if (imageScale <= 1.01f && viewerImages.size > 1 && !showOriginalReference) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                        ) {
+                            Text(
+                                "Vuốt để chuyển ảnh  •  ${viewerIndex + 1}/${viewerImages.size}",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                     if (imageScale > 1.01f) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
