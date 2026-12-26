@@ -1328,8 +1328,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             sampler = cfg.sampler,
             attachmentCount = cfg.referenceAttachments.size,
             approvedSources = try {
-                withContext(Dispatchers.IO) {
-                    ReferenceSourceGuard.snapshot(cfg.referenceAttachments.map { it.internalPath })
+                val referencePaths = cfg.referenceAttachments.map { it.internalPath }
+                if (referencePaths.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+                    ReferenceSourceGuard.snapshot(referencePaths)
                 }
             } catch (error: Exception) {
                 _statusBannerMessage.value = error.message ?: "Không xác minh được ảnh tham khảo."
@@ -1414,11 +1415,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             _statusBannerMessage.value = "Model hoặc mô tả đã thay đổi. Vui lòng duyệt lại trước khi tạo ảnh."
             return
         }
-        val sourcesUnchanged = withContext(Dispatchers.IO) {
-            ReferenceSourceGuard.unchanged(
-                preview.approvedSources,
-                cfg.referenceAttachments.map { it.internalPath }
-            )
+        val currentReferencePaths = cfg.referenceAttachments.map { it.internalPath }
+        val sourcesUnchanged = if (preview.approvedSources.isEmpty() && currentReferencePaths.isEmpty()) {
+            true
+        } else {
+            withContext(Dispatchers.IO) {
+                ReferenceSourceGuard.unchanged(preview.approvedSources, currentReferencePaths)
+            }
         }
         if (!sourcesUnchanged) {
             _promptPreflight.value = null
@@ -1433,15 +1436,15 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         if (!preview.directMode) {
             val intake = RequestConstraintPolicy.inspect(preview.originalPrompt, preview.attachmentCount)
             if (intake.preserveExact) {
-            if (preview.attachmentCount == 0 || !useReferenceImages) {
-                _statusBannerMessage.value = "Yêu cầu giữ chi tiết gốc: cần đính kèm và giữ ảnh tham khảo."
-                return
-            }
-            if (cfg.editMode != ModelTaskCapability.INPAINT_MASK && !applyPrecisionOverlay) {
-                _statusBannerMessage.value = "Giữ chính xác pixel cần chọn Inpaint Mask hoặc bật Precision Overlay; tạo lại toàn ảnh không bảo đảm giữ chi tiết."
-                return
-            }
-            val lost = RequestConstraintPolicy.missingLiterals(intake, final)
+                if (preview.attachmentCount == 0 || !useReferenceImages) {
+                    _statusBannerMessage.value = "Yêu cầu giữ chi tiết gốc: cần đính kèm và giữ ảnh tham khảo."
+                    return
+                }
+                if (cfg.editMode != ModelTaskCapability.INPAINT_MASK && !applyPrecisionOverlay) {
+                    _statusBannerMessage.value = "Giữ chính xác pixel cần chọn Inpaint Mask hoặc bật Precision Overlay; tạo lại toàn ảnh không bảo đảm giữ chi tiết."
+                    return
+                }
+                val lost = RequestConstraintPolicy.missingLiterals(intake, final)
                 if (lost.isNotEmpty() && !applyPrecisionOverlay) {
                     _statusBannerMessage.value = "Prompt duyệt đã mất chữ/mã bắt buộc: ${lost.take(3).joinToString()}. Hãy sửa lại hoặc bật Precision Overlay."
                     return
