@@ -230,7 +230,7 @@ object InpaintMaskRenderer {
     }
 
     private fun paintDisk(
-        pixels: IntArray,
+        pixels: ShortArray,
         width: Int,
         height: Int,
         centerX: Float,
@@ -247,7 +247,7 @@ object InpaintMaskRenderer {
 
     /** Rasterizes a round-capped line segment (a capsule) at pixel centers. */
     private fun paintCapsule(
-        pixels: IntArray,
+        pixels: ShortArray,
         width: Int,
         height: Int,
         startX: Float,
