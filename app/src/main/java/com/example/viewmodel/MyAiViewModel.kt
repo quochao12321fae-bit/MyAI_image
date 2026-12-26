@@ -2559,11 +2559,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val hardware = hardwareDetector.inspectDevice()
                 _hardwareProfile.value = hardware
                 val spec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
-                _upscaleStatusMessage.value = if (localDreamUpscalerManager.isInstalled(hardware, modelId)) {
-                    "Đang khởi tạo trước ${spec.displayName}…"
-                } else {
-                    "Đang tải và xác minh ${spec.displayName} trước khi upscale…"
-                }
+                _upscaleStatusMessage.value = "Đang kiểm tra/tải và xác minh ${spec.displayName} trước khi upscale…"
                 val modelFile = localDreamUpscalerManager.ensureInstalled(hardware, modelId) { downloaded, total ->
                     val downloadedMb = downloaded / (1024f * 1024f)
                     val totalMb = if (total > 0L) " / %.1f MB".format(total / (1024f * 1024f)) else ""
