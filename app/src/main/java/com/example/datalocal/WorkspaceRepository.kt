@@ -460,7 +460,8 @@ class WorkspaceRepository(
                     fileSizeKb = (targetFile.length() / 1024L).coerceAtLeast(1L),
                     aspectRatioLabel = ratioStr
                 )
-            )        } catch (error: Exception) {
+            )
+        } catch (error: Exception) {
             outputFile?.takeIf { it.exists() }?.delete()
             Result.failure(error)
         } finally {
