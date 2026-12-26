@@ -1337,7 +1337,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             },
             editMode = cfg.editMode,
             editStrength = cfg.editStrength,
-            maskBounds = maskFingerprint(cfg),
+            maskBounds = if (cfg.editMode == ModelTaskCapability.INPAINT_MASK) maskFingerprint(cfg) else "",
             negativePrompt = if (directMode) cfg.negativePrompt else if (cfg.negativePrompt.isNotBlank()) cfg.negativePrompt
                 else if (appSettings.value.autoAppendDefaultNegativePrompt)
                     appSettings.value.defaultNegativePromptText
@@ -1408,7 +1408,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             cfg.steps != preview.steps || cfg.guidanceScale != preview.cfg ||
             cfg.sampler != preview.sampler || cfg.referenceAttachments.size != preview.attachmentCount ||
             cfg.editMode != preview.editMode || cfg.editStrength != preview.editStrength ||
-            maskFingerprint(cfg) != preview.maskBounds
+            (cfg.editMode == ModelTaskCapability.INPAINT_MASK && maskFingerprint(cfg) != preview.maskBounds)
         ) {
             _promptPreflight.value = null
             _statusBannerMessage.value = "Model hoặc mô tả đã thay đổi. Vui lòng duyệt lại trước khi tạo ảnh."
@@ -1430,8 +1430,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             _statusBannerMessage.value = "Mô tả cuối cùng không được để trống."
             return
         }
-        val intake = RequestConstraintPolicy.inspect(preview.originalPrompt, preview.attachmentCount)
-        if (!preview.directMode && intake.preserveExact) {
+        if (!preview.directMode) {
+            val intake = RequestConstraintPolicy.inspect(preview.originalPrompt, preview.attachmentCount)
+            if (intake.preserveExact) {
             if (preview.attachmentCount == 0 || !useReferenceImages) {
                 _statusBannerMessage.value = "Yêu cầu giữ chi tiết gốc: cần đính kèm và giữ ảnh tham khảo."
                 return
