@@ -1239,9 +1239,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * This form is explicit and does not invent unseen objects or alter the prompt.
      */
     suspend fun requestPromptPreflight(): Boolean {
-        if (_isGenerating.value || _loadingModelId.value != null || _isUpscalerPreparing.value) {
-            if (_isUpscalerPreparing.value) {
-                _statusBannerMessage.value = "Đang khởi tạo model Upscale đã chọn; hãy đợi hoàn tất trước khi nạp model tạo ảnh."
+        if (_isGenerating.value || _isUpscaling.value || _isUpscalerPreparing.value || _loadingModelId.value != null) {
+            _statusBannerMessage.value = when {
+                _isUpscaling.value -> "AI Upscale đang sử dụng bộ xử lý cục bộ. Hãy đợi hoàn tất trước khi gửi yêu cầu tạo ảnh."
+                _isUpscalerPreparing.value -> "Đang khởi tạo model Upscale đã chọn; hãy đợi hoàn tất trước khi nạp model tạo ảnh."
+                else -> return false
             }
             return false
         }
@@ -1411,6 +1413,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         useReferenceImages: Boolean,
         applyPrecisionOverlay: Boolean = _promptPreflight.value?.applyPrecisionOverlay == true
     ) {
+        if (_isUpscaling.value || _isUpscalerPreparing.value) {
+            _statusBannerMessage.value = if (_isUpscaling.value) {
+                "AI Upscale đang sử dụng bộ xử lý cục bộ. Hãy đợi hoàn tất trước khi duyệt tạo ảnh."
+            } else {
+                "Model Upscale đang khởi tạo. Hãy đợi hoàn tất trước khi duyệt tạo ảnh."
+            }
+            return
+        }
         val preview = _promptPreflight.value ?: return
         val cfg = _generationConfig.value
         if (_activeModelId.value != preview.modelId || cfg.prompt.trim() != preview.originalPrompt ||
@@ -1529,8 +1539,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         applyPrecisionOverlay: Boolean = false,
         immutableTokens: List<String> = emptyList()
     ) {
-        if (_isUpscaling.value) {
-            _statusBannerMessage.value = "AI Upscale đang sử dụng bộ xử lý cục bộ. Hãy đợi hoàn tất trước khi tạo ảnh."
+        if (_isUpscaling.value || _isUpscalerPreparing.value) {
+            _statusBannerMessage.value = if (_isUpscaling.value) {
+                "AI Upscale đang sử dụng bộ xử lý cục bộ. Hãy đợi hoàn tất trước khi tạo ảnh."
+            } else {
+                "Model Upscale đang khởi tạo; hãy đợi hoàn tất trước khi tạo ảnh."
+            }
             return
         }
         if (_isGenerating.value) return
