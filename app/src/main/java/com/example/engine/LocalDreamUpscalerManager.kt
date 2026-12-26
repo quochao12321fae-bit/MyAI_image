@@ -249,6 +249,7 @@ class LocalDreamUpscalerManager(context: Context) {
     ): File = withContext(Dispatchers.IO) {
         val spec = modelSpecFor(hardware, modelId)
         if (spec.downloadArchive) {
+            if (isInstalled(hardware, modelId)) return@withContext modelFile(spec)
             return@withContext ensureArchiveInstalled(spec, onProgress)
         }
         val destination = modelFile(spec)
