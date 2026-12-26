@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiRgbProgressIndicator
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -585,6 +587,7 @@ fun FullScreenImageDialog(
     onDelete: () -> Unit,
     onUpscale: () -> Unit,
     isUpscaling: Boolean,
+    upscaleProgressPercent: Int?,
     upscaleStatusMessage: String?,
     onDismissUpscaleStatus: () -> Unit
 ) {
@@ -756,14 +759,14 @@ fun FullScreenImageDialog(
                         Spacer(Modifier.width(4.dp))
                         Text("Lưu ảnh", color = MaterialTheme.colorScheme.onSurface)
                     }
-                    TextButton(onClick = onUpscale, enabled = !isUpscaling && image.editMode != "AI_UPSCALE_4X") {
+                    TextButton(onClick = onUpscale, enabled = !isUpscaling && !image.editMode.startsWith("AI_UPSCALE_")) {
                         if (isUpscaling) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = myAiAccentColor())
                         } else {
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
                         }
                         Spacer(Modifier.width(4.dp))
-                        Text(if (image.editMode == "AI_UPSCALE_4X") "Đã upscale" else "Upscale", color = MaterialTheme.colorScheme.onSurface)
+                        Text(if (image.editMode.startsWith("AI_UPSCALE_")) "Đã upscale" else "Upscale", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = onShare) {
                         Icon(Icons.Outlined.Share, contentDescription = null, tint = myAiAccentColor())
@@ -794,6 +797,25 @@ fun FullScreenImageDialog(
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Chép prompt", color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+
+                if (isUpscaling) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = upscaleProgressPercent?.let { "Đang xử lý các tile AI · $it%" }
+                                ?: (upscaleStatusMessage ?: "Đang khởi tạo model upscale…"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        MyAiRgbProgressIndicator(
+                            progress = upscaleProgressPercent?.div(100f),
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 8.dp
+                        )
                     }
                 }
 
