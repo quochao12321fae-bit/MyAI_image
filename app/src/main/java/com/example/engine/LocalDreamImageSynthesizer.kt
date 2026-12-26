@@ -453,7 +453,7 @@ private class StreamingPngRgbWriter(
     private val height: Int
 ) : AutoCloseable {
     private val output = DataOutputStream(BufferedOutputStream(FileOutputStream(file), 64 * 1024))
-    private val deflater = Deflater(Deflater.DEFAULT_COMPRESSION)
+    private val deflater = Deflater(Deflater.BEST_SPEED)
     private val idat = PngIdatChunkOutputStream(output)
     private val compressed = DeflaterOutputStream(idat, deflater, 64 * 1024)
     private var rowsWritten = 0
@@ -1034,6 +1034,10 @@ class LocalDreamImageSynthesizer(
             // because the ONNX session block owns the local tile/stripe variables.
             var totalTilesForLog = 0
             var stripeBytesForLog = 0L
+            var prepareNanosForLog = 0L
+            var inferenceNanosForLog = 0L
+            var stitchNanosForLog = 0L
+            var streamNanosForLog = 0L
             try {
                 val env = OrtEnvironment.getEnvironment()
                 val options = OrtSession.SessionOptions().apply {
@@ -1122,6 +1126,8 @@ class LocalDreamImageSynthesizer(
                         val rowBytes = ByteArray(outputW * 3)
                         val inputPlane = tileW * tileH
                         val outputTilePlane = outTileW * outTileH
+                        val regionPixelsBuffer = IntArray(inputPlane)
+                        val tileInput = FloatArray(inputPlane * 3)
                         var stripeStartY = 0
                         var rowsWritten = 0
 
@@ -1135,6 +1141,7 @@ class LocalDreamImageSynthesizer(
                                 for (xi in xs.indices) {
                                     coroutineContext.ensureActive()
                                     val tileX = xs[xi]
+                                    val prepareStartedNanos = SystemClock.elapsedRealtimeNanos()
                                     val regionRect = Rect(
                                         tileX,
                                         tileY,
@@ -1150,14 +1157,13 @@ class LocalDreamImageSynthesizer(
                                     val regionW = tileBitmap.width
                                     val regionH = tileBitmap.height
                                     val regionPixels = try {
-                                        IntArray(regionW * regionH).also {
+                                        regionPixelsBuffer.also {
                                             tileBitmap.getPixels(it, 0, regionW, 0, 0, regionW, regionH)
                                         }
                                     } finally {
                                         tileBitmap.recycle()
                                     }
 
-                                    val tileInput = FloatArray(inputPlane * 3)
                                     for (py in 0 until tileH) {
                                         val sourceY = reflectTileCoordinate(tileY + py, sourceH)
                                         val localY = sourceY - regionRect.top
@@ -1184,13 +1190,16 @@ class LocalDreamImageSynthesizer(
                                         }
                                     }
 
+                                    prepareNanosForLog += SystemClock.elapsedRealtimeNanos() - prepareStartedNanos
                                     val tensorShape = if (nchw) {
                                         longArrayOf(1, 3, tileH.toLong(), tileW.toLong())
                                     } else {
                                         longArrayOf(1, tileH.toLong(), tileW.toLong(), 3)
                                     }
                                     OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(tileInput), tensorShape).use { inputTensor ->
+                                        val inferenceStartedNanos = SystemClock.elapsedRealtimeNanos()
                                         session.run(mapOf(inputName to inputTensor)).use { result ->
+                                            inferenceNanosForLog += SystemClock.elapsedRealtimeNanos() - inferenceStartedNanos
                                             val output = result.get(outputName).orElseThrow {
                                                 IllegalStateException("Nomos ONNX không trả tensor output.")
                                             } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
@@ -1219,6 +1228,7 @@ class LocalDreamImageSynthesizer(
                                                 val rightOverlap = if (xi < xs.lastIndex) tileW - (xs[xi + 1] - tileX) else 0
                                                 val topOverlap = if (yi > 0) tileH - (tileY - ys[yi - 1]) else 0
                                                 val bottomOverlap = if (yi < ys.lastIndex) tileH - (ys[yi + 1] - tileY) else 0
+                                                val stitchStartedNanos = SystemClock.elapsedRealtimeNanos()
                                                 for (py in 0 until outTileH) {
                                                     val globalY = tileY * 4 + py
                                                     if (globalY >= outputH) continue
@@ -1262,21 +1272,31 @@ class LocalDreamImageSynthesizer(
                                                             "Nomos tạo NaN/Infinity tại tile ${xi + 1},${yi + 1}."
                                                         }
                                                         val oldWeight = weightMap[stripeIndex]
-                                                        val combinedWeight = oldWeight + weight
-                                                        val packed = blendedPixels[stripeIndex]
-                                                        val oldR = ((packed ushr 20) and 0x3ff) / 1023f
-                                                        val oldG = ((packed ushr 10) and 0x3ff) / 1023f
-                                                        val oldB = (packed and 0x3ff) / 1023f
-                                                        val mixedR = if (oldWeight == 0f) r else (oldR * oldWeight + r * weight) / combinedWeight
-                                                        val mixedG = if (oldWeight == 0f) g else (oldG * oldWeight + g * weight) / combinedWeight
-                                                        val mixedB = if (oldWeight == 0f) b else (oldB * oldWeight + b * weight) / combinedWeight
-                                                        val r10 = (mixedR.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
-                                                        val g10 = (mixedG.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
-                                                        val b10 = (mixedB.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
-                                                        blendedPixels[stripeIndex] = (r10 shl 20) or (g10 shl 10) or b10
-                                                        weightMap[stripeIndex] = combinedWeight
+                                                        if (oldWeight == 0f) {
+                                                            // First contribution needs no unpack/blend of an empty accumulator.
+                                                            val r10 = (r.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                                            val g10 = (g.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                                            val b10 = (b.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                                            blendedPixels[stripeIndex] = (r10 shl 20) or (g10 shl 10) or b10
+                                                            weightMap[stripeIndex] = weight
+                                                        } else {
+                                                            val combinedWeight = oldWeight + weight
+                                                            val packed = blendedPixels[stripeIndex]
+                                                            val oldR = ((packed ushr 20) and 0x3ff) / 1023f
+                                                            val oldG = ((packed ushr 10) and 0x3ff) / 1023f
+                                                            val oldB = (packed and 0x3ff) / 1023f
+                                                            val mixedR = (oldR * oldWeight + r * weight) / combinedWeight
+                                                            val mixedG = (oldG * oldWeight + g * weight) / combinedWeight
+                                                            val mixedB = (oldB * oldWeight + b * weight) / combinedWeight
+                                                            val r10 = (mixedR.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                                            val g10 = (mixedG.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                                            val b10 = (mixedB.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                                            blendedPixels[stripeIndex] = (r10 shl 20) or (g10 shl 10) or b10
+                                                            weightMap[stripeIndex] = combinedWeight
+                                                        }
                                                     }
                                                 }
+                                                stitchNanosForLog += SystemClock.elapsedRealtimeNanos() - stitchStartedNanos
                                             }
                                         }
                                     }
@@ -1290,6 +1310,7 @@ class LocalDreamImageSynthesizer(
                                 require(flushRows in 0..outTileH && flushUntilY <= tileBandEndY) {
                                     "Lịch ghép tile không liên tục: stripe=${stripeStartY}, flush=${flushUntilY}, bandEnd=${tileBandEndY}."
                                 }
+                                val streamStartedNanos = SystemClock.elapsedRealtimeNanos()
                                 for (row in 0 until flushRows) {
                                     val rowOffset = row * outputW
                                     for (x in 0 until outputW) {
@@ -1305,6 +1326,7 @@ class LocalDreamImageSynthesizer(
                                     png.writeRgbRow(rowBytes)
                                     rowsWritten++
                                 }
+                                streamNanosForLog += SystemClock.elapsedRealtimeNanos() - streamStartedNanos
                                 val residualRows = tileBandEndY - flushUntilY
                                 if (residualRows > 0) {
                                     val residualPixels = residualRows * outputW
@@ -1335,7 +1357,9 @@ class LocalDreamImageSynthesizer(
                 EngineDiagnosticLogger.info(
                     "LocalDreamUpscaler",
                     "4xNomos8kDAT streaming ONNX CPU: source=${sourceW}x${sourceH}; output=${outputW}x${outputH}; " +
-                        "tiles=${totalTilesForLog}; stripeBytes=${stripeBytesForLog}; elapsed=${elapsed}ms."
+                        "tiles=${totalTilesForLog}; stripeBytes=${stripeBytesForLog}; elapsed=${elapsed}ms; " +
+                        "prepare=${prepareNanosForLog / 1_000_000}ms; inference=${inferenceNanosForLog / 1_000_000}ms; " +
+                        "stitch=${stitchNanosForLog / 1_000_000}ms; stream=${streamNanosForLog / 1_000_000}ms; png=BEST_SPEED."
                 )
                 return LocalDreamUpscaleResult(
                     imageFile = outputFile,
