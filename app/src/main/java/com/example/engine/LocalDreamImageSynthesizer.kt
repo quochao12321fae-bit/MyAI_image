@@ -1030,6 +1030,10 @@ class LocalDreamImageSynthesizer(
             require(outputW <= Int.MAX_VALUE / 3) { "Ảnh quá rộng để ghi PNG RGB tuần tự." }
 
             val outputFile = File(outputImagesDir, "nomos4x_${System.currentTimeMillis()}_${System.nanoTime()}.png")
+            // Values needed for completion diagnostics are captured outside session.use,
+            // because the ONNX session block owns the local tile/stripe variables.
+            var totalTilesForLog = 0
+            var stripeBytesForLog = 0L
             try {
                 val env = OrtEnvironment.getEnvironment()
                 val options = OrtSession.SessionOptions().apply {
@@ -1089,6 +1093,7 @@ class LocalDreamImageSynthesizer(
                             "Ảnh nguồn tạo ra quá nhiều tile để theo dõi an toàn."
                         }
                         val totalTiles = totalTilesLong.toInt()
+                        totalTilesForLog = totalTiles
                         var completedTiles = 0
                         onTileProgress(0, totalTiles)
 
@@ -1101,6 +1106,7 @@ class LocalDreamImageSynthesizer(
                             "Ảnh quá rộng cho bộ đệm tile-row; không tự động thu nhỏ ảnh nguồn."
                         }
                         val stripeBytes = stripePixelsLong * 8L
+                        stripeBytesForLog = stripeBytes
                         val runtime = Runtime.getRuntime()
                         val allocatedHeap = runtime.totalMemory() - runtime.freeMemory()
                         val availableHeap = (runtime.maxMemory() - allocatedHeap).coerceAtLeast(0L)
@@ -1329,7 +1335,7 @@ class LocalDreamImageSynthesizer(
                 EngineDiagnosticLogger.info(
                     "LocalDreamUpscaler",
                     "4xNomos8kDAT streaming ONNX CPU: source=${sourceW}x${sourceH}; output=${outputW}x${outputH}; " +
-                        "tiles=${totalTiles}; stripeBytes=${stripePixelsLong * 8L}; elapsed=${elapsed}ms."
+                        "tiles=${totalTilesForLog}; stripeBytes=${stripeBytesForLog}; elapsed=${elapsed}ms."
                 )
                 return LocalDreamUpscaleResult(
                     imageFile = outputFile,
