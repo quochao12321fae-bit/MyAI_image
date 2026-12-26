@@ -2,6 +2,7 @@ package com.example.engine
 
 import android.content.Context
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
@@ -899,8 +900,10 @@ class LocalDreamImageSynthesizer(
 
         val sourceW = bounds.outWidth
         val sourceH = bounds.outHeight
-        val maxPixels = 256L * 1024L
-        val dimScale = min(1.0, min(512, maxInputDimension).toDouble() / maxOf(sourceW, sourceH))
+        // DAT runs in 128px tiles. Allow larger source images while bounding the mobile working set.
+        val maxPixels = 512L * 1024L
+        val safeMaxDimension = maxInputDimension.coerceIn(128, 1024)
+        val dimScale = min(1.0, safeMaxDimension.toDouble() / maxOf(sourceW, sourceH))
         val areaScale = min(1.0, sqrt(maxPixels.toDouble() / (sourceW.toLong() * sourceH.toLong())))
         val scale = min(dimScale, areaScale)
         val targetW = maxOf(1, (sourceW * scale).roundToInt())
@@ -932,6 +935,9 @@ class LocalDreamImageSynthesizer(
                 val outputName = session.outputNames.first()
                 val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
                     ?: throw IllegalStateException("Không đọc được metadata tensor input của Nomos.")
+                require(inputInfo.type == OnnxJavaType.FLOAT) {
+                    "Nomos ONNX yêu cầu input FLOAT32; kiểu input thực tế: ${inputInfo.type}."
+                }
                 val inputShape = inputInfo.shape
                 // ONNX exports commonly declare a symbolic/dynamic batch dimension as -1.
                 // The tensor we create below is explicitly batch=1, so accept either a
@@ -939,9 +945,11 @@ class LocalDreamImageSynthesizer(
                 require(inputShape.size == 4 && (inputShape[0] == 1L || inputShape[0] <= 0L)) {
                     "Nomos ONNX chỉ hỗ trợ batch=1 hoặc batch động; shape thực tế: ${inputShape.contentToString()}."
                 }
-                val nchw = inputShape[1] == 3L || inputShape[1] <= 0L
+                val nchw = inputShape[1] == 3L
                 val nhwc = inputShape[3] == 3L
-                require(nchw || nhwc) { "Nomos ONNX không dùng tensor RGB 3 kênh: ${inputShape.contentToString()}." }
+                require(nchw.xor(nhwc)) {
+                    "Không xác định duy nhất layout RGB của Nomos ONNX (cần NCHW hoặc NHWC với 3 kênh): ${inputShape.contentToString()}."
+                }
                 val hAxis = if (nchw) 2 else 1
                 val wAxis = if (nchw) 3 else 2
 
@@ -956,10 +964,13 @@ class LocalDreamImageSynthesizer(
                 inputBitmap.getPixels(argb, 0, targetW, 0, 0, targetW, targetH)
                 val outputW = targetW * 4
                 val outputH = targetH * 4
-                val outputPixels = outputW * outputH
-                val accumR = FloatArray(outputPixels)
-                val accumG = FloatArray(outputPixels)
-                val accumB = FloatArray(outputPixels)
+                val outputPixelsLong = outputW.toLong() * outputH.toLong()
+                require(outputPixelsLong <= Int.MAX_VALUE) { "Ảnh đầu ra Nomos vượt giới hạn bitmap Android." }
+                val outputPixels = outputPixelsLong.toInt()
+                // 10-bit RGB packed into one Int plus one Float weight map. This avoids
+                // four full-size FloatArrays (RGB accumulators + weights) and a second
+                // output pixel array, materially reducing peak RAM on phones.
+                val blendedPixels = IntArray(outputPixels)
                 val weightMap = FloatArray(outputPixels)
 
                 fun positions(dimension: Int, tile: Int): List<Int> {
@@ -994,9 +1005,9 @@ class LocalDreamImageSynthesizer(
                         val tileY = ys[yi]
                         val tileInput = FloatArray(inputPlane * 3)
                         for (py in 0 until tileH) {
-                            val sourceY = (tileY + py).coerceAtMost(targetH - 1)
+                            val sourceY = reflectTileCoordinate(tileY + py, targetH)
                             for (px in 0 until tileW) {
-                                val sourceX = (tileX + px).coerceAtMost(targetW - 1)
+                                val sourceX = reflectTileCoordinate(tileX + px, targetW)
                                 val pixel = argb[sourceY * targetW + sourceX]
                                 val index = py * tileW + px
                                 if (nchw) {
@@ -1018,15 +1029,19 @@ class LocalDreamImageSynthesizer(
                                     IllegalStateException("Nomos ONNX không trả tensor output.")
                                 } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
                                 output.use {
-                                    val shape = (output.info as? TensorInfo)?.shape
-                                        ?: throw IllegalStateException("Không đọc được shape tensor output thực tế của Nomos.")
+                                    val outputInfo = output.info as? TensorInfo
+                                        ?: throw IllegalStateException("Không đọc được metadata tensor output thực tế của Nomos.")
+                                    require(outputInfo.type == OnnxJavaType.FLOAT) {
+                                        "Nomos ONNX yêu cầu output FLOAT32; kiểu output thực tế: ${outputInfo.type}."
+                                    }
+                                    val shape = outputInfo.shape
                                     require(shape.size == 4 && shape[0] == 1L) {
-                                        "Output Nomos có shape không hỗ trợ: ${shape.contentToString()}."
+                                        "Output Nomos phải có batch=1; shape thực tế: ${shape.contentToString()}."
                                     }
                                     val outNchw = shape[1] == 3L
                                     val outNhwc = shape[3] == 3L
-                                    require(outNchw || outNhwc) {
-                                        "Output Nomos không có 3 kênh RGB: ${shape.contentToString()}."
+                                    require(outNchw.xor(outNhwc)) {
+                                        "Không xác định duy nhất layout RGB của output Nomos: ${shape.contentToString()}."
                                     }
                                     val actualOutH = (if (outNchw) shape[2] else shape[1]).toInt()
                                     val actualOutW = (if (outNchw) shape[3] else shape[2]).toInt()
