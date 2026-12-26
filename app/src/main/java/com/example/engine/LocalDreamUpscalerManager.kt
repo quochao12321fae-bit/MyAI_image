@@ -231,6 +231,9 @@ class LocalDreamUpscalerManager(context: Context) {
             relativePath.isNotBlank() &&
                 canonicalFile.path.startsWith(canonicalDirectory.path + File.separator) &&
                 recordedHash.matches(Regex("[0-9a-fA-F]{64}")) &&
+                metadata["archive_sha256"].orEmpty().matches(Regex("[0-9a-fA-F]{64}")) &&
+                metadata["archive_bytes"]?.toLongOrNull()?.let { it > 0L } == true &&
+                metadata["source_url"] == spec.url &&
                 sha256(file).equals(recordedHash, ignoreCase = true)
         }
     }.getOrDefault(false)
@@ -404,6 +407,10 @@ class LocalDreamUpscalerManager(context: Context) {
                 }
                 val body = response.body ?: throw IllegalStateException("Máy chủ không trả gói model.")
                 val total = body.contentLength()
+                val maxArchiveBytes = 128L * 1024L * 1024L
+                require(total <= 0L || total <= maxArchiveBytes) {
+                    "Gói Qualcomm vượt giới hạn tải an toàn 128 MiB."
+                }
                 var copied = 0L
                 body.byteStream().use { input ->
                     FileOutputStream(partialArchive).use { output ->
@@ -411,8 +418,11 @@ class LocalDreamUpscalerManager(context: Context) {
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
-                            output.write(buffer, 0, count)
                             copied += count
+                            require(copied <= maxArchiveBytes) {
+                                "Gói Qualcomm vượt giới hạn tải an toàn 128 MiB."
+                            }
+                            output.write(buffer, 0, count)
                             onProgress(copied, if (total > 0L) total else -1L)
                         }
                         output.fd.sync()
