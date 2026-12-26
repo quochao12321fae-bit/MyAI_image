@@ -1207,7 +1207,8 @@ class ModelDownloadManager(
     suspend fun importLocalModelFiles(
         spec: AiModelSpec,
         uris: List<Uri>,
-        currentlyLoadedModelId: String? = null
+        currentlyLoadedModelId: String? = null,
+        targetComponentFileName: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         if (uris.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Chưa chọn tệp model nào."))
@@ -1283,12 +1284,16 @@ class ModelDownloadManager(
             val mappedFiles = linkedMapOf<String, Pair<com.example.modelcatalog.RequiredWeightFileSpec, File>>()
             mappingSources.forEach { (sourceName, stagedFile) ->
                 val required = spec.requiredWeightFiles.firstOrNull { candidate ->
+                    targetComponentFileName != null && candidate.fileName.equals(targetComponentFileName, ignoreCase = true)
+                } ?: spec.requiredWeightFiles.firstOrNull { candidate ->
                     val remoteName = candidate.remoteDownloadUrl
                         ?.substringBefore('?')
                         ?.substringAfterLast('/')
                     sourceName.equals(candidate.fileName, ignoreCase = true) ||
                         (!remoteName.isNullOrBlank() && sourceName.equals(remoteName, ignoreCase = true))
-                } ?: if (spec.requiredWeightFiles.size == 1) {
+                } ?: if (targetComponentFileName != null && uris.size == 1) {
+                    spec.requiredWeightFiles.firstOrNull { it.fileName.equals(targetComponentFileName, ignoreCase = true) }
+                } else if (spec.requiredWeightFiles.size == 1) {
                     spec.requiredWeightFiles.single()
                 } else {
                     val alreadyMapped = mappedFiles.keys
