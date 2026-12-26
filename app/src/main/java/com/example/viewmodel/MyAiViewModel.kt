@@ -2226,6 +2226,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     File(context.filesDir, "huggingface_imports/${spec.id}.json").delete()
                     ModelCatalogRegistry.unregisterDynamicModel(spec.id)
                     downloadManager.setModelAccessToken(spec.id, "")
+                } else if (spec.id.startsWith("custom_")) {
+                    File(context.filesDir, "custom_model_profiles/${spec.id}.json").delete()
+                    ModelCatalogRegistry.unregisterDynamicModel(spec.id)
                 }
                 val remainingInstalled = withContext(Dispatchers.IO) {
                     installedModelsRepository.scanVerifiedInstalledSpecs()
