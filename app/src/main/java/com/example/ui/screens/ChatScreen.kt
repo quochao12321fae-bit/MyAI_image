@@ -227,12 +227,16 @@ fun ChatScreen(
     var upscaleTargetMessageId by remember { mutableStateOf<Long?>(null) }
     var draftPrompt by rememberSaveable { mutableStateOf(generationConfig.prompt) }
     var draftNegativePrompt by rememberSaveable { mutableStateOf(generationConfig.negativePrompt) }
+    var draftSeedText by rememberSaveable { mutableStateOf(generationConfig.seedText) }
 
     LaunchedEffect(generationConfig.prompt) {
         if (pendingPrompt == null) draftPrompt = generationConfig.prompt
     }
     LaunchedEffect(generationConfig.negativePrompt) {
         draftNegativePrompt = generationConfig.negativePrompt
+    }
+    LaunchedEffect(generationConfig.seedText) {
+        draftSeedText = generationConfig.seedText
     }
     LaunchedEffect(messages.lastOrNull()?.id) {
         val pending = pendingPrompt
@@ -979,6 +983,7 @@ fun ChatScreen(
         ModalBottomSheet(
             onDismissRequest = {
                 viewModel.updateNegativePrompt(draftNegativePrompt)
+                viewModel.updateSeedConfig(draftSeedText, generationConfig.useRandomSeed)
                 showAdvancedSheet = false
             },
             containerColor = MaterialTheme.colorScheme.surface
@@ -992,6 +997,7 @@ fun ChatScreen(
                     if (viewModel.applyGenerationSkill(skill)) {
                         draftPrompt = skill.prompt
                         draftNegativePrompt = skill.negativePrompt
+                        draftSeedText = skill.seedText
                         viewModel.updatePrompt(skill.prompt)
                     }
                 },
@@ -1001,7 +1007,8 @@ fun ChatScreen(
                         modelId = activeSpec.id,
                         config = generationConfig.copy(
                             prompt = draftPrompt,
-                            negativePrompt = draftNegativePrompt
+                            negativePrompt = draftNegativePrompt,
+                            seedText = draftSeedText
                         ),
                         existingId = existingId
                     )
@@ -1012,11 +1019,18 @@ fun ChatScreen(
                 onCfgChange = { viewModel.updateGuidanceScale(it) },
                 onSamplerSelect = { viewModel.updateSampler(it) },
                 onQualitySelect = { viewModel.updateQualityMode(it) },
-                onSeedChange = { seedStr, random -> viewModel.updateSeedConfig(seedStr, random) },
+                seedText = draftSeedText,
+                onSeedChange = { seedStr, random ->
+                    draftSeedText = seedStr
+                    if (random != generationConfig.useRandomSeed) {
+                        viewModel.updateSeedConfig(seedStr, random)
+                    }
+                },
                 onNegativePromptChange = { draftNegativePrompt = it },
                 onCropRatioSelect = { viewModel.setCropRatioForUpload(it) },
                 onClose = {
                     viewModel.updateNegativePrompt(draftNegativePrompt)
+                    viewModel.updateSeedConfig(draftSeedText, generationConfig.useRandomSeed)
                     showAdvancedSheet = false
                 }
             )
@@ -2594,6 +2608,7 @@ private fun AdvancedParametersSheetContent(
     activeSpec: com.example.modelcatalog.AiModelSpec,
     modelsRootDir: File,
     config: GenerationConfigUiState,
+    seedText: String,
     skills: List<GenerationSkillEntity>,
     onApplySkill: (GenerationSkillEntity) -> Unit,
     onSaveSkill: (String, String?) -> Unit,
@@ -2609,6 +2624,12 @@ private fun AdvancedParametersSheetContent(
     onClose: () -> Unit
 ) {
     val p = activeSpec.parameterSpec
+    var stepsDraft by remember(activeSpec.id, config.steps) {
+        mutableStateOf(config.steps.toFloat())
+    }
+    var cfgDraft by remember(activeSpec.id, config.guidanceScale) {
+        mutableStateOf(config.guidanceScale)
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2823,12 +2844,13 @@ private fun AdvancedParametersSheetContent(
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Số bước cấu hình: ${config.steps} (mặc định model: ${p.defaultSteps}). Turbo LoRA có thể tự cố định số bước khi tạo ảnh.",
+            text = "Số bước cấu hình: ${stepsDraft.toInt()} (mặc định model: ${p.defaultSteps}). Turbo LoRA có thể tự cố định số bước khi tạo ảnh.",
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
-            value = config.steps.toFloat(),
-            onValueChange = { onStepsChange(it.toInt()) },
+            value = stepsDraft,
+            onValueChange = { stepsDraft = it },
+            onValueChangeFinished = { onStepsChange(stepsDraft.toInt()) },
             valueRange = p.minSteps.toFloat()..p.maxSteps.toFloat(),
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.onSurface,
@@ -2838,12 +2860,13 @@ private fun AdvancedParametersSheetContent(
         )
 
         Text(
-            text = "Guidance Scale (CFG): ${String.format("%.1f", config.guidanceScale)}",
+            text = "Guidance Scale (CFG): ${String.format("%.1f", cfgDraft)}",
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
-            value = config.guidanceScale,
-            onValueChange = onCfgChange,
+            value = cfgDraft,
+            onValueChange = { cfgDraft = it },
+            onValueChangeFinished = { onCfgChange(cfgDraft) },
             valueRange = p.minGuidanceScale..p.maxGuidanceScale,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.onSurface,
@@ -2926,13 +2949,13 @@ private fun AdvancedParametersSheetContent(
             Text("Seed ngẫu nhiên", style = MaterialTheme.typography.labelLarge)
             Switch(
                 checked = config.useRandomSeed,
-                onCheckedChange = { onSeedChange(config.seedText, it) },
+                onCheckedChange = { onSeedChange(seedText, it) },
                 colors = myAiSwitchColors()
             )
         }
         if (!config.useRandomSeed) {
             OutlinedTextField(
-                value = config.seedText,
+                value = seedText,
                 onValueChange = { onSeedChange(it, false) },
                 label = { Text("Nhập Seed cố định (số nguyên)") },
                 singleLine = true,
