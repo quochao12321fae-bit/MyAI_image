@@ -18,9 +18,13 @@ import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelTaskCapability
 import com.example.modelcatalog.GenerationResolutionPolicy
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -736,7 +740,8 @@ class LocalDreamImageSynthesizer(
      */
     suspend fun upscaleImage(
         sourceFile: File,
-        modelFile: File
+        modelFile: File,
+        onProgress: (Int) -> Unit = {}
     ): LocalDreamUpscaleResult = withContext(Dispatchers.IO) {
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
@@ -778,6 +783,7 @@ class LocalDreamImageSynthesizer(
             val startTime = SystemClock.elapsedRealtime()
             val outputFile = File(outputImagesDir, "upscaled_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
             var conn: HttpURLConnection? = null
+            var progressPollingJob: Job? = null
             try {
                 conn = (URL("http://127.0.0.1:$port/upscale").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -795,6 +801,37 @@ class LocalDreamImageSynthesizer(
                     output.write(rgb)
                     output.flush()
                 }
+
+                // Poll real native tile counters while the POST waits for its image response.
+                progressPollingJob = CoroutineScope(coroutineContext).launch(Dispatchers.IO) {
+                    while (true) {
+                        var progressConnection: HttpURLConnection? = null
+                        try {
+                            progressConnection = (URL("http://127.0.0.1:$port/upscale_progress")
+                                .openConnection() as HttpURLConnection).apply {
+                                requestMethod = "GET"
+                                connectTimeout = 1200
+                                readTimeout = 1500
+                            }
+                            if (progressConnection.responseCode in 200..299) {
+                                val status = progressConnection.inputStream.bufferedReader().use {
+                                    JSONObject(it.readText())
+                                }
+                                val completed = status.optInt("completed_tiles", 0)
+                                val total = status.optInt("total_tiles", 0)
+                                if (total > 0) {
+                                    onProgress(((completed * 95f) / total).roundToInt().coerceIn(0, 95))
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // The actual POST result remains authoritative; polling is diagnostic UI only.
+                        } finally {
+                            progressConnection?.disconnect()
+                        }
+                        delay(250)
+                    }
+                }
+
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     val details = runCatching {
@@ -821,6 +858,7 @@ class LocalDreamImageSynthesizer(
                 require(outputFile.isFile && outputFile.length() > 1024L) {
                     "Upscaler không tạo được ảnh kết quả 4× hợp lệ."
                 }
+                onProgress(100)
                 val elapsed = SystemClock.elapsedRealtime() - startTime
                 EngineDiagnosticLogger.info(
                     "LocalDreamUpscaler",
@@ -838,6 +876,7 @@ class LocalDreamImageSynthesizer(
                 outputFile.delete()
                 throw error
             } finally {
+                progressPollingJob?.cancelAndJoin()
                 conn?.disconnect()
                 if (!useOwnedGenerationBackend) stopDedicatedUpscalerBackend()
             }
