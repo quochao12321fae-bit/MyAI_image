@@ -1,6 +1,10 @@
 package com.example.engine
 
 import android.content.Context
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -40,6 +44,8 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Parses Local Dream's /tokenize response.
@@ -743,9 +749,12 @@ class LocalDreamImageSynthesizer(
         require(outputScale == 4) { "Backend upscaler hiện chỉ thực hiện AI 4×. Không được ghi nhãn 2×/8× bằng nội suy; hãy dùng một pipeline AI nhiều lượt đã được xác minh." }
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
+        if (modelFile.extension.equals("onnx", ignoreCase = true)) {
+            return@withContext upscaleOnnxDat(sourceFile, modelFile, maxInputDimension)
+        }
         require(modelFile.extension.equals("bin", ignoreCase = true) ||
             modelFile.extension.equals("mnn", ignoreCase = true)) {
-            "Model upscale phải là tệp QNN .bin hoặc MNN .mnn đã biên dịch."
+            "Model upscale phải là QNN .bin, MNN .mnn hoặc ONNX DAT .onnx đã được nhận diện."
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -871,6 +880,147 @@ class LocalDreamImageSynthesizer(
         } finally {
             bitmap.recycle()
         }
+    }
+
+
+    /**
+     * DAT/ONNX path is separate from Local Dream's QNN/MNN endpoint.
+     * Inspect tensor metadata and fail closed rather than guessing layouts.
+     */
+    private fun upscaleOnnxDat(sourceFile: File, modelFile: File, maxInputDimension: Int): LocalDreamUpscaleResult {
+        val startedAt = SystemClock.elapsedRealtime()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Không đọc được ảnh đầu vào." }
+
+        val sourceW = bounds.outWidth
+        val sourceH = bounds.outHeight
+        val maxPixels = 256L * 1024L
+        val dimScale = min(1.0, min(512, maxInputDimension).toDouble() / maxOf(sourceW, sourceH))
+        val areaScale = min(1.0, sqrt(maxPixels.toDouble() / (sourceW.toLong() * sourceH.toLong())))
+        val scale = min(dimScale, areaScale)
+        val targetW = maxOf(1, (sourceW * scale).roundToInt())
+        val targetH = maxOf(1, (sourceH * scale).roundToInt())
+        var sample = 1
+        while (sourceW / (sample * 2) >= targetW && sourceH / (sample * 2) >= targetH) sample *= 2
+        val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }) ?: throw IllegalArgumentException("Không giải mã được ảnh đầu vào cho Nomos.")
+        val inputBitmap = if (decoded.width != targetW || decoded.height != targetH) {
+            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also { if (it !== decoded) decoded.recycle() }
+        } else decoded
+
+        val outputFile = File(outputImagesDir, "nomos4x_${System.currentTimeMillis()}_${System.nanoTime()}.png")
+        try {
+            val env = OrtEnvironment.getEnvironment()
+            val options = OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(4)
+                setInterOpNumThreads(1)
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            }
+            env.createSession(modelFile.absolutePath, options).use { session ->
+                require(session.inputNames.size == 1 && session.outputNames.isNotEmpty()) {
+                    "Đồ thị Nomos ONNX không có cấu trúc input/output được hỗ trợ."
+                }
+                val inputName = session.inputNames.first()
+                val outputName = session.outputNames.first()
+                val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
+                    ?: throw IllegalStateException("Không đọc được metadata tensor input của Nomos.")
+                val inputShape = inputInfo.shape
+                require(inputShape.size == 4 && inputShape[0] == 1L) {
+                    "Nomos ONNX yêu cầu tensor batch=1; shape thực tế: ${inputShape.contentToString()}."
+                }
+                val nchw = inputShape[1] == 3L || inputShape[1] <= 0L
+                val nhwc = inputShape[3] == 3L
+                require(nchw || nhwc) { "Nomos ONNX không dùng tensor RGB 3 kênh: ${inputShape.contentToString()}." }
+                val hAxis = if (nchw) 2 else 1
+                val wAxis = if (nchw) 3 else 2
+                val expectedH = inputShape[hAxis]
+                val expectedW = inputShape[wAxis]
+                require((expectedH <= 0L || expectedH == targetH.toLong()) &&
+                    (expectedW <= 0L || expectedW == targetW.toLong())) {
+                    "Model Nomos yêu cầu input tĩnh ${expectedW}×${expectedH}; ảnh là ${targetW}×${targetH}. Cần bản ONNX dynamic hoặc pipeline tile."
+                }
+
+                val argb = IntArray(targetW * targetH)
+                inputBitmap.getPixels(argb, 0, targetW, 0, 0, targetW, targetH)
+                val plane = targetW * targetH
+                val inputValues = FloatArray(plane * 3)
+                for (i in argb.indices) {
+                    inputValues[i] = ((argb[i] ushr 16) and 0xff) / 255f
+                    inputValues[plane + i] = ((argb[i] ushr 8) and 0xff) / 255f
+                    inputValues[plane * 2 + i] = (argb[i] and 0xff) / 255f
+                }
+                val tensorShape = if (nchw) longArrayOf(1, 3, targetH.toLong(), targetW.toLong())
+                    else longArrayOf(1, targetH.toLong(), targetW.toLong(), 3)
+                OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(inputValues), tensorShape).use { inputTensor ->
+                    session.run(mapOf(inputName to inputTensor)).use { result ->
+                        val output = result.get(outputName).orElseThrow {
+                            IllegalStateException("Nomos ONNX không trả tensor output.")
+                        } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
+                        output.use {
+                            val outputInfo = session.outputInfo[outputName]?.info as? TensorInfo
+                                ?: throw IllegalStateException("Không đọc được metadata output của Nomos.")
+                            val shape = outputInfo.shape
+                            require(shape.size == 4 && shape[0] == 1L) {
+                                "Output Nomos có shape không hỗ trợ: ${shape.contentToString()}."
+                            }
+                            val outNchw = shape[1] == 3L
+                            val outNhwc = shape[3] == 3L
+                            require(outNchw || outNhwc) { "Output Nomos không có 3 kênh RGB: ${shape.contentToString()}." }
+                            val outH = (if (outNchw) shape[2] else shape[1]).toInt()
+                            val outW = (if (outNchw) shape[3] else shape[2]).toInt()
+                            require(outW == targetW * 4 && outH == targetH * 4) {
+                                "Nomos không trả đúng 4×: input ${targetW}×${targetH}, output ${outW}×${outH}."
+                            }
+                            val values = output.floatBuffer
+                            val outPlane = outW * outH
+                            val pixels = IntArray(outPlane)
+                            var maxValue = 0f
+                            for (i in 0 until outPlane * 3) maxValue = max(maxValue, abs(values.get(i)))
+                            val divisor = if (maxValue > 1.5f) 255f else 1f
+                            for (i in 0 until outPlane) {
+                                val r: Float
+                                val g: Float
+                                val b: Float
+                                if (outNchw) {
+                                    r = values.get(i) / divisor
+                                    g = values.get(outPlane + i) / divisor
+                                    b = values.get(outPlane * 2 + i) / divisor
+                                } else {
+                                    r = values.get(i * 3) / divisor
+                                    g = values.get(i * 3 + 1) / divisor
+                                    b = values.get(i * 3 + 2) / divisor
+                                }
+                                pixels[i] = Color.rgb(
+                                    (r.coerceIn(0f, 1f) * 255f).roundToInt(),
+                                    (g.coerceIn(0f, 1f) * 255f).roundToInt(),
+                                    (b.coerceIn(0f, 1f) * 255f).roundToInt()
+                                )
+                            }
+                            val outputBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                            try {
+                                outputBitmap.setPixels(pixels, 0, outW, 0, 0, outW, outH)
+                                outputFile.outputStream().buffered().use { stream ->
+                                    check(outputBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                        "Không ghi được ảnh Nomos 4×."
+                                    }
+                                }
+                            } finally { outputBitmap.recycle() }
+                        }
+                    }
+                }
+            }
+            require(outputFile.isFile && outputFile.length() > 1024L) { "Nomos không tạo được ảnh đầu ra." }
+            val elapsed = SystemClock.elapsedRealtime() - startedAt
+            EngineDiagnosticLogger.info("LocalDreamUpscaler",
+                "4xNomos8kDAT ONNX CPU: ${targetW}x${targetH} -> ${targetW * 4}x${targetH * 4}; ${elapsed}ms.")
+            return LocalDreamUpscaleResult(outputFile, targetW * 4, targetH * 4, elapsed, "4xNomos8kDAT · ONNX Runtime CPU")
+        } catch (error: Exception) {
+            outputFile.delete()
+            throw error
+        } finally { inputBitmap.recycle() }
     }
 
     private suspend fun startDedicatedUpscalerBackend(modelFile: File): Int {
