@@ -779,6 +779,17 @@ class LocalDreamImageSynthesizer(
             // before a dedicated QNN-only process is started.
             val useOwnedGenerationBackend = activeBackendSession?.activeBackend == ComputeBackend.QNN_HTP_NPU &&
                 embeddedProcess?.isAlive == true && isPortListening(backendPort)
+            if (modelFile.extension.equals("dlc", ignoreCase = true)) {
+                val context = appContext
+                    ?: throw IllegalStateException("Không có Android context để chuẩn bị QNN DLC runtime.")
+                val runtimeDir = LocalDreamRuntimeInstaller.prepare(
+                    context, requiresQnn = true, requiresDit = false
+                )
+                val prepareLibrary = File(runtimeDir, "libQnnHtpPrepare.so")
+                require(prepareLibrary.isFile && prepareLibrary.length() > 0L) {
+                    "Thiếu libQnnHtpPrepare.so trong QNN runtime. Model Real-ESRGAN DLC không thể được compose trên Hexagon NPU."
+                }
+            }
             val port = if (useOwnedGenerationBackend) backendPort else startDedicatedUpscalerBackend(modelFile)
             val startTime = SystemClock.elapsedRealtime()
             val outputFile = File(outputImagesDir, "upscaled_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
