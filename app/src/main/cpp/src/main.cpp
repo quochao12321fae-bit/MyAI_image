@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -644,8 +645,36 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
 }
 
 // Binary protocol upscale endpoint - optimized for performance.
+namespace {
+std::atomic<int> g_upscale_tiles_done{0};
+std::atomic<int> g_upscale_tiles_total{0};
+std::atomic<bool> g_upscale_active{false};
+
+struct UpscaleProgressRequestScope {
+  UpscaleProgressRequestScope() {
+    g_upscale_tiles_done.store(0, std::memory_order_relaxed);
+    g_upscale_tiles_total.store(0, std::memory_order_relaxed);
+    g_upscale_active.store(true, std::memory_order_release);
+  }
+  ~UpscaleProgressRequestScope() {
+    g_upscale_active.store(false, std::memory_order_release);
+  }
+};
+}  // namespace
+
 static void registerUpscaleEndpoint(httplib::Server &svr) {
+  svr.Get("/upscale_progress", [](const httplib::Request &, httplib::Response &res) {
+    nlohmann::json status = {
+        {"active", g_upscale_active.load(std::memory_order_acquire)},
+        {"completed_tiles", g_upscale_tiles_done.load(std::memory_order_relaxed)},
+        {"total_tiles", g_upscale_tiles_total.load(std::memory_order_relaxed)}
+    };
+    res.status = 200;
+    res.set_content(status.dump(), "application/json");
+  });
+
   svr.Post("/upscale", [](const httplib::Request &req, httplib::Response &res) {
+    UpscaleProgressRequestScope progressScope;
     std::unique_ptr<QnnModel> tempUpscalerApp = nullptr;
     std::unique_lock<std::mutex> inference_lock;
 
@@ -727,8 +756,12 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
 
       if (is_mnn_model) {
         upscaled =
-            upscaler::upscaleWithMnn(process_image, process_width,
-                                     process_height, upscaler_path, use_opencl);
+            upscaler::upscaleWithMnn(
+                process_image, process_width, process_height, upscaler_path,
+                use_opencl, [](int completed, int total) {
+                  g_upscale_tiles_total.store(total, std::memory_order_relaxed);
+                  g_upscale_tiles_done.store(completed, std::memory_order_relaxed);
+                });
       } else {
         tempUpscalerApp = qnn_runtime::createModel(upscaler_path, "upscaler");
         if (!tempUpscalerApp) {
@@ -744,8 +777,12 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
           throw std::runtime_error("Failed to initialize upscaler model");
         }
 
-        upscaled = upscaler::upscaleWithQnn(process_image, process_width,
-                                            process_height, tempUpscalerApp);
+        upscaled = upscaler::upscaleWithQnn(
+            process_image, process_width, process_height, tempUpscalerApp,
+            [](int completed, int total) {
+              g_upscale_tiles_total.store(total, std::memory_order_relaxed);
+              g_upscale_tiles_done.store(completed, std::memory_order_relaxed);
+            });
       }
 
       auto end_time = std::chrono::high_resolution_clock::now();
