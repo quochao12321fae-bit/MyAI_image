@@ -2411,7 +2411,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
                 upscaleStage = "Giải phóng bộ nhớ và runtime của model tạo ảnh"
                 val currentSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
-                val mustReleaseGenerationBackend = modelSpec.runtime == "ONNX" || currentSession?.activeBackend != ComputeBackend.QNN_HTP_NPU
+                val mustReleaseGenerationBackend = modelSpec.runtime.startsWith("ONNX") || currentSession?.activeBackend != ComputeBackend.QNN_HTP_NPU
                 if (currentSession != null && mustReleaseGenerationBackend) {
                     _upscaleStatusMessage.value = "Đang giải phóng backend ${currentSession.activeBackend} để dành bộ nhớ cho ${modelSpec.displayName}…"
                     val unload = engineOrchestrator.unloadAllModels()
@@ -2421,13 +2421,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _loadedSession.value = null
                 }
 
-                upscaleStage = if (modelSpec.runtime == "ONNX") "Mở model ONNX và chạy inference DAT" else "Khởi động native upscaler"
+                upscaleStage = if (modelSpec.runtime.startsWith("ONNX")) "Mở model ONNX và chạy tiled inference 4×" else "Khởi động native upscaler"
                 _upscaleStatusMessage.value = "Đang upscale ảnh bằng ${modelSpec.displayName} 4× trên thiết bị…"
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
                     modelFile = modelFile,
                     maxInputDimension = 768,
                     outputScale = outputScale,
+                    modelDisplayName = modelSpec.displayName,
                     onTileProgress = { completedTiles, totalTiles ->
                         upscaleStage = "Chạy inference và ghép tile"
                         tileProgressLabel = "$completedTiles/$totalTiles"
@@ -2436,7 +2437,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                         } else null
                         _upscaleStatusMessage.value = if (totalTiles > 0) {
                             val percent = (completedTiles * 100 / totalTiles)
-                            "4xNomos8kDAT đang xử lý tile $completedTiles/$totalTiles · $percent%"
+                            "${modelSpec.displayName} đang xử lý tile $completedTiles/$totalTiles · $percent%"
                         } else {
                             "AI Upscale đang xử lý trên thiết bị…"
                         }
