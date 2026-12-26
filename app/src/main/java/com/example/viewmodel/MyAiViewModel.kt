@@ -2343,6 +2343,29 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Detect a complete supported DiT package from the selected files, then import it as Custom. */
+    fun importAutoDetectedCustomDitModel(uris: List<Uri>) {
+        viewModelScope.launch {
+            try {
+                require(uris.isNotEmpty()) { "Chưa chọn tệp model." }
+                val names = withContext(Dispatchers.IO) {
+                    uris.map { uri ->
+                        context.contentResolver.query(
+                            uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')
+                            ?: throw IllegalArgumentException("Không đọc được tên tệp đã chọn.")
+                    }
+                }
+                val plan = CustomDitModelImporter.analyzeSelectedFiles(names).getOrThrow()
+                importCustomDitModel(plan, uris)
+            } catch (error: Exception) {
+                EngineDiagnosticLogger.error("CustomModelDetect", "Tự nhận diện Custom DiT thất bại: ${error.message}")
+                _statusBannerMessage.value = error.message ?: "Không nhận diện được model đã chọn."
+            }
+        }
+    }
     fun analyzeCustomDitManifest(manifestText: String): Result<CustomDitImportPlan> =
         CustomDitModelImporter.analyze(manifestText)
 
