@@ -2395,8 +2395,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val modelFile = localDreamUpscalerManager.ensureInstalled(hardware, modelId) { downloaded, total ->
                     val downloadedMb = downloaded / (1024f * 1024f)
                     val totalMb = if (total > 0L) " / %.1f MB".format(total / (1024f * 1024f)) else ""
+                    _upscaleProgressFraction.value = if (total > 0L) {
+                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    } else null
                     _upscaleStatusMessage.value = "Đang tải model AI Upscale: %.1f MB%s".format(downloadedMb, totalMb)
                 }
+                _upscaleProgressFraction.value = null
 
                 val currentSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
                 val mustReleaseGenerationBackend = modelSpec.runtime == "ONNX" || currentSession?.activeBackend != ComputeBackend.QNN_HTP_NPU
