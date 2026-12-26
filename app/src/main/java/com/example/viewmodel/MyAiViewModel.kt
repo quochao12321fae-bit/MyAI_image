@@ -2373,12 +2373,17 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         importLocalModelUris(spec, listOf(uri))
     }
 
-    fun importLocalModelUris(spec: AiModelSpec, uris: List<Uri>) {
+    fun importLocalModelUris(
+        spec: AiModelSpec,
+        uris: List<Uri>,
+        targetComponentFileName: String? = null
+    ) {
         viewModelScope.launch {
             val res = downloadManager.importLocalModelFiles(
                 spec = spec,
                 uris = uris,
-                currentlyLoadedModelId = _loadedSession.value?.modelId
+                currentlyLoadedModelId = _loadedSession.value?.modelId,
+                targetComponentFileName = targetComponentFileName
             )
             res.onSuccess { sha ->
                 downloadManager.autoDetectExistingModelsOnDisk()
