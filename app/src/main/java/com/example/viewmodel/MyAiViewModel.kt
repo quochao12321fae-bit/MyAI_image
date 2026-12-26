@@ -70,6 +70,7 @@ import com.example.research.InternetResearchService
 import com.example.research.ResearchSynthesisResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -229,6 +230,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _isUpscalerPreparing = MutableStateFlow(false)
     val isUpscalerPreparing: StateFlow<Boolean> = _isUpscalerPreparing.asStateFlow()
     private var upscalerPreparationJob: Job? = null
+    private var upscalerPreparationToken: Long = 0L
 
     private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
     val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
@@ -2528,47 +2530,67 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Warm an already-installed QNN upscaler as soon as a user selects it.
-     * This loads the model/context before image processing starts; the cache is
-     * kept resident until another diffusion model claims HTP memory.
+     * Prepare the selected upscaler before image decoding/tiling begins.
+     * A model selection supersedes any older warm-up: never let a previous
+     * model's slow initialization delay the model the user actually selected.
      */
     fun prepareUpscalerModel(modelId: String) {
         localDreamUpscalerManager.selectModel(modelId)
-        if (_isUpscaling.value || _isUpscalerPreparing.value || _isGenerating.value ||
+        if (_isUpscaling.value || _isGenerating.value ||
             _loadingModelId.value != null || activeGenerationJob?.isActive == true
         ) return
+
         val activeSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
         // Do not create a second HTP context beside a non-QNN diffusion backend.
         // The actual Upscale action will unload that backend first, then initialize.
         if (activeSession != null && activeSession.activeBackend != ComputeBackend.QNN_HTP_NPU) {
-            _upscaleStatusMessage.value = "Backend ${activeSession.activeBackend} đang giữ HTP; model upscale sẽ được nạp sau khi bắt đầu và giải phóng backend hiện tại."
+            _upscaleStatusMessage.value = "Backend ${activeSession.activeBackend} đang giữ HTP; model upscale sẽ được tải/nạp sau khi bắt đầu và giải phóng backend hiện tại."
             return
         }
 
+        // The dialog can be opened with a model that has not been downloaded yet.
+        // Download + verify + prepare now, so the user does not pay that cold-start
+        // cost after pressing "Bắt đầu Upscale".
+        upscalerPreparationJob?.cancel()
+        val token = ++upscalerPreparationToken
         _isUpscalerPreparing.value = true
         upscalerPreparationJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val hardware = hardwareDetector.inspectDevice()
                 _hardwareProfile.value = hardware
                 val spec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
-                if (!localDreamUpscalerManager.isInstalled(hardware, modelId)) {
-                    _upscaleStatusMessage.value = "${spec.displayName} chưa được tải; model sẽ được tải và khởi tạo khi bắt đầu Upscale."
-                    return@launch
-                }
-                _upscaleStatusMessage.value = "Đang khởi tạo trước ${spec.displayName}; chưa bắt đầu phóng đại ảnh…"
-                val prepared = engineOrchestrator.synthesizer.prepareUpscalerModel(
-                    localDreamUpscalerManager.installedFile(spec)
-                )
-                _upscaleStatusMessage.value = if (prepared) {
-                    "${spec.displayName} đã khởi tạo và được giữ sẵn trong bộ nhớ. Nhấn Bắt đầu để xử lý ảnh."
+                _upscaleStatusMessage.value = if (localDreamUpscalerManager.isInstalled(hardware, modelId)) {
+                    "Đang khởi tạo trước ${spec.displayName}…"
                 } else {
-                    "${spec.displayName} sẽ được khởi tạo khi bắt đầu Upscale."
+                    "Đang tải và xác minh ${spec.displayName} trước khi upscale…"
                 }
+                val modelFile = localDreamUpscalerManager.ensureInstalled(hardware, modelId) { downloaded, total ->
+                    val downloadedMb = downloaded / (1024f * 1024f)
+                    val totalMb = if (total > 0L) " / %.1f MB".format(total / (1024f * 1024f)) else ""
+                    _upscaleStatusMessage.value =
+                        "Đang tải model Upscale ${spec.displayName}: %.1f MB%s".format(downloadedMb, totalMb)
+                }
+                if (token != upscalerPreparationToken) return@launch
+
+                _upscaleStatusMessage.value = "Đang nạp context ${spec.displayName}; chưa bắt đầu xử lý ảnh…"
+                val prepared = engineOrchestrator.synthesizer.prepareUpscalerModel(modelFile)
+                if (token == upscalerPreparationToken) {
+                    _upscaleStatusMessage.value = if (prepared) {
+                        "${spec.displayName} đã nạp sẵn và được giữ trong bộ nhớ. Nhấn Bắt đầu để xử lý ảnh."
+                    } else {
+                        "${spec.displayName} đã sẵn sàng; backend sẽ hoàn tất khởi tạo khi bắt đầu."
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                _upscaleStatusMessage.value = "Chưa thể khởi tạo trước model upscale: ${error.message ?: error.javaClass.simpleName}"
-                EngineDiagnosticLogger.warn("LocalDreamUpscaler", _upscaleStatusMessage.value.orEmpty())
+                if (token == upscalerPreparationToken) {
+                    _upscaleStatusMessage.value =
+                        "Chưa thể chuẩn bị model upscale: ${error.message ?: error.javaClass.simpleName}"
+                    EngineDiagnosticLogger.warn("LocalDreamUpscaler", _upscaleStatusMessage.value.orEmpty())
+                }
             } finally {
-                _isUpscalerPreparing.value = false
+                if (token == upscalerPreparationToken) _isUpscalerPreparing.value = false
             }
         }
     }
