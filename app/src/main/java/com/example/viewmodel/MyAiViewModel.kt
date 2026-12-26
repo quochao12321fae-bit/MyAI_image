@@ -692,13 +692,6 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _loadingModelId.value = modelId
         viewModelScope.launch {
             try {
-                val report = withContext(Dispatchers.IO) {
-                    downloadManager.verifyModelInstallationOnDisk(spec)
-                }
-                if (!report.isValid) {
-                    _statusBannerMessage.value = "${spec.displayName} chưa được tải đầy đủ. Vào Quản lý mô hình để kiểm tra."
-                    return@launch
-                }
                 val backend = resolvePreferredBackend(appSettings.value.backendSelectionMode)
                 // Do not clear the old label until the orchestrator confirms shutdown.
                 val loadRes = engineOrchestrator.ensureModelLoaded(spec, backend)
@@ -1528,30 +1521,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             // Never let a transient error banner from the previous request look like
             // the result of the new generation.
             _statusBannerMessage.value = null
-            val verifyReport = withContext(Dispatchers.IO) {
-                downloadManager.verifyModelInstallationOnDisk(spec)
-            }
-            if (!verifyReport.isValid) {
-                _loadedSession.value = null
-                val errMsg = verifyReport.failureReason
-                    ?: "Model '${spec.displayName}' chưa được cài đặt."
-                EngineDiagnosticLogger.error("GeneratePipeline", "Từ chối tạo ảnh (NOT_INSTALLED): $errMsg")
-                refreshDiagnosticLogs()
-                _statusBannerMessage.value = errMsg
-                return@launch
-            }
-
+            // The orchestrator and engine load path already verify installed weights and
+            // backend compatibility. Avoid repeating the same disk scan/support probe here.
             val hw = hardwareDetector.inspectDevice()
             _hardwareProfile.value = hw
             val engine = engineOrchestrator.getEngineForModel(spec)
-            val support = engine.checkSupport(hw, spec, verifyReport.isValid)
-            if (!support.isSupported) {
-                EngineDiagnosticLogger.error("GeneratePipeline", "Engine không tương thích: ${support.diagnosticMessage}")
-                refreshDiagnosticLogs()
-                _statusBannerMessage.value = "Không tương thích: ${support.diagnosticMessage}"
-                return@launch
-            }
-
             val resCheck = engine.checkDeviceResources(hw, spec)
             resCheck.warningMessage?.let { warning ->
                 EngineDiagnosticLogger.warn("GeneratePipeline", "RESOURCE_WARNING: $warning")
