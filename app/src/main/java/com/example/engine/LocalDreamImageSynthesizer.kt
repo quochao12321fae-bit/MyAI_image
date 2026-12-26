@@ -1487,7 +1487,7 @@ class LocalDreamImageSynthesizer(
                 out.write(scalarJson.dropLast(1).toByteArray(Charsets.UTF_8))
 
                 fun writeExtraField(name: String, writeValue: () -> Unit) {
-                    out.write(",\\"$name\\":".toByteArray(Charsets.UTF_8))
+                    out.write(",\"$name\":".toByteArray(Charsets.UTF_8))
                     writeValue()
                 }
 
