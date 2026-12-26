@@ -34,7 +34,7 @@ Create a UTF-8 JSON file with this schema:
 }
 ```
 
-The `files` array must map every required file from the selected template exactly once. `sourceName` is the exact filename displayed by Android's file picker; `destination` is the exact runtime filename expected by the selected profile. File paths and directory traversal are rejected. If a SHA-256 is supplied, it must be 64 hexadecimal characters and is checked against the imported file.
+The `files` array must map every required component from the selected template exactly once. `sourceName` is the exact filename displayed by Android's file picker; `destination` is the runtime filename expected by the selected profile. File paths and directory traversal are rejected. If a SHA-256 is supplied, it must be 64 hexadecimal characters and is checked against the imported file. Custom components default to a minimum size of 1 byte; the built-in template's original file-size threshold is not inherited, because quantized/fine-tuned variants may be smaller. A non-empty file can be imported and trialed; truncation or tensor incompatibility is reported by the real loader/generation attempt.
 
 The example above is illustrative: a real manifest must contain every required component for its selected template. Use the MyAI model detail/runtime profile to confirm the complete component list.
 
@@ -55,4 +55,4 @@ Custom profiles are persisted in the app's private `custom_model_profiles` direc
 - No guarantee that a fine-tune is tensor-compatible just because filenames and sizes match.
 - No automatic LoRA merging or checkpoint surgery.
 
-A profile can pass package validation and still fail native loading if tensor names, shapes, quantization, model revision, or conditioning layout differ from the compiled pipeline. The load/generation smoke test remains the final compatibility gate.
+A profile can pass package validation and still fail native loading if tensor names, shapes, quantization, model revision, or conditioning layout differ from the compiled pipeline. These uncertainties are warnings, not pre-flight blockers: installed Custom DiT cards expose **Dùng thử** even when heuristic compatibility estimates are negative. The native loader and actual generation request are the compatibility tests. Only objective prerequisites such as missing weight components, missing native/DiT runtime, an unsupported process ABI, or an actual native initialization failure stop execution.
