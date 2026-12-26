@@ -17,7 +17,7 @@ class CustomDitModelImporterTest {
             JSONObject()
                 .put("sourceName", "custom_component_$index.bin")
                 .put("destination", required.fileName)
-                .put("minSizeBytes", required.minValidSizeBytes)
+                .put("minSizeBytes", 1L)
         }
     ): String {
         val array = JSONArray()
@@ -74,20 +74,26 @@ class CustomDitModelImporterTest {
     }
 
     @Test
-    fun manifestRejectsTooSmallDeclaredWeightAndInvalidSha256() {
-        val tooSmall = template.requiredWeightFiles.mapIndexed { index, required ->
+    fun manifestAllowsSmallerCustomVariantAndStillRejectsInvalidThresholdOrSha256() {
+        val smallerVariant = template.requiredWeightFiles.mapIndexed { index, required ->
             JSONObject()
-                .put("sourceName", "component_$index.bin")
+                .put("sourceName", "quantized_component_$index.bin")
                 .put("destination", required.fileName)
-                .put("minSizeBytes", (required.minValidSizeBytes - 1L).coerceAtLeast(0L))
+                .put("minSizeBytes", 1L)
         }
-        assertTrue(CustomDitModelImporter.analyze(manifest(tooSmall)).isFailure)
+        val plan = CustomDitModelImporter.analyze(manifest(smallerVariant)).getOrThrow()
+        assertTrue(plan.spec.requiredWeightFiles.all { it.minValidSizeBytes == 1L })
+
+        val invalidThreshold = smallerVariant.mapIndexed { index, file ->
+            if (index == 0) JSONObject(file.toString()).put("minSizeBytes", 0L) else file
+        }
+        assertTrue(CustomDitModelImporter.analyze(manifest(invalidThreshold)).isFailure)
 
         val badHash = template.requiredWeightFiles.mapIndexed { index, required ->
             JSONObject()
                 .put("sourceName", "component_$index.bin")
                 .put("destination", required.fileName)
-                .put("minSizeBytes", required.minValidSizeBytes)
+                .put("minSizeBytes", 1L)
                 .put("sha256", "not-a-sha")
         }
         assertTrue(CustomDitModelImporter.analyze(manifest(badHash)).isFailure)
