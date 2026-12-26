@@ -91,6 +91,7 @@ fun MyAiMinimalDrawer(
     onNewChat: () -> Unit,
     onGallery: () -> Unit,
     onExplore: () -> Unit,
+    onUpscale: () -> Unit = onExplore,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onOpenConversation: (ConversationEntity) -> Unit,
@@ -111,7 +112,7 @@ fun MyAiMinimalDrawer(
             when (destination) {
                 MainDestination.GALLERY -> onGallery()
                 MainDestination.MODELS -> onExplore()
-                MainDestination.UPSCALERS -> onExplore()
+                MainDestination.UPSCALERS -> onUpscale()
                 MainDestination.HISTORY -> onHistory()
                 MainDestination.SETTINGS -> onSettings()
                 else -> Unit
