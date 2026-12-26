@@ -27,14 +27,18 @@ constexpr int kOutputTileSize = 768;
 constexpr int kMinOverlap = 12;
 constexpr int kScaleFactor = 4;
 
-// Shared 4x tiled upscale driver. `run_tile` receives one CHW float tile
-// (1,3,192,192) and must fill the (1,3,768,768) output tile.
+// Shared 4x tiled upscale driver. The default shape preserves existing MNN and
+// Local Dream QNN models; Qualcomm DLC models pass their graph's static tile shape.
 inline xt::xarray<uint8_t> upscaleTiled(
     const std::vector<uint8_t> &input_image, int width, int height,
     const std::function<void(const std::vector<float> &in,
-                             std::vector<float> &out)> &run_tile) {
-  auto x_coords = calculate_tile_positions(width, kTileSize, kMinOverlap);
-  auto y_coords = calculate_tile_positions(height, kTileSize, kMinOverlap);
+                             std::vector<float> &out)> &run_tile,
+    int tile_size = kTileSize, int min_overlap = kMinOverlap) {
+  if (tile_size <= 0 || min_overlap < 0 || min_overlap >= tile_size)
+    throw std::invalid_argument("Invalid upscaler tile geometry.");
+  const int output_tile_size = tile_size * kScaleFactor;
+  auto x_coords = calculate_tile_positions(width, tile_size, min_overlap);
+  auto y_coords = calculate_tile_positions(height, tile_size, min_overlap);
   int num_tiles_w = x_coords.size();
   int num_tiles_h = y_coords.size();
 
@@ -53,18 +57,18 @@ inline xt::xarray<uint8_t> upscaleTiled(
 
   // Upscaler tiles fade on all four edges (image borders are handled by the
   // weight normalization), unlike the VAE blend which keeps borders solid.
-  int output_overlap = kMinOverlap * kScaleFactor;
+  int output_overlap = min_overlap * kScaleFactor;
   int fade_size = output_overlap / 2;
   xt::xarray<float> tile_weight =
-      xt::ones<float>({kOutputTileSize, kOutputTileSize});
+      xt::ones<float>({output_tile_size, output_tile_size});
 
   if (fade_size > 0) {
     for (int i = 0; i < fade_size; ++i) {
       float alpha = static_cast<float>(i + 1) / fade_size;
       xt::view(tile_weight, i, xt::all()) *= alpha;
-      xt::view(tile_weight, kOutputTileSize - 1 - i, xt::all()) *= alpha;
+      xt::view(tile_weight, output_tile_size - 1 - i, xt::all()) *= alpha;
       xt::view(tile_weight, xt::all(), i) *= alpha;
-      xt::view(tile_weight, xt::all(), kOutputTileSize - 1 - i) *= alpha;
+      xt::view(tile_weight, xt::all(), output_tile_size - 1 - i) *= alpha;
     }
   }
 
@@ -72,17 +76,17 @@ inline xt::xarray<uint8_t> upscaleTiled(
   for (int y : y_coords) {
     for (int x : x_coords) {
       xt::xarray<float> input_tile =
-          xt::view(input_chw, 0, xt::all(), xt::range(y, y + kTileSize),
-                   xt::range(x, x + kTileSize));
+          xt::view(input_chw, 0, xt::all(), xt::range(y, y + tile_size),
+                   xt::range(x, x + tile_size));
 
       std::vector<float> tile_input_vec(input_tile.begin(), input_tile.end());
-      std::vector<float> tile_output_vec((size_t)1 * 3 * kOutputTileSize *
-                                         kOutputTileSize);
+      std::vector<float> tile_output_vec(
+          (size_t)1 * 3 * output_tile_size * output_tile_size);
 
       run_tile(tile_input_vec, tile_output_vec);
 
-      std::vector<int> tile_output_shape = {1, 3, kOutputTileSize,
-                                            kOutputTileSize};
+      std::vector<int> tile_output_shape = {
+          1, 3, output_tile_size, output_tile_size};
       xt::xarray<float> output_tile =
           xt::adapt(tile_output_vec, tile_output_shape);
 
@@ -91,15 +95,15 @@ inline xt::xarray<uint8_t> upscaleTiled(
 
       for (int c = 0; c < 3; ++c) {
         auto acc_slice = xt::view(accumulated_output, 0, c,
-                                  xt::range(out_y, out_y + kOutputTileSize),
-                                  xt::range(out_x, out_x + kOutputTileSize));
+                                  xt::range(out_y, out_y + output_tile_size),
+                                  xt::range(out_x, out_x + output_tile_size));
         auto tile_slice = xt::view(output_tile, 0, c, xt::all(), xt::all());
         acc_slice += tile_slice * tile_weight;
       }
 
       auto weight_slice =
-          xt::view(weight_map, xt::range(out_y, out_y + kOutputTileSize),
-                   xt::range(out_x, out_x + kOutputTileSize));
+          xt::view(weight_map, xt::range(out_y, out_y + output_tile_size),
+                   xt::range(out_x, out_x + output_tile_size));
       weight_slice += tile_weight;
 
       tile_count++;
@@ -129,8 +133,19 @@ inline xt::xarray<uint8_t> upscaleWithQnn(
     throw std::runtime_error("Upscaler model not provided");
   }
 
-  QNN_INFO("Upscaling %dx%d to %dx%d using %s (variable overlap)", width,
-           height, width * kScaleFactor, height * kScaleFactor, "QNN");
+  QnnModel::UpscalerTensorShape shape;
+  if (!upscaler_model->getUpscalerTensorShape(shape) ||
+      shape.inputWidth != shape.inputHeight ||
+      shape.outputWidth != shape.outputHeight) {
+    throw std::runtime_error(
+        "QNN upscaler graph must expose square RGB input/output tiles.");
+  }
+  const int overlap = shape.inputWidth == kTileSize
+                          ? kMinOverlap
+                          : std::max(8, shape.inputWidth / 16);
+  QNN_INFO("Upscaling %dx%d to %dx%d using QNN, tile=%dx%d, overlap=%d",
+           width, height, width * kScaleFactor, height * kScaleFactor,
+           shape.inputWidth, shape.inputHeight, overlap);
 
   return upscaleTiled(
       input_image, width, height,
@@ -140,7 +155,8 @@ inline xt::xarray<uint8_t> upscaleWithQnn(
                 const_cast<float *>(in.data()), out.data())) {
           throw std::runtime_error("Upscaler execution failed for tile");
         }
-      });
+      },
+      shape.inputWidth, overlap);
 }
 
 inline xt::xarray<uint8_t> upscaleWithMnn(
