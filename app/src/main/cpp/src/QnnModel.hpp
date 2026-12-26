@@ -9,6 +9,9 @@
 #include <Config.hpp>
 #include <QnnSampleApp.hpp>
 #include <QnnTypeMacros.hpp>
+#include <QnnInterface.h>
+#include <System/QnnSystemContext.h>
+#include <System/QnnSystemDlc.h>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -26,6 +29,24 @@ class QnnModel : public QnnSampleApp {
   Qnn_Tensor_t *outputs = nullptr;
   void *m_modelHandle = nullptr;
   bool anima_io_logged_ = false;
+  const QnnInterface_t *m_qnnInterfaceProvider = nullptr;
+  void *m_qnnProviderLibraryHandle = nullptr;
+
+  struct UpscalerTensorShape {
+    int inputWidth = 0;
+    int inputHeight = 0;
+    int outputWidth = 0;
+    int outputHeight = 0;
+    bool inputNhwc = false;
+    bool outputNhwc = false;
+  };
+
+  void setQnnInterfaceProvider(const QnnInterface_t *provider,
+                               void *libraryHandle) {
+    m_qnnInterfaceProvider = provider;
+    m_qnnProviderLibraryHandle = libraryHandle;
+  }
+
   QnnModel(QnnFunctionPointers qnnFunctionPointers, std::string inputListPaths,
            std::string opPackagePaths, void *backendHandle,
            std::string outputPath = s_defaultOutputPath, bool debug = false,
@@ -116,6 +137,11 @@ class QnnModel : public QnnSampleApp {
       dlclose(m_modelHandle);
       m_modelHandle = nullptr;
     }
+    if (m_qnnProviderLibraryHandle != nullptr) {
+      dlclose(m_qnnProviderLibraryHandle);
+      m_qnnProviderLibraryHandle = nullptr;
+    }
+    m_qnnInterfaceProvider = nullptr;
   }
 
   StatusCode enablePerformaceMode() {
@@ -813,81 +839,231 @@ class QnnModel : public QnnSampleApp {
     return StatusCode::SUCCESS;
   }
 
+  bool getUpscalerTensorShape(UpscalerTensorShape &shape) const {
+    if (m_graphsInfo == nullptr || m_graphsCount == 0) return false;
+    const auto &graphInfo = (*m_graphsInfo)[0];
+    if (graphInfo.numInputTensors != 1 || graphInfo.numOutputTensors != 1)
+      return false;
+
+    const auto readImageShape = [](const Qnn_Tensor_t &tensor, int &width,
+                                   int &height, bool &nhwc) -> bool {
+      const uint32_t rank = QNN_TENSOR_GET_RANK(tensor);
+      const uint32_t *dims = QNN_TENSOR_GET_DIMENSIONS(tensor);
+      if (rank != 4 || dims == nullptr || dims[0] != 1) return false;
+      if (dims[1] == 3 && dims[2] > 0 && dims[3] > 0) {
+        height = static_cast<int>(dims[2]);
+        width = static_cast<int>(dims[3]);
+        nhwc = false;
+        return true;
+      }
+      if (dims[3] == 3 && dims[1] > 0 && dims[2] > 0) {
+        height = static_cast<int>(dims[1]);
+        width = static_cast<int>(dims[2]);
+        nhwc = true;
+        return true;
+      }
+      return false;
+    };
+
+    return readImageShape(graphInfo.inputTensors[0], shape.inputWidth,
+                          shape.inputHeight, shape.inputNhwc) &&
+           readImageShape(graphInfo.outputTensors[0], shape.outputWidth,
+                          shape.outputHeight, shape.outputNhwc) &&
+           shape.outputWidth == shape.inputWidth * 4 &&
+           shape.outputHeight == shape.inputHeight * 4;
+  }
+
   StatusCode executeUpscalerGraphs(float *input_image, float *output_image) {
-    auto returnStatus = StatusCode::SUCCESS;
+    if (input_image == nullptr || output_image == nullptr ||
+        m_graphsInfo == nullptr || m_graphsCount == 0)
+      return StatusCode::FAILURE;
 
-    size_t graphIdx = 0;
-    QNN_DEBUG("Starting upscaler execution for graphIdx: %d", graphIdx);
+    UpscalerTensorShape shape;
+    if (!getUpscalerTensorShape(shape)) {
+      QNN_ERROR("Upscaler graph must expose one RGB 4D input/output tensor with 4x output.");
+      return StatusCode::FAILURE;
+    }
 
-    // set input/output tensor
+    const size_t inputPixels =
+        static_cast<size_t>(shape.inputWidth) * shape.inputHeight;
+    const size_t outputPixels =
+        static_cast<size_t>(shape.outputWidth) * shape.outputHeight;
+    std::vector<float> inputNhwc;
+    const float *modelInput = input_image;
+    if (shape.inputNhwc) {
+      inputNhwc.resize(inputPixels * 3);
+      for (size_t p = 0; p < inputPixels; ++p) {
+        inputNhwc[p * 3] = input_image[p];
+        inputNhwc[p * 3 + 1] = input_image[inputPixels + p];
+        inputNhwc[p * 3 + 2] = input_image[inputPixels * 2 + p];
+      }
+      modelInput = inputNhwc.data();
+    }
+
+    const size_t outputElements = outputPixels * 3;
+    std::vector<float> modelOutput(outputElements);
+
+    const size_t graphIdx = 0;
     if (inputs == nullptr || outputs == nullptr) {
       if (qnn::tools::iotensor::StatusCode::SUCCESS !=
           m_ioTensor.setupInputAndOutputTensors(&inputs, &outputs,
                                                 (*m_graphsInfo)[graphIdx])) {
-        QNN_ERROR(
-            "Error in setting up Input and output Tensors for graphIdx: %d",
-            graphIdx);
-        returnStatus = StatusCode::FAILURE;
-        return returnStatus;
+        QNN_ERROR("Failed to set up upscaler input/output tensors.");
+        return StatusCode::FAILURE;
       }
     }
-    auto graphInfo = (*m_graphsInfo)[graphIdx];
+    const auto &graphInfo = (*m_graphsInfo)[graphIdx];
+    if (graphInfo.numInputTensors != 1 || graphInfo.numOutputTensors != 1)
+      return StatusCode::FAILURE;
 
-    if (graphInfo.numInputTensors != 1) {
-      QNN_ERROR("Expecting 1 input tensors, got %d", graphInfo.numInputTensors);
-      returnStatus = StatusCode::FAILURE;
-      return returnStatus;
+    if (m_ioTensor.copyFromFloatToNative(
+            const_cast<float *>(modelInput), &inputs[0]) !=
+        qnn::tools::iotensor::StatusCode::SUCCESS) {
+      QNN_ERROR("Failed to convert upscaler input to native tensor format.");
+      return StatusCode::FAILURE;
     }
 
-    // input_image (quantized to uint8, 1x3x192x192)
-    {
-      // uint8_t *input_uint8 =
-      //     static_cast<uint8_t *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data);
-      // int elementCount = 1 * 3 * 192 * 192;
-      // qnn::tools::datautil::floatToTfN(
-      //     input_uint8, input_image,
-      //     inputs[0].v1.quantizeParams.scaleOffsetEncoding.offset,
-      //     inputs[0].v1.quantizeParams.scaleOffsetEncoding.scale,
-      //     elementCount);
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
-             input_image, 1 * 3 * 192 * 192 * sizeof(float));
-    }
-
-    // execute graph
-    QNN_DEBUG("Executing upscaler graph: %d", graphIdx);
-    auto start_time = std::chrono::high_resolution_clock::now();
-
-    auto executeStatus = m_qnnFunctionPointers.qnnInterface.graphExecute(
+    const auto startTime = std::chrono::high_resolution_clock::now();
+    const auto executeStatus = m_qnnFunctionPointers.qnnInterface.graphExecute(
         graphInfo.graph, inputs, graphInfo.numInputTensors, outputs,
         graphInfo.numOutputTensors, m_profileBackendHandle, nullptr);
-
-    auto end_time = std::chrono::high_resolution_clock::now();
-    int duration = std::chrono::duration_cast<std::chrono::milliseconds>(
-                       end_time - start_time)
-                       .count();
-    QNN_INFO("upscaler graph execution time: %d ms", duration);
+    const auto endTime = std::chrono::high_resolution_clock::now();
 
     if (QNN_GRAPH_NO_ERROR != executeStatus) {
-      returnStatus = StatusCode::FAILURE;
-      QNN_ERROR("upscaler graph execution failed!");
+      QNN_ERROR("Upscaler graph execution failed: %d", executeStatus);
+      return StatusCode::FAILURE;
     }
 
-    // get output
-    // if (StatusCode::SUCCESS == returnStatus) {
-    //   float *tmp = nullptr;
-    //   int elementCount = 1 * 3 * 768 * 768;
-    //   if (qnn::tools::iotensor::StatusCode::SUCCESS !=
-    //       m_ioTensor.convertToFloat(&tmp, &outputs[0])) {
-    //     returnStatus = StatusCode::FAILURE;
-    //     return returnStatus;
-    //   }
-    //   memcpy(output_image, tmp, elementCount * sizeof(float));
-    //   free(tmp);
-    // }
-    memcpy(output_image,
-           static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
-           1 * 3 * 768 * 768 * sizeof(float));
-    return returnStatus;
+    if (m_ioTensor.convertToFloatInto(modelOutput.data(), &outputs[0]) !=
+        qnn::tools::iotensor::StatusCode::SUCCESS) {
+      QNN_ERROR("Failed to convert upscaler output to float.");
+      return StatusCode::FAILURE;
+    }
+
+    if (shape.outputNhwc) {
+      for (size_t p = 0; p < outputPixels; ++p) {
+        output_image[p] = modelOutput[p * 3];
+        output_image[outputPixels + p] = modelOutput[p * 3 + 1];
+        output_image[outputPixels * 2 + p] = modelOutput[p * 3 + 2];
+      }
+    } else {
+      std::memcpy(output_image, modelOutput.data(),
+                  outputElements * sizeof(float));
+    }
+
+    const int duration = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime)
+            .count());
+    QNN_INFO("Upscaler graph execution time: %d ms (%dx%d -> %dx%d)",
+             duration, shape.inputWidth, shape.inputHeight,
+             shape.outputWidth, shape.outputHeight);
+    return StatusCode::SUCCESS;
+  }
+
+  StatusCode createFromDlc(const std::string &dlcPath) {
+    auto &system = m_qnnFunctionPointers.qnnSystemInterface;
+    if (dlcPath.empty() || m_qnnInterfaceProvider == nullptr ||
+        system.systemDlcCreateFromFile == nullptr ||
+        system.systemDlcComposeGraphs == nullptr ||
+        system.systemDlcFree == nullptr) {
+      QNN_ERROR("QNN DLC loader is not configured or DLC API is unavailable.");
+      return StatusCode::FAILURE;
+    }
+
+    QnnSystemDlc_Handle_t dlcHandle = nullptr;
+    Qnn_ErrorHandle_t status =
+        system.systemDlcCreateFromFile(nullptr, dlcPath.c_str(), &dlcHandle);
+    if (status != QNN_SUCCESS || dlcHandle == nullptr) {
+      QNN_ERROR("systemDlcCreateFromFile failed for %s: %d",
+                dlcPath.c_str(), status);
+      return StatusCode::FAILURE;
+    }
+
+    status = m_qnnFunctionPointers.qnnInterface.contextCreate(
+        m_backendHandle, m_deviceHandle,
+        (const QnnContext_Config_t **)m_contextConfig, &m_context);
+    if (status != QNN_SUCCESS || m_context == nullptr) {
+      QNN_ERROR("QNN contextCreate failed for DLC: %d", status);
+      system.systemDlcFree(dlcHandle);
+      return StatusCode::FAILURE;
+    }
+    m_isContextCreated = true;
+
+    QnnSystemContext_GraphInfo_t *systemGraphs = nullptr;
+    uint32_t systemGraphCount = 0;
+    status = system.systemDlcComposeGraphs(
+        dlcHandle, nullptr, 0, m_backendHandle, m_context,
+        *m_qnnInterfaceProvider, QNN_SYSTEM_CONTEXT_GRAPH_INFO_VERSION_1,
+        &systemGraphs, &systemGraphCount);
+
+    if (status != QNN_SUCCESS || systemGraphs == nullptr ||
+        systemGraphCount == 0) {
+      QNN_ERROR("systemDlcComposeGraphs failed for %s: rc=%d graphs=%u",
+                dlcPath.c_str(), status, systemGraphCount);
+      if (systemGraphs != nullptr) {
+        for (uint32_t i = 0; i < systemGraphCount; ++i) {
+          if (systemGraphs[i].version == QNN_SYSTEM_CONTEXT_GRAPH_INFO_VERSION_1) {
+            free(const_cast<char *>(systemGraphs[i].graphInfoV1.graphName));
+            free(systemGraphs[i].graphInfoV1.graphInputs);
+            free(systemGraphs[i].graphInfoV1.graphOutputs);
+          }
+        }
+        free(systemGraphs);
+      }
+      system.systemDlcFree(dlcHandle);
+      freeContext();
+      return StatusCode::FAILURE;
+    }
+
+    QnnSystemContext_BinaryInfo_t graphMetadata{};
+    graphMetadata.version = QNN_SYSTEM_CONTEXT_BINARY_INFO_VERSION_1;
+    graphMetadata.contextBinaryInfoV1.numGraphs = systemGraphCount;
+    graphMetadata.contextBinaryInfoV1.graphs = systemGraphs;
+    const bool copied =
+        copyMetadataToGraphsInfo(&graphMetadata, m_graphsInfo, m_graphsCount);
+
+    for (uint32_t i = 0; i < systemGraphCount; ++i) {
+      if (systemGraphs[i].version == QNN_SYSTEM_CONTEXT_GRAPH_INFO_VERSION_1) {
+        free(const_cast<char *>(systemGraphs[i].graphInfoV1.graphName));
+        free(systemGraphs[i].graphInfoV1.graphInputs);
+        free(systemGraphs[i].graphInfoV1.graphOutputs);
+      }
+    }
+    free(systemGraphs);
+    system.systemDlcFree(dlcHandle);
+
+    if (!copied || m_graphsInfo == nullptr || m_graphsCount == 0) {
+      QNN_ERROR("Could not copy graph metadata from QNN DLC: %s",
+                dlcPath.c_str());
+      if (m_graphsInfo != nullptr)
+        qnn_wrapper_api::freeGraphsInfo(&m_graphsInfo, m_graphsCount);
+      freeContext();
+      return StatusCode::FAILURE;
+    }
+
+    for (size_t graphIdx = 0; graphIdx < m_graphsCount; ++graphIdx) {
+      auto &graphInfo = (*m_graphsInfo)[graphIdx];
+      if (m_qnnFunctionPointers.qnnInterface.graphRetrieve == nullptr ||
+          QNN_SUCCESS != m_qnnFunctionPointers.qnnInterface.graphRetrieve(
+                             m_context, graphInfo.graphName,
+                             &graphInfo.graph)) {
+        QNN_ERROR("Unable to retrieve DLC graph: %s",
+                  graphInfo.graphName ? graphInfo.graphName : "(unnamed)");
+        freeContext();
+        return StatusCode::FAILURE;
+      }
+      if (m_qnnFunctionPointers.qnnInterface.graphFinalize == nullptr ||
+          QNN_SUCCESS != m_qnnFunctionPointers.qnnInterface.graphFinalize(
+                             graphInfo.graph, m_profileBackendHandle, nullptr)) {
+        QNN_ERROR("Unable to finalize DLC graph: %s", graphInfo.graphName);
+        freeContext();
+        return StatusCode::FAILURE;
+      }
+    }
+
+    QNN_INFO("QNN DLC loaded and graph prepared on-device: %s (%u graphs)",
+             dlcPath.c_str(), m_graphsCount);
+    return StatusCode::SUCCESS;
   }
 
   StatusCode createFromBuffer(const uint8_t *buffer, uint64_t bufferSize) {
