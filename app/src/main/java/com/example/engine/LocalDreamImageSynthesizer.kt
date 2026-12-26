@@ -2145,29 +2145,12 @@ class LocalDreamImageSynthesizer(
         override fun close() = delegate.flush()
     }
 
-    /** Encode an existing PNG/JPEG without a decode/re-encode round trip. */
-    private fun fileToBase64(file: File): String {
-        require(file.isFile && file.length() > 0L) {
-            "Không tìm thấy tệp ảnh tham chiếu: ${file.name}"
-        }
-        val encoded = ByteArrayOutputStream()
-        file.inputStream().use { input ->
-            android.util.Base64OutputStream(encoded, Base64.NO_WRAP).use { output ->
-                input.copyTo(output, 64 * 1024)
-            }
-        }
-        return encoded.toString("US-ASCII")
-    }
-
     /** The Local Dream API requires base64-encoded PNG/JPEG, not raw RGB bytes. */
     private fun bitmapToPngBytes(bitmap: Bitmap): ByteArray =
         ByteArrayOutputStream().use { output ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "PNG encoding failed" }
             output.toByteArray()
         }
-
-    private fun bitmapToPngBase64(bitmap: Bitmap): String =
-        Base64.encodeToString(bitmapToPngBytes(bitmap), Base64.NO_WRAP)
 
     private fun createMaskBitmap(width: Int, height: Int, normRect: RectF): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
