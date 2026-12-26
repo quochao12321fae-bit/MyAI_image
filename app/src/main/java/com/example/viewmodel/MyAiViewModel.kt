@@ -2324,8 +2324,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun releaseMemoryResources() {
-        if (_isUpscaling.value || _loadingModelId.value != null || _isGenerating.value || activeGenerationJob?.isActive == true) {
-            _statusBannerMessage.value = "Hãy đợi tác vụ nạp/tạo ảnh/upscale kết thúc trước khi giải phóng bộ nhớ."
+        if (_isUpscaling.value || _isUpscalerPreparing.value || _loadingModelId.value != null ||
+            _isGenerating.value || activeGenerationJob?.isActive == true
+        ) {
+            _statusBannerMessage.value = "Hãy đợi tác vụ nạp/tạo ảnh/khởi tạo hoặc upscale kết thúc trước khi giải phóng bộ nhớ."
             return
         }
         viewModelScope.launch {
@@ -2334,11 +2336,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 _statusBannerMessage.value = "Không giải phóng được backend: ${stopped.exceptionOrNull()?.message}"
                 return@launch
             }
+            // The dedicated QNN upscaler is intentionally warm between upscales;
+            // explicit memory release must also stop that private process/context.
+            engineOrchestrator.synthesizer.releaseDedicatedUpscalerRuntime()
             _loadedSession.value = null
             System.gc()
             _hardwareProfile.value = hardwareDetector.inspectDevice()
             refreshDiagnosticLogs()
-            _statusBannerMessage.value = "Đã giải phóng bộ nhớ."
+            _statusBannerMessage.value = "Đã giải phóng bộ nhớ, bao gồm context model Upscale."
         }
     }
 
