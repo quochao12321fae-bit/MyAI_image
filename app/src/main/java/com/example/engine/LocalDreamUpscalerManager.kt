@@ -39,10 +39,12 @@ class LocalDreamUpscalerManager(context: Context) {
         val sizeLabel: String,
         val chipsetLabel: String,
         val isCompatible: Boolean,
-        val compatibilityMessage: String? = null
+        val compatibilityMessage: String? = null,
+        val downloadUrl: String? = null,
+        val runtime: String = "QNN"
     ) {
         val url: String
-            get() = "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
+            get() = downloadUrl ?: "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
     }
 
     private data class Variant(
@@ -102,7 +104,23 @@ class LocalDreamUpscalerManager(context: Context) {
             "8gen4" -> "Snapdragon 8 Gen 4"
             else -> if (compatible) "QNN generic · min" else "Thiết bị chưa hỗ trợ QNN"
         }
-        return definitions.map { definition ->
+        val nomosCompatible = hardware.isArm64Supported
+        val nomos = ModelSpec(
+            id = NOMOS_DAT_ID,
+            displayName = "4xNomos8kDAT",
+            shortDescription = "Tái tạo ảnh chụp chân thực, giảm nhiễu nén JPEG và phục hồi chi tiết; kiến trúc DAT.",
+            bestFor = "Ảnh chụp • chân dung • phong cảnh • phục hồi JPEG",
+            folderName = "4xNomos8kDAT",
+            fileName = "4xNomos8kDAT.onnx",
+            sha256 = NOMOS_DAT_SHA256,
+            sizeLabel = "85.8 MB",
+            chipsetLabel = if (nomosCompatible) "ONNX Runtime · CPU ARM64" else "Thiết bị chưa hỗ trợ ARM64",
+            isCompatible = nomosCompatible,
+            compatibilityMessage = if (nomosCompatible) null else "4xNomos8kDAT yêu cầu Android ARM64.",
+            downloadUrl = NOMOS_DAT_URL,
+            runtime = "ONNX"
+        )
+        return listOf(nomos) + definitions.map { definition ->
             val variant = definition.variants.getValue(chipset)
             ModelSpec(
                 id = definition.id,
@@ -274,6 +292,9 @@ class LocalDreamUpscalerManager(context: Context) {
     companion object {
         const val ULTRASHARP_ID = "ultrasharp_v2_lite"
         const val ANIME_ID = "realesrgan_anime_6b"
+        const val NOMOS_DAT_ID = "4x_nomos8kdat"
+        const val NOMOS_DAT_SHA256 = "e5c10de92a14544764ca4e4dc0269f7de3cd2e4975b1d149ad687fd195eb9de1"
+        const val NOMOS_DAT_URL = "https://drive.google.com/uc?export=download&id=1PyugI5imMP__vLrYYJKvUC_OUO6RcFYG"
         private const val KEY_SELECTED_MODEL = "selected_upscaler_model_id"
     }
 }
