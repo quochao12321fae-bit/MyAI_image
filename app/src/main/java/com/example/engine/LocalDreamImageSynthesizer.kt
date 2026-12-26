@@ -1139,7 +1139,8 @@ class LocalDreamImageSynthesizer(
             require(outputFile.isFile && outputFile.length() > 1024L) { "Nomos không tạo được ảnh đầu ra." }
             val elapsed = SystemClock.elapsedRealtime() - startedAt
             EngineDiagnosticLogger.info("LocalDreamUpscaler",
-                "4xNomos8kDAT ONNX CPU: ${targetW}x${targetH} -> ${targetW * 4}x${targetH * 4}; ${elapsed}ms.")
+                "4xNomos8kDAT ONNX CPU: original=${sourceW}x${sourceH}; model_input=${targetW}x${targetH}; " +
+                    "output=${targetW * 4}x${targetH * 4}; scale=4x; elapsed=${elapsed}ms.")
             return LocalDreamUpscaleResult(outputFile, targetW * 4, targetH * 4, elapsed, "4xNomos8kDAT · ONNX Runtime CPU")
         } catch (error: Exception) {
             outputFile.delete()
