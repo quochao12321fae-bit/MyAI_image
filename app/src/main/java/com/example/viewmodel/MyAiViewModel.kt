@@ -2379,7 +2379,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val activeSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
         // Do not create a second HTP context beside a non-QNN diffusion backend.
         // The actual Upscale action will unload that backend first, then initialize.
-        if (activeSession != null && activeSession.activeBackend != ComputeBackend.QNN_HTP_NPU) return
+        if (activeSession != null && activeSession.activeBackend != ComputeBackend.QNN_HTP_NPU) {
+            _upscaleStatusMessage.value = "Backend ${activeSession.activeBackend} đang giữ HTP; model upscale sẽ được nạp sau khi bắt đầu và giải phóng backend hiện tại."
+            return
+        }
 
         _isUpscalerPreparing.value = true
         upscalerPreparationJob = viewModelScope.launch(Dispatchers.IO) {
@@ -2463,7 +2466,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _loadedSession.value = null
                 }
 
-                _upscaleStatusMessage.value = "Đang upscale ảnh bằng ${modelSpec.displayName} 4× trên thiết bị…"
+                // Ensure the native server and selected QNN graph are ready before
+                // decoding/tiling the source image. A picker-triggered preparation
+                // makes this a fast cache hit; otherwise this is the one cold init.
+                _upscaleStatusMessage.value = "Đang nạp context ${modelSpec.displayName} trên QNN…"
+                engineOrchestrator.synthesizer.prepareUpscalerModel(modelFile)
+                _upscaleStatusMessage.value = "Model ${modelSpec.displayName} đã sẵn sàng. Bắt đầu xử lý ảnh 4×…"
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
                     modelFile = modelFile,
