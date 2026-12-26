@@ -534,16 +534,32 @@ fun UpscaleModelManagerScreen(
                     Text("Phù hợp: ${spec.bestFor}", style = MaterialTheme.typography.bodySmall)
                     Text("Biến thể thiết bị: ${spec.chipsetLabel}", style = MaterialTheme.typography.bodySmall)
                     Text("Tệp: ${spec.fileName} · ${spec.sizeLabel}", style = MaterialTheme.typography.bodySmall)
-                    Text(if (spec.runtime == "ONNX") "Nguồn: OpenModelDB · mirror ONNX đã xác minh trên Hugging Face" else "Nguồn: Hugging Face · xororz/upscaler", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        if (spec.isCompatible) "Tệp tải về được kiểm tra SHA-256 trước khi đưa vào sử dụng."
-                        else spec.compatibilityMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (spec.isCompatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                    )
-                    if (spec.runtime == "ONNX") {
-                        Text("Kiến trúc: DAT · scale 4× · RGB · ONNX Runtime CPU", style = MaterialTheme.typography.bodySmall)
-                        Text("Giấy phép: CC BY 4.0 · Tác giả model: Helaman / Philip Hofmann (ghi công khi phân phối).", style = MaterialTheme.typography.bodySmall)
+                    if (spec.downloadArchive) {
+                        Text("Nguồn: Qualcomm AI Hub Models · Real-ESRGAN x4plus · release v0.70.0", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (spec.id == LocalDreamUpscalerManager.REAL_ESRGAN_X4PLUS_W8A8_ID) {
+                                "Gói: ONNX W8A8 · 16.7 MB weights · ưu tiên HTP trên Snapdragon."
+                            } else {
+                                "Gói: ONNX FLOAT32 · 63.9 MB weights · bản tham chiếu chất lượng."
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Tensor: RGB NCHW FLOAT32 [1,3,128,128] → [1,3,512,512] · scale 4× · giá trị input [0,1].", style = MaterialTheme.typography.bodySmall)
+                        Text("Runtime: ONNX Runtime 1.30.0 · QNN HTP ưu tiên trên Snapdragon, CPU fallback khi QNN không khả dụng hoặc graph không được hỗ trợ.", style = MaterialTheme.typography.bodySmall)
+                        Text("Kiểm tra: CRC của ZIP entries, fingerprint SHA-256 nội bộ và xác minh metadata tensor khi chạy. Qualcomm không công bố SHA-256 upstream trong release manifest.", style = MaterialTheme.typography.bodySmall)
+                        Text("Giấy phép: BSD-3-Clause.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(if (spec.runtime == "ONNX") "Nguồn: OpenModelDB · mirror ONNX trên Hugging Face" else "Nguồn: Hugging Face · xororz/upscaler", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (spec.isCompatible) "Tệp tải về được kiểm tra SHA-256 trước khi đưa vào sử dụng."
+                            else spec.compatibilityMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (spec.isCompatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                        )
+                        if (spec.runtime == "ONNX") {
+                            Text("Kiến trúc: DAT · scale 4× · RGB · ONNX Runtime với QNN HTP ưu tiên / CPU fallback.", style = MaterialTheme.typography.bodySmall)
+                            Text("Giấy phép: CC BY 4.0 · Tác giả model: Helaman / Philip Hofmann (ghi công khi phân phối).", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     Text("Model chạy cục bộ; ảnh không được tải lên máy chủ model.", style = MaterialTheme.typography.bodySmall)
                 }
