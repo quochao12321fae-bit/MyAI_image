@@ -682,8 +682,12 @@ fun FullScreenImageDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = { if (!isUpscaling) onDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isUpscaling,
+            dismissOnClickOutside = !isUpscaling
+        )
     ) {
         Surface(
             color = MaterialTheme.colorScheme.background,
@@ -698,8 +702,8 @@ fun FullScreenImageDialog(
                         .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = MaterialTheme.colorScheme.onSurface)
+                    IconButton(onClick = onDismiss, enabled = !isUpscaling) {
+                        Icon(Icons.Outlined.Close, contentDescription = if (isUpscaling) "Đang upscale" else "Đóng", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Text(
                         text = if (showOriginalReference) "Ảnh gốc" else "Xem ảnh",
@@ -832,7 +836,7 @@ fun FullScreenImageDialog(
                         Spacer(Modifier.width(4.dp))
                         Text("Chia sẻ", color = MaterialTheme.colorScheme.onSurface)
                     }
-                    TextButton(onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) }) {
+                    TextButton(onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) }, enabled = !isUpscaling) {
                         Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Biến thể", color = MaterialTheme.colorScheme.onSurface)
@@ -843,7 +847,7 @@ fun FullScreenImageDialog(
                             Spacer(Modifier.width(4.dp))
                             Text("Hội thoại", color = MaterialTheme.colorScheme.onSurface)
                         }
-                        IconButton(onClick = onDelete) {
+                        IconButton(onClick = onDelete, enabled = !isUpscaling) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Xóa ảnh", tint = MaterialTheme.colorScheme.error)
                         }
                     }
