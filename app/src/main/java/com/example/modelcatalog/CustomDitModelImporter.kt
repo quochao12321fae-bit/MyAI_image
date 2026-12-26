@@ -136,6 +136,52 @@ object CustomDitModelImporter {
         )
     }
 
+    /**
+     * Conservative filename-based detection for complete, known MyAI DiT packages.
+     * Ambiguous or incomplete packages are rejected rather than assigned a guessed pipeline.
+     */
+    fun analyzeSelectedFiles(fileNames: List<String>): Result<CustomDitImportPlan> = runCatching {
+        val selected = fileNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        require(selected.isNotEmpty()) { "Chưa chọn tệp model." }
+        require(selected.size == fileNames.size) { "Danh sách tệp có tên trống hoặc trùng lặp." }
+
+        data class Candidate(val spec: AiModelSpec, val mapping: Map<String, String>)
+        val candidates = ModelCatalogRegistry.allModels
+            .filter { it.runtimeFamily == ModelRuntimeFamily.DIT_NPU &&
+                it.localDreamBackendType in SUPPORTED_DIT_BACKENDS && it.requiredWeightFiles.isNotEmpty() }
+            .mapNotNull { spec ->
+                val mapping = linkedMapOf<String, String>()
+                for (required in spec.requiredWeightFiles) {
+                    val remoteName = required.remoteDownloadUrl?.substringBefore('?')
+                        ?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    val matches = selected.filter { source ->
+                        source.equals(required.fileName, ignoreCase = true) ||
+                            (!remoteName.isNullOrBlank() && source.equals(remoteName, ignoreCase = true))
+                    }
+                    if (matches.size != 1) return@mapNotNull null
+                    mapping[matches.single()] = required.fileName
+                }
+                if (mapping.size == selected.size) Candidate(spec, mapping) else null
+            }
+        require(candidates.isNotEmpty()) {
+            "Chưa nhận diện được gói hoàn chỉnh. Tên file không khớp chính xác với thành phần DiT MyAI hỗ trợ; không tự gán sai pipeline."
+        }
+        require(candidates.size == 1) {
+            "Nhiều pipeline cùng khớp tên file. Cần đối chiếu metadata/tensor để phân biệt; MyAI không tự chọn ngẫu nhiên."
+        }
+        val candidate = candidates.single()
+        val files = JSONArray()
+        candidate.mapping.forEach { (source, destination) ->
+            files.put(JSONObject().put("sourceName", source).put("destination", destination).put("minSizeBytes", 1L))
+        }
+        val manifest = JSONObject()
+            .put("format", FORMAT)
+            .put("displayName", candidate.spec.displayName + " · Custom")
+            .put("templateModelId", candidate.spec.id)
+            .put("files", files)
+            .toString()
+        analyze(manifest).getOrThrow()
+    }
     fun restore(manifestText: String): Result<AiModelSpec> =
         analyze(manifestText).map { it.spec }
 
