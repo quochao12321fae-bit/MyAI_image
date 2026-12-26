@@ -849,15 +849,14 @@ class LocalDreamImageSynthesizer(
                     outputFile.outputStream().buffered().use { output -> input.copyTo(output) }
                 }
                 require(outputFile.isFile && outputFile.length() > 1024L) {
-                    "Upscaler không tạo được ảnh kết quả hợp lệ."
+                    "Upscaler không tạo được ảnh kết quả 4× hợp lệ."
                 }
                 val nativeElapsed = conn.getHeaderField("X-Duration-Ms")?.toLongOrNull()
                     ?: (SystemClock.elapsedRealtime() - startTime)
                 val finalWidth = width * 4
                 val finalHeight = height * 4
-                require(outputFile.isFile && outputFile.length() > 1024L) {
-                    "Upscaler không tạo được ảnh kết quả 4× hợp lệ."
-                }
+                progressPollingJob?.cancelAndJoin()
+                progressPollingJob = null
                 onProgress(100)
                 val elapsed = SystemClock.elapsedRealtime() - startTime
                 EngineDiagnosticLogger.info(
