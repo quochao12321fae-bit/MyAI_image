@@ -86,6 +86,7 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.uiCopy
 import com.example.viewmodel.MainDestination
+import com.example.viewmodel.ModelManagerTab
 import com.example.viewmodel.MyAiViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -226,6 +227,12 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                 },
                 onExplore = {
                     scope.launch { drawerState.close() }
+                    viewModel.setModelManagerTab(ModelManagerTab.ALL_MODELS)
+                    viewModel.navigateTo(MainDestination.MODELS)
+                },
+                onUpscale = {
+                    scope.launch { drawerState.close() }
+                    viewModel.setModelManagerTab(ModelManagerTab.UPSCALERS)
                     viewModel.navigateTo(MainDestination.MODELS)
                 },
                 onHistory = {
@@ -366,7 +373,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                                     onOpenDrawer = { scope.launch { drawerState.open() } }
                                 )
 
-                                MainDestination.MODELS -> ModelManagerScreen(
+                                MainDestination.MODELS, MainDestination.UPSCALERS -> ModelManagerScreen(
                                     viewModel = viewModel,
                                     hardwareProfile = hardwareProfile,
                                     models = filteredModels,
