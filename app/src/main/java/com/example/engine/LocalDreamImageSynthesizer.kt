@@ -483,6 +483,7 @@ class LocalDreamImageSynthesizer(
     // load so the resident context cannot compete with diffusion on the HTP.
     private var dedicatedUpscalerProcess: Process? = null
     private var dedicatedUpscalerRuntimeKey: String? = null
+    private var cachedUpscalerPortForGenerationSession: Int? = null
     private val dedicatedUpscalerPort: Int = 18083
 
     init {
@@ -793,6 +794,7 @@ class LocalDreamImageSynthesizer(
                 }
             }
             val port = if (useOwnedGenerationBackend) backendPort else startDedicatedUpscalerBackend(modelFile)
+            if (useOwnedGenerationBackend) cachedUpscalerPortForGenerationSession = port
             val startTime = SystemClock.elapsedRealtime()
             val outputFile = File(outputImagesDir, "upscaled_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
             var conn: HttpURLConnection? = null
@@ -810,7 +812,7 @@ class LocalDreamImageSynthesizer(
                     // Cache the QNN graph only in the dedicated upscale process.
                     // A generation process borrows HTP for one request and must
                     // release the temporary upscale context before diffusion resumes.
-                    setRequestProperty("X-Upscaler-Cache", (!useOwnedGenerationBackend).toString())
+                    setRequestProperty("X-Upscaler-Cache", "true")
                     setRequestProperty("X-Use-OpenCL", "false")
                     setFixedLengthStreamingMode(rgb.size)
                 }
@@ -1011,16 +1013,16 @@ class LocalDreamImageSynthesizer(
         stopDedicatedUpscalerBackend()
     }
 
-    /** Warm an already-downloaded QNN DLC without starting an image operation. */
-    suspend fun prepareDedicatedUpscalerModel(modelFile: File): Boolean = withContext(Dispatchers.IO) {
+    /** Warm an already-downloaded QNN model without starting an image operation. */
+    suspend fun prepareUpscalerModel(modelFile: File): Boolean = withContext(Dispatchers.IO) {
         require(modelFile.isFile && modelFile.length() > 1024L) {
             "Model upscale chưa được cài đặt hợp lệ."
         }
-        if (!modelFile.extension.equals("dlc", ignoreCase = true)) return@withContext false
+        if (modelFile.extension.equals("mnn", ignoreCase = true)) return@withContext false
         val ownedQnnSession = activeBackendSession?.activeBackend == ComputeBackend.QNN_HTP_NPU &&
             embeddedProcess?.isAlive == true && isPortListening(backendPort)
-        if (ownedQnnSession) return@withContext false
-        val port = startDedicatedUpscalerBackend(modelFile)
+        val port = if (ownedQnnSession) backendPort else startDedicatedUpscalerBackend(modelFile)
+        if (ownedQnnSession) cachedUpscalerPortForGenerationSession = port
         val connection = (URL("http://127.0.0.1:$port/upscale/prepare").openConnection() as HttpURLConnection)
         try {
             connection.requestMethod = "POST"
@@ -1041,6 +1043,36 @@ class LocalDreamImageSynthesizer(
             response.optBoolean("prepared", false)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private suspend fun releaseCachedUpscalerFromGenerationSession(
+        session: ActiveLocalDreamBackendSession
+    ) {
+        val cachedPort = cachedUpscalerPortForGenerationSession ?: return
+        if (cachedPort != session.endpointPort) {
+            cachedUpscalerPortForGenerationSession = null
+            return
+        }
+        val connection = runCatching {
+            (URL("http://127.0.0.1:$cachedPort/upscale/release").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 1_500
+                readTimeout = 2_500
+            }
+        }.getOrNull()
+        try {
+            connection?.outputStream?.use { it.flush() }
+            connection?.responseCode
+        } catch (error: Exception) {
+            EngineDiagnosticLogger.warn(
+                "LocalDreamUpscaler",
+                "Không giải phóng được QNN upscaler cache trước generation: ${error.message}"
+            )
+        } finally {
+            connection?.disconnect()
+            cachedUpscalerPortForGenerationSession = null
         }
     }
 
@@ -1195,6 +1227,7 @@ class LocalDreamImageSynthesizer(
         cancelFlag: AtomicBoolean,
         onProgress: (GenerationProgress) -> Unit
     ): GenerationOutput = withContext(Dispatchers.IO) {
+        releaseCachedUpscalerFromGenerationSession(session)
         val startWallClockMs = SystemClock.elapsedRealtime()
         val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
         val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
