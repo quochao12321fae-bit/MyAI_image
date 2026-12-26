@@ -34,7 +34,8 @@ inline xt::xarray<uint8_t> upscaleTiled(
     const std::vector<uint8_t> &input_image, int width, int height,
     const std::function<void(const std::vector<float> &in,
                              std::vector<float> &out)> &run_tile,
-    int tile_size = kTileSize, int min_overlap = kMinOverlap) {
+    int tile_size = kTileSize, int min_overlap = kMinOverlap,
+    const std::function<void(int, int)> &on_tile_progress = {}) {
   if (tile_size <= 0 || min_overlap < 0 || min_overlap >= tile_size)
     throw std::invalid_argument("Invalid upscaler tile geometry.");
   const int output_tile_size = tile_size * kScaleFactor;
@@ -108,8 +109,10 @@ inline xt::xarray<uint8_t> upscaleTiled(
       weight_slice += tile_weight;
 
       tile_count++;
+      const int total_tiles = num_tiles_w * num_tiles_h;
+      if (on_tile_progress) on_tile_progress(tile_count, total_tiles);
       std::cout << "Processed tile " << tile_count << "/"
-                << (num_tiles_w * num_tiles_h) << std::endl;
+                << total_tiles << std::endl;
     }
   }
 
@@ -129,7 +132,8 @@ inline xt::xarray<uint8_t> upscaleTiled(
 
 inline xt::xarray<uint8_t> upscaleWithQnn(
     const std::vector<uint8_t> &input_image, int width, int height,
-    std::unique_ptr<QnnModel> &upscaler_model) {
+    std::unique_ptr<QnnModel> &upscaler_model,
+    const std::function<void(int, int)> &on_tile_progress = {}) {
   if (!upscaler_model) {
     throw std::runtime_error("Upscaler model not provided");
   }
@@ -157,12 +161,13 @@ inline xt::xarray<uint8_t> upscaleWithQnn(
           throw std::runtime_error("Upscaler execution failed for tile");
         }
       },
-      shape.inputWidth, overlap);
+      shape.inputWidth, overlap, on_tile_progress);
 }
 
 inline xt::xarray<uint8_t> upscaleWithMnn(
     const std::vector<uint8_t> &input_image, int width, int height,
-    const std::string &model_path, bool use_opencl) {
+    const std::string &model_path, bool use_opencl,
+    const std::function<void(int, int)> &on_tile_progress = {}) {
   auto interpreter = std::shared_ptr<MNN::Interpreter>(
       createMnnInterpreterMmap(model_path.c_str()));
   if (!interpreter) {
@@ -218,7 +223,8 @@ inline xt::xarray<uint8_t> upscaleWithMnn(
         memcpy(out.data(), output_host->host<float>(),
                out.size() * sizeof(float));
         delete output_host;
-      });
+      },
+      kTileSize, kMinOverlap, on_tile_progress);
 }
 
 }  // namespace upscaler
