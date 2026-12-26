@@ -266,7 +266,7 @@ fun UpscaleModelManagerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ModelMeta("Dung lượng", spec.sizeLabel, Modifier.weight(1f))
+                        ModelMeta(if (spec.downloadArchive) "Dung lượng weights" else "Dung lượng", spec.sizeLabel, Modifier.weight(1f))
                         ModelMeta("Chipset", spec.chipsetLabel, Modifier.weight(1f))
                     }
 
@@ -367,7 +367,7 @@ fun UpscaleModelManagerScreen(
                                 ) {
                                     Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Tải model · ${spec.sizeLabel}")
+                                    Text(if (spec.downloadArchive) "Tải gói Qualcomm" else "Tải model · ${spec.sizeLabel}")
                                 }
                             }
                             else -> {
@@ -533,7 +533,11 @@ fun UpscaleModelManagerScreen(
                     Text(spec.shortDescription)
                     Text("Phù hợp: ${spec.bestFor}", style = MaterialTheme.typography.bodySmall)
                     Text("Biến thể thiết bị: ${spec.chipsetLabel}", style = MaterialTheme.typography.bodySmall)
-                    Text("Tệp: ${spec.fileName} · ${spec.sizeLabel}", style = MaterialTheme.typography.bodySmall)
+                    if (spec.downloadArchive) {
+                        Text("Gói tải: Qualcomm AI Hub ONNX ZIP · release v0.70.0", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Tệp: ${spec.fileName} · ${spec.sizeLabel}", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (spec.downloadArchive) {
                         Text("Nguồn: Qualcomm AI Hub Models · Real-ESRGAN x4plus · release v0.70.0", style = MaterialTheme.typography.bodySmall)
                         Text(
