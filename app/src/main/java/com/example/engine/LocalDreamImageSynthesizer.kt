@@ -1373,13 +1373,10 @@ class LocalDreamImageSynthesizer(
                     try {
                         val encodedRefs = org.json.JSONArray()
                         refs.forEach { path ->
-                            val bmp = initReferenceBitmap ?: BitmapFactory.decodeFile(path)
-                                ?: throw IllegalArgumentException("Không đọc được ảnh tham khảo ${File(path).name}")
-                            try {
-                                encodedRefs.put(bitmapToPngBase64(bmp))
-                            } finally {
-                                if (bmp !== initReferenceBitmap) bmp.recycle()
-                            }
+                            // These reference files are already normalized PNGs (or valid
+                            // generated JPEG/PNG files). The native decoder accepts their
+                            // original encoded bytes, so avoid a bitmap decode + PNG re-encode.
+                            encodedRefs.put(fileToBase64(File(path)))
                         }
                         put("reference_images", encodedRefs)
                         if (sendInitImageAlongsideReferences) {
@@ -2091,6 +2088,20 @@ class LocalDreamImageSynthesizer(
             if (!scaled.isRecycled) scaled.recycle()
             throw error
         }
+    }
+
+    /** Encode an existing PNG/JPEG without a decode/re-encode round trip. */
+    private fun fileToBase64(file: File): String {
+        require(file.isFile && file.length() > 0L) {
+            "Không tìm thấy tệp ảnh tham chiếu: ${file.name}"
+        }
+        val encoded = ByteArrayOutputStream()
+        file.inputStream().use { input ->
+            android.util.Base64OutputStream(encoded, Base64.NO_WRAP).use { output ->
+                input.copyTo(output, 64 * 1024)
+            }
+        }
+        return encoded.toString("US-ASCII")
     }
 
     /** The Local Dream API requires base64-encoded PNG/JPEG, not raw RGB bytes. */
