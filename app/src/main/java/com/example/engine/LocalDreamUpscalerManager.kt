@@ -115,7 +115,11 @@ class LocalDreamUpscalerManager(context: Context) {
             fileName = "4xNomos8kDAT.onnx",
             sha256 = NOMOS_DAT_SHA256,
             sizeLabel = "85.8 MiB",
-            chipsetLabel = if (nomosCompatible) "QNN HTP NPU · CPU fallback" else "Thiết bị chưa hỗ trợ ARM64",
+            chipsetLabel = when {
+                !nomosCompatible -> "Thiết bị chưa hỗ trợ ARM64"
+                hardware.isQualcommSnapdragon -> "QNN HTP NPU · CPU fallback"
+                else -> "ONNX Runtime CPU ARM64"
+            },
             isCompatible = nomosCompatible,
             compatibilityMessage = if (nomosCompatible) null else "4xNomos8kDAT yêu cầu Android ARM64.",
             downloadUrl = NOMOS_DAT_URL,
