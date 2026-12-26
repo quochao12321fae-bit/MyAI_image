@@ -199,9 +199,10 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
         }
     }
     LaunchedEffect(upscaleStatusMessage, isUpscaling) {
-        // Keep the active upscale stage visible for the entire inference; only dismiss
-        // the final success/error message after the operation has stopped.
-        if (!isUpscaling && !upscaleStatusMessage.isNullOrBlank()) {
+        // Never hide a running task or a failure report automatically.
+        // Successful completion is transient; failures stay until the user dismisses them.
+        val isFailure = upscaleStatusMessage?.startsWith("AI Upscale thất bại") == true
+        if (!isUpscaling && !isFailure && !upscaleStatusMessage.isNullOrBlank()) {
             delay(4_000)
             viewModel.dismissUpscaleStatusMessage()
         }
