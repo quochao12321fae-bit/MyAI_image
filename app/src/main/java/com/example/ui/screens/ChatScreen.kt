@@ -954,6 +954,7 @@ fun ChatScreen(
                 activeSpec = activeSpec,
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
                 config = generationConfig,
+                negativePrompt = draftNegativePrompt,
                 skills = generationSkills,
                 onApplySkill = { skill ->
                     if (viewModel.applyGenerationSkill(skill)) {
@@ -2638,6 +2639,7 @@ private fun AdvancedParametersSheetContent(
     activeSpec: com.example.modelcatalog.AiModelSpec,
     modelsRootDir: File,
     config: GenerationConfigUiState,
+    negativePrompt: String,
     seedText: String,
     skills: List<GenerationSkillEntity>,
     onApplySkill: (GenerationSkillEntity) -> Unit,
@@ -2997,7 +2999,7 @@ private fun AdvancedParametersSheetContent(
         if (p.supportsNegativePrompt) {
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
-                value = draftNegativePrompt,
+                value = negativePrompt,
                 onValueChange = onNegativePromptChange,
                 label = { Text("Negative Prompt (Những chi tiết cần loại bỏ)") },
                 maxLines = 2,
