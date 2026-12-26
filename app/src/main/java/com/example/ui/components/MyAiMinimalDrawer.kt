@@ -111,6 +111,7 @@ fun MyAiMinimalDrawer(
             when (destination) {
                 MainDestination.GALLERY -> onGallery()
                 MainDestination.MODELS -> onExplore()
+                MainDestination.UPSCALERS -> onExplore()
                 MainDestination.HISTORY -> onHistory()
                 MainDestination.SETTINGS -> onSettings()
                 else -> Unit
@@ -258,6 +259,16 @@ fun MyAiMinimalDrawer(
                 tag = "drawer_models"
             ) {
                 onNavigate(MainDestination.MODELS)
+                onClose()
+            }
+            Spacer(Modifier.height(4.dp))
+            DrawerItem(
+                icon = Icons.Default.AutoFixHigh,
+                text = l("Upscale ảnh", "Image Upscale", "图像放大"),
+                selected = activeDestination == MainDestination.UPSCALERS,
+                tag = "drawer_upscalers"
+            ) {
+                onNavigate(MainDestination.UPSCALERS)
                 onClose()
             }
 
