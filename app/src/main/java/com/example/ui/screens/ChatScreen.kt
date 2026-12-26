@@ -520,6 +520,7 @@ fun ChatScreen(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("My AI Prompt", text))
                             },
+                            onPrepareUpscaler = viewModel::prepareUpscalerModel,
                             onUpscale = { modelId ->
                                 val sourcePath = msg.generatedImagePath?.takeIf { it.isNotBlank() }
                                 val imageId = msg.generatedImageId
@@ -1385,6 +1386,7 @@ private fun ChatMessageCard(
     onShareImage: (String) -> Unit,
     onCopyPrompt: (String) -> Unit,
     onUpscale: (String) -> Unit,
+    onPrepareUpscaler: (String) -> Unit,
     isUpscaling: Boolean,
     isUpscaleTarget: Boolean,
     upscaleStatusMessage: String?,
@@ -1399,7 +1401,10 @@ private fun ChatMessageCard(
         loraTensorReceipts = provenanceImagePath?.let { loadLoraTensorReceipt(it) }.orEmpty()
     }
     var showUpscaleOptions by remember { mutableStateOf(false) }
-    var selectedUpscalerId by remember { mutableStateOf("ultrasharp_v2_lite") }
+    var selectedUpscalerId by remember { mutableStateOf(viewModel.selectedUpscalerModelId()) }
+    LaunchedEffect(showUpscaleOptions) {
+        if (showUpscaleOptions) onPrepareUpscaler(selectedUpscalerId)
+    }
     val refPaths = message.referencePathsList()
     val bubbleShape = if (message.isUser) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
@@ -1484,7 +1489,10 @@ private fun ChatMessageCard(
                     Text("Chọn model AI", style = MaterialTheme.typography.titleSmall)
                     FilterChip(
                         selected = selectedUpscalerId == "ultrasharp_v2_lite",
-                        onClick = { selectedUpscalerId = "ultrasharp_v2_lite" },
+                        onClick = {
+                            selectedUpscalerId = "ultrasharp_v2_lite"
+                            onPrepareUpscaler(selectedUpscalerId)
+                        },
                         label = { Text("4× UltraSharp V2 Lite") }
                     )
                     Text(
@@ -1494,7 +1502,10 @@ private fun ChatMessageCard(
                     )
                     FilterChip(
                         selected = selectedUpscalerId == "realesrgan_anime_6b",
-                        onClick = { selectedUpscalerId = "realesrgan_anime_6b" },
+                        onClick = {
+                            selectedUpscalerId = "realesrgan_anime_6b"
+                            onPrepareUpscaler(selectedUpscalerId)
+                        },
                         label = { Text("4× RealESRGAN Anime 6B") }
                     )
                     Text(
@@ -1504,7 +1515,10 @@ private fun ChatMessageCard(
                     )
                     FilterChip(
                         selected = selectedUpscalerId == "realesrgan_x4plus_qualcomm_w8a8",
-                        onClick = { selectedUpscalerId = "realesrgan_x4plus_qualcomm_w8a8" },
+                        onClick = {
+                            selectedUpscalerId = "realesrgan_x4plus_qualcomm_w8a8"
+                            onPrepareUpscaler(selectedUpscalerId)
+                        },
                         label = { Text("Real-ESRGAN x4plus · Qualcomm W8A8") }
                     )
                     Text(
