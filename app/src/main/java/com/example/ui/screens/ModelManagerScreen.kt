@@ -85,6 +85,7 @@ import com.example.modelcatalog.ModelEvaluationResult
 import com.example.modelcatalog.ModelInstallState
 import com.example.modelcatalog.RuntimeFailureReason
 import com.example.ui.components.MyAiBadgeTone
+import com.example.ui.screens.DitLoraManagerCard
 import com.example.ui.components.MyAiEmptyStateCard
 import com.example.ui.components.MyAiStatusBadge
 import com.example.ui.components.MyAiTopBar
@@ -574,6 +575,8 @@ fun ModelManagerScreen(
         ModelDetailDialog(
             eval = activeDetail,
             isDefaultModel = activeDetail.spec.id == appSettings.defaultModelId,
+            modelsRootDir = viewModel.downloadManager.modelsRootDir,
+            isRuntimeBusy = isGenerating || isUpscaling || loadingModelId != null,
             onSetDefault = { viewModel.setDefaultModel(activeDetail.spec.id) },
             onImportLocalFile = { component ->
                 pendingImportSpec = activeDetail.spec
@@ -1250,6 +1253,8 @@ private fun MinimalModelCatalogCard(
 private fun ModelDetailDialog(
     eval: ModelEvaluationResult,
     isDefaultModel: Boolean,
+    modelsRootDir: java.io.File,
+    isRuntimeBusy: Boolean,
     onSetDefault: () -> Unit,
     onImportLocalFile: (String?) -> Unit,
     onDeleteModel: () -> Unit,
@@ -1339,6 +1344,31 @@ private fun ModelDetailDialog(
                             ) { Text(if (isVerified) "Thay" else "Nạp") }
                         }
                     }
+                }
+
+                if (isInstalled && spec.localDreamBackendType == "qwen21" &&
+                    spec.id in setOf(
+                        "qwen_image_2_1", "qwen_image_2_1_turbo",
+                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+                    )
+                ) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        "LoRA cho model này",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Nhập LoRA .safetensors, chọn adapter đã cài, chỉnh strength và xem báo cáo tensor native ngay tại chi tiết model.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    DitLoraManagerCard(
+                        modelId = spec.id,
+                        modelName = spec.displayName,
+                        modelsRootDir = modelsRootDir,
+                        isRuntimeBusy = isRuntimeBusy
+                    )
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
