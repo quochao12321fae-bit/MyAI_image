@@ -2398,14 +2398,19 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val modelSpec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
                 activeModelName = modelSpec.displayName
                 upscaleStage = "Tải và xác minh file model"
-                _upscaleStatusMessage.value = "Đang chuẩn bị model ${modelSpec.fileName} (${modelSpec.sizeLabel})…"
+                _upscaleStatusMessage.value = if (modelSpec.downloadArchive) {
+                    "Đang chuẩn bị gói Qualcomm AI Hub cho ${modelSpec.displayName}…"
+                } else {
+                    "Đang chuẩn bị model ${modelSpec.fileName} (${modelSpec.sizeLabel})…"
+                }
                 val modelFile = localDreamUpscalerManager.ensureInstalled(hardware, modelId) { downloaded, total ->
                     val downloadedMb = downloaded / (1024f * 1024f)
                     val totalMb = if (total > 0L) " / %.1f MB".format(total / (1024f * 1024f)) else ""
                     _upscaleProgressFraction.value = if (total > 0L) {
                         (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                     } else null
-                    _upscaleStatusMessage.value = "Đang tải model AI Upscale: %.1f MB%s".format(downloadedMb, totalMb)
+                    val packageLabel = if (modelSpec.downloadArchive) "gói Qualcomm" else "model AI"
+                    _upscaleStatusMessage.value = "Đang tải $packageLabel Upscale: %.1f MB%s".format(downloadedMb, totalMb)
                 }
                 _upscaleProgressFraction.value = null
 
