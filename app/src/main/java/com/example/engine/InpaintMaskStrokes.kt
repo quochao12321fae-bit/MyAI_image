@@ -167,7 +167,10 @@ object InpaintMaskRenderer {
             "Mask vượt giới hạn 4096 × 4096 pixel để bảo vệ bộ nhớ."
         }
 
-        val pixels = IntArray(pixelCount.toInt()) { Color.BLACK }
+        // The mask is strictly binary (editable white / protected black). RGB_565
+        // preserves both values exactly while halving both the raster buffer and bitmap
+        // footprint compared with ARGB_8888 on large reference images.
+        val pixels = ShortArray(pixelCount.toInt())
         if (strokes.isEmpty()) {
             val rect = MaskEditHistory.sanitize(fallbackRect)
             val left = kotlin.math.floor(rect.left * width).toInt().coerceIn(0, width)
@@ -176,9 +179,9 @@ object InpaintMaskRenderer {
             val bottom = kotlin.math.ceil(rect.bottom * height).toInt().coerceIn(0, height)
             for (y in top until bottom) {
                 val row = y * width
-                for (x in left until right) pixels[row + x] = Color.WHITE
+                for (x in left until right) pixels[row + x] = (-1).toShort()
             }
-            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            return createBinaryMaskBitmap(width, height, pixels)
         }
 
         strokes.forEach { rawStroke ->
@@ -186,7 +189,7 @@ object InpaintMaskRenderer {
             val points = stroke.points
             if (points.isEmpty()) return@forEach
 
-            val color = if (stroke.erase) Color.BLACK else Color.WHITE
+            val color = if (stroke.erase) 0.toShort() else (-1).toShort()
             val radius = (stroke.radius * width).coerceAtLeast(0.5f)
             if (points.size == 1) {
                 val point = points.single()
@@ -217,7 +220,13 @@ object InpaintMaskRenderer {
                 }
             }
         }
-        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        return createBinaryMaskBitmap(width, height, pixels)
+    }
+
+    private fun createBinaryMaskBitmap(width: Int, height: Int, pixels: ShortArray): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+        bitmap.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(pixels))
+        return bitmap
     }
 
     private fun paintDisk(
@@ -227,7 +236,7 @@ object InpaintMaskRenderer {
         centerX: Float,
         centerY: Float,
         radius: Float,
-        color: Int
+        color: Short
     ) {
         paintCapsule(
             pixels, width, height,
@@ -246,7 +255,7 @@ object InpaintMaskRenderer {
         endX: Float,
         endY: Float,
         radius: Float,
-        color: Int
+        color: Short
     ) {
         val left = kotlin.math.floor(minOf(startX, endX) - radius - 0.5f)
             .toInt().coerceIn(0, width - 1)

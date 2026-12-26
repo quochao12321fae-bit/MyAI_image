@@ -1,5 +1,6 @@
 package com.example.engine
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
 import org.junit.Assert.assertEquals
@@ -37,6 +38,7 @@ class InpaintMaskRendererTest {
             fallbackRect = RectF(0f, 0f, 1f, 1f)
         )
         try {
+            assertEquals(Bitmap.Config.RGB_565, bitmap.config)
             assertEquals(Color.BLACK, bitmap.getPixel(10, 10))
             assertEquals(Color.WHITE, bitmap.getPixel(50, 50))
             assertEquals(Color.BLACK, bitmap.getPixel(100, 50))
