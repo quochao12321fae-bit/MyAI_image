@@ -304,6 +304,16 @@ fun ChatScreen(
         }
     }
 
+    // SAF fallback for OEM galleries, cloud photo providers and devices where
+    // the Android Photo Picker cannot return a readable content URI.
+    val browseImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.attachReferenceImageUri(uri)
+        }
+    }
+
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -838,6 +848,20 @@ fun ChatScreen(
                                             photoPickerLauncher.launch(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(label("Duyệt thư viện / tệp ảnh", "Browse gallery / image files", "浏览图库/图像文件")) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Outlined.PhotoLibrary,
+                                                contentDescription = null,
+                                                tint = myAiAccentContentColor()
+                                            )
+                                        },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            browseImageLauncher.launch(arrayOf("image/*"))
                                         }
                                     )
                                     DropdownMenuItem(
