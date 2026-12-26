@@ -380,57 +380,61 @@ class WorkspaceRepository(
                 applyExifOrientation(bitmap, orientation)
             }
 
+            var working = decoded ?: throw IllegalArgumentException("Không giải mã được ảnh đã chọn.")
+
             // Apply optional aspect-ratio center crop without touching the source file.
             if (cropAspectRatio != null && cropAspectRatio.first > 0 && cropAspectRatio.second > 0) {
                 val targetRatio = cropAspectRatio.first.toFloat() / cropAspectRatio.second.toFloat()
-                val currentRatio = decoded.width.toFloat() / decoded.height.toFloat()
+                val currentRatio = working.width.toFloat() / working.height.toFloat()
                 if (kotlin.math.abs(targetRatio - currentRatio) > 0.04f) {
                     val cropW: Int
                     val cropH: Int
                     if (currentRatio > targetRatio) {
-                        cropH = decoded.height
+                        cropH = working.height
                         cropW = (cropH * targetRatio).toInt().coerceAtLeast(1)
                     } else {
-                        cropW = decoded.width
+                        cropW = working.width
                         cropH = (cropW / targetRatio).toInt().coerceAtLeast(1)
                     }
-                    val startX = ((decoded.width - cropW) / 2).coerceAtLeast(0)
-                    val startY = ((decoded.height - cropH) / 2).coerceAtLeast(0)
+                    val startX = ((working.width - cropW) / 2).coerceAtLeast(0)
+                    val startY = ((working.height - cropH) / 2).coerceAtLeast(0)
                     val cropped = Bitmap.createBitmap(
-                        decoded,
+                        working,
                         startX,
                         startY,
-                        min(cropW, decoded.width - startX),
-                        min(cropH, decoded.height - startY)
+                        min(cropW, working.width - startX),
+                        min(cropH, working.height - startY)
                     )
-                    if (cropped !== decoded) {
-                        decoded.recycle()
-                        decoded = cropped
+                    if (cropped !== working) {
+                        working.recycle()
+                        working = cropped
+                        decoded = working
                     }
                 }
             }
 
             // Keep the final working copy bounded even after EXIF rotation/cropping.
-            val decodedMaxEdge = max(decoded.width, decoded.height)
+            val decodedMaxEdge = max(working.width, working.height)
             if (decodedMaxEdge > maxDim) {
                 val scale = maxDim.toFloat() / decodedMaxEdge.toFloat()
                 val resized = Bitmap.createScaledBitmap(
-                    decoded,
-                    (decoded.width * scale + 0.5f).toInt().coerceAtLeast(1),
-                    (decoded.height * scale + 0.5f).toInt().coerceAtLeast(1),
+                    working,
+                    (working.width * scale + 0.5f).toInt().coerceAtLeast(1),
+                    (working.height * scale + 0.5f).toInt().coerceAtLeast(1),
                     true
                 )
-                if (resized !== decoded) {
-                    decoded.recycle()
-                    decoded = resized
+                if (resized !== working) {
+                    working.recycle()
+                    working = resized
+                    decoded = working
                 }
             }
 
             outputFile = File(referenceUploadsDir, "ref_${java.util.UUID.randomUUID()}.png")
-            val finalW = decoded.width
-            val finalH = decoded.height
+            val finalW = working.width
+            val finalH = working.height
             FileOutputStream(outputFile).use { stream ->
-                check(decoded.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                check(working.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
                     "Không thể ghi ảnh đã nhập vào bộ nhớ MyAI."
                 }
                 stream.fd.sync()
