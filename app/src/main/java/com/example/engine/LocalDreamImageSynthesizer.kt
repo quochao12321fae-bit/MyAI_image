@@ -1076,16 +1076,35 @@ class LocalDreamImageSynthesizer(
                                             val weight = wx * wy
                                             val localIndex = py * outTileW + px
                                             val globalIndex = globalY * outputW + globalX
+                                            val r: Float
+                                            val g: Float
+                                            val b: Float
                                             if (outNchw) {
-                                                accumR[globalIndex] += values.get(localIndex) * weight
-                                                accumG[globalIndex] += values.get(outTilePlane + localIndex) * weight
-                                                accumB[globalIndex] += values.get(outTilePlane * 2 + localIndex) * weight
+                                                r = values.get(localIndex)
+                                                g = values.get(outTilePlane + localIndex)
+                                                b = values.get(outTilePlane * 2 + localIndex)
                                             } else {
-                                                accumR[globalIndex] += values.get(localIndex * 3) * weight
-                                                accumG[globalIndex] += values.get(localIndex * 3 + 1) * weight
-                                                accumB[globalIndex] += values.get(localIndex * 3 + 2) * weight
+                                                r = values.get(localIndex * 3)
+                                                g = values.get(localIndex * 3 + 1)
+                                                b = values.get(localIndex * 3 + 2)
                                             }
-                                            weightMap[globalIndex] += weight
+                                            require(r.isFinite() && g.isFinite() && b.isFinite()) {
+                                                "Nomos tạo NaN/Infinity tại tile ${xi + 1},${yi + 1}; từ chối ghi ảnh lỗi."
+                                            }
+                                            val oldWeight = weightMap[globalIndex]
+                                            val combinedWeight = oldWeight + weight
+                                            val packed = blendedPixels[globalIndex]
+                                            val oldR = ((packed ushr 20) and 0x3ff) / 1023f
+                                            val oldG = ((packed ushr 10) and 0x3ff) / 1023f
+                                            val oldB = (packed and 0x3ff) / 1023f
+                                            val mixedR = if (oldWeight == 0f) r else (oldR * oldWeight + r * weight) / combinedWeight
+                                            val mixedG = if (oldWeight == 0f) g else (oldG * oldWeight + g * weight) / combinedWeight
+                                            val mixedB = if (oldWeight == 0f) b else (oldB * oldWeight + b * weight) / combinedWeight
+                                            val r10 = (mixedR.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                            val g10 = (mixedG.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                            val b10 = (mixedB.coerceIn(0f, 1f) * 1023f).roundToInt().coerceIn(0, 1023)
+                                            blendedPixels[globalIndex] = (r10 shl 20) or (g10 shl 10) or b10
+                                            weightMap[globalIndex] = combinedWeight
                                         }
                                     }
                                 }
@@ -1096,19 +1115,17 @@ class LocalDreamImageSynthesizer(
                     }
                 }
 
-                val pixels = IntArray(outputPixels)
                 for (i in 0 until outputPixels) {
                     require(weightMap[i] > 0f) { "Tile Nomos không phủ kín ảnh đầu ra tại pixel $i." }
-                    val invWeight = 1f / weightMap[i]
-                    pixels[i] = Color.rgb(
-                        (accumR[i] * invWeight).coerceIn(0f, 1f).times(255f).roundToInt(),
-                        (accumG[i] * invWeight).coerceIn(0f, 1f).times(255f).roundToInt(),
-                        (accumB[i] * invWeight).coerceIn(0f, 1f).times(255f).roundToInt()
-                    )
+                    val packed = blendedPixels[i]
+                    val r8 = (((packed ushr 20) and 0x3ff) * 255 + 511) / 1023
+                    val g8 = (((packed ushr 10) and 0x3ff) * 255 + 511) / 1023
+                    val b8 = ((packed and 0x3ff) * 255 + 511) / 1023
+                    blendedPixels[i] = Color.rgb(r8, g8, b8)
                 }
                 val outputBitmap = Bitmap.createBitmap(outputW, outputH, Bitmap.Config.ARGB_8888)
                 try {
-                    outputBitmap.setPixels(pixels, 0, outputW, 0, 0, outputW, outputH)
+                    outputBitmap.setPixels(blendedPixels, 0, outputW, 0, 0, outputW, outputH)
                     outputFile.outputStream().buffered().use { stream ->
                         check(outputBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
                             "Không ghi được ảnh Nomos 4×."
@@ -1128,6 +1145,13 @@ class LocalDreamImageSynthesizer(
             outputFile.delete()
             throw error
         } finally { inputBitmap.recycle() }
+    }
+
+    private fun reflectTileCoordinate(index: Int, dimension: Int): Int {
+        if (dimension <= 1) return 0
+        val period = 2 * dimension - 2
+        val folded = Math.floorMod(index, period)
+        return if (folded < dimension) folded else period - folded
     }
 
     private suspend fun startDedicatedUpscalerBackend(modelFile: File): Int {
