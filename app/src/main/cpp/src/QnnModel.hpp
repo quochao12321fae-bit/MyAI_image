@@ -1054,7 +1054,7 @@ class QnnModel : public QnnSampleApp {
       }
       if (m_qnnFunctionPointers.qnnInterface.graphFinalize == nullptr ||
           QNN_SUCCESS != m_qnnFunctionPointers.qnnInterface.graphFinalize(
-                             graphInfo.graph, m_profileBackendHandle, nullptr)) {
+                             graphInfo.graph, nullptr, nullptr)) {
         QNN_ERROR("Unable to finalize DLC graph: %s", graphInfo.graphName);
         freeContext();
         return StatusCode::FAILURE;
