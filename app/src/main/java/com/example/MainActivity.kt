@@ -184,6 +184,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val fullScreenImage by viewModel.fullScreenImage.collectAsStateWithLifecycle()
     val isUpscaling by viewModel.isUpscaling.collectAsStateWithLifecycle()
     val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsStateWithLifecycle()
+    val upscaleProgressPercent by viewModel.upscaleProgressPercent.collectAsStateWithLifecycle()
     val workspaceRules by viewModel.workspaceRules.collectAsStateWithLifecycle()
     val researchHistory by viewModel.researchHistory.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
@@ -417,6 +418,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
             onDelete = { viewModel.deleteGalleryImage(activeModalImage) },
             onUpscale = { viewModel.upscaleGalleryImage(activeModalImage) },
             isUpscaling = isUpscaling,
+            upscaleProgressPercent = upscaleProgressPercent,
             upscaleStatusMessage = upscaleStatusMessage,
             onDismissUpscaleStatus = viewModel::dismissUpscaleStatusMessage
         )
