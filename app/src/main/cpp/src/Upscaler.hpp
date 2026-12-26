@@ -2,6 +2,7 @@
 #define UPSCALER_HPP
 
 #include <MNN/Interpreter.hpp>
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <memory>
