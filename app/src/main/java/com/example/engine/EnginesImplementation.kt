@@ -13,43 +13,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 
-internal data class LowMemoryRetryParameters(val width: Int, val height: Int, val steps: Int, val guidanceScale: Float)
-
-internal fun lowMemoryRetryParameters(
-    backendType: String, width: Int, height: Int, steps: Int, guidanceScale: Float
-): LowMemoryRetryParameters? {
-    val safeWidth = width.coerceAtLeast(128)
-    val safeHeight = height.coerceAtLeast(128)
-    if (backendType == "sd15cpu") {
-        val scale = minOf(1f, 384f / maxOf(safeWidth, safeHeight).toFloat())
-        fun scaledDimension(value: Int): Int = ((value * scale).toInt() / 8 * 8).coerceAtLeast(128)
-        val retry = LowMemoryRetryParameters(
-            scaledDimension(safeWidth),
-            scaledDimension(safeHeight),
-            steps.coerceAtMost(8).coerceAtLeast(1),
-            1.0f
-        )
-        return retry.takeIf { it.width < width || it.height < height || it.steps < steps || guidanceScale > 1.0f }
-    }
-
-    // For DiT, reduce only the image dimensions. Turbo/Distilled samplers rely on
-    // their exact step count and CFG recipe, which must not be silently changed.
-    if (backendType !in setOf("zimage", "klein", "qwen21", "krea2turbo")) return null
-    val longestEdge = maxOf(safeWidth, safeHeight)
-    if (longestEdge <= 1024) return null
-    val targetEdge = if (longestEdge > 1536) 1536 else 1024
-    val scale = targetEdge.toFloat() / longestEdge.toFloat()
-    fun scaledDimension(value: Int): Int =
-        (((value * scale).toInt() / 8) * 8).coerceAtLeast(128)
-    val retry = LowMemoryRetryParameters(
-        scaledDimension(safeWidth),
-        scaledDimension(safeHeight),
-        steps,
-        guidanceScale
-    )
-    return retry.takeIf { it.width < width || it.height < height }
-}
-
 internal fun isNativeAllocationFailure(error: Throwable): Boolean {
     var current: Throwable? = error
     repeat(5) {
@@ -241,47 +204,23 @@ abstract class BaseOnDeviceEngine(
                         "Cần nạp lại model trước lần tạo tiếp theo."
                 )
             }
-            val fallback = if (isNativeAllocationFailure(e) && synthesizer.isEmbeddedProcessAlive()) {
-                lowMemoryRetryParameters(request.model.localDreamBackendType, request.width, request.height, request.steps, request.guidanceScale)
-            } else null
-            if (fallback == null) {
-                EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy Local Dream inference: ${e.message}")
-                return Result.failure(e)
-            }
-            val retryRequest = request.copy(width = fallback.width, height = fallback.height, steps = fallback.steps, guidanceScale = fallback.guidanceScale)
-            EngineDiagnosticLogger.warn(
-                engineId,
-                "Backend thiếu bộ nhớ; thử lại một lần ở ${retryRequest.width}×${retryRequest.height}, " +
-                    "${retryRequest.steps} steps, CFG=${retryRequest.guidanceScale}."
-            )
-            onProgress(
-                GenerationProgress(
-                    stageName = "Bộ nhớ hạn chế — tự động thử lại ở cấu hình tiết kiệm RAM",
-                    currentStep = 0,
-                    totalSteps = retryRequest.steps,
-                    progressFraction = 0.02f,
-                    activeBackend = bSession.activeBackend,
-                    elapsedMs = 0L
-                )
-            )
-            try {
-                val output = synthesizer.executeLocalDreamInference(
-                    session = bSession, request = retryRequest, editRequest = null,
-                    cancelFlag = cancelRequested, onProgress = onProgress
-                )
-                Result.success(output)
-            } catch (retryError: Exception) {
-                if (retryError is kotlinx.coroutines.CancellationException) throw retryError
+            if (isNativeAllocationFailure(e)) {
                 val memory = runCatching { hardwareDetector.inspectDevice() }.getOrNull()
-                val memoryText = memory?.let { " RAM còn trống ${it.availableRamMb} MB / ${it.totalRamMb} MB." }.orEmpty()
+                val memoryText = memory?.let {
+                    " RAM còn trống ${it.availableRamMb} MB / ${it.totalRamMb} MB."
+                }.orEmpty()
                 val friendly = IllegalStateException(
-                    "Local Dream vẫn thiếu bộ nhớ sau khi tự giảm cấu hình xuống ${retryRequest.width}×${retryRequest.height}, ${retryRequest.steps} steps, CFG 1.0." +
-                        memoryText + " Hãy đóng ứng dụng chạy nền hoặc thử lại sau khi giải phóng RAM.",
-                    retryError
+                    "Local Dream không đủ bộ nhớ khi tạo ảnh ở ${request.width}×${request.height}, " +
+                        "${request.steps} steps, CFG=${request.guidanceScale}. MyAI giữ nguyên cấu hình, " +
+                        "không tự giảm độ phân giải, steps hoặc CFG để chạy lại." +
+                        memoryText + " Hãy giải phóng RAM hoặc tự điều chỉnh cấu hình rồi thử lại.",
+                    e
                 )
                 EngineDiagnosticLogger.error(engineId, friendly.message ?: "Không đủ RAM khi tạo ảnh.")
-                Result.failure(friendly)
+                return Result.failure(friendly)
             }
+            EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy Local Dream inference: ${e.message}")
+            return Result.failure(e)
         }
     }
 
@@ -327,65 +266,24 @@ abstract class BaseOnDeviceEngine(
             Result.success(output)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            val fallback = if (isNativeAllocationFailure(e) && request.inpaintMaskNormalizedRect == null) {
-                lowMemoryRetryParameters(
-                    request.baseRequest.model.localDreamBackendType,
-                    request.baseRequest.width,
-                    request.baseRequest.height,
-                    request.baseRequest.steps,
-                    request.baseRequest.guidanceScale
-                )
-            } else null
-            if (fallback == null) {
-                EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy editImage: ${e.message}")
-                return Result.failure(e)
-            }
-
-            val retryBaseRequest = request.baseRequest.copy(
-                width = fallback.width,
-                height = fallback.height,
-                steps = fallback.steps,
-                guidanceScale = fallback.guidanceScale
-            )
-            val retryEditRequest = request.copy(baseRequest = retryBaseRequest)
-            EngineDiagnosticLogger.warn(
-                engineId,
-                "Chỉnh ảnh thiếu bộ nhớ; thử lại ở ${fallback.width}×${fallback.height} " +
-                    "và giữ nguyên recipe ${fallback.steps} steps / CFG ${fallback.guidanceScale}."
-            )
-            onProgress(
-                GenerationProgress(
-                    stageName = "Bộ nhớ hạn chế — tự động thử lại ở kích thước thấp hơn",
-                    currentStep = 0,
-                    totalSteps = fallback.steps,
-                    progressFraction = 0.02f,
-                    activeBackend = bSession.activeBackend,
-                    elapsedMs = 0L
-                )
-            )
-            try {
-                val output = synthesizer.executeLocalDreamInference(
-                    session = bSession,
-                    request = retryBaseRequest,
-                    editRequest = retryEditRequest,
-                    cancelFlag = cancelRequested,
-                    onProgress = onProgress
-                )
-                Result.success(output)
-            } catch (retryError: Exception) {
-                if (retryError is kotlinx.coroutines.CancellationException) throw retryError
+            if (isNativeAllocationFailure(e)) {
                 val memory = runCatching { hardwareDetector.inspectDevice() }.getOrNull()
                 val memoryText = memory?.let {
                     " RAM còn trống ${it.availableRamMb} MB / ${it.totalRamMb} MB."
                 }.orEmpty()
                 val friendly = IllegalStateException(
-                    "Local Dream vẫn thiếu bộ nhớ khi chỉnh ảnh ở ${fallback.width}×${fallback.height}." +
-                        memoryText + " Hãy giải phóng RAM rồi thử lại.",
-                    retryError
+                    "Local Dream không đủ bộ nhớ khi chỉnh ảnh ở ${request.baseRequest.width}×" +
+                        "${request.baseRequest.height}, ${request.baseRequest.steps} steps, " +
+                        "CFG=${request.baseRequest.guidanceScale}. MyAI giữ nguyên cấu hình và không tự " +
+                        "giảm độ phân giải hoặc thay đổi recipe." +
+                        memoryText + " Hãy giải phóng RAM hoặc tự điều chỉnh cấu hình rồi thử lại.",
+                    e
                 )
                 EngineDiagnosticLogger.error(engineId, friendly.message ?: "Không đủ RAM khi chỉnh ảnh.")
-                Result.failure(friendly)
+                return Result.failure(friendly)
             }
+            EngineDiagnosticLogger.error(engineId, "Lỗi khi chạy editImage: ${e.message}")
+            return Result.failure(e)
         }
     }
 
@@ -556,18 +454,21 @@ class EngineOrchestrator(
         val targetEngine = getEngineForModel(model)
         val modelDir = File(modelsRootDir, model.id)
 
-        // Always re-verify on disk before reusing a session in case files were deleted
-        val diskVerify = withContext(Dispatchers.IO) {
-            downloadManager.verifyModelInstallationOnDisk(model, modelDir)
-        }
-        if (!diskVerify.isValid) {
-            // Invalid target must not interrupt the model that was already running.
-            val msg = diskVerify.failureReason ?: "Model '${model.displayName}' chưa cài đặt hoặc thiếu file trọng số."
-            EngineDiagnosticLogger.error("EngineOrchestrator", "Từ chối nạp ${model.displayName}: $msg")
-            return@withLock Result.failure(IllegalStateException(msg))
-        }
-
         val currentSession = activeEngine?.getLoadedSession()
+        // Verify before reusing/switching an existing session so a broken target never
+        // interrupts the currently running model. On a cold load, loadModel() performs
+        // the same authoritative verification, so scanning the package here is redundant.
+        if (activeEngine != null) {
+            val diskVerify = withContext(Dispatchers.IO) {
+                downloadManager.verifyModelInstallationOnDisk(model, modelDir)
+            }
+            if (!diskVerify.isValid) {
+                val msg = diskVerify.failureReason
+                    ?: "Model '${model.displayName}' chưa cài đặt hoặc thiếu file trọng số."
+                EngineDiagnosticLogger.error("EngineOrchestrator", "Từ chối nạp ${model.displayName}: $msg")
+                return@withLock Result.failure(IllegalStateException(msg))
+            }
+        }
         if (currentSession != null && currentSession.modelId == model.id) {
             com.example.vlm.VlmExecutionGate.transitionTo(
                 com.example.vlm.ModelSlotState.IDLE,
