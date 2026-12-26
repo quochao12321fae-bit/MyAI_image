@@ -253,6 +253,7 @@ fun ModelManagerScreen(
                 val visibleTabs = listOf(
                     ModelManagerTab.ALL_MODELS,
                     ModelManagerTab.INSTALLED,
+                    ModelManagerTab.CUSTOM_MODELS,
                     ModelManagerTab.UPSCALERS,
                     ModelManagerTab.STORAGE
                 )
