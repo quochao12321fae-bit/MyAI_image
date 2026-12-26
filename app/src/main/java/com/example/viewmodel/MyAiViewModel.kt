@@ -120,6 +120,7 @@ enum class ModelManagerTab(val label: String) {
     ALL_MODELS("Tất cả"),
     DOWNLOADABLE("Có thể tải"),
     INSTALLED("Đã cài đặt"),
+    CUSTOM_MODELS("Custom"),
     DOWNLOADING("Đang tải"),
     UPSCALERS("Upscale"),
     STORAGE("Bộ nhớ")
@@ -550,6 +551,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 ModelManagerTab.ALL_MODELS -> true
                 ModelManagerTab.DOWNLOADABLE -> isDownloadableInCatalog
                 ModelManagerTab.INSTALLED -> isInstalledOrReady
+                ModelManagerTab.CUSTOM_MODELS -> item.spec.id.startsWith("custom_")
                 ModelManagerTab.DOWNLOADING -> isDownloadingOrPaused || isDownloadableInCatalog
                 ModelManagerTab.UPSCALERS, ModelManagerTab.STORAGE -> false // Utility tabs do not display catalog model cards.
             }
