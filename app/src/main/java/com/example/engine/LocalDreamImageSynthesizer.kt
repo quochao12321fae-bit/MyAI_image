@@ -742,13 +742,14 @@ class LocalDreamImageSynthesizer(
         sourceFile: File,
         modelFile: File,
         maxInputDimension: Int = 1024,
-        outputScale: Int = 4
+        outputScale: Int = 4,
+        onTileProgress: (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
     ): LocalDreamUpscaleResult = withContext(Dispatchers.IO) {
         require(outputScale == 4) { "Backend upscaler hiện chỉ thực hiện AI 4×. Không được ghi nhãn 2×/8× bằng nội suy; hãy dùng một pipeline AI nhiều lượt đã được xác minh." }
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
         if (modelFile.extension.equals("onnx", ignoreCase = true)) {
-            return@withContext upscaleOnnxDat(sourceFile, modelFile, maxInputDimension)
+            return@withContext upscaleOnnxDat(sourceFile, modelFile, maxInputDimension, onTileProgress)
         }
         require(modelFile.extension.equals("bin", ignoreCase = true) ||
             modelFile.extension.equals("mnn", ignoreCase = true)) {
@@ -885,7 +886,12 @@ class LocalDreamImageSynthesizer(
      * DAT/ONNX path is separate from Local Dream's QNN/MNN endpoint.
      * Inspect tensor metadata and fail closed rather than guessing layouts.
      */
-    private fun upscaleOnnxDat(sourceFile: File, modelFile: File, maxInputDimension: Int): LocalDreamUpscaleResult {
+    private suspend fun upscaleOnnxDat(
+        sourceFile: File,
+        modelFile: File,
+        maxInputDimension: Int,
+        onTileProgress: (completedTiles: Int, totalTiles: Int) -> Unit
+    ): LocalDreamUpscaleResult {
         val startedAt = SystemClock.elapsedRealtime()
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
@@ -973,6 +979,9 @@ class LocalDreamImageSynthesizer(
                 }
                 val xs = positions(targetW, tileW)
                 val ys = positions(targetH, tileH)
+                val totalTiles = xs.size * ys.size
+                var completedTiles = 0
+                onTileProgress(0, totalTiles)
                 val inputPlane = tileW * tileH
                 val outTileW = tileW * 4
                 val outTileH = tileH * 4
@@ -980,6 +989,7 @@ class LocalDreamImageSynthesizer(
 
                 for (yi in ys.indices) {
                     for (xi in xs.indices) {
+                        coroutineContext.ensureActive()
                         val tileX = xs[xi]
                         val tileY = ys[yi]
                         val tileInput = FloatArray(inputPlane * 3)
@@ -1066,6 +1076,8 @@ class LocalDreamImageSynthesizer(
                                 }
                             }
                         }
+                        completedTiles++
+                        onTileProgress(completedTiles, totalTiles)
                     }
                 }
 
