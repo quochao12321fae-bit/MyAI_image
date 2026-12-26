@@ -101,6 +101,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -225,12 +226,12 @@ fun ChatScreen(
     var showEditOptions by remember { mutableStateOf(false) }
     var pendingPrompt by remember { mutableStateOf<String?>(null) }
     var upscaleTargetMessageId by remember { mutableStateOf<Long?>(null) }
-    var draftPrompt by rememberSaveable { mutableStateOf(generationConfig.prompt) }
+    val draftPromptState = rememberSaveable { mutableStateOf(generationConfig.prompt) }
     var draftNegativePrompt by rememberSaveable { mutableStateOf(generationConfig.negativePrompt) }
     var draftSeedText by rememberSaveable { mutableStateOf(generationConfig.seedText) }
 
     LaunchedEffect(generationConfig.prompt) {
-        if (pendingPrompt == null) draftPrompt = generationConfig.prompt
+        if (pendingPrompt == null) draftPromptState.value = generationConfig.prompt
     }
     LaunchedEffect(generationConfig.negativePrompt) {
         draftNegativePrompt = generationConfig.negativePrompt
@@ -254,11 +255,11 @@ fun ChatScreen(
     val showJumpToLatest by remember { derivedStateOf { listState.canScrollForward } }
 
     fun submitPrompt() {
-        if (isGenerating || pendingPrompt != null || draftPrompt.isBlank()) return
+        if (isGenerating || pendingPrompt != null || draftPromptState.value.isBlank()) return
         followLatest = true
-        val promptToSubmit = draftPrompt.trim()
+        val promptToSubmit = draftPromptState.value.trim()
         pendingPrompt = promptToSubmit
-        draftPrompt = ""
+        draftPromptState.value = ""
         keyboardController?.hide()
         focusManager.clearFocus()
         scrollScope.launch {
@@ -266,7 +267,7 @@ fun ChatScreen(
             val accepted = viewModel.requestPromptPreflight()
             if (!accepted && pendingPrompt == promptToSubmit) {
                 pendingPrompt = null
-                draftPrompt = promptToSubmit
+                draftPromptState.value = promptToSubmit
             }
         }
     }
@@ -279,7 +280,7 @@ fun ChatScreen(
                 val restore = pendingPrompt ?: preflight!!.originalPrompt
                 viewModel.dismissPromptPreflight()
                 pendingPrompt = null
-                draftPrompt = restore
+                draftPromptState.value = restore
                 viewModel.updatePrompt(restore)
             },
             onApprove = { prompt, negative, includeRefs, applyPrecision ->
@@ -773,48 +774,22 @@ fun ChatScreen(
                     }
                 }
 
-                // Composer uses the same Light/ Dark input surface token as other fields.
-                val hasDraft = draftPrompt.isNotBlank()
+                // Text-entry state is observed by PromptInputField and PromptSendButton,
+                // not by this large ChatScreen composition scope.
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = myAiInputContainerColor(),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (hasDraft) myAiAccentColor() else MaterialTheme.colorScheme.outline
-                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        BasicTextField(
-                            value = draftPrompt,
-                            onValueChange = { draftPrompt = it },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                            maxLines = 5,
-                            minLines = 1,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { submitPrompt() }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("prompt_input_field"),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (draftPrompt.isEmpty()) {
-                                        Text(
-                                            text = label("Nhắn My AI…", "Message My AI…", "向 My AI 发送消息…"),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    inner()
-                                }
-                            }
+                        PromptInputField(
+                            draftPromptState = draftPromptState,
+                            placeholder = label("Nhắn My AI…", "Message My AI…", "向 My AI 发送消息…"),
+                            onSend = { submitPrompt() }
                         )
 
                         Row(
@@ -953,23 +928,10 @@ fun ChatScreen(
                                     }
                                 }
                             } else {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (hasDraft) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        color = if (hasDraft) myAiAccentColor() else MaterialTheme.colorScheme.outline
-                                    ),
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .clickable(enabled = hasDraft) { submitPrompt() }
-                                        .testTag("submit_generate_button")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        MyAiLineIcon(MyAiLineIconType.SEND, tint = if (hasDraft) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                    }
-                                }
+                                PromptSendButton(
+                                    draftPromptState = draftPromptState,
+                                    onClick = { submitPrompt() }
+                                )
                             }
                         }
                     }
@@ -995,7 +957,7 @@ fun ChatScreen(
                 skills = generationSkills,
                 onApplySkill = { skill ->
                     if (viewModel.applyGenerationSkill(skill)) {
-                        draftPrompt = skill.prompt
+                        draftPromptState.value = skill.prompt
                         draftNegativePrompt = skill.negativePrompt
                         draftSeedText = skill.seedText
                         viewModel.updatePrompt(skill.prompt)
@@ -1006,7 +968,7 @@ fun ChatScreen(
                         name = name,
                         modelId = activeSpec.id,
                         config = generationConfig.copy(
-                            prompt = draftPrompt,
+                            prompt = draftPromptState.value,
                             negativePrompt = draftNegativePrompt,
                             seedText = draftSeedText
                         ),
@@ -1033,6 +995,74 @@ fun ChatScreen(
                     viewModel.updateSeedConfig(draftSeedText, generationConfig.useRandomSeed)
                     showAdvancedSheet = false
                 }
+            )
+        }
+    }
+}
+
+/** Small restart scope for prompt typing; keystrokes do not invalidate ChatScreen. */
+@Composable
+private fun PromptInputField(
+    draftPromptState: MutableState<String>,
+    placeholder: String,
+    onSend: () -> Unit
+) {
+    val draftPrompt by draftPromptState
+    BasicTextField(
+        value = draftPrompt,
+        onValueChange = { draftPromptState.value = it },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = MaterialTheme.colorScheme.onSurface
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+        maxLines = 5,
+        minLines = 1,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { onSend() }),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag("prompt_input_field"),
+        decorationBox = { inner ->
+            Box {
+                if (draftPrompt.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                inner()
+            }
+        }
+    )
+}
+
+/** Isolates draft-dependent enabled/color state from the message-list composition. */
+@Composable
+private fun PromptSendButton(
+    draftPromptState: MutableState<String>,
+    onClick: () -> Unit
+) {
+    val hasDraft = draftPromptState.value.isNotBlank()
+    Surface(
+        shape = CircleShape,
+        color = if (hasDraft) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasDraft) myAiAccentColor() else MaterialTheme.colorScheme.outline
+        ),
+        modifier = Modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .clickable(enabled = hasDraft) { onClick() }
+            .testTag("submit_generate_button")
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            MyAiLineIcon(
+                MyAiLineIconType.SEND,
+                tint = if (hasDraft) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
