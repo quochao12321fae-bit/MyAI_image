@@ -2493,11 +2493,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     appendLine("exception=${error.javaClass.name}: ${error.message}")
                     appendLine("root_cause=${rootCause.javaClass.name}: ${rootCause.message}")
                     appendLine("stack_trace:")
-                    append(${error.stackTraceToString()}.take(12000))
+                    append(error.stackTraceToString().take(12000))
                     if (rootCause !== error) {
                         appendLine()
                         appendLine("root_cause_stack_trace:")
-                        append(${rootCause.stackTraceToString()}.take(6000))
+                        append(rootCause.stackTraceToString().take(6000))
                     }
                 }
                 EngineDiagnosticLogger.error("LocalDreamUpscaler", diagnostic)
