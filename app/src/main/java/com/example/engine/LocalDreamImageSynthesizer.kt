@@ -478,9 +478,11 @@ class LocalDreamImageSynthesizer(
     private var embeddedProcess: Process? = null
     private var activeBackendSession: ActiveLocalDreamBackendSession? = null
 
-    // Used only when no generation backend is resident. It is stopped after each
-    // upscale so it cannot compete with a later diffusion task for the NPU.
+    // Keep the private upscale server and its selected QNN graph warm between
+    // upscale operations. EngineOrchestrator shuts it down before the next model
+    // load so the resident context cannot compete with diffusion on the HTP.
     private var dedicatedUpscalerProcess: Process? = null
+    private var dedicatedUpscalerRuntimeKey: String? = null
     private val dedicatedUpscalerPort: Int = 18083
 
     init {
@@ -805,6 +807,10 @@ class LocalDreamImageSynthesizer(
                     setRequestProperty("X-Image-Width", width.toString())
                     setRequestProperty("X-Image-Height", height.toString())
                     setRequestProperty("X-Upscaler-Path", modelFile.absolutePath)
+                    // Cache the QNN graph only in the dedicated upscale process.
+                    // A generation process borrows HTP for one request and must
+                    // release the temporary upscale context before diffusion resumes.
+                    setRequestProperty("X-Upscaler-Cache", (!useOwnedGenerationBackend).toString())
                     setRequestProperty("X-Use-OpenCL", "false")
                     setFixedLengthStreamingMode(rgb.size)
                 }
@@ -888,7 +894,9 @@ class LocalDreamImageSynthesizer(
             } finally {
                 progressPollingJob?.cancelAndJoin()
                 conn?.disconnect()
-                if (!useOwnedGenerationBackend) stopDedicatedUpscalerBackend()
+                // Deliberately keep the dedicated process alive and warm. Its native
+                // QNN context is cached by model path; model loading is paid once per
+                // selected model instead of before every upscale.
             }
         } finally {
             bitmap.recycle()
@@ -896,8 +904,20 @@ class LocalDreamImageSynthesizer(
     }
 
     private suspend fun startDedicatedUpscalerBackend(modelFile: File): Int {
+        val isMnnModel = modelFile.extension.equals("mnn", ignoreCase = true)
+        val nativeDir = nativeLibDirPath?.let(::File)
+            ?: throw IllegalStateException("Thiếu đường dẫn thư viện native của My AI.")
+        val libDir = if (isMnnModel) {
+            runtimeLibsDir ?: nativeDir
+        } else {
+            val app = appContext ?: throw IllegalStateException("Không có Android context để cài QNN runtime.")
+            LocalDreamRuntimeInstaller.prepare(app, requiresQnn = true, requiresDit = false)
+        }
+        val runtimeKey = (if (isMnnModel) "mnn:" else "qnn:") + libDir.canonicalPath
         val existing = dedicatedUpscalerProcess
-        if (existing?.isAlive == true && pingBasicHealthEndpoint(dedicatedUpscalerPort)) {
+        if (existing?.isAlive == true && dedicatedUpscalerRuntimeKey == runtimeKey &&
+            pingBasicHealthEndpoint(dedicatedUpscalerPort)
+        ) {
             return dedicatedUpscalerPort
         }
         stopDedicatedUpscalerBackend()
@@ -914,13 +934,6 @@ class LocalDreamImageSynthesizer(
             throw IllegalStateException("Thiếu native core có quyền thực thi: ${nativeExec.absolutePath}. Cần build APK có libstable_diffusion_core.so.")
         }
 
-        val isMnnModel = modelFile.extension.equals("mnn", ignoreCase = true)
-        val libDir = if (isMnnModel) {
-            runtimeLibsDir ?: nativeDir
-        } else {
-            val app = appContext ?: throw IllegalStateException("Không có Android context để cài QNN runtime.")
-            LocalDreamRuntimeInstaller.prepare(app, requiresQnn = true, requiresDit = false)
-        }
         val command = mutableListOf(
             nativeExec.absolutePath,
             "--upscaler_mode",
@@ -947,6 +960,7 @@ class LocalDreamImageSynthesizer(
         EngineDiagnosticLogger.info("LocalDreamUpscaler", "Starting private native upscaler server on 127.0.0.1:$dedicatedUpscalerPort")
         val process = processBuilder.start()
         dedicatedUpscalerProcess = process
+        dedicatedUpscalerRuntimeKey = runtimeKey
         Thread {
             runCatching {
                 BufferedReader(InputStreamReader(process.inputStream)).useLines { lines ->
@@ -992,6 +1006,44 @@ class LocalDreamImageSynthesizer(
         }
     }
 
+    /** Releases the private upscale process before loading a diffusion model. */
+    suspend fun releaseDedicatedUpscalerRuntime() = withContext(Dispatchers.IO) {
+        stopDedicatedUpscalerBackend()
+    }
+
+    /** Warm an already-downloaded QNN DLC without starting an image operation. */
+    suspend fun prepareDedicatedUpscalerModel(modelFile: File): Boolean = withContext(Dispatchers.IO) {
+        require(modelFile.isFile && modelFile.length() > 1024L) {
+            "Model upscale chưa được cài đặt hợp lệ."
+        }
+        if (!modelFile.extension.equals("dlc", ignoreCase = true)) return@withContext false
+        val ownedQnnSession = activeBackendSession?.activeBackend == ComputeBackend.QNN_HTP_NPU &&
+            embeddedProcess?.isAlive == true && isPortListening(backendPort)
+        if (ownedQnnSession) return@withContext false
+        val port = startDedicatedUpscalerBackend(modelFile)
+        val connection = (URL("http://127.0.0.1:$port/upscale/prepare").openConnection() as HttpURLConnection)
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 6 * 60_000
+            connection.setRequestProperty("X-Upscaler-Path", modelFile.absolutePath)
+            connection.setRequestProperty("X-Upscaler-Cache", "true")
+            connection.outputStream.use { it.flush() }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val details = runCatching {
+                    (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() }
+                }.getOrDefault("Không có chi tiết lỗi.")
+                throw IllegalStateException("Không thể khởi tạo model upscale (HTTP $code): ${details.take(300)}")
+            }
+            val response = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            response.optBoolean("prepared", false)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun stopDedicatedUpscalerBackend() {
         val process = dedicatedUpscalerProcess
         if (process != null) {
@@ -1005,6 +1057,7 @@ class LocalDreamImageSynthesizer(
                 }
             }
             dedicatedUpscalerProcess = null
+            dedicatedUpscalerRuntimeKey = null
             for (attempt in 0 until 8) {
                 if (!isPortListening(dedicatedUpscalerPort)) break
                 Thread.sleep(120)

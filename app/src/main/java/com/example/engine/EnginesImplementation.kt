@@ -435,6 +435,9 @@ class EngineOrchestrator(
                 ?: "VLM đang sử dụng bộ nhớ; chưa thể nạp model ảnh."
             return@withLock Result.failure(IllegalStateException(reason))
         }
+        // The dedicated upscaler keeps its QNN context resident for fast repeated
+        // operations. Release it before a diffusion model claims HTP memory.
+        synthesizer.releaseDedicatedUpscalerRuntime()
         val previousBlock = executionGate.imageLoadBlockReason()
         if (previousBlock != null) {
             EngineDiagnosticLogger.warn(
