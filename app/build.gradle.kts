@@ -155,8 +155,11 @@ dependencies {
   // implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  // CPU ONNX Runtime for DAT-family upscalers such as 4xNomos8kDAT.
-  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+  // Nomos ONNX Runtime + Qualcomm QNN Plugin EP (Android ARM64).
+  // Validated Qualcomm matrix: ORT 1.30.0 + QNN EP 2.9.0 + QAIRT runtime 2.53.0.
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.30.0")
+  implementation("com.qualcomm.qti:onnxruntime-android-qnn:2.9.0")
+  implementation("com.qualcomm.qti:qnn-runtime:2.53.0")
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
