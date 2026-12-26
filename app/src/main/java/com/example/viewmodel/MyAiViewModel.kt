@@ -218,6 +218,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _isUpscaling = MutableStateFlow(false)
     val isUpscaling: StateFlow<Boolean> = _isUpscaling.asStateFlow()
 
+    private val _isUpscalerPreparing = MutableStateFlow(false)
+    val isUpscalerPreparing: StateFlow<Boolean> = _isUpscalerPreparing.asStateFlow()
+    private var upscalerPreparationJob: Job? = null
+
     private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
     val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
 
@@ -1235,7 +1239,12 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * This form is explicit and does not invent unseen objects or alter the prompt.
      */
     suspend fun requestPromptPreflight(): Boolean {
-        if (_isGenerating.value || _loadingModelId.value != null) return false
+        if (_isGenerating.value || _loadingModelId.value != null || _isUpscalerPreparing.value) {
+            if (_isUpscalerPreparing.value) {
+                _statusBannerMessage.value = "Đang khởi tạo model Upscale đã chọn; hãy đợi hoàn tất trước khi nạp model tạo ảnh."
+            }
+            return false
+        }
         var cfg = _generationConfig.value
         val original = cfg.prompt.trim()
         if (original.isBlank()) {
@@ -2351,6 +2360,54 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _fullScreenImage.value = image
     }
 
+    fun selectedUpscalerModelId(): String = localDreamUpscalerManager.selectedModelId()
+
+    fun selectUpscalerModel(modelId: String) {
+        localDreamUpscalerManager.selectModel(modelId)
+    }
+
+    /**
+     * Warm an already-installed QNN upscaler as soon as a user selects it.
+     * This loads the model/context before image processing starts; the cache is
+     * kept resident until another diffusion model claims HTP memory.
+     */
+    fun prepareUpscalerModel(modelId: String) {
+        if (_isUpscaling.value || _isUpscalerPreparing.value || _isGenerating.value ||
+            _loadingModelId.value != null || activeGenerationJob?.isActive == true
+        ) return
+        val activeSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
+        // Do not create a second HTP context beside a non-QNN diffusion backend.
+        // The actual Upscale action will unload that backend first, then initialize.
+        if (activeSession != null && activeSession.activeBackend != ComputeBackend.QNN_HTP_NPU) return
+
+        _isUpscalerPreparing.value = true
+        upscalerPreparationJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val hardware = hardwareDetector.inspectDevice()
+                _hardwareProfile.value = hardware
+                val spec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
+                if (!localDreamUpscalerManager.isInstalled(hardware, modelId)) {
+                    _upscaleStatusMessage.value = "${spec.displayName} chưa được tải; model sẽ được tải và khởi tạo khi bắt đầu Upscale."
+                    return@launch
+                }
+                _upscaleStatusMessage.value = "Đang khởi tạo trước ${spec.displayName}; chưa bắt đầu phóng đại ảnh…"
+                val prepared = engineOrchestrator.synthesizer.prepareUpscalerModel(
+                    localDreamUpscalerManager.installedFile(spec)
+                )
+                _upscaleStatusMessage.value = if (prepared) {
+                    "${spec.displayName} đã khởi tạo và được giữ sẵn trong bộ nhớ. Nhấn Bắt đầu để xử lý ảnh."
+                } else {
+                    "${spec.displayName} sẽ được khởi tạo khi bắt đầu Upscale."
+                }
+            } catch (error: Exception) {
+                _upscaleStatusMessage.value = "Chưa thể khởi tạo trước model upscale: ${error.message ?: error.javaClass.simpleName}"
+                EngineDiagnosticLogger.warn("LocalDreamUpscaler", _upscaleStatusMessage.value.orEmpty())
+            } finally {
+                _isUpscalerPreparing.value = false
+            }
+        }
+    }
+
     /**
      * Runs the selected Local Dream 4x upscaler fully on-device.
      * The original gallery entry is never overwritten; a new derivative is saved.
@@ -2369,14 +2426,22 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        localDreamUpscalerManager.selectModel(modelId)
         _isUpscaling.value = true
         _upscaleProgressPercent.value = null
-        _upscaleStatusMessage.value = "Đang kiểm tra thiết bị và model upscale cục bộ…"
+        _upscaleStatusMessage.value = if (_isUpscalerPreparing.value) {
+            "Đang chờ model upscale khởi tạo sẵn…"
+        } else {
+            "Đang kiểm tra thiết bị và model upscale cục bộ…"
+        }
         viewModelScope.launch(Dispatchers.IO) {
             var resultFile: File? = null
             var thumbnailFile: File? = null
             var persisted = false
             try {
+                // If the user confirmed while the picker-triggered warm-up is still
+                // running, reuse that job rather than loading the same QNN graph twice.
+                upscalerPreparationJob?.join()
                 val hardware = hardwareDetector.inspectDevice()
                 _hardwareProfile.value = hardware
                 val modelSpec = localDreamUpscalerManager.modelSpecFor(hardware, modelId)
