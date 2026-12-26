@@ -185,6 +185,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val fullScreenImage by viewModel.fullScreenImage.collectAsStateWithLifecycle()
     val isUpscaling by viewModel.isUpscaling.collectAsStateWithLifecycle()
     val upscaleStatusMessage by viewModel.upscaleStatusMessage.collectAsStateWithLifecycle()
+    val upscaleProgressFraction by viewModel.upscaleProgressFraction.collectAsStateWithLifecycle()
     val workspaceRules by viewModel.workspaceRules.collectAsStateWithLifecycle()
     val researchHistory by viewModel.researchHistory.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
@@ -197,8 +198,10 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
             viewModel.dismissBanner()
         }
     }
-    LaunchedEffect(upscaleStatusMessage) {
-        if (!upscaleStatusMessage.isNullOrBlank()) {
+    LaunchedEffect(upscaleStatusMessage, isUpscaling) {
+        // Keep the active upscale stage visible for the entire inference; only dismiss
+        // the final success/error message after the operation has stopped.
+        if (!isUpscaling && !upscaleStatusMessage.isNullOrBlank()) {
             delay(4_000)
             viewModel.dismissUpscaleStatusMessage()
         }
@@ -426,6 +429,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
             hardwareProfile = hardwareProfile,
             isUpscaling = isUpscaling,
             upscaleStatusMessage = upscaleStatusMessage,
+            upscaleProgressFraction = upscaleProgressFraction,
             onDismissUpscaleStatus = viewModel::dismissUpscaleStatusMessage
         )
     }
