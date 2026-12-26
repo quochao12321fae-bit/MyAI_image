@@ -222,8 +222,13 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _upscaleStatusMessage = MutableStateFlow<String?>(null)
     val upscaleStatusMessage: StateFlow<String?> = _upscaleStatusMessage.asStateFlow()
 
+    private val _upscaleProgressFraction = MutableStateFlow<Float?>(null)
+    val upscaleProgressFraction: StateFlow<Float?> = _upscaleProgressFraction.asStateFlow()
+
     fun dismissUpscaleStatusMessage() {
+        if (_isUpscaling.value) return
         _upscaleStatusMessage.value = null
+        _upscaleProgressFraction.value = null
     }
 
     val installedModelsRepository = InstalledModelsRepository(downloadManager)
@@ -2376,6 +2381,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _isUpscaling.value = true
+        _upscaleProgressFraction.value = null
         _upscaleStatusMessage.value = "Đang kiểm tra thiết bị và model upscale cục bộ…"
         viewModelScope.launch(Dispatchers.IO) {
             var resultFile: File? = null
@@ -2408,10 +2414,22 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     sourceFile = File(image.imagePath),
                     modelFile = modelFile,
                     maxInputDimension = 768,
-                    outputScale = outputScale
+                    outputScale = outputScale,
+                    onTileProgress = { completedTiles, totalTiles ->
+                        _upscaleProgressFraction.value = if (totalTiles > 0) {
+                            (completedTiles.toFloat() / totalTiles.toFloat()).coerceIn(0f, 1f)
+                        } else null
+                        _upscaleStatusMessage.value = if (totalTiles > 0) {
+                            val percent = (completedTiles * 100 / totalTiles)
+                            "4xNomos8kDAT đang xử lý tile $completedTiles/$totalTiles · $percent%"
+                        } else {
+                            "AI Upscale đang xử lý trên thiết bị…"
+                        }
+                    }
                 )
                 resultFile = upscaleResult.imageFile
 
+                _upscaleProgressFraction.value = null
                 _upscaleStatusMessage.value = "Đang tạo thumbnail và lưu ảnh mới vào Gallery…"
                 val createdThumbnail = createUpscaleThumbnail(upscaleResult.imageFile)
                 thumbnailFile = createdThumbnail
@@ -2430,6 +2448,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 persisted = true
                 _fullScreenImage.value = saved
                 val success = "Đã upscale ${outputScale}×: ${saved.width}×${saved.height}px · ${upscaleResult.durationMs} ms. Ảnh gốc vẫn được giữ nguyên."
+                _upscaleProgressFraction.value = 1f
                 _upscaleStatusMessage.value = success
                 _statusBannerMessage.value = success
                 refreshDiagnosticLogs()
@@ -2439,6 +2458,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     resultFile?.delete()
                 }
                 val message = "AI Upscale thất bại: ${error.message ?: error.javaClass.simpleName}"
+                _upscaleProgressFraction.value = null
                 _upscaleStatusMessage.value = message
                 _statusBannerMessage.value = message
                 EngineDiagnosticLogger.error("LocalDreamUpscaler", message)
