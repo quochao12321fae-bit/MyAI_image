@@ -673,10 +673,12 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
 
       // Determine model type based on file extension.
       bool is_mnn_model = false;
+      bool is_dlc_model = false;
       if (upscaler_path.size() >= 4) {
         std::string ext = upscaler_path.substr(upscaler_path.size() - 4);
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         is_mnn_model = (ext == ".mnn");
+        is_dlc_model = (ext == ".dlc");
       }
 
       QNN_INFO("Binary upscale request: %dx%d, upscaler: %s, type: %s%s",
@@ -734,7 +736,10 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
                                    upscaler_path);
         }
 
-        auto status = qnn_runtime::initializeApp("Upscaler", tempUpscalerApp);
+        auto status = is_dlc_model
+                          ? qnn_runtime::initializeApp("Upscaler", tempUpscalerApp,
+                                                       nullptr, 0, upscaler_path)
+                          : qnn_runtime::initializeApp("Upscaler", tempUpscalerApp);
         if (status != EXIT_SUCCESS) {
           throw std::runtime_error("Failed to initialize upscaler model");
         }
