@@ -927,8 +927,11 @@ class LocalDreamImageSynthesizer(
                 val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
                     ?: throw IllegalStateException("Không đọc được metadata tensor input của Nomos.")
                 val inputShape = inputInfo.shape
-                require(inputShape.size == 4 && inputShape[0] == 1L) {
-                    "Nomos ONNX yêu cầu tensor batch=1; shape thực tế: ${inputShape.contentToString()}."
+                // ONNX exports commonly declare a symbolic/dynamic batch dimension as -1.
+                // The tensor we create below is explicitly batch=1, so accept either a
+                // fixed batch of one or a dynamic batch dimension; reject fixed batch >1.
+                require(inputShape.size == 4 && (inputShape[0] == 1L || inputShape[0] <= 0L)) {
+                    "Nomos ONNX chỉ hỗ trợ batch=1 hoặc batch động; shape thực tế: ${inputShape.contentToString()}."
                 }
                 val nchw = inputShape[1] == 3L || inputShape[1] <= 0L
                 val nhwc = inputShape[3] == 3L
