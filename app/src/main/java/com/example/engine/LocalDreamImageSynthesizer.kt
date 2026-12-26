@@ -63,7 +63,7 @@ private const val NOMOS_QNN_EP_REGISTRATION_NAME = "QNNExecutionProvider"
  * The Qualcomm QNN plugin is registered once for the process lifetime. ORT's environment is a
  * JVM singleton, and unregistering while a session/device handle is alive is unsafe.
  */
-private object NomosQnnPluginRegistry {
+private object UpscalerQnnPluginRegistry {
     @Volatile
     private var registered = false
 
@@ -80,7 +80,7 @@ private object NomosQnnPluginRegistry {
     }
 }
 
-private data class NomosOrtRuntimeSession(
+private data class UpscalerOrtRuntimeSession(
     val session: OrtSession,
     val options: OrtSession.SessionOptions,
     val backendLabel: String
@@ -91,16 +91,16 @@ private data class NomosOrtRuntimeSession(
  * CPU fallback is explicitly disabled for the QNN probe so an unsupported graph cannot be
  * misreported as NPU execution. A failed probe falls back to the unchanged CPU ONNX path.
  */
-private fun createNomosOrtRuntimeSession(
+private fun createUpscalerOrtRuntimeSession(
     environment: OrtEnvironment,
     modelFile: File
-): NomosOrtRuntimeSession {
+): UpscalerOrtRuntimeSession {
     val qnnDevices = try {
-        NomosQnnPluginRegistry.devices(environment)
+        UpscalerQnnPluginRegistry.devices(environment)
     } catch (error: Exception) {
         EngineDiagnosticLogger.warn(
             "LocalDreamUpscaler",
-            "Nomos QNN plugin registration/device discovery failed; using CPU: ${error.message}"
+            "Upscaler QNN plugin registration/device discovery failed; using CPU: ${error.message}"
         )
         emptyList()
     }
@@ -123,10 +123,10 @@ private fun createNomosOrtRuntimeSession(
             val qnnSession = environment.createSession(modelFile.absolutePath, qnnOptions)
             EngineDiagnosticLogger.info(
                 "LocalDreamUpscaler",
-                "Nomos execution provider selected: QNN HTP; devices=${qnnDevices.size}; " +
+                "ONNX upscaler execution provider selected: QNN HTP; devices=${qnnDevices.size}; " +
                     "CPU EP fallback disabled; performance=balanced; graphOptimization=2."
             )
-            return NomosOrtRuntimeSession(qnnSession, qnnOptions, "QNN HTP NPU")
+            return UpscalerOrtRuntimeSession(qnnSession, qnnOptions, "QNN HTP NPU")
         } catch (error: Exception) {
             runCatching { qnnOptions.close() }
             EngineDiagnosticLogger.warn(
@@ -138,7 +138,7 @@ private fun createNomosOrtRuntimeSession(
     } else {
         EngineDiagnosticLogger.info(
             "LocalDreamUpscaler",
-            "No Qualcomm QNN HTP device was exposed by this runtime; using CPU ONNX Runtime."
+            "No Qualcomm QNN HTP device was exposed by this runtime; using CPU ONNX Runtime for the upscaler."
         )
     }
 
@@ -150,9 +150,9 @@ private fun createNomosOrtRuntimeSession(
         val cpuSession = environment.createSession(modelFile.absolutePath, cpuOptions)
         EngineDiagnosticLogger.info(
             "LocalDreamUpscaler",
-            "Nomos execution provider selected: ONNX Runtime CPU (QNN unavailable/unsupported)."
+            "ONNX upscaler execution provider selected: ONNX Runtime CPU (QNN unavailable/unsupported)."
         )
-        return NomosOrtRuntimeSession(cpuSession, cpuOptions, "ONNX Runtime CPU")
+        return UpscalerOrtRuntimeSession(cpuSession, cpuOptions, "ONNX Runtime CPU")
     } catch (error: Exception) {
         runCatching { cpuOptions.close() }
         throw error
@@ -969,13 +969,14 @@ class LocalDreamImageSynthesizer(
         modelFile: File,
         maxInputDimension: Int = 1024,
         outputScale: Int = 4,
+        modelDisplayName: String = modelFile.nameWithoutExtension,
         onTileProgress: (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
     ): LocalDreamUpscaleResult = withContext(Dispatchers.IO) {
         require(outputScale == 4) { "Backend upscaler hiện chỉ thực hiện AI 4×. Không được ghi nhãn 2×/8× bằng nội suy; hãy dùng một pipeline AI nhiều lượt đã được xác minh." }
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
         if (modelFile.extension.equals("onnx", ignoreCase = true)) {
-            return@withContext upscaleOnnxDat(sourceFile, modelFile, onTileProgress)
+            return@withContext upscaleOnnxTiled(sourceFile, modelFile, modelDisplayName, onTileProgress)
         }
         require(modelFile.extension.equals("bin", ignoreCase = true) ||
             modelFile.extension.equals("mnn", ignoreCase = true)) {
@@ -1116,9 +1117,10 @@ class LocalDreamImageSynthesizer(
      * DAT/ONNX path is separate from Local Dream's QNN/MNN endpoint.
      * Inspect tensor metadata and fail closed rather than guessing layouts.
      */
-    private suspend fun upscaleOnnxDat(
+    private suspend fun upscaleOnnxTiled(
         sourceFile: File,
         modelFile: File,
+        modelDisplayName: String,
         onTileProgress: (completedTiles: Int, totalTiles: Int) -> Unit
     ): LocalDreamUpscaleResult {
         val startedAt = SystemClock.elapsedRealtime()
@@ -1134,7 +1136,8 @@ class LocalDreamImageSynthesizer(
             val outputH = Math.multiplyExact(sourceH, 4)
             require(outputW <= Int.MAX_VALUE / 3) { "Ảnh quá rộng để ghi PNG RGB tuần tự." }
 
-            val outputFile = File(outputImagesDir, "nomos4x_${System.currentTimeMillis()}_${System.nanoTime()}.png")
+            val outputSlug = modelDisplayName.replace(Regex("[^A-Za-z0-9]+"), "_").trim('_').ifBlank { "onnx_upscaler" }
+            val outputFile = File(outputImagesDir, "${outputSlug}_4x_${System.currentTimeMillis()}_${System.nanoTime()}.png")
             // Values needed for completion diagnostics are captured outside session.use,
             // because the ONNX session block owns the local tile/stripe variables.
             var totalTilesForLog = 0
@@ -1145,7 +1148,7 @@ class LocalDreamImageSynthesizer(
             var streamNanosForLog = 0L
             try {
                 val env = OrtEnvironment.getEnvironment()
-                val runtimeSession = createNomosOrtRuntimeSession(env, modelFile)
+                val runtimeSession = createUpscalerOrtRuntimeSession(env, modelFile)
                 var runtimeFallbackSessionForCleanup: OrtSession? = null
                 var runtimeFallbackOptionsForCleanup: OrtSession.SessionOptions? = null
                 var activeBackendLabel = runtimeSession.backendLabel
@@ -1153,30 +1156,30 @@ class LocalDreamImageSynthesizer(
                     runtimeSession.session.use { session ->
                         var activeInferenceSession = session
                         require(session.inputNames.size == 1 && session.outputNames.isNotEmpty()) {
-                            "Đồ thị Nomos ONNX không có cấu trúc input/output được hỗ trợ."
+                            "Đồ thị ${modelDisplayName} ONNX không có cấu trúc input/output được hỗ trợ."
                         }
                         val inputName = session.inputNames.first()
                         val outputName = session.outputNames.first()
                         val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
-                            ?: throw IllegalStateException("Không đọc được metadata tensor input của Nomos.")
+                            ?: throw IllegalStateException("Không đọc được metadata tensor input của ${modelDisplayName}.")
                         require(inputInfo.type == OnnxJavaType.FLOAT) {
-                            "Nomos ONNX yêu cầu input FLOAT32; kiểu input thực tế: ${inputInfo.type}."
+                            "${modelDisplayName} ONNX yêu cầu input FLOAT32; kiểu input thực tế: ${inputInfo.type}."
                         }
                         val inputShape = inputInfo.shape
                         require(inputShape.size == 4 && (inputShape[0] == 1L || inputShape[0] <= 0L)) {
-                            "Nomos ONNX chỉ hỗ trợ batch=1 hoặc batch động; shape: ${inputShape.contentToString()}."
+                            "${modelDisplayName} ONNX chỉ hỗ trợ batch=1 hoặc batch động; shape: ${inputShape.contentToString()}."
                         }
                         val nchw = inputShape[1] == 3L
                         val nhwc = inputShape[3] == 3L
                         require(nchw.xor(nhwc)) {
-                            "Không xác định duy nhất layout RGB của Nomos ONNX: ${inputShape.contentToString()}."
+                            "Không xác định duy nhất layout RGB của ${modelDisplayName} ONNX: ${inputShape.contentToString()}."
                         }
                         val hAxis = if (nchw) 2 else 1
                         val wAxis = if (nchw) 3 else 2
                         val tileH = if (inputShape[hAxis] > 0L) inputShape[hAxis].toInt() else 128
                         val tileW = if (inputShape[wAxis] > 0L) inputShape[wAxis].toInt() else 128
                         require(tileH == 128 && tileW == 128) {
-                            "Bản DAT này cần tile 128×128; ONNX khai báo ${tileW}×${tileH}."
+                            "${modelDisplayName} cần tile 128×128; ONNX khai báo ${tileW}×${tileH}."
                         }
 
                         fun positions(dimension: Int, tile: Int): List<Int> {
@@ -1324,7 +1327,7 @@ class LocalDreamImageSynthesizer(
                                                 activeBackendLabel = "ONNX Runtime CPU (QNN runtime fallback)"
                                                 EngineDiagnosticLogger.warn(
                                                     "LocalDreamUpscaler",
-                                                    "Nomos HTP failed on the first tile; retrying the image on CPU: " +
+                                                    "${modelDisplayName} HTP failed on the first tile; retrying the image on CPU: " +
                                                         "${qnnRunError.javaClass.simpleName}: ${qnnRunError.message}"
                                                 )
                                                 cpuFallbackSession.run(mapOf(inputName to inputTensor))
@@ -1338,27 +1341,27 @@ class LocalDreamImageSynthesizer(
                                         inferenceNanosForLog += SystemClock.elapsedRealtimeNanos() - inferenceStartedNanos
                                         inferenceResult.use { result ->
                                             val output = result.get(outputName).orElseThrow {
-                                                IllegalStateException("Nomos ONNX không trả tensor output.")
-                                            } as? OnnxTensor ?: throw IllegalStateException("Output Nomos không phải tensor.")
+                                                IllegalStateException("${modelDisplayName} ONNX không trả tensor output.")
+                                            } as? OnnxTensor ?: throw IllegalStateException("Output ${modelDisplayName} không phải tensor.")
                                             output.use {
                                                 val outputInfo = output.info as? TensorInfo
                                                     ?: throw IllegalStateException("Không đọc được metadata tensor output.")
                                                 require(outputInfo.type == OnnxJavaType.FLOAT) {
-                                                    "Nomos yêu cầu output FLOAT32; kiểu thực tế: ${outputInfo.type}."
+                                                    "${modelDisplayName} yêu cầu output FLOAT32; kiểu thực tế: ${outputInfo.type}."
                                                 }
                                                 val shape = outputInfo.shape
                                                 require(shape.size == 4 && shape[0] == 1L) {
-                                                    "Output Nomos phải có batch=1; shape: ${shape.contentToString()}."
+                                                    "Output ${modelDisplayName} phải có batch=1; shape: ${shape.contentToString()}."
                                                 }
                                                 val outNchw = shape[1] == 3L
                                                 val outNhwc = shape[3] == 3L
                                                 require(outNchw.xor(outNhwc)) {
-                                                    "Không xác định duy nhất layout RGB output Nomos: ${shape.contentToString()}."
+                                                    "Không xác định duy nhất layout RGB output ${modelDisplayName}: ${shape.contentToString()}."
                                                 }
                                                 val actualOutH = (if (outNchw) shape[2] else shape[1]).toInt()
                                                 val actualOutW = (if (outNchw) shape[3] else shape[2]).toInt()
                                                 require(actualOutW == outTileW && actualOutH == outTileH) {
-                                                    "Nomos trả tile ${actualOutW}×${actualOutH}, mong đợi ${outTileW}×${outTileH}."
+                                                    "${modelDisplayName} trả tile ${actualOutW}×${actualOutH}, mong đợi ${outTileW}×${outTileH}."
                                                 }
                                                 val values = output.floatBuffer
                                                 val leftOverlap = if (xi > 0) tileW - (tileX - xs[xi - 1]) else 0
@@ -1406,7 +1409,7 @@ class LocalDreamImageSynthesizer(
                                                             b = values.get(localIndex * 3 + 2)
                                                         }
                                                         require(r.isFinite() && g.isFinite() && b.isFinite()) {
-                                                            "Nomos tạo NaN/Infinity tại tile ${xi + 1},${yi + 1}."
+                                                            "${modelDisplayName} tạo NaN/Infinity tại tile ${xi + 1},${yi + 1}."
                                                         }
                                                         val oldWeight = weightMap[stripeIndex]
                                                         if (oldWeight == 0f) {
@@ -1453,7 +1456,7 @@ class LocalDreamImageSynthesizer(
                                     for (x in 0 until outputW) {
                                         val index = rowOffset + x
                                         require(weightMap[index] > 0f) {
-                                            "Tile Nomos không phủ kín pixel output (${x},${stripeStartY + row})."
+                                            "Tile ${modelDisplayName} không phủ kín pixel output (${x},${stripeStartY + row})."
                                         }
                                         val packed = blendedPixels[index]
                                         rowBytes[x * 3] = (((packed ushr 20) and 0x3ff) * 255 / 1023).toByte()
@@ -1490,12 +1493,12 @@ class LocalDreamImageSynthesizer(
                     runtimeSession.options.close()
                 }
                 require(outputFile.isFile && outputFile.length() > 1024L) {
-                    "Nomos không tạo được ảnh PNG đầu ra."
+                    "${modelDisplayName} không tạo được ảnh PNG đầu ra."
                 }
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
                 EngineDiagnosticLogger.info(
                     "LocalDreamUpscaler",
-                    "4xNomos8kDAT streaming ${activeBackendLabel}: source=${sourceW}x${sourceH}; output=${outputW}x${outputH}; " +
+                    "${modelDisplayName} 4× streaming ${activeBackendLabel}: source=${sourceW}x${sourceH}; output=${outputW}x${outputH}; " +
                         "tiles=${totalTilesForLog}; stripeBytes=${stripeBytesForLog}; elapsed=${elapsed}ms; " +
                         "prepare=${prepareNanosForLog / 1_000_000}ms; inference=${inferenceNanosForLog / 1_000_000}ms; " +
                         "stitch=${stitchNanosForLog / 1_000_000}ms; stream=${streamNanosForLog / 1_000_000}ms; png=BEST_SPEED."
@@ -1505,7 +1508,7 @@ class LocalDreamImageSynthesizer(
                     width = outputW,
                     height = outputH,
                     durationMs = elapsed,
-                    backendLabel = "4xNomos8kDAT · ${activeBackendLabel} · streaming full-resolution",
+                    backendLabel = "${modelDisplayName} · ${activeBackendLabel} · streaming full-resolution",
                     originalInputWidth = sourceW,
                     originalInputHeight = sourceH,
                     processedInputWidth = sourceW,
