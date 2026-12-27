@@ -665,16 +665,29 @@ class PipelineDit : public Pipeline {
       }
       blendInpaintResult(result.image_data, out_channels, req);
     }
-    // The two explicitly selected Qwen Uncensored checkpoints are designed for
-    // local unrestricted creative generation and their source releases do not
-    // include an output safety checker. Keep MyAI's generic NSFW image blanking
-    // enabled for every other model, but do not silently blank images from these
-    // two dedicated checkpoints after successful native inference.
+    // Qwen Base plus an explicitly selected uncensored/anatomy adapter is also
+    // an intentional local uncensored configuration. Do not let an optional
+    // generic image checker silently replace a successfully generated result
+    // with a white canvas for this explicit user-selected combination.
+    const bool hasExplicitUncensoredQwenLora = std::any_of(
+        req.loras.begin(), req.loras.end(), [](const auto &selection) {
+          const auto identity = canonical_dit_lora_file(selection.file_name);
+          return identity == "nsfw_qwen_21.safetensors" ||
+                 identity == "pussy_concepts_qwen_image_2.1.safetensors" ||
+                 identity == "femalenudityhelper_-_qwen_2.1.safetensors" ||
+                 identity == "genitalia-anatomy-2.1-v1.safetensors" ||
+                 identity == "qwen-image-2.1-uncensored-lora.safetensors";
+        });
+    const bool isUncensoredQwenBaseWithAdapter =
+        model_dir_name_ == "qwen_image_2_1" && hasExplicitUncensoredQwenLora;
     const bool skipGenericSafetyChecker =
         model_dir_name_ == "qwen_image_2_1_omni" ||
-        model_dir_name_ == "qwen_image_2_1_uncensored_gguf";
+        model_dir_name_ == "qwen_image_2_1_uncensored_gguf" ||
+        isUncensoredQwenBaseWithAdapter;
     if (skipGenericSafetyChecker) {
-      QNN_INFO("Skipping generic NSFW output checker for explicitly selected Uncensored Qwen checkpoint.");
+      QNN_INFO(
+          "Skipping generic NSFW output checker for explicitly selected "
+          "uncensored Qwen checkpoint/adapter configuration.");
     } else {
       // generate() is overridden wholesale here, so the base class's safety pass
       // never runs on its own; the filter build depends on this call.
