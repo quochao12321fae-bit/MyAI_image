@@ -1317,8 +1317,14 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_down.weight") -> {
-                    val stem = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_down.weight"))
-                    val name = stem + ".weight"
+                    val rawStem = nativeKey.removeSuffix(".lora_down.weight")
+                    val stem = if (modelDir.name == "flux2_klein_9b") {
+                        normalizeFlux2KohyaStem(rawStem)
+                    } else {
+                        normalizeQwenKohyaStem(rawStem)
+                    }
+                    val name = if (modelDir.name == "flux2_klein_9b" && !stem.endsWith(".weight"))
+                        "$stem.weight" else stem + ".weight"
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1327,8 +1333,14 @@ class DitLoraRepository(
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_up.weight") -> {
-                    val stem = normalizeQwenKohyaStem(nativeKey.removeSuffix(".lora_up.weight"))
-                    val name = stem + ".weight"
+                    val rawStem = nativeKey.removeSuffix(".lora_up.weight")
+                    val stem = if (modelDir.name == "flux2_klein_9b") {
+                        normalizeFlux2KohyaStem(rawStem)
+                    } else {
+                        normalizeQwenKohyaStem(rawStem)
+                    }
+                    val name = if (modelDir.name == "flux2_klein_9b" && !stem.endsWith(".weight"))
+                        "$stem.weight" else stem + ".weight"
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1452,7 +1464,11 @@ class DitLoraRepository(
                 else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
             }
             val rawBase = name.removeSuffix("." + kind)
-            val normalizedBase = normalizeQwenKohyaStem(rawBase)
+            val normalizedBase = if (modelDir.name == "flux2_klein_9b") {
+                normalizeFlux2KohyaStem(rawBase)
+            } else {
+                normalizeQwenKohyaStem(rawBase)
+            }
             val candidates = listOf(normalizedBase, "$normalizedBase.weight")
                 .distinct()
                 .filter { candidate -> candidate in nativeDown && candidate in nativeUp }
@@ -1486,6 +1502,8 @@ class DitLoraRepository(
             )
             val baseWithoutPrefix = when {
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
+                rawAlphaBase.startsWith("lora_unet_") && modelDir.name == "flux2_klein_9b" ->
+                    normalizeFlux2KohyaStem(rawAlphaBase)
                 rawAlphaBase.startsWith("lora_unet_") ->
                     normalizeQwenKohyaStem(rawAlphaBase)
                 else -> rawAlphaBase
