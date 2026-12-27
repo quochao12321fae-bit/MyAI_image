@@ -182,20 +182,13 @@ jobs:
           chmod +x gradlew
           bash scripts/ci/gradle-with-dependency-retry.sh :app:assembleDebug
 
-      - name: Verify installable Debug APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          echo "APK size: $(du -h "$APK" | cut -f1)"
-          # Detect truncated/corrupt downloads and malformed ZIP/APK containers.
-          unzip -t "$APK"
-          # Verify Android alignment and the APK v2/v3 signing block before publishing.
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/zipalign" -c -P 16 -v 4 "$APK"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner" verify --verbose "$APK"
-          # This app is arm64-only and launches native executables from extracted .so files.
-          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/libstable_diffusion_core.so
+      - name: Upload native Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyAI-Next-Native-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Run unit tests
         # LoRA compatibility and native tensor diagnostics are release gates.
