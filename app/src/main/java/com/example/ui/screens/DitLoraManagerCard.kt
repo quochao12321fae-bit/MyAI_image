@@ -470,6 +470,41 @@ private val DIT_LORA_CATALOG = listOf(
         description = "Được huấn luyện trên Turbo, nhưng cần thay VAE decoder và dùng condition embedding / chế độ albedo riêng. MyAI hiện chỉ nạp LoRA Transformer thường, nên chưa thể cài hoặc chạy đúng bộ 3D này.",
         infoUrl = "https://huggingface.co/IgorAherne/spellcast3d-marigold-albedo-qwen-image-2.1",
         modelIds = setOf("qwen_image_2_1_turbo")
+    ),
+
+    DitLoraCatalogEntry(
+        category = "FLUX.2 Klein 9B · Thử nghiệm",
+        title = "SexGod Improved Nudity v4 — Klein 9B",
+        fileName = "SEXGOD_ImprovedNudity_Klein9b_v4.safetensors",
+        fileInfo = "497 MB · FLUX.2 Klein 9B · SHA-256 verified at source",
+        description = "LoRA được công bố cho FLUX.2 Klein 9B, hướng tới photorealistic skin/body detail. Tác giả mô tả workflow với Klein 9B distilled 8-step. MyAI chỉ đánh dấu THỬ NGHIỆM: loader native nhận adapter không đồng nghĩa tensor đã khớp; cần xem báo cáo tensor và so sánh ảnh A/B. Không tự bật sau tải.",
+        downloadUrl = "https://huggingface.co/junepriv01/flux2-klein-lora/resolve/main/SEXGOD_ImprovedNudity_Klein9b_v4.safetensors?download=true",
+        infoUrl = "https://civarchive.com/models/2439952?modelVersionId=2929301",
+        initialStrength = 0.7f,
+        modelIds = setOf("flux2_klein_9b")
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.2 Klein 9B · Thử nghiệm",
+        title = "NSFW Solo Girl v2 — Lorian",
+        fileName = "Flux_Klein_NSFW_v2.safetensors",
+        fileInfo = "166 MB · FLUX.2 Klein 9B · SHA-256 verified at source",
+        description = "LoRA tập trung nhân vật nữ đơn, nguồn xác nhận base FLUX.2 Klein 9B; dữ liệu huấn luyện không có mặt nên tác giả nói có thể kết hợp character LoRA nhưng chưa kiểm thử. Có thể gặp lỗi anatomy ở pose phức tạp. MyAI để trạng thái THỬ NGHIỆM và mặc định tắt.",
+        downloadUrl = "https://huggingface.co/diroverflo/FLux_Klein_9B_NSFW/resolve/main/Flux%20Klein%20-%20NSFW%20v2.safetensors?download=true",
+        infoUrl = "https://huggingface.co/diroverflo/FLux_Klein_9B_NSFW",
+        initialStrength = 0.7f,
+        modelIds = setOf("flux2_klein_9b"),
+        sha256 = "0209eddba9755ba209145ab800fd028164f74cfdc1739f96f288d22e851de5f7"
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.2 Klein 9B · Thử nghiệm",
+        title = "FLUX2 Klein Unlocked v2",
+        fileName = "FLUX2_KLEIN_UNLOCKED_V2.safetensors",
+        fileInfo = "331 MB · FLUX.2 Klein 9B · community mirror",
+        description = "Adapter community được lưu trong kho LoRA FLUX.2 Klein 9B. Metadata công khai xác định họ Klein 9B nhưng chưa có xác nhận tensor coverage trên GGUF Q4_0 của MyAI. Chỉ cài để thử nghiệm; kiểm tra báo cáo tensor trước khi đánh giá hiệu quả.",
+        downloadUrl = "https://huggingface.co/junepriv01/flux2-klein-lora/resolve/main/FLUX2_KLEIN_UNLOCKED_V2.safetensors?download=true",
+        infoUrl = "https://huggingface.co/junepriv01/flux2-klein-lora/tree/main",
+        initialStrength = 0.7f,
+        modelIds = setOf("flux2_klein_9b")
     )
 )
 
@@ -1084,7 +1119,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
+            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b")) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
                 val installedFileNames = adapters.map { it.fileName }
