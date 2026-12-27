@@ -1329,6 +1329,29 @@ class ModelDownloadManager(
                             "(tối thiểu ${required.minValidSizeBytes / 1024} KB)."
                     )
                 }
+                // A Klein 9B transformer replacement must be a real GGUF file.
+                // Do this before touching the installed model so a wrong file cannot
+                // invalidate the currently working package.
+                if (spec.id == ModelCatalogRegistry.ID_FLUX2_KLEIN_9B &&
+                    required.fileName == "dit.gguf") {
+                    if (stagedFile.length() < 24L) {
+                        throw IOException("GGUF Klein 9B quá nhỏ hoặc bị cắt cụt.")
+                    }
+                    val header = ByteArray(8)
+                    val bytesRead = FileInputStream(stagedFile).use { it.read(header) }
+                    val magic = if (bytesRead >= 4) String(header, 0, 4, Charsets.US_ASCII) else ""
+                    val version = if (bytesRead >= 8) {
+                        (header[4].toLong() and 0xffL) or
+                            ((header[5].toLong() and 0xffL) shl 8) or
+                            ((header[6].toLong() and 0xffL) shl 16) or
+                            ((header[7].toLong() and 0xffL) shl 24)
+                    } else 0L
+                    if (magic != "GGUF" || version !in 2L..3L) {
+                        throw IOException(
+                            "Transformer không có header GGUF hợp lệ (cần magic GGUF, version 2 hoặc 3)."
+                        )
+                    }
+                }
                 if (mappedFiles.put(required.fileName, required to stagedFile) != null) {
                     throw IOException("Bạn đã chọn nhiều tệp cùng ánh xạ tới ${required.fileName}.")
                 }
