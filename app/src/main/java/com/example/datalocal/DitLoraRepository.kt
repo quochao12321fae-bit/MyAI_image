@@ -1301,17 +1301,23 @@ class DitLoraRepository(
             val nativeKey = key.removePrefix("lora.")
             when {
                 nativeKey.endsWith(".lora.down.weight") -> {
-                    val module = normalizeQwenPeftModule(
-                        nativeKey.removeSuffix(".lora.down.weight")
-                    )
+                    val rawModule = nativeKey.removeSuffix(".lora.down.weight")
+                    val module = if (modelDir.name == "flux2_klein_9b") {
+                        normalizeFlux2PeftModule(rawModule)
+                    } else {
+                        normalizeQwenPeftModule(rawModule)
+                    }
                     val target = if (module.endsWith(".weight")) module else module + ".weight"
                     putUnique(nativeDown, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora.up.weight") -> {
-                    val module = normalizeQwenPeftModule(
-                        nativeKey.removeSuffix(".lora.up.weight")
-                    )
+                    val rawModule = nativeKey.removeSuffix(".lora.up.weight")
+                    val module = if (modelDir.name == "flux2_klein_9b") {
+                        normalizeFlux2PeftModule(rawModule)
+                    } else {
+                        normalizeQwenPeftModule(rawModule)
+                    }
                     val target = if (module.endsWith(".weight")) module else module + ".weight"
                     putUnique(nativeUp, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
