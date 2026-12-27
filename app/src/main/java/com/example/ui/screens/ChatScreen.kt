@@ -2767,7 +2767,7 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (activeSpec.id in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
+        if (activeSpec.id in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b")) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 "CHỈNH LoRA",
@@ -2785,6 +2785,20 @@ private fun AdvancedParametersSheetContent(
                 modelName = activeSpec.displayName,
                 modelsRootDir = modelsRootDir
             )
+            if (activeSpec.id == "flux2_klein_9b") {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "TẢI VÀ QUẢN LÝ LoRA CHO FLUX.2 KLEIN 9B",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                DitLoraManagerCard(
+                    modelId = activeSpec.id,
+                    modelName = activeSpec.displayName,
+                    modelsRootDir = modelsRootDir
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
