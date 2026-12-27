@@ -834,7 +834,8 @@ class DitLoraRepository(
             "qwen_image_2_1" to "Qwen Image 2.1 Base",
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",
             "qwen_image_2_1_omni" to "Qwen Image 2.1 Uncensored Omni",
-            "qwen_image_2_1_uncensored_gguf" to "Qwen Image 2.1 Uncensored GGUF"
+            "qwen_image_2_1_uncensored_gguf" to "Qwen Image 2.1 Uncensored GGUF",
+            "flux2_klein_9b" to "FLUX.2 Klein 9B"
         ).map { (targetId, label) ->
             val (status, explanation) = compatibilityFor(file, targetId)
             DitLoraModelAssessment(targetId, label, status, explanation)
