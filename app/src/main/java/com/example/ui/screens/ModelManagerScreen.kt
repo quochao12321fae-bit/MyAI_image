@@ -1337,7 +1337,12 @@ private fun ModelDetailDialog(
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.weight(1f)
                         )
-                        if (spec.id.startsWith("custom_")) {
+                        // Klein 9B accepts a standalone replacement diffusion transformer.
+                        // The other three runtime components remain installed in the same model directory.
+                        val canReplaceKleinTransformer =
+                            spec.id == ModelCatalogRegistry.ID_FLUX2_KLEIN_9B &&
+                                rf.fileName == "dit.gguf"
+                        if (spec.id.startsWith("custom_") || canReplaceKleinTransformer) {
                             TextButton(
                                 onClick = { onImportLocalFile(rf.fileName) },
                                 modifier = Modifier.testTag("replace_component_${rf.fileName}")
