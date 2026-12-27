@@ -78,6 +78,45 @@ class DitLoraRepository(
         }
     }
 
+    /**
+     * The physical adapter directory is shared by DiT checkpoints, but each
+     * model screen must expose only adapters belonging to that architecture.
+     * Never infer FLUX compatibility from a generic .safetensors extension.
+     */
+    private fun isAdapterVisibleForModel(file: File): Boolean {
+        val identity = DitLoraIdentity.canonicalFileName(file.name)
+        val kleinFiles = setOf(
+            "sexgod_improvednudity_klein9b_v4.safetensors",
+            "flux_klein_nsfw_v2.safetensors",
+            "flux2_klein_unlocked_v2.safetensors"
+        )
+        val qwenIdentity = identity.startsWith("chatrlabs-") ||
+            identity.startsWith("q2.1_") ||
+            identity.startsWith("fusal-qwen-") ||
+            identity.contains("qwen") ||
+            identity == DitLoraIdentity.F23G_FILE
+        val metadataText = runCatching {
+            readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
+                ?.lowercase().orEmpty()
+        }.getOrDefault("")
+        val metadataSaysKlein = metadataText.contains("flux") &&
+            metadataText.contains("klein") && metadataText.contains("9b")
+        val metadataSaysQwen = metadataText.contains("qwen")
+        return when (modelDir.name) {
+            "flux2_klein_9b" -> identity in kleinFiles ||
+                identity.startsWith("flux2_klein") ||
+                (identity.startsWith("flux_") && metadataSaysKlein) ||
+                metadataSaysKlein
+            "qwen_image_2_1", "qwen_image_2_1_turbo",
+            "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf" ->
+                identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
+                    !identity.startsWith("flux_klein") && !metadataSaysKlein &&
+                    (!metadataSaysQwen || qwenIdentity || metadataSaysQwen)
+            else -> !qwenIdentity && identity !in kleinFiles &&
+                !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein")
+        }
+    }
+
     @Synchronized
     fun list(): List<ManagedDitLora> {
         if (!loraDir.isDirectory) return emptyList()
@@ -86,6 +125,7 @@ class DitLoraRepository(
             .asSequence()
             .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
             .filter { isInsideLoraDirectory(it) && it.length() >= MIN_FILE_BYTES }
+            .filter { isAdapterVisibleForModel(it) }
             .sortedBy { it.name.lowercase() }
             .toList()
         // F23G has several source/import filename aliases for the same curated adapter.
