@@ -234,22 +234,20 @@ internal data class NativeLoraTensorStats(
 }
 
 /**
- * Native handoff is not evidence of application. Ordinary sparse adapters need
- * at least one tensor used by the graph. Curated Omni v0.2 packages have a
- * validated complete 32-block layout and must reach full runtime coverage.
+ * Native handoff is not evidence of successful application. A partial match can
+ * change an image while silently dropping important adapter layers, so every
+ * adapter must have complete runtime coverage and no unmatched/skipped tensors
+ * before the UI may describe its tensor application as successful.
+ *
+ * This is still not visual verification: a fixed-seed OFF / zero-strength /
+ * nonzero-strength comparison and human review are separate release gates.
  */
 internal fun hasSufficientNativeLoraEvidence(
     fileName: String,
     stats: NativeLoraTensorStats?
 ): Boolean {
-    if (stats == null || !stats.hasAnyAppliedTensor) return false
-    val identity = DitLoraIdentity.canonicalFileName(fileName)
-    val strictOmniV02 = identity in setOf(
-        DitLoraIdentity.OMNI_V02_BASE,
-        DitLoraIdentity.OMNI_V02_TURBO_8,
-        DitLoraIdentity.OMNI_V02_TURBO_4
-    )
-    return if (strictOmniV02) stats.fullyApplied else stats.hasAnyAppliedTensor
+    if (fileName.isBlank() || stats == null) return false
+    return stats.fullyApplied
 }
 
 /**
