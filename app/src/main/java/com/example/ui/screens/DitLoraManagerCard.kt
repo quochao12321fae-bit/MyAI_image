@@ -1146,7 +1146,7 @@ fun DitLoraManagerCard(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                        listOf("Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D", "FLUX.2 Klein 9B · Thử nghiệm").forEach { category ->
                             FilterChip(
                                 selected = selectedCatalogCategory == category,
                                 onClick = { selectedCatalogCategory = category },
@@ -1190,7 +1190,7 @@ fun DitLoraManagerCard(
                             Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
                         }
                     }
-                    listOf("Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D").forEach { category ->
+                    listOf("Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D", "FLUX.2 Klein 9B · Thử nghiệm").forEach { category ->
                         val query = catalogSearch.trim()
                         val categoryItems = catalogForModel.filter {
                             it.category == category &&
