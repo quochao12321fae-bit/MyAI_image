@@ -80,7 +80,10 @@ internal object DitLoraIdentity {
         "tumblr_2.1_v3.safetensors",
         "qwen-image-2.1-uncensored-lora.safetensors",
         "qwen-image-2.1-turbo-manga-lora-v2.safetensors",
-        "tiny-london-v3.safetensors"
+        "tiny-london-v3.safetensors",
+        "sexgod_improvednudity_klein9b_v4.safetensors",
+        "flux_klein_nsfw_v2.safetensors",
+        "flux2_klein_unlocked_v2.safetensors"
     )
 
     /**
