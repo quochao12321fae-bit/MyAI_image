@@ -849,6 +849,32 @@ class DitLoraRepository(
      */
     private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
+        // FLUX.2 Klein 9B adapters are deliberately isolated from the Qwen registry.
+        // Matching the published base family is only experimental compatibility;
+        // native tensor coverage and on-device A/B remain required.
+        if (modelId == "flux2_klein_9b") {
+            val kleinAdapter = when (DitLoraIdentity.canonicalFileName(file.name)) {
+                "sexgod_improvednudity_klein9b_v4.safetensors",
+                "flux_klein_nsfw_v2.safetensors",
+                "flux2_klein_unlocked_v2.safetensors" -> true
+                else -> false
+            }
+            if (kleinAdapter) {
+                return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Nguồn công bố adapter cho FLUX.2 Klein 9B. MyAI gửi qua native runtime nhưng chưa xác minh đủ tensor match trên transformer GGUF Q4_0; phải kiểm tra báo cáo tensor và ảnh A/B. Không coi là VERIFIED."
+            }
+            val headerMetadata = runCatching {
+                readSafetensorsHeader(file).second.optJSONObject("__metadata__")
+            }.getOrNull()
+            val headerText = headerMetadata?.toString()?.lowercase().orEmpty()
+            return if (headerText.contains("flux") && headerText.contains("klein") && headerText.contains("9b")) {
+                DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "Metadata cho biết FLUX.2 Klein 9B; adapter chưa có mapping/coverage được xác minh trong MyAI."
+            } else {
+                DitLoraCompatibilityStatus.UNKNOWN to
+                    "Chưa xác định được adapter này có đúng FLUX.2 Klein 9B hay không."
+            }
+        }
         // Anatomy adapters are deliberately assessed per checkpoint. Qwen 2.1
         // Turbo shares the native Qwen architecture, but an adapter trained/tested
         // on Base is never upgraded to VERIFIED for Turbo without visual evidence.
