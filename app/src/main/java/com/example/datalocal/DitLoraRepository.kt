@@ -1697,7 +1697,7 @@ class DitLoraRepository(
     private fun normalizeFlux2KohyaStem(original: String): String {
         if (!original.startsWith("lora_unet_")) return original
         val module = original.removePrefix("lora_unet_")
-        val match = Regex("""^double_blocks_(\\d+)_(.+)$""").matchEntire(module)
+        val match = Regex("""^double_blocks_(\d+)_(.+)$""").matchEntire(module)
         if (match != null) {
             val index = match.groupValues[1]
             val suffix = match.groupValues[2]
@@ -1714,7 +1714,7 @@ class DitLoraRepository(
             }
             return "transformer_blocks.$index.$mapped"
         }
-        val single = Regex("""^single_blocks_(\\d+)_(linear1|linear2)$""").matchEntire(module)
+        val single = Regex("""^single_blocks_(\d+)_(linear1|linear2)$""").matchEntire(module)
         if (single != null) {
             val index = single.groupValues[1]
             val mapped = if (single.groupValues[2] == "linear1")
