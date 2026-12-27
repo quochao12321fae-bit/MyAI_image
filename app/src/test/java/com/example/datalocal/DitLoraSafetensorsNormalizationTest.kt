@@ -83,6 +83,42 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun `normalizes FLUX2 Klein Kohya double block factors with architecture mapper`() {
+        val root = Files.createTempDirectory("myai-flux2-kohya-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-klein-kohya-test.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(3, 2)),
+                    TensorSpec("lora_unet_double_blocks_0_img_mlp_0.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_mlp_0.lora_up.weight", intArrayOf(3, 2))
+                )
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, _) = readSafetensors(file)
+            val actualKeys = tensorKeys(header)
+            assertEquals(
+                setOf(
+                    "lora.transformer_blocks.0.attn.to_out.0.weight.lora_down",
+                    "lora.transformer_blocks.0.attn.to_out.0.weight.lora_up",
+                    "lora.transformer_blocks.0.ff.linear_in.weight.lora_down",
+                    "lora.transformer_blocks.0.ff.linear_in.weight.lora_up"
+                ),
+                actualKeys
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `rejects Qwen module names that do not exist in the pinned runtime graph`() {
         val root = Files.createTempDirectory("myai-qwen-invalid-target-").toFile()
         try {
