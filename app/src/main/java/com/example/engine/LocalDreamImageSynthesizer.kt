@@ -1341,16 +1341,29 @@ class LocalDreamImageSynthesizer(
             else -> request.negativePrompt
         }
 
-        // Evidence gate: token count for the EXACT approved prompt, not a UI estimate.
-        // SDXL/SD1.5 CLIP encoders have a documented 77-token limit.
-        val clipTypes = setOf("sd15cpu", "sd15npu", "sdxl", "sdxlmnn")
-        if (request.model.localDreamBackendType in clipTypes) {
+        // Only fixed-shape QNN CLIP graphs need a hard preflight limit.
+        // MNN SD1.5/SDXL dynamically resize their context and chunk long prompts;
+        // DiT backends use their own model-specific text context. Running the
+        // /tokenize round-trip for those backends is redundant and can turn a
+        // transient local HTTP issue into a false generation failure.
+        // SD1.5 NPU is fixed at 77 tokens. SDXL QNN reports its actual installed
+        // graph capacity (77/154/231) from the native tokenizer endpoint.
+        val fixedClipTypes = setOf("sd15npu", "sdxl")
+        if (request.model.localDreamBackendType in fixedClipTypes) {
             val (tokens, maximum) = verifyClipPromptTokenCount(session.endpointPort, request.prompt)
-            val maximumLabel = maximum?.toString() ?: "động"
-            EngineDiagnosticLogger.info("PromptPreflight", "Native tokenizer: $tokens / $maximumLabel for model=${request.model.id}")
+            EngineDiagnosticLogger.info(
+                "PromptPreflight",
+                "Fixed native CLIP context: $tokens / ${maximum ?: "unknown"} for model=${request.model.id}"
+            )
             if (maximum != null && tokens > maximum) {
                 throw IllegalArgumentException(
-                    "Prompt có $tokens token, vượt giới hạn $maximum của CLIP; hãy rút gọn trước khi tạo ảnh."
+                    "Prompt có $tokens token, vượt dung lượng context $maximum của graph CLIP đang cài; " +
+                        "hãy rút gọn prompt hoặc dùng model có context dài hơn."
+                )
+            }
+            if (maximum == null) {
+                throw IllegalStateException(
+                    "Backend CLIP cố định không công bố dung lượng context; không thể xác minh prompt an toàn."
                 )
             }
         }
