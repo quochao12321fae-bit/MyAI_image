@@ -88,10 +88,10 @@ fun UpscaleModelManagerScreen(
 
     var showQwenLoraManager by remember { mutableStateOf(false) }
     var loraTargetModelId by remember { mutableStateOf("qwen_image_2_1") }
-    val loraTargetModelName = if (loraTargetModelId == "qwen_image_2_1_turbo") {
-        "Qwen Image 2.1 Turbo"
-    } else {
-        "Qwen Image 2.1 Base"
+    val loraTargetModelName = when (loraTargetModelId) {
+        "qwen_image_2_1_turbo" -> "Qwen Image 2.1 Turbo"
+        "flux2_klein_9b" -> "FLUX.2 Klein 9B"
+        else -> "Qwen Image 2.1 Base"
     }
 
     LaunchedEffect(refreshKey, catalog) {
@@ -437,7 +437,7 @@ fun UpscaleModelManagerScreen(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, myAiAccentColor().copy(alpha = 0.58f)),
-                modifier = Modifier.fillMaxWidth().testTag("upscale_qwen_lora_entry")
+                modifier = Modifier.fillMaxWidth().testTag("upscale_dit_lora_entry")
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -452,7 +452,7 @@ fun UpscaleModelManagerScreen(
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
-                            "LoRA cho Qwen Image",
+                            "Quản lý LoRA cho model DiT",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
@@ -464,12 +464,12 @@ fun UpscaleModelManagerScreen(
                         )
                     }
                     Text(
-                        "Tải và quản lý adapter Qwen tại đây. Lưu ý: LoRA này áp dụng cho Qwen Image khi tạo ảnh, không gắn trực tiếp vào các model Upscale ESRGAN/RealESRGAN.",
+                        "Tải và quản lý LoRA cho Qwen Image hoặc FLUX.2 Klein 9B tại đây. Adapter chỉ áp dụng cho đúng model DiT khi tạo ảnh; không gắn vào model Upscale ESRGAN/RealESRGAN.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Chọn model nền cho bộ LoRA",
+                        "Chọn model nền cần quản lý LoRA",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -502,8 +502,16 @@ fun UpscaleModelManagerScreen(
                         }
                     }
                     OutlinedButton(
+                        onClick = { loraTargetModelId = "flux2_klein_9b" },
+                        enabled = !showQwenLoraManager || loraTargetModelId != "flux2_klein_9b",
+                        border = BorderStroke(1.dp, if (loraTargetModelId == "flux2_klein_9b") myAiAccentColor() else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("select_lora_model_flux2_klein_9b")
+                    ) {
+                        Text("FLUX.2 Klein 9B", color = if (loraTargetModelId == "flux2_klein_9b") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
+                    }
+                    OutlinedButton(
                         onClick = { showQwenLoraManager = !showQwenLoraManager },
-                        modifier = Modifier.fillMaxWidth().testTag("toggle_upscale_qwen_lora_manager"),
+                        modifier = Modifier.fillMaxWidth().testTag("toggle_upscale_dit_lora_manager"),
                         border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Text(if (showQwenLoraManager) "Thu gọn quản lý LoRA" else "Mở quản lý và tải LoRA")
