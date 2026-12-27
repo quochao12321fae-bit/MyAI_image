@@ -229,11 +229,11 @@ class DitLoraRepository(
                     "Hãy tắt bớt adapter hoặc đặt strength về 0."
             )
         }
-        active.firstOrNull {
-            it.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE
-        }?.let {
-            throw IOException("Không thể áp dụng ${it.fileName}: ${it.compatibilityMessage}")
-        }
+        // Compatibility assessment is advisory, not an execution gate. Users may
+        // explicitly trial an adapter whose source metadata targets another/unknown
+        // checkpoint. The native mapper remains authoritative: unmatched or
+        // shape-incompatible tensors are skipped and reported in the runtime report.
+        // Structural corruption is still rejected by the validation below.
         val activeNames = active.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
         val duplicateIdentities = active.groupBy { DitLoraIdentity.canonicalFileName(it.fileName) }
             .filterValues { it.size > 1 }
