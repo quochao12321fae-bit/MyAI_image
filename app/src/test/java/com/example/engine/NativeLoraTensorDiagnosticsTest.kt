@@ -42,10 +42,12 @@ class NativeLoraTensorDiagnosticsTest {
         }
     }
     @Test
-    fun `generic LoRA needs positive runtime application evidence`() {
-        val applied = NativeLoraTensorStats(2, 4, 0, 4)
+    fun `generic LoRA requires complete runtime tensor coverage`() {
+        val full = NativeLoraTensorStats(4, 4, 0, 4)
+        val partial = NativeLoraTensorStats(2, 4, 0, 4)
         val none = NativeLoraTensorStats(0, 4, 0, 4)
-        assertTrue(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", applied))
+        assertTrue(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", full))
+        assertFalse(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", partial))
         assertFalse(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", none))
         assertFalse(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", null))
     }
@@ -63,7 +65,7 @@ class NativeLoraTensorDiagnosticsTest {
         val omniBase = DitLoraIdentity.OMNI_V02_BASE
         assertTrue(hasSufficientNativeLoraEvidence(omniBase, full))
         assertFalse(hasSufficientNativeLoraEvidence(omniBase, partial))
-        assertTrue(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", partial))
+        assertFalse(hasSufficientNativeLoraEvidence("generic-adapter.safetensors", partial))
     }
 
     @Test
