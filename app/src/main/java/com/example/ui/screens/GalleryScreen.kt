@@ -67,6 +67,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -793,19 +795,35 @@ fun FullScreenImageDialog(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = displayedFile,
-                        contentDescription = image.prompt,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = imageScale
-                                scaleY = imageScale
-                                translationX = imageOffset.x
-                                translationY = imageOffset.y
-                            }
-                    )
+                    Crossfade(
+                        targetState = image.id,
+                        animationSpec = tween(durationMillis = 240),
+                        label = "gallery_image_transition"
+                    ) { targetImageId ->
+                        val transitionImage = viewerImages.firstOrNull { it.id == targetImageId } ?: image
+                        val transitionFile = if (
+                            showOriginalReference &&
+                            !transitionImage.originalReferencePath.isNullOrBlank() &&
+                            File(transitionImage.originalReferencePath).isFile
+                        ) {
+                            File(transitionImage.originalReferencePath)
+                        } else {
+                            File(transitionImage.imagePath)
+                        }
+                        AsyncImage(
+                            model = transitionFile,
+                            contentDescription = transitionImage.prompt,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = imageScale
+                                    scaleY = imageScale
+                                    translationX = imageOffset.x
+                                    translationY = imageOffset.y
+                                }
+                        )
+                    }
                     if (imageScale <= 1.01f && viewerImages.size > 1 && !showOriginalReference) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
