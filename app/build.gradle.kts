@@ -85,12 +85,9 @@ android {
       // Native executable .so must be extracted to nativeLibraryDir for ProcessBuilder.
       useLegacyPackaging = true
       excludes.add("**/libgeniex*.so")
-      // MYAI_PRESERVE_ORIGINAL_NATIVE_20261030 — keep exact original ELF bytes in APK.
-      // These patterns are supported by Android Gradle Plugin JniLibsPackaging.
-      keepDebugSymbols += setOf(
-        "**/libdit_engine.so",
-        "**/libstable_diffusion_core.so"
-      )
+      // Let AGP strip non-runtime ELF debug/symbol sections from packaged JNI libraries.
+      // Exported JNI symbols and executable code remain; this reduces APK size and
+      // the temporary extraction footprint during Android installation.
     }
   }
   dependenciesInfo {
