@@ -1347,8 +1347,8 @@ class DitLoraRepository(
                         modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(rawStem)
                         else -> normalizeQwenKohyaStem(rawStem)
                     }
-                    val name = if (qwenModel && !mappedStem.endsWith(".weight"))
-                        "$mappedStem.weight" else mappedStem
+                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b") &&
+                        !mappedStem.endsWith(".weight")) "$mappedStem.weight" else mappedStem
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1367,8 +1367,8 @@ class DitLoraRepository(
                         modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(rawStem)
                         else -> normalizeQwenKohyaStem(rawStem)
                     }
-                    val name = if (qwenModel && !mappedStem.endsWith(".weight"))
-                        "$mappedStem.weight" else mappedStem
+                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b") &&
+                        !mappedStem.endsWith(".weight")) "$mappedStem.weight" else mappedStem
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
