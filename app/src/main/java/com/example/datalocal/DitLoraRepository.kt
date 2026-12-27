@@ -1302,8 +1302,11 @@ class DitLoraRepository(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
-                    val mappedStem = if (qwenModel) normalizeQwenNativeLoraStem(rawStem)
-                        else normalizeQwenKohyaStem(rawStem)
+                    val mappedStem = when {
+                        qwenModel -> normalizeQwenNativeLoraStem(rawStem)
+                        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(rawStem)
+                        else -> normalizeQwenKohyaStem(rawStem)
+                    }
                     val name = if (qwenModel && !mappedStem.endsWith(".weight"))
                         "$mappedStem.weight" else mappedStem
                     putUnique(nativeDown, name, tensor)
@@ -1319,8 +1322,11 @@ class DitLoraRepository(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
-                    val mappedStem = if (qwenModel) normalizeQwenNativeLoraStem(rawStem)
-                        else normalizeQwenKohyaStem(rawStem)
+                    val mappedStem = when {
+                        qwenModel -> normalizeQwenNativeLoraStem(rawStem)
+                        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(rawStem)
+                        else -> normalizeQwenKohyaStem(rawStem)
+                    }
                     val name = if (qwenModel && !mappedStem.endsWith(".weight"))
                         "$mappedStem.weight" else mappedStem
                     putUnique(nativeUp, name, tensor)
@@ -1346,9 +1352,10 @@ class DitLoraRepository(
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
             if (modelDir.name !in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_turbo",
-                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
+                    "flux2_klein_9b"
                 )) {
-                throw IOException("LoRA Diffusers/PEFT này chỉ hỗ trợ họ model Qwen Image 2.1.")
+                throw IOException("LoRA Diffusers/PEFT chưa có bộ ánh xạ cho model đang chọn.")
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
                 throw IOException("LoRA PEFT phải có đủ cặp lora_A và lora_B.")
@@ -1359,7 +1366,11 @@ class DitLoraRepository(
             peftA.forEach { (base, downTensor) ->
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
-                val module = normalizeQwenPeftModule(base)
+                val module = if (modelDir.name == "flux2_klein_9b") {
+                    normalizeFlux2PeftModule(base)
+                } else {
+                    normalizeQwenPeftModule(base)
+                }
                 // stable-diffusion.cpp appends ".lora_down/.lora_up" to the
                 // complete base tensor name, including its ".weight" suffix.
                 // stable-diffusion.cpp looks up adapter tensors with a leading
@@ -1628,6 +1639,59 @@ class DitLoraRepository(
      * Unknown Kohya modules fail closed rather than being stored under a name
      * that can never match a Qwen model tensor.
      */
+    /**
+     * FLUX.2 Klein uses the FLUX.2 Kohya namespace. Keep this mapping separate
+     * from Qwen: block names and fused projections are architecture-specific.
+     * Only one-to-one modules are normalized here; fused QKV exports are rejected
+     * until their tensor slices can be converted without changing tensor bytes.
+     */
+    private fun normalizeFlux2PeftModule(original: String): String {
+        val module = original.removePrefix("base_model.model.")
+            .removePrefix("transformer.")
+        if (module.isBlank() || module.contains("..")) {
+            throw IOException("Tên module PEFT FLUX.2 không hợp lệ: " + original)
+        }
+        return module.removeSuffix(".weight")
+    }
+
+    private fun normalizeFlux2KohyaStem(original: String): String {
+        if (!original.startsWith("lora_unet_")) return original
+        val module = original.removePrefix("lora_unet_")
+        val match = Regex("""^double_blocks_(\\d+)_(.+)$""").matchEntire(module)
+        if (match != null) {
+            val index = match.groupValues[1]
+            val suffix = match.groupValues[2]
+            val mapped = when (suffix) {
+                "img_attn_proj" -> "attn.to_out.0"
+                "txt_attn_proj" -> "attn.to_add_out"
+                "img_mlp_0" -> "ff.linear_in"
+                "img_mlp_2" -> "ff.linear_out"
+                "txt_mlp_0" -> "ff_context.linear_in"
+                "txt_mlp_2" -> "ff_context.linear_out"
+                else -> throw IOException(
+                    "FLUX.2 Kohya module cần chuyển tensor đặc biệt hoặc chưa hỗ trợ: " + original
+                )
+            }
+            return "transformer_blocks.$index.$mapped"
+        }
+        val single = Regex("""^single_blocks_(\\d+)_(linear1|linear2)$""").matchEntire(module)
+        if (single != null) {
+            val index = single.groupValues[1]
+            val mapped = if (single.groupValues[2] == "linear1")
+                "attn.to_qkv_mlp_proj" else "attn.to_out"
+            return "single_transformer_blocks.$index.$mapped"
+        }
+        val roots = mapOf(
+            "img_in" to "x_embedder",
+            "txt_in" to "context_embedder",
+            "time_in_in_layer" to "time_guidance_embed.timestep_embedder.linear_1",
+            "time_in_out_layer" to "time_guidance_embed.timestep_embedder.linear_2",
+            "final_layer_linear" to "proj_out"
+        )
+        return roots[module]?.let { "transformer.$it" }
+            ?: throw IOException("Namespace Kohya không thuộc FLUX.2 Klein hoặc chưa được ánh xạ: " + original)
+    }
+
     private fun normalizeQwenKohyaStem(original: String): String {
         if (!original.startsWith("lora_unet_")) return original
         val module = original.removePrefix("lora_unet_")
