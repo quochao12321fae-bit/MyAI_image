@@ -2,7 +2,7 @@ diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
 index 59fe9be..89b47b0 100644
 --- a/src/name_conversion.cpp
 +++ b/src/name_conversion.cpp
-@@ -683,4 +683,27 @@ std::string convert_diffusers_dit_to_original_flux(std::string name) {
+@@ -683,4 +683,33 @@ std::string convert_diffusers_dit_to_original_flux(std::string name) {
      return name;
  }
  
@@ -24,7 +24,14 @@ index 59fe9be..89b47b0 100644
 +        {".ff.linear_in.", ".mlp_in."},
 +        {".ff.linear_out.", ".mlp_out."},
 +    };
-+    replace_with_prefix_map(name, prefix_map);
++    // Some exports name the text stream mode_blocks.txt; its native
++    // graph is txt_mode_blocks, not content_mode_blocks.txt.
++    const std::string text_mode_prefix = "mode_blocks.txt.";
++    if (name.rfind(text_mode_prefix, 0) == 0) {
++        name.replace(0, text_mode_prefix.size(), "txt_mode_blocks.");
++    } else {
++        replace_with_prefix_map(name, prefix_map);
++    }
 +    replace_with_name_map(name, name_map);
 +    return name;
 +}
