@@ -91,6 +91,7 @@ fun UpscaleModelManagerScreen(
     val loraTargetModelName = when (loraTargetModelId) {
         "qwen_image_2_1_turbo" -> "Qwen Image 2.1 Turbo"
         "flux2_klein_9b" -> "FLUX.2 Klein 9B"
+        "flux3_image_klein" -> "FLUX.3 Klein"
         else -> "Qwen Image 2.1 Base"
     }
 
@@ -464,7 +465,7 @@ fun UpscaleModelManagerScreen(
                         )
                     }
                     Text(
-                        "Tải và quản lý LoRA cho Qwen Image hoặc FLUX.2 Klein 9B tại đây. Adapter chỉ áp dụng cho đúng model DiT khi tạo ảnh; không gắn vào model Upscale ESRGAN/RealESRGAN.",
+                        "Tải và quản lý LoRA cho Qwen Image, FLUX.2 Klein 9B hoặc FLUX.3 Klein tại đây. LoRA áp dụng cho model DiT tương ứng khi tạo/chỉnh ảnh; không gắn vào model Upscale ESRGAN/RealESRGAN.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -508,6 +509,14 @@ fun UpscaleModelManagerScreen(
                         modifier = Modifier.fillMaxWidth().height(44.dp).testTag("select_lora_model_flux2_klein_9b")
                     ) {
                         Text("FLUX.2 Klein 9B", color = if (loraTargetModelId == "flux2_klein_9b") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
+                    }
+                    OutlinedButton(
+                        onClick = { loraTargetModelId = "flux3_image_klein" },
+                        enabled = !showQwenLoraManager || loraTargetModelId != "flux3_image_klein",
+                        border = BorderStroke(1.dp, if (loraTargetModelId == "flux3_image_klein") myAiAccentColor() else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("select_lora_model_flux3_klein")
+                    ) {
+                        Text("FLUX.3 Klein", color = if (loraTargetModelId == "flux3_image_klein") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
                     }
                     OutlinedButton(
                         onClick = { showQwenLoraManager = !showQwenLoraManager },
