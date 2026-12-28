@@ -551,6 +551,7 @@ class DitLoraSafetensorsNormalizationTest {
             addPair("transformer.transformer_blocks.0.attn.to_q", 4096, 4096)
             addPair("transformer.transformer_blocks.0.attn.to_k", 4096, 4096)
             addPair("transformer.transformer_blocks.0.attn.to_v", 4096, 4096)
+            specs += TensorSpec("transformer.transformer_blocks.0.attn.to_k.alpha", intArrayOf())
 
             // Double-stream text Q/K/V -> txt_attn.qkv, output slices 0/1/2.
             addPair("transformer.transformer_blocks.0.attn.add_q_proj", 4096, 4096)
@@ -583,6 +584,7 @@ class DitLoraSafetensorsNormalizationTest {
                         add("$indexed.lora_up")
                     }
                 }
+                add("$imgQkv.1.alpha")
                 for (index in 0..3) {
                     val indexed = if (index == 0) singleLinear1 else "$singleLinear1.$index"
                     add("$indexed.lora_down")
@@ -596,6 +598,12 @@ class DitLoraSafetensorsNormalizationTest {
                 add("lora.model.diffusion_model.double_blocks.0.img_mlp.2.weight.lora_up")
             }
             assertEquals(expectedKeys, tensorKeys(header))
+
+            // Re-validating an already normalized file must preserve every
+            // indexed PEFT factor and its per-factor alpha descriptor.
+            repository.validateSafetensorsLoraHeader(file)
+            val (secondHeader, _) = readSafetensors(file)
+            assertEquals(expectedKeys, tensorKeys(secondHeader))
         } finally {
             root.deleteRecursively()
         }
