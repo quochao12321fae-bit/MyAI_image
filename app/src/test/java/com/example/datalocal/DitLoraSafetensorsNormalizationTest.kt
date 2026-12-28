@@ -774,11 +774,11 @@ class DitLoraSafetensorsNormalizationTest {
                 imported,
                 listOf(
                     TensorSpec(
-                        "transformer.transformer_blocks.0.attn.to_q.lora_A.weight",
+                        "lora_unet_transformer_blocks_0_attn_to_q.lora_down.weight",
                         intArrayOf(2, 4096)
                     ),
                     TensorSpec(
-                        "transformer.transformer_blocks.0.attn.to_q.lora_B.weight",
+                        "lora_unet_transformer_blocks_0_attn_to_q.lora_up.weight",
                         intArrayOf(4096, 2)
                     )
                 )
