@@ -718,6 +718,72 @@ class ExampleRobolectricTest {
         assertTrue(evaluation.compatibilityReason.contains("FLUX.2 Klein"))
     }
 
+    @Test
+    fun `Omni v02 LoRA evidence counts factor tensors and ignores alpha metadata`() {
+        val file = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+        val entries = listOf(
+            com.example.engine.DiagnosticLogEntry(
+                timestampMs = 1L,
+                level = "INFO",
+                tag = "sd_core",
+                message = "(448 / 672) LoRA tensors have been applied, lora_file_path = /data/loras/$file"
+            ),
+            com.example.engine.DiagnosticLogEntry(
+                timestampMs = 2L,
+                level = "INFO",
+                tag = "sd_core",
+                message = "(0 / 672) incompatible LoRA tensors have been skipped, lora_file_path = /data/loras/$file"
+            ),
+            com.example.engine.DiagnosticLogEntry(
+                timestampMs = 3L,
+                level = "INFO",
+                tag = "sd_core",
+                message = "[MyAI-LoRA] unmatched tensor keys=0; samples=; lora_file_path = /data/loras/$file"
+            )
+        )
+
+        val stats = com.example.engine.parseNativeLoraTensorStats(entries, file)
+        assertNotNull(stats)
+        assertEquals(448, stats!!.runtimeExpectedTensorCount)
+        assertEquals(100, stats.applicationPercent)
+        assertTrue(stats.fullyApplied)
+        assertTrue(com.example.engine.hasSufficientNativeLoraEvidence(file, stats))
+    }
+
+    @Test
+    fun `Partial or absent native LoRA evidence is never reported as applied`() {
+        val file = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
+        val partial = listOf(
+            com.example.engine.DiagnosticLogEntry(
+                timestampMs = 1L,
+                level = "INFO",
+                tag = "sd_core",
+                message = "(447 / 672) LoRA tensors have been applied, lora_file_path = /data/loras/$file"
+            ),
+            com.example.engine.DiagnosticLogEntry(
+                timestampMs = 2L,
+                level = "INFO",
+                tag = "sd_core",
+                message = "(1 / 672) incompatible LoRA tensors have been skipped, lora_file_path = /data/loras/$file"
+            ),
+            com.example.engine.DiagnosticLogEntry(
+                timestampMs = 3L,
+                level = "INFO",
+                tag = "sd_core",
+                message = "[MyAI-LoRA] unmatched tensor keys=1; samples=block.0.attn.to_q | lora_file_path = /data/loras/$file"
+            )
+        )
+        val partialStats = com.example.engine.parseNativeLoraTensorStats(partial, file)
+        assertNotNull(partialStats)
+        assertEquals(99, partialStats!!.applicationPercent)
+        assertFalse(partialStats.fullyApplied)
+        assertFalse(com.example.engine.hasSufficientNativeLoraEvidence(file, partialStats))
+
+        val noEvidence = com.example.engine.parseNativeLoraTensorStats(emptyList(), file)
+        assertNull(noEvidence)
+        assertFalse(com.example.engine.hasSufficientNativeLoraEvidence(file, noEvidence))
+    }
+
 }
 
 
