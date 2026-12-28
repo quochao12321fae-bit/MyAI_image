@@ -1544,7 +1544,13 @@ class DitLoraRepository(
             )
         }
         if (modelDir.name == "flux2_klein_9b") {
-            val nativeTargets = nativeDown.keys.associateWith { normalizeFlux2PeftTarget(it) }
+            val nativeTargets = nativeDown.keys.associateWith { base ->
+                resolveFlux2NativeTarget(
+                    base,
+                    nativeDown.getValue(base),
+                    nativeUp.getValue(base)
+                )
+            }
             validateFlux2PeftGroups(nativeTargets)
         }
         val nativeAuxiliaryBases = mutableMapOf<String, MutableSet<String>>()
@@ -2219,21 +2225,38 @@ class DitLoraRepository(
         throw IOException("PEFT FLUX.2 target không thuộc native Klein graph: " + original)
     }
 
+    /**
+     * Native LoRA stores factor index 0 at the unsuffixed base name, which is
+     * also used by a complete fused QKV/linear1 adapter. Disambiguate by the
+     * up-projection output width: 4096 means slice 0; 12288/36864 means the
+     * complete fused projection. Indexed .1/.2/.3 factors remain explicit.
+     */
+    private fun resolveFlux2NativeTarget(
+        nativeBase: String,
+        downTensor: JSONObject,
+        upTensor: JSONObject
+    ): Flux2PeftTarget {
+        val target = normalizeFlux2PeftTarget(nativeBase)
+        if (target.factorIndex != null) return target
+        val module = target.module.removePrefix("model.diffusion_model.")
+        val outputWidth = upTensor.optJSONArray("shape")?.optLong(0, -1L) ?: -1L
+        val isSplitQkv = Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.qkv$""")
+            .matches(module)
+        val isSplitSingleQ = Regex("""^single_blocks\.\d+\.linear1$""")
+            .matches(module)
+        return when {
+            isSplitQkv && outputWidth == 4096L -> target.copy(factorIndex = 0)
+            isSplitSingleQ && outputWidth == 4096L -> target.copy(factorIndex = 0)
+            else -> target
+        }
+    }
+
     private fun validateFlux2NativePairShape(
         nativeBase: String,
         downTensor: JSONObject,
         upTensor: JSONObject
     ) {
-        val indexed = Regex("""^(.*)\.weight\.(\d+)$""").matchEntire(nativeBase)
-        val target = if (indexed != null) {
-            Flux2PeftTarget(
-                indexed.groupValues[1],
-                indexed.groupValues[2].toIntOrNull()
-                    ?: throw IOException("FLUX.2 native factor index không hợp lệ: " + nativeBase)
-            )
-        } else {
-            Flux2PeftTarget(nativeBase.removeSuffix(".weight"))
-        }
+        val target = resolveFlux2NativeTarget(nativeBase, downTensor, upTensor)
         validateFlux2PeftTargetShape(nativeBase, target, downTensor, upTensor)
     }
 
