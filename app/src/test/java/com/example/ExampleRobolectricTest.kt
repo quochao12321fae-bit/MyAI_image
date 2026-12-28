@@ -718,6 +718,85 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `FLUX3 PEFT LoRA maps image and text stream targets to native graph names`() {
+        val modelDir = java.io.File(context.cacheDir, "flux3_image_klein_lora_test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val sharedDir = java.io.File(context.cacheDir, "flux3_shared_lora_test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val repository = com.example.datalocal.DitLoraRepository(modelDir, sharedDir)
+        val file = java.io.File(modelDir, "flux3_peft_test.safetensors")
+        val header = JSONObject().apply {
+            put("__metadata__", JSONObject().put("modelspec.architecture", "FLUX.3 Klein"))
+            put(
+                "transformer.mode_blocks.image.0.attn.to_q.lora_A.weight",
+                JSONObject()
+                    .put("dtype", "F32")
+                    .put("shape", org.json.JSONArray().put(4).put(4))
+                    .put("data_offsets", org.json.JSONArray().put(0).put(64))
+            )
+            put(
+                "transformer.mode_blocks.image.0.attn.to_q.lora_B.weight",
+                JSONObject()
+                    .put("dtype", "F32")
+                    .put("shape", org.json.JSONArray().put(4).put(4))
+                    .put("data_offsets", org.json.JSONArray().put(64).put(128))
+            )
+        }
+        val jsonBytes = header.toString().toByteArray(Charsets.UTF_8)
+        val paddedHeaderSize = ((jsonBytes.size + 7) / 8) * 8
+        val headerBytes = ByteArray(paddedHeaderSize) { index ->
+            if (index < jsonBytes.size) jsonBytes[index] else 0x20.toByte()
+        }
+        java.io.FileOutputStream(file).use { output ->
+            output.write(
+                java.nio.ByteBuffer.allocate(8)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    .putLong(headerBytes.size.toLong())
+                    .array()
+            )
+            output.write(headerBytes)
+            output.write(ByteArray(128))
+            output.flush()
+        }
+
+        repository.validateSafetensorsLoraHeader(file)
+
+        val normalizedHeader = java.io.FileInputStream(file).use { input ->
+            val prefix = ByteArray(8)
+            input.read(prefix)
+            val headerLength = java.nio.ByteBuffer.wrap(prefix)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .long.toInt()
+            val bytes = ByteArray(headerLength)
+            var offset = 0
+            while (offset < bytes.size) {
+                val count = input.read(bytes, offset, bytes.size - offset)
+                check(count > 0) { "Unexpected EOF in rewritten Safetensors header" }
+                offset += count
+            }
+            JSONObject(String(bytes, Charsets.UTF_8))
+        }
+
+        assertTrue(
+            normalizedHeader.has(
+                "lora.model.diffusion_model.content_mode_blocks.image.0.q_proj.weight.lora_down"
+            )
+        )
+        assertTrue(
+            normalizedHeader.has(
+                "lora.model.diffusion_model.content_mode_blocks.image.0.q_proj.weight.lora_up"
+            )
+        )
+        assertEquals("FLUX.3 Klein", normalizedHeader.getJSONObject("__metadata__").getString("modelspec.architecture"))
+        modelDir.deleteRecursively()
+        sharedDir.deleteRecursively()
+    }
+
+    @Test
     fun `Omni v02 LoRA evidence counts factor tensors and ignores alpha metadata`() {
         val file = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
         val entries = listOf(
