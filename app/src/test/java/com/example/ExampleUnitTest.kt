@@ -88,7 +88,10 @@ class ExampleUnitTest {
         val flux3 = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN)
         assertNotNull(flux3)
         assertEquals("flux3klein", flux3!!.localDreamBackendType)
-        assertTrue("FLUX.3 must not advertise unsupported runtime backends", flux3.supportedBackends.isEmpty())
+        assertEquals(
+            setOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+            flux3.supportedBackends.toSet()
+        )
         assertEquals("KLEIN", flux3.ditMarkerFileName)
         assertTrue(flux3.requiredWeightFiles.any { it.fileName == "dit.safetensors" })
         assertEquals("klein", klein.localDreamBackendType) // FLUX.2 remains on its existing backend.
