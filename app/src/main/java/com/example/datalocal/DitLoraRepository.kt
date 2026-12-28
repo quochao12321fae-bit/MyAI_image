@@ -1658,7 +1658,8 @@ class DitLoraRepository(
         var appendedAlphaPayload = ByteArray(0)
         val bakedScale = metadata?.optString("baked_scale")
             ?.trim()
-            ?.lowercase() in setOf("true", "1", "yes", "on")
+            ?.lowercase()
+            .orEmpty() in setOf("true", "1", "yes", "on")
         if (modelDir.name == "flux2_klein_9b" &&
             metadata != null && !bakedScale &&
             !peftScalingAlreadyHandled &&
