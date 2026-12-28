@@ -1409,6 +1409,9 @@ class LocalDreamImageSynthesizer(
             put("show_diffusion_process", false)
             put("show_diffusion_stride", 1)
             put("preview_format", "jpeg")
+            // Final images travel losslessly as PNG. This avoids relying on a
+            // hand-written RGB/RGBA raw-byte decoder on the Android side.
+            put("output_format", "png")
 
             if (isDit) {
                 val masterEnabled = ditLoraRepository?.isUseLoraEnabled() == true
@@ -1703,23 +1706,50 @@ class LocalDreamImageSynthesizer(
                             lastSseEvent = "complete"
                             generationStage = "đang giải mã dữ liệu ảnh của sự kiện complete"
                             val imgBase64 = event.getString("image")
-                            val outW = event.optInt("width", width)
-                            val outH = event.optInt("height", height)
-                            val channels = event.optInt("channels", 3)
-                            val format = event.optString("format", "raw").lowercase()
+                            val outW = event.getInt("width")
+                            val outH = event.getInt("height")
+                            val channels = event.getInt("channels")
+                            val format = event.getString("format").lowercase()
+                            require(outW in 1..8192 && outH in 1..8192) {
+                                "Kích thước ảnh backend không hợp lệ: ${outW}x${outH}."
+                            }
+                            require(channels == 3 || channels == 4) {
+                                "Backend trả số kênh ảnh không được hỗ trợ: $channels."
+                            }
+                            require(format in setOf("png", "jpeg", "jpg", "webp", "raw")) {
+                                "Backend trả định dạng ảnh không hỗ trợ: $format."
+                            }
                             finalSeed = event.optLong("seed", request.seed)
                             val decodedBytes = Base64.decode(imgBase64, Base64.DEFAULT)
 
-                            EngineDiagnosticLogger.info("LocalDreamHTTP", "Nhận gói complete: ${outW}x${outH}, channels=$channels, format=$format, bytes=${decodedBytes.size}. Đang giải mã ảnh.")
-                            finalBitmap = when (format) {
+                            EngineDiagnosticLogger.info(
+                                "LocalDreamHTTP",
+                                "Nhận gói complete: ${outW}x${outH}, channels=$channels, format=$format, bytes=${decodedBytes.size}. Đang giải mã ảnh."
+                            )
+                            val decodedBitmap = when (format) {
                                 "png", "jpeg", "jpg", "webp" -> {
-                                    BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
-                                        ?: throw IllegalStateException("Không thể giải mã ảnh ($format) từ Local Dream Backend.")
+                                    val options = BitmapFactory.Options().apply {
+                                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                                        inScaled = false
+                                    }
+                                    BitmapFactory.decodeByteArray(
+                                        decodedBytes, 0, decodedBytes.size, options
+                                    ) ?: throw IllegalStateException(
+                                        "Không thể giải mã ảnh ($format) từ Local Dream Backend."
+                                    )
                                 }
-                                else -> {
-                                    decodeRawRgbOrRgbaToBitmap(decodedBytes, outW, outH, channels)
-                                }
+                                "raw" -> decodeRawRgbOrRgbaToBitmap(decodedBytes, outW, outH, channels)
+                                else -> error("Unreachable image format: $format")
                             }
+                            if (decodedBitmap.width != outW || decodedBitmap.height != outH) {
+                                val actual = "${decodedBitmap.width}x${decodedBitmap.height}"
+                                decodedBitmap.recycle()
+                                throw IllegalStateException(
+                                    "Kích thước Bitmap sau giải mã không khớp metadata backend: " +
+                                        "metadata=${outW}x${outH}, decoded=$actual, format=$format."
+                                )
+                            }
+                            finalBitmap = decodedBitmap
                             EngineDiagnosticLogger.info(
                                 "LocalDreamHTTP",
                                 "SSE complete là sự kiện kết thúc; dừng đọc luồng sau khi giải mã ảnh cuối."
@@ -2137,9 +2167,9 @@ class LocalDreamImageSynthesizer(
         require(expectedLong <= Int.MAX_VALUE) { "Image frame too large" }
         val totalPixels = width * height
         val expectedBytes = expectedLong.toInt()
-        if (bytes.size < expectedBytes) {
+        if (bytes.size != expectedBytes) {
             throw IllegalStateException(
-                "Dữ liệu raw RGB/RGBA không đủ byte: nhận ${bytes.size} bytes, yêu cầu $expectedBytes bytes (${width}x${height}x$channels)."
+                "Kích thước raw RGB/RGBA không khớp: nhận ${bytes.size} bytes, yêu cầu chính xác $expectedBytes bytes (${width}x${height}x$channels)."
             )
         }
         val pixels = IntArray(totalPixels)
