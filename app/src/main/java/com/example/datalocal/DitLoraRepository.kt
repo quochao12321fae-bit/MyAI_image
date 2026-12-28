@@ -271,7 +271,7 @@ class DitLoraRepository(
         val active = list().filter { it.enabled && it.strength > 0.0f }
         if (active.size > MAX_ACTIVE_LORAS) {
             throw IOException(
-                "Qwen Image chỉ nhận tối đa $MAX_ACTIVE_LORAS LoRA cùng lúc; hiện đang bật ${active.size}. " +
+                "DiT runtime chỉ nhận tối đa $MAX_ACTIVE_LORAS LoRA cùng lúc; hiện đang bật ${active.size}. " +
                     "Hãy tắt bớt adapter hoặc đặt strength về 0."
             )
         }
