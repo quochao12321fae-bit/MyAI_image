@@ -106,6 +106,34 @@ class DitLoraIdentityTest {
     }
 
     @Test
+    fun `maps actual HerbstPhoto author filenames to separate variants`() {
+        assertEquals(
+            DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "Flux2-klein-9B-base_HerbstPhoto_v4_Fidelity.safetensors"
+            )
+        )
+        assertEquals(
+            DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "Flux2-klein-9b-base_HerbstPhoto_v4_Texture.safetensors"
+            )
+        )
+        assertEquals(
+            DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "Flux2-klein-9b-base_HerbstPhoto_v4_Texture_1.safetensors"
+            )
+        )
+        assertTrue(
+            DitLoraIdentity.isInstalled(
+                DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE,
+                listOf("Flux2-klein-9B-base_HerbstPhoto_v4_Fidelity.safetensors")
+            )
+        )
+    }
+
+    @Test
     fun `canonicalizes and identifies original Omni v0_1 files`() {
         assertEquals(
             DitLoraIdentity.OMNI_V01_BASE,
