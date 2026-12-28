@@ -84,6 +84,28 @@ class DitLoraIdentityTest {
         )
     }
     @Test
+    fun `canonicalizes Klein 9B realism catalog filenames and duplicate imports`() {
+        assertEquals(
+            DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "Flux2_Klein_9B_Realistic_Detail_LoRA_000001000.safetensors"
+            )
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "flux2_klein_9b_realistic_detail_lora_000001000_2.safetensors"
+            )
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "Realistic_Enhanced_Details_LoRA-Flux-2-Klein-9B-Realis-TxUBt7PL.safetensors"
+            )
+        )
+    }
+
+    @Test
     fun `canonicalizes and identifies original Omni v0_1 files`() {
         assertEquals(
             DitLoraIdentity.OMNI_V01_BASE,
