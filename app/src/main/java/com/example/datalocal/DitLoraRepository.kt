@@ -51,6 +51,12 @@ class DitLoraRepository(
     private val loraDir = sharedLoraDir ?: legacyLoraDir
     private val configFile = File(modelDir, CONFIG_FILE_NAME)
 
+    /** One PEFT factor routed into a fused FLUX.2 Klein native weight. */
+    private data class Flux2PeftTarget(
+        val module: String,
+        val factorIndex: Int? = null
+    )
+
     /** Shared revision invalidates cached adapter lists across Settings and Chat screens. */
     val libraryRevision: StateFlow<Long> = sharedLibraryRevision.asStateFlow()
 
@@ -1451,17 +1457,33 @@ class DitLoraRepository(
             // Alpha keys not belonging to PEFT pairs may be native/Kohya
             // scalars in a hybrid checkpoint; validate them against native
             // module pairs below instead of rejecting the whole file here.
+            val flux2Targets = if (modelDir.name == "flux2_klein_9b") {
+                peftA.keys.associateWith { base -> normalizeFlux2PeftTarget(base) }
+            } else {
+                emptyMap()
+            }
+            if (flux2Targets.isNotEmpty()) validateFlux2PeftGroups(flux2Targets)
+
             peftA.forEach { (base, downTensor) ->
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
-                val module = normalizePeftModuleForCurrentModel(base)
-                // stable-diffusion.cpp appends ".lora_down/.lora_up" to the
-                // complete base tensor name, including its ".weight" suffix.
-                // stable-diffusion.cpp looks up adapter tensors with a leading
-                // "lora." namespace (see LoraModel::get_lora_weight_diff).
-                // Without it the file imports successfully but every tensor is unused.
-                val downName = "lora." + module + ".weight.lora_down"
-                val upName = "lora." + module + ".weight.lora_up"
+                val target = flux2Targets[base] ?: Flux2PeftTarget(
+                    normalizePeftModuleForCurrentModel(base)
+                )
+                if (modelDir.name == "flux2_klein_9b") {
+                    validateFlux2PeftTargetShape(base, target, downTensor, upTensor)
+                }
+                // The pinned native runtime scans one base pair and then
+                // base.1/base.2/base.3 pairs, concatenating their output slices.
+                // This is how split Diffusers Q/K/V (and single-block proj_mlp)
+                // are represented without materializing a large fused matrix.
+                val indexSuffix = target.factorIndex
+                    ?.takeIf { it > 0 }
+                    ?.let { ".$it" }
+                    .orEmpty()
+                val nativeBase = "lora." + target.module + ".weight" + indexSuffix
+                val downName = nativeBase + ".lora_down"
+                val upName = nativeBase + ".lora_up"
                 if (normalized.has(downName) || normalized.has(upName)) {
                     throw IOException("Tên tensor PEFT bị trùng sau chuẩn hóa: " + base)
                 }
@@ -1470,7 +1492,11 @@ class DitLoraRepository(
 
                 peftAlpha[base]?.let { alphaTensor ->
                     validatePeftAlphaShape(base, alphaTensor)
-                    normalized.put("lora." + module + ".weight.alpha", alphaTensor)
+                    val alphaName = nativeBase + ".alpha"
+                    if (normalized.has(alphaName)) {
+                        throw IOException("Tên tensor alpha PEFT bị trùng sau chuẩn hóa: " + base)
+                    }
+                    normalized.put(alphaName, alphaTensor)
                 }
             }
         }
@@ -1979,10 +2005,22 @@ class DitLoraRepository(
      * graph, not to Diffusers names: otherwise import succeeds while native
      * runtime cannot find the target model tensors.
      */
-    private fun normalizeFlux2PeftModule(original: String): String {
+    private fun normalizeFlux2PeftModule(original: String): String =
+        normalizeFlux2PeftTarget(original).module
+
+    /**
+     * FLUX.2 Klein's native graph fuses Q/K/V into qkv and single-block
+     * Q/K/V/proj_mlp into linear1. The native LoRA runtime supports indexed
+     * factors (weight, weight.1, weight.2, ...) and concatenates their deltas
+     * in output order. Preserve the original low-rank factors and their own
+     * alpha values instead of rejecting them or incorrectly aliasing a slice.
+     */
+    private fun normalizeFlux2PeftTarget(original: String): Flux2PeftTarget {
         var module = original.trim('.')
         if (module.startsWith("lora_unet_")) {
-            return normalizeFlux2KohyaStem(module).removeSuffix(".weight")
+            return Flux2PeftTarget(
+                normalizeFlux2KohyaStem(module).removeSuffix(".weight")
+            )
         }
 
         val wrappers = listOf(
@@ -2001,8 +2039,6 @@ class DitLoraRepository(
                 changed = true
             }
         }
-        // Repair older imports that duplicated the parameter suffix.
-        // The native target gets exactly one ".weight" when factors are emitted.
         while (module.endsWith(".weight")) {
             module = module.removeSuffix(".weight")
         }
@@ -2010,47 +2046,67 @@ class DitLoraRepository(
             throw IOException("Tên module PEFT FLUX.2 không hợp lệ: " + original)
         }
 
-        // Diffusers exports split Q/K/V while the pinned native Klein graph
-        // stores one fused QKV Linear. Never alias a split matrix to that fused
-        // target: its output shape/order would be wrong.
-        val diffusersDouble = Regex("""^transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
-        if (diffusersDouble != null) {
-            val index = diffusersDouble.groupValues[1]
-            val mapped = when (diffusersDouble.groupValues[2]) {
-                "attn.to_out.0" -> "double_blocks." + index + ".img_attn.proj"
-                "attn.to_add_out" -> "double_blocks." + index + ".txt_attn.proj"
-                "ff.linear_in" -> "double_blocks." + index + ".img_mlp.0"
-                "ff.linear_out" -> "double_blocks." + index + ".img_mlp.2"
-                "ff_context.linear_in" -> "double_blocks." + index + ".txt_mlp.0"
-                "ff_context.linear_out" -> "double_blocks." + index + ".txt_mlp.2"
-                "attn.to_q", "attn.to_k", "attn.to_v",
-                "attn.add_q_proj", "attn.add_k_proj", "attn.add_v_proj" ->
-                    throw IOException(
-                        "LoRA FLUX.2 có Q/K/V tách riêng; MyAI native Klein dùng QKV gộp. " +
-                            "Cần merge payload theo đúng thứ tự Q-K-V trước khi nạp: " + original
-                    )
+        val double = Regex("""^transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        if (double != null) {
+            val block = double.groupValues[1].toIntOrNull()
+                ?: throw IOException("Chỉ số FLUX.2 double-block không hợp lệ: " + original)
+            if (block !in 0 until 8) {
+                throw IOException("FLUX.2 Klein 9B chỉ có double-block 0–7: " + original)
+            }
+            val (mapped, factorIndex) = when (double.groupValues[2]) {
+                "attn.to_q" -> "img_attn.qkv" to 0
+                "attn.to_k" -> "img_attn.qkv" to 1
+                "attn.to_v" -> "img_attn.qkv" to 2
+                "attn.add_q_proj" -> "txt_attn.qkv" to 0
+                "attn.add_k_proj" -> "txt_attn.qkv" to 1
+                "attn.add_v_proj" -> "txt_attn.qkv" to 2
+                "attn.to_out.0" -> "img_attn.proj" to null
+                "attn.to_add_out" -> "txt_attn.proj" to null
+                "ff.linear_in", "ff.net.0.proj" -> "img_mlp.0" to null
+                "ff.linear_out", "ff.net.2" -> "img_mlp.2" to null
+                "ff_context.linear_in", "ff_context.net.0.proj" -> "txt_mlp.0" to null
+                "ff_context.linear_out", "ff_context.net.2" -> "txt_mlp.2" to null
                 else -> throw IOException(
-                    "Diffusers FLUX.2 PEFT target chưa được ánh xạ vào native Klein: " + original
+                    "Diffusers FLUX.2 double-block target chưa được ánh xạ vào native Klein: " + original
                 )
             }
-            return "model.diffusion_model." + mapped
+            return Flux2PeftTarget(
+                "model.diffusion_model.double_blocks." + block + "." + mapped,
+                factorIndex
+            )
         }
 
-        val diffusersSingle = Regex("""^single_transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
-        if (diffusersSingle != null) {
-            val index = diffusersSingle.groupValues[1]
-            val mapped = when (diffusersSingle.groupValues[2]) {
-                "attn.to_qkv_mlp_proj" -> "single_blocks." + index + ".linear1"
-                "attn.to_out" -> "single_blocks." + index + ".linear2"
+        val single = Regex("""^single_transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        if (single != null) {
+            val block = single.groupValues[1].toIntOrNull()
+                ?: throw IOException("Chỉ số FLUX.2 single-block không hợp lệ: " + original)
+            if (block !in 0 until 24) {
+                throw IOException("FLUX.2 Klein 9B chỉ có single-block 0–23: " + original)
+            }
+            val (mapped, factorIndex) = when (single.groupValues[2]) {
+                "attn.to_q" -> "linear1" to 0
+                "attn.to_k" -> "linear1" to 1
+                "attn.to_v" -> "linear1" to 2
+                "proj_mlp" -> "linear1" to 3
+                "attn.to_qkv_mlp_proj" -> "linear1" to null
+                "attn.to_out", "attn.to_out.0" -> "linear2" to null
                 else -> throw IOException(
                     "Diffusers FLUX.2 single-block target chưa được ánh xạ vào native Klein: " + original
                 )
             }
-            return "model.diffusion_model." + mapped
+            return Flux2PeftTarget(
+                "model.diffusion_model.single_blocks." + block + "." + mapped,
+                factorIndex
+            )
         }
 
         val doubleNative = Regex("""^double_blocks\.(\d+)\.(.+)$""").matchEntire(module)
         if (doubleNative != null) {
+            val block = doubleNative.groupValues[1].toIntOrNull()
+                ?: throw IOException("Chỉ số FLUX.2 double-block không hợp lệ: " + original)
+            if (block !in 0 until 8) {
+                throw IOException("FLUX.2 Klein 9B chỉ có double-block 0–7: " + original)
+            }
             val valid = setOf(
                 "img_attn.qkv", "img_attn.proj",
                 "txt_attn.qkv", "txt_attn.proj",
@@ -2060,11 +2116,18 @@ class DitLoraRepository(
             if (doubleNative.groupValues[2] !in valid) {
                 throw IOException("Native FLUX.2 double-block module không tồn tại: " + original)
             }
-            return "model.diffusion_model." + module
+            return Flux2PeftTarget("model.diffusion_model." + module)
         }
 
         val singleNative = Regex("""^single_blocks\.(\d+)\.(linear1|linear2)$""").matchEntire(module)
-        if (singleNative != null) return "model.diffusion_model." + module
+        if (singleNative != null) {
+            val block = singleNative.groupValues[1].toIntOrNull()
+                ?: throw IOException("Chỉ số FLUX.2 single-block không hợp lệ: " + original)
+            if (block !in 0 until 24) {
+                throw IOException("FLUX.2 Klein 9B chỉ có single-block 0–23: " + original)
+            }
+            return Flux2PeftTarget("model.diffusion_model." + module)
+        }
 
         val rootAliases = mapOf(
             "img_in" to "img_in",
@@ -2083,9 +2146,84 @@ class DitLoraRepository(
             "final_layer.linear" to "final_layer.linear",
             "proj_out" to "final_layer.linear"
         )
-        rootAliases[module]?.let { return "model.diffusion_model." + it }
+        rootAliases[module]?.let {
+            return Flux2PeftTarget("model.diffusion_model." + it)
+        }
 
         throw IOException("PEFT FLUX.2 target không thuộc native Klein graph: " + original)
+    }
+
+    /** Ensure split projections form a contiguous output prefix for native concatenation. */
+    private fun validateFlux2PeftGroups(targets: Map<String, Flux2PeftTarget>) {
+        targets.entries
+            .filter { it.value.factorIndex != null }
+            .groupBy { it.value.module }
+            .forEach { (module, entries) ->
+                val indices = entries.mapNotNull { it.value.factorIndex }
+                if (indices.size != indices.distinct().size) {
+                    throw IOException("FLUX.2 fused target bị ánh xạ trùng factor index: " + module)
+                }
+                val maximum = indices.maxOrNull()
+                    ?: return@forEach
+                val expected = (0..maximum).toSet()
+                if (indices.toSet() != expected) {
+                    throw IOException(
+                        "LoRA FLUX.2 split target không liên tục cho " + module +
+                            ": có " + indices.sorted().joinToString() +
+                            ", cần bắt đầu từ factor 0 và không được bỏ lát ở giữa."
+                    )
+                }
+                val maxAllowed = if (module.endsWith(".linear1")) 3 else 2
+                if (maximum > maxAllowed) {
+                    throw IOException("FLUX.2 fused target có factor index vượt giới hạn: " + module)
+                }
+            }
+    }
+
+    /**
+     * FLUX.2 Klein 9B is hidden_size=4096, 8 double blocks and 24 single blocks.
+     * Validate known projection dimensions here so a Klein 4B (3072-wide) LoRA
+     * cannot be accepted and only fail later inside the native graph.
+     */
+    private fun validateFlux2PeftTargetShape(
+        sourceName: String,
+        target: Flux2PeftTarget,
+        downTensor: JSONObject,
+        upTensor: JSONObject
+    ) {
+        val module = target.module.removePrefix("model.diffusion_model.")
+        val expected = when {
+            Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.qkv$""").matches(module) ->
+                if (target.factorIndex == null) 4096 to 12288 else 4096 to 4096
+            Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.proj$""").matches(module) ->
+                4096 to 4096
+            Regex("""^double_blocks\.\d+\.(img_mlp|txt_mlp)\.0$""").matches(module) ->
+                4096 to 24576
+            Regex("""^double_blocks\.\d+\.(img_mlp|txt_mlp)\.2$""").matches(module) ->
+                12288 to 4096
+            Regex("""^single_blocks\.\d+\.linear1$""").matches(module) ->
+                when (target.factorIndex) {
+                    0, 1, 2 -> 4096 to 4096
+                    3 -> 4096 to 24576
+                    else -> 4096 to 36864
+                }
+            Regex("""^single_blocks\.\d+\.linear2$""").matches(module) ->
+                16384 to 4096
+            else -> null
+        } ?: return
+
+        val downShape = downTensor.optJSONArray("shape")
+        val upShape = upTensor.optJSONArray("shape")
+        val actualInput = downShape?.optLong(1, -1L) ?: -1L
+        val actualOutput = upShape?.optLong(0, -1L) ?: -1L
+        if (actualInput != expected.first.toLong() || actualOutput != expected.second.toLong()) {
+            throw IOException(
+                "FLUX.2 Klein 9B shape không khớp tại " + sourceName +
+                    ": nhận input/output " + actualInput + "/" + actualOutput +
+                    ", cần " + expected.first + "/" + expected.second +
+                    ". Có thể đây là LoRA Klein 4B hoặc adapter khác kiến trúc."
+            )
+        }
     }
 
     /**
