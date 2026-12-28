@@ -96,8 +96,11 @@ class DitLoraRepository(
             "sexgod_improvednudity_klein9b_v4.safetensors",
             "flux_klein_nsfw_v2.safetensors",
             "flux2_klein_unlocked_v2.safetensors",
-            "remove_clothing_censor.safetensors"
+            "remove_clothing_censor.safetensors",
+            DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+            DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE
         )
+        val isHerbstPhotoV4 = file.name.startsWith("HerbstPhoto_v4", ignoreCase = true)
         val qwenIdentity = identity.startsWith("chatrlabs-") ||
             identity.startsWith("q2.1_") ||
             identity.startsWith("fusal-qwen-") ||
@@ -122,7 +125,7 @@ class DitLoraRepository(
             // The FLUX.3 normalizer never reuses Qwen/FLUX.2 aliases; unmatched
             // targets reach native diagnostics instead of being hidden here.
             "flux3_image_klein" -> true
-            "flux2_klein_9b" -> identity in kleinFiles ||
+            "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
                 identity.startsWith("flux2_klein") ||
                 (identity.startsWith("flux_") && metadataSaysKlein) ||
                 metadataSaysKlein
