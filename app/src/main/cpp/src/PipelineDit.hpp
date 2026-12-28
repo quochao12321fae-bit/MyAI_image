@@ -413,9 +413,20 @@ class PipelineDit : public Pipeline {
     if (fullScheduleForOmniTurbo) {
       QNN_INFO("Omni Turbo I2I: clean-reference mode; full 4/8-step schedule retained (UI edit strength ignored).");
     }
+    // FLUX.2 Klein editing is reference-latent conditioning, not generic
+    // SDEdit img2img. The source image is already encoded as a clean reference
+    // above; also passing it as init_image would create a second, independently
+    // noised latent path and over-condition the same source. Keep the generic
+    // init-latent route for masked inpainting and other architectures only.
+    const bool kleinReferenceOnlyEdit =
+        kind_ == DIT_MODEL_FLUX2_KLEIN && req.img2img && !req.has_mask;
     const bool edit_from_base =
-        native_edit && req.img2img &&
+        native_edit && req.img2img && !kleinReferenceOnlyEdit &&
         (req.has_mask || effective_denoise_strength < 1.0f);
+    if (kleinReferenceOnlyEdit) {
+      QNN_INFO("[MyAI-FLUX2-Edit] reference-latent mode; source image is supplied once as a clean reference; generic denoise strength %.3f does not create an init latent.",
+               req.denoise_strength);
+    }
     std::vector<const uint8_t *> reference_ptrs;
     std::vector<int> reference_widths;
     std::vector<int> reference_heights;
