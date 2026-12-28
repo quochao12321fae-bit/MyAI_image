@@ -2,7 +2,7 @@ diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
 index 59fe9be..89b47b0 100644
 --- a/src/name_conversion.cpp
 +++ b/src/name_conversion.cpp
-@@ -683,4 +683,33 @@ std::string convert_diffusers_dit_to_original_flux(std::string name) {
+@@ -683,4 +683,34 @@ std::string convert_diffusers_dit_to_original_flux(std::string name) {
      return name;
  }
  
