@@ -690,14 +690,14 @@ class ExampleRobolectricTest {
         assertTrue(enhanceRes.text.contains("cinematic lighting"))
     }
     @Test
-    fun `FLUX3 remains unavailable even when a generic DiT runtime is present`() {
+    fun `FLUX3 uses its dedicated native DiT runtime when binaries are present`() {
         val detector = HardwareCapabilityDetector(context)
         val flux3 = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN)!!
         val hardware = detector.inspectDevice(probeLocalPort = false).copy(
             isArm64Supported = true,
             hasNativeCoreExecutable = true,
             hasDitEngineExecutable = true,
-            isLocalDreamHttpServerReachable = true
+            isLocalDreamHttpServerReachable = false
         )
 
         val evaluation = detector.evaluateModelCompatibility(
@@ -706,16 +706,15 @@ class ExampleRobolectricTest {
             hasVerifiedWeightsOnDisk = true
         )
 
-        assertEquals(ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE, evaluation.compatibilityStatus)
-        assertFalse(evaluation.compatibilityStatus.canExecuteLocally)
-        assertEquals(ComputeBackend.NONE, evaluation.activeOrRecommendedBackend)
-        assertEquals(RuntimeFailureReason.UNSUPPORTED_MODEL_ARCHITECTURE, evaluation.runtimeFailureReason)
+        assertEquals(ModelCompatibilityStatus.EXPERIMENTAL, evaluation.compatibilityStatus)
+        assertTrue(evaluation.compatibilityStatus.canExecuteLocally)
+        assertEquals(ComputeBackend.QNN_HTP_NPU, evaluation.activeOrRecommendedBackend)
+        assertEquals(RuntimeFailureReason.NONE, evaluation.runtimeFailureReason)
         assertTrue(evaluation.readinessMatrix.canDownload)
-        assertFalse(evaluation.readinessMatrix.canLoadModel)
+        assertTrue(evaluation.readinessMatrix.canLoadModel)
+        assertTrue(evaluation.readinessMatrix.canRunOnNpu)
         assertFalse(evaluation.readinessMatrix.canRunOnCpuGpu)
-        assertFalse(evaluation.readinessMatrix.canRunOnNpu)
-        assertTrue(evaluation.compatibilityReason.contains("FLUX.3"))
-        assertTrue(evaluation.compatibilityReason.contains("FLUX.2 Klein"))
+        assertTrue(evaluation.compatibilityReason.contains("Thực nghiệm"))
     }
 
     @Test
