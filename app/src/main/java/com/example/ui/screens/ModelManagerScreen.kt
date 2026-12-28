@@ -1351,12 +1351,14 @@ private fun ModelDetailDialog(
                     }
                 }
 
-                if (isInstalled && spec.localDreamBackendType == "qwen21" &&
-                    spec.id in setOf(
+                if (isInstalled && (
+                    (spec.localDreamBackendType == "qwen21" && spec.id in setOf(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                    )
-                ) {
+                    )) ||
+                    (spec.localDreamBackendType == "flux3klein" &&
+                        spec.id == "flux3_image_klein")
+                )) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
                         "LoRA cho model này",
