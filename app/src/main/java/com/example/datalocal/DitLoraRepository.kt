@@ -2087,7 +2087,7 @@ class DitLoraRepository(
         }
         // Re-opened normalized files encode extra fused factors as
         // <native-weight>.1/.2/.3. Recover that index before stripping ".weight".
-        val indexedWeight = Regex("""^(.*)\\.weight\\.(\\d+)$""").matchEntire(module)
+        val indexedWeight = Regex("""^(.*)\.weight\.(\d+)$""").matchEntire(module)
         val explicitFactorIndex = indexedWeight?.groupValues?.get(2)?.toIntOrNull()
         if (indexedWeight != null && explicitFactorIndex == null) {
             throw IOException("FLUX.2 native factor index không hợp lệ: " + original)
@@ -2212,7 +2212,7 @@ class DitLoraRepository(
         downTensor: JSONObject,
         upTensor: JSONObject
     ) {
-        val indexed = Regex("""^(.*)\\.weight\\.(\\d+)$""").matchEntire(nativeBase)
+        val indexed = Regex("""^(.*)\.weight\.(\d+)$""").matchEntire(nativeBase)
         val target = if (indexed != null) {
             Flux2PeftTarget(
                 indexed.groupValues[1],
