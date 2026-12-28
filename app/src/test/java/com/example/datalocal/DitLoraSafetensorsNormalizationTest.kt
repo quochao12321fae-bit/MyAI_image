@@ -92,16 +92,16 @@ class DitLoraSafetensorsNormalizationTest {
             val repository = DitLoraRepository(modelDir, sharedDir)
             val file = File(sharedDir, "flux2-klein-kohya-test.safetensors")
             val modules = listOf(
-                "lora_unet_double_blocks_0_img_attn_qkv" to 12,
-                "lora_unet_double_blocks_0_img_attn_proj" to 4,
-                "lora_unet_double_blocks_0_txt_attn_qkv" to 12,
-                "lora_unet_double_blocks_0_txt_attn_proj" to 4,
-                "lora_unet_double_blocks_0_img_mlp_0" to 8,
-                "lora_unet_double_blocks_0_img_mlp_2" to 4,
-                "lora_unet_double_blocks_0_txt_mlp_0" to 8,
-                "lora_unet_double_blocks_0_txt_mlp_2" to 4,
-                "lora_unet_single_blocks_0_linear1" to 16,
-                "lora_unet_single_blocks_0_linear2" to 4,
+                "lora_unet_double_blocks_0_img_attn_qkv" to (4096 to 12288),
+                "lora_unet_double_blocks_0_img_attn_proj" to (4096 to 4096),
+                "lora_unet_double_blocks_0_txt_attn_qkv" to (4096 to 12288),
+                "lora_unet_double_blocks_0_txt_attn_proj" to (4096 to 4096),
+                "lora_unet_double_blocks_0_img_mlp_0" to (4096 to 24576),
+                "lora_unet_double_blocks_0_img_mlp_2" to (12288 to 4096),
+                "lora_unet_double_blocks_0_txt_mlp_0" to (4096 to 24576),
+                "lora_unet_double_blocks_0_txt_mlp_2" to (12288 to 4096),
+                "lora_unet_single_blocks_0_linear1" to (4096 to 36864),
+                "lora_unet_single_blocks_0_linear2" to (16384 to 4096),
                 "lora_unet_img_in" to 4,
                 "lora_unet_txt_in" to 4,
                 "lora_unet_time_in_in_layer" to 4,
@@ -112,9 +112,10 @@ class DitLoraSafetensorsNormalizationTest {
                 "lora_unet_final_layer_adaLN_modulation_1" to 8,
                 "lora_unet_final_layer_linear" to 4
             )
-            val tensors = modules.flatMap { (stem, outputWidth) ->
+            val tensors = modules.flatMap { (stem, dimensions) ->
+                val (inputWidth, outputWidth) = dimensions
                 listOf(
-                    TensorSpec("$stem.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("$stem.lora_down.weight", intArrayOf(2, inputWidth)),
                     TensorSpec("$stem.lora_up.weight", intArrayOf(outputWidth, 2))
                 )
             }
@@ -300,8 +301,8 @@ class DitLoraSafetensorsNormalizationTest {
             val originalPayload = writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2))
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12288, 2))
                 ),
                 metadata = JSONObject().put("alpha", "8")
             )
@@ -347,8 +348,8 @@ class DitLoraSafetensorsNormalizationTest {
             val originalPayload = writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2))
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12288, 2))
                 ),
                 metadata = JSONObject()
                     .put("alpha", "8")
@@ -378,10 +379,10 @@ class DitLoraSafetensorsNormalizationTest {
             val originalPayload = writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(4, 2))
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12288, 2)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(4096, 2))
                 ),
                 metadata = JSONObject().put("ss_network_alpha", "8")
             )
@@ -425,10 +426,10 @@ class DitLoraSafetensorsNormalizationTest {
             val originalPayload = writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(4, 2)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12288, 2)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(4096, 2)),
                     TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.alpha", intArrayOf())
                 ),
                 metadata = JSONObject().put("ss_network_alpha", "8")
