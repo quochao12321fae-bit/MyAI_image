@@ -2119,9 +2119,28 @@ class LocalDreamImageSynthesizer(
                 )
             } else {
                 if (loraSnapshot.isNotEmpty()) {
-                    val evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+                    // Native stdout/stderr is drained on a separate reader thread. On a
+                    // failed SSE request the exception can reach this catch before the
+                    // final LoRA counters are forwarded to EngineDiagnosticLogger.
+                    // Drain briefly before taking the failure snapshot, just as on success.
+                    var evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+                    val evidenceDeadline = SystemClock.elapsedRealtime() + 1_000L
+                    while (SystemClock.elapsedRealtime() < evidenceDeadline) {
+                        val missingReport = loraSnapshot.any { lora ->
+                            parseNativeLoraTensorStats(evidence, lora.fileName) == null
+                        }
+                        if (!missingReport) break
+                        delay(50)
+                        evidence = EngineDiagnosticLogger.getNativeLoraEvidenceAfter(diagnosticEvidenceCursor)
+                    }
                     val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
                         .ifBlank { "no native LoRA tensor evidence" }
+                    val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
+                        .asReversed()
+                        .filter { it.tag == "sd_core" }
+                        .takeLast(35)
+                        .joinToString(" || ") { it.message.replace('\\n', ' ').take(320) }
+                        .ifBlank { "no sd_core stdout/stderr captured" }
                     val failureReports = loraSnapshot.associate { lora ->
                         lora.fileName to parseNativeLoraTensorStats(evidence, lora.fileName)
                     }
@@ -2140,7 +2159,8 @@ class LocalDreamImageSynthesizer(
                     EngineDiagnosticLogger.error(
                         "DitLoRA",
                         "generation_failed; model=${request.model.id}; active=${loraSnapshot.joinToString { it.fileName + "@" + it.strength }}; " +
-                            "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; error=${error.message}"
+                            "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; " +
+                            "native_tail=$nativeTail; error=${error.message}"
                     )
                 }
                 throw error
