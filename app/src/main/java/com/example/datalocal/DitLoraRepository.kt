@@ -1352,11 +1352,7 @@ class DitLoraRepository(
             when {
                 nativeKey.endsWith(".lora.down.weight") -> {
                     val rawModule = nativeKey.removeSuffix(".lora.down.weight")
-                    val module = if (modelDir.name == "flux2_klein_9b") {
-                        normalizeFlux2PeftModule(rawModule)
-                    } else {
-                        normalizeQwenPeftModule(rawModule)
-                    }
+                    val module = normalizePeftModuleForCurrentModel(rawModule)
                     val target = if (module.endsWith(".weight")) module else module + ".weight"
                     putUnique(nativeDown, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
@@ -1374,11 +1370,7 @@ class DitLoraRepository(
                 }
                 nativeKey.endsWith(".lora_down.weight") -> {
                     val rawStem = nativeKey.removeSuffix(".lora_down.weight")
-                    val stem = if (modelDir.name == "flux2_klein_9b") {
-                        normalizeFlux2KohyaStem(rawStem)
-                    } else {
-                        normalizeQwenKohyaStem(rawStem)
-                    }
+                    val stem = normalizeKohyaStemForCurrentModel(rawStem)
                     val name = if (modelDir.name == "flux2_klein_9b" && !stem.endsWith(".weight"))
                         "$stem.weight" else stem + ".weight"
                     putUnique(nativeDown, name, tensor)
@@ -1410,11 +1402,7 @@ class DitLoraRepository(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
-                    val mappedStem = when {
-                        qwenModel -> normalizeQwenNativeLoraStem(rawStem)
-                        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(rawStem)
-                        else -> normalizeQwenKohyaStem(rawStem)
-                    }
+                    val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
                     val name = if ((qwenModel || modelDir.name == "flux2_klein_9b") &&
                         !mappedStem.endsWith(".weight")) "$mappedStem.weight" else mappedStem
                     putUnique(nativeDown, name, tensor)
@@ -1430,11 +1418,7 @@ class DitLoraRepository(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
-                    val mappedStem = when {
-                        qwenModel -> normalizeQwenNativeLoraStem(rawStem)
-                        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(rawStem)
-                        else -> normalizeQwenKohyaStem(rawStem)
-                    }
+                    val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
                     val name = if ((qwenModel || modelDir.name == "flux2_klein_9b") &&
                         !mappedStem.endsWith(".weight")) "$mappedStem.weight" else mappedStem
                     putUnique(nativeUp, name, tensor)
@@ -1461,7 +1445,7 @@ class DitLoraRepository(
             if (modelDir.name !in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_turbo",
                     "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
-                    "flux2_klein_9b"
+                    "flux2_klein_9b", "flux3_image_klein"
                 )) {
                 throw IOException("LoRA Diffusers/PEFT chưa có bộ ánh xạ cho model đang chọn.")
             }
@@ -1474,11 +1458,7 @@ class DitLoraRepository(
             peftA.forEach { (base, downTensor) ->
                 val upTensor = peftB[base] ?: throw IOException("Thiếu lora_B cho " + base)
                 validatePeftPairShapes(base, downTensor, upTensor)
-                val module = if (modelDir.name == "flux2_klein_9b") {
-                    normalizeFlux2PeftModule(base)
-                } else {
-                    normalizeQwenPeftModule(base)
-                }
+                val module = normalizePeftModuleForCurrentModel(base)
                 // stable-diffusion.cpp appends ".lora_down/.lora_up" to the
                 // complete base tensor name, including its ".weight" suffix.
                 // stable-diffusion.cpp looks up adapter tensors with a leading
@@ -1520,11 +1500,7 @@ class DitLoraRepository(
                 else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
             }
             val rawBase = name.removeSuffix("." + kind)
-            val normalizedBase = if (modelDir.name == "flux2_klein_9b") {
-                normalizeFlux2KohyaStem(rawBase)
-            } else {
-                normalizeQwenKohyaStem(rawBase)
-            }
+            val normalizedBase = normalizeKohyaStemForCurrentModel(rawBase)
             val candidates = listOf(normalizedBase, "$normalizedBase.weight")
                 .distinct()
                 .filter { candidate -> candidate in nativeDown && candidate in nativeUp }
@@ -1557,6 +1533,8 @@ class DitLoraRepository(
                 "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
             )
             val baseWithoutPrefix = when {
+                modelDir.name == "flux3_image_klein" ->
+                    normalizeFlux3PeftModule(rawAlphaBase)
                 modelDir.name == "flux2_klein_9b" ->
                     normalizeFlux2PeftModule(rawAlphaBase)
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
@@ -1753,6 +1731,25 @@ class DitLoraRepository(
      * Unknown Kohya modules fail closed rather than being stored under a name
      * that can never match a Qwen model tensor.
      */
+    private fun normalizePeftModuleForCurrentModel(original: String): String = when (modelDir.name) {
+        "flux3_image_klein" -> normalizeFlux3PeftModule(original)
+        "flux2_klein_9b" -> normalizeFlux2PeftModule(original)
+        else -> normalizeQwenPeftModule(original)
+    }
+
+    private fun normalizeKohyaStemForCurrentModel(original: String): String = when (modelDir.name) {
+        "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
+        "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        else -> normalizeQwenKohyaStem(original)
+    }
+
+    private fun normalizeNativeLoraStemForCurrentModel(original: String, qwenModel: Boolean): String = when {
+        qwenModel -> normalizeQwenNativeLoraStem(original)
+        modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
+        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        else -> normalizeQwenKohyaStem(original)
+    }
+
     /**
      * FLUX.3 has image, image-conditioning and text mode streams. Its native
      * graph keeps separate q/k/v projections and uses q_proj/k_proj/v_proj,
