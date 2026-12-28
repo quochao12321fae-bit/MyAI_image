@@ -618,13 +618,31 @@ class PipelineDit : public Pipeline {
       params.reference_heights = reference_heights.data();
       params.reference_image_count = static_cast<int>(reference_ptrs.size());
     }
-    // Full-frame decode needs latent-sized scratch that grows with the square
-    // of the resolution; tile once past the point where it stops fitting.
-    if (vae_tile_size_ > 0 &&
-        static_cast<long>(req.width) * req.height > kTileAbovePixels) {
+    // Full-frame VAE scratch is shape-dependent, not just area-dependent:
+    // a tall/narrow canvas can exceed one latent tile on its long axis while
+    // its total pixel count remains below the square-area threshold. FLUX.2
+    // Klein 9B uses a 16x VAE and this setting is expressed in latent pixels
+    // (64 latent = 1024 image pixels in the pinned stable-diffusion.cpp).
+    const bool vae_tile_by_area =
+        static_cast<long long>(req.width) * req.height > kTileAbovePixels;
+    const bool flux2_klein_9b_long_axis =
+        kind_ == DIT_MODEL_FLUX2_KLEIN &&
+        model_dir_name_ == "flux2_klein_9b" &&
+        vae_tile_size_ > 0 &&
+        static_cast<long long>(std::max(req.width, req.height)) >
+            static_cast<long long>(vae_tile_size_) * 16LL;
+    const bool enable_vae_tiling =
+        vae_tile_size_ > 0 && (vae_tile_by_area || flux2_klein_9b_long_axis);
+    if (enable_vae_tiling) {
       params.vae_tile_size = vae_tile_size_;
       params.vae_tile_overlap = 0.25f;
     }
+    QNN_INFO("[MyAI-VAE-Tiling] model=%s; size=%dx%d; enabled=%d; area_rule=%d; klein9b_long_axis=%d; tile=%d latent; overlap=%.2f",
+             model_dir_name_.c_str(), req.width, req.height,
+             enable_vae_tiling ? 1 : 0, vae_tile_by_area ? 1 : 0,
+             flux2_klein_9b_long_axis ? 1 : 0,
+             enable_vae_tiling ? params.vae_tile_size : 0,
+             enable_vae_tiling ? params.vae_tile_overlap : 0.0f);
 
     // One slot per VAE encode before sampling: every reference, plus the
     // init latent for img2img/inpaint.
