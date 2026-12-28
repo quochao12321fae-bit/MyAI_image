@@ -1293,7 +1293,9 @@ object ModelCatalogRegistry {
                     defaultWidth = 1024,
                     defaultHeight = 1024,
                     minSteps = 1,
-                    maxSteps = 16,
+                    // The distilled checkpoint defaults to 4, but allow 20-step
+                    // adapter experiments so users can reproduce published LoRA baselines.
+                    maxSteps = 20,
                     defaultSteps = 4,
                     minGuidanceScale = 1.0f,
                     maxGuidanceScale = 5.0f,
