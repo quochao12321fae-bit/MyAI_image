@@ -83,6 +83,13 @@ class ExampleUnitTest {
         assertEquals("klein", klein!!.localDreamBackendType)
         assertEquals("KLEIN", klein.ditMarkerFileName)
         assertEquals(4, klein.multiFilePackageEntries.size)
+
+        val flux3 = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN)
+        assertNotNull(flux3)
+        assertEquals("flux3klein", flux3!!.localDreamBackendType)
+        assertEquals("KLEIN", flux3.ditMarkerFileName)
+        assertTrue(flux3.requiredWeightFiles.any { it.fileName == "dit.safetensors" })
+        assertEquals("klein", klein.localDreamBackendType) // FLUX.2 remains on its existing backend.
         assertEquals("zimage", zimage!!.localDreamBackendType)
         assertEquals("qwen21", qwen!!.localDreamBackendType)
         assertEquals("krea2turbo", krea!!.localDreamBackendType)
