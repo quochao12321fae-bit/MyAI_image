@@ -289,6 +289,84 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun flux2MaterializesGlobalMetadataAlphaForNativeRuntime() {
+        val root = Files.createTempDirectory("myai-flux2-metadata-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-global-alpha.safetensors")
+            val originalPayload = writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2))
+                ),
+                metadata = JSONObject().put("alpha", "8")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val alphaName =
+                "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.alpha"
+            val (header, payload) = readSafetensors(file)
+            assertTrue("Global metadata alpha must become a native scalar tensor", header.has(alphaName))
+            val alpha = header.getJSONObject(alphaName)
+            assertEquals("F32", alpha.getString("dtype"))
+            assertEquals(0, alpha.getJSONArray("shape").length())
+            val offsets = alpha.getJSONArray("data_offsets")
+            val start = offsets.getLong(0)
+            val end = offsets.getLong(1)
+            assertEquals(originalPayload.size.toLong(), start)
+            assertEquals(start + 4L, end)
+            assertEquals(originalPayload.size + 4, payload.size)
+            assertEquals(
+                8.0f,
+                ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getFloat(start.toInt())
+            )
+
+            // Re-validating an already normalized file must not append alpha twice.
+            repository.validateSafetensorsLoraHeader(file)
+            val (secondHeader, secondPayload) = readSafetensors(file)
+            assertEquals(payload.size, secondPayload.size)
+            assertEquals(start, secondHeader.getJSONObject(alphaName).getJSONArray("data_offsets").getLong(0))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2DoesNotSynthesizeMetadataAlphaWhenScaleIsAlreadyBaked() {
+        val root = Files.createTempDirectory("myai-flux2-baked-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-baked-alpha.safetensors")
+            val originalPayload = writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2))
+                ),
+                metadata = JSONObject()
+                    .put("alpha", "8")
+                    .put("baked_scale", "true")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val alphaName =
+                "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.alpha"
+            val (header, payload) = readSafetensors(file)
+            assertFalse("Baked adapters must not receive a second alpha scale", header.has(alphaName))
+            assertEquals(originalPayload.size, payload.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun flux2AiToolkitPeftNamesNormalizeToNativeFusedQkv() {
         val root = Files.createTempDirectory("myai-flux2-peft-").toFile()
         try {
