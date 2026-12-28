@@ -1,97 +1,128 @@
 diff --git a/include/stable-diffusion.h b/include/stable-diffusion.h
 --- a/include/stable-diffusion.h
 +++ b/include/stable-diffusion.h
-@@ -1030,6 +1030,10 @@ typedef struct {
-     bool enable_mmap;
-     bool flash_attn;
-     bool diffusion_flash_attn;
-+    // Optional numerical-stability overrides. Zero preserves model defaults.
-+    // Positive linear_scale scales Linear inputs and reverses the scale after
-+    // matmul; attn_scale scales Flash-Attention K/V before F16 conversion.
-+    float linear_scale;
-+    float attn_scale;
-     bool tae_preview_only;
-     bool diffusion_conv_direct;
-     bool vae_conv_direct;
+@@ -239,5 +239,7 @@
+     bool auto_fit;
+     const char* rpc_servers;
+     const char* model_args;
+     bool disable_segmented_compute;  // Force monolithic graph execution even when automatic graph cutting would fit memory better
++    float linear_scale;  // Optional stable Linear input/output scaling; 0 keeps model default.
++    float attn_scale;    // Optional K/V scale before F16 Flash Attention; 0 keeps model default.
+ } sd_ctx_params_t;
 diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
 --- a/src/core/ggml_runner.h
 +++ b/src/core/ggml_runner.h
-@@ -39,6 +39,8 @@ struct GGMLRunnerContext {
+@@ -67,7 +67,9 @@ struct GGMLRunnerContext {
+     ggml_backend_t backend                                           = nullptr;
      ggml_context* ggml_ctx                                           = nullptr;
      bool flash_attn_enabled                                          = false;
 +    float linear_scale                                                = 0.0f;
 +    float attn_scale                                                  = 0.0f;
      bool conv2d_direct_enabled                                       = false;
-@@ -115,6 +117,8 @@ struct GGMLRunner {
+@@ -160,7 +162,9 @@
+     std::map<ggml_tensor*, const void*> backend_tensor_data_map;
+     std::vector<std::pair<ggml_tensor*, std::string>> debug_tensors;
+     const std::string final_result_name = "ggml_runner_final_result_tensor";
+ 
      bool flash_attn_enabled    = false;
 +    float linear_scale         = 0.0f;
 +    float attn_scale           = 0.0f;
      bool conv2d_direct_enabled = false;
-@@ -252,6 +256,11 @@ public:
+@@ -321,6 +325,11 @@ public:
      void set_flash_attention_enabled(bool enabled) {
          flash_attn_enabled = enabled;
      }
-+
+ 
 +    void set_scale_overrides(float linear_scale_, float attn_scale_) {
 +        linear_scale = linear_scale_;
 +        attn_scale = attn_scale_;
 +    }
- 
++
      void set_conv2d_direct_enabled(bool enabled) {
          conv2d_direct_enabled = enabled;
+     }
 diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
 --- a/src/core/ggml_runner.cpp
 +++ b/src/core/ggml_runner.cpp
-@@ -57,6 +57,8 @@ GGMLRunnerContext GGMLRunner::get_context() {
+@@ -508,8 +508,10 @@ GGMLRunnerContext GGMLRunner::get_context() {
+     GGMLRunnerContext runner_ctx;
+     runner_ctx.ggml_ctx              = compute_ctx;
      runner_ctx.backend               = runtime_backend;
      runner_ctx.flash_attn_enabled    = flash_attn_enabled;
 +    runner_ctx.linear_scale          = linear_scale;
 +    runner_ctx.attn_scale            = attn_scale;
      runner_ctx.conv2d_direct_enabled = conv2d_direct_enabled;
+     runner_ctx.circular_x_enabled    = circular_x_enabled;
+     runner_ctx.circular_y_enabled    = circular_y_enabled;
 diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
 --- a/src/model/common/ggml_block.hpp
 +++ b/src/model/common/ggml_block.hpp
-@@ -88,6 +88,7 @@
+@@ -189,7 +189,8 @@
      ggml_tensor* forward_i8(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* w,
                              ggml_tensor* weight_scale, ggml_tensor* b, ggml_tensor* tail = nullptr) {
          const bool convrot = w->flags & (GGML_TENSOR_FLAG_W4_CONVROT | GGML_TENSOR_FLAG_W8_CONVROT);
 +        const float effective_scale = ctx->linear_scale > 0.0f ? ctx->linear_scale : scale;
          auto prepare_input = [&](ggml_tensor* input) {
-@@ -108,11 +109,11 @@
+@@ -205,10 +206,10 @@
+         if (ctx->weight_adapter && b != nullptr) {
+             b = ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, b, prefix + "bias");
+         }
 -        auto* out = convrot ? ggml_ext_linear_convrot(ctx->ggml_ctx, x, w, weight_scale, b, int8_convrot_group_size, scale, tail)
 -                            : ggml_ext_linear_i8_tensorwise(ctx->ggml_ctx, x, w, weight_scale, b, int8_convrot_group_size, scale);
 +        auto* out = convrot ? ggml_ext_linear_convrot(ctx->ggml_ctx, x, w, weight_scale, b, int8_convrot_group_size, effective_scale, tail)
 +                            : ggml_ext_linear_i8_tensorwise(ctx->ggml_ctx, x, w, weight_scale, b, int8_convrot_group_size, effective_scale);
-@@ -121,7 +122,7 @@
+         if (ctx->weight_adapter) {
+             WeightAdapter::ForwardParams forward_params;
+             forward_params.op_type               = WeightAdapter::ForwardParams::op_type_t::OP_LINEAR;
+             forward_params.linear.force_prec_f32 = force_prec_f32;
 -            forward_params.linear.scale          = scale;
 +            forward_params.linear.scale          = effective_scale;
-@@ -154,6 +155,7 @@
+@@ -250,6 +251,7 @@
+ 
      ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) override {
 +        const float effective_scale = ctx->linear_scale > 0.0f ? ctx->linear_scale : scale;
          ggml_tensor* w            = params["weight"];
-@@ -181,7 +183,7 @@
+         ggml_tensor* weight_scale = has_weight_scale ? params["weight_scale"] : nullptr;
+@@ -273,7 +275,7 @@
+         }
+         if (has_weight_scale) {
 -            out = ggml_ext_linear(ctx->ggml_ctx, x, w, nullptr, force_prec_f32, scale);
 +            out = ggml_ext_linear(ctx->ggml_ctx, x, w, nullptr, force_prec_f32, effective_scale);
-@@ -186,7 +188,7 @@
+             out = ggml_mul(ctx->ggml_ctx, out, weight_scale);
+             if (ctx->weight_adapter) {
+                 WeightAdapter::ForwardParams forward_params;
+                 forward_params.op_type               = WeightAdapter::ForwardParams::op_type_t::OP_LINEAR;
+                 forward_params.linear.force_prec_f32 = force_prec_f32;
 -                forward_params.linear.scale          = scale;
 +                forward_params.linear.scale          = effective_scale;
-@@ -199,7 +201,7 @@
+@@ -299,12 +301,12 @@
+         if (ctx->weight_adapter) {
+             WeightAdapter::ForwardParams forward_params;
+             forward_params.op_type               = WeightAdapter::ForwardParams::op_type_t::OP_LINEAR;
+             forward_params.linear.force_prec_f32 = force_prec_f32;
 -            forward_params.linear.scale          = scale;
 +            forward_params.linear.scale          = effective_scale;
-@@ -204,7 +206,7 @@
+             out                                  = ctx->weight_adapter->forward_with_lora(ctx->ggml_ctx, ctx->backend, x, w, linear_bias, prefix, forward_params);
+         } else {
 -            out = ggml_ext_linear(ctx->ggml_ctx, x, w, linear_bias, force_prec_f32, scale);
 +            out = ggml_ext_linear(ctx->ggml_ctx, x, w, linear_bias, force_prec_f32, effective_scale);
-@@ -714,7 +716,9 @@
+         }
+         return out;
+@@ -1021,7 +1023,9 @@
+         }
+ 
 -        x = ggml_ext_attention_ext(ctx->ggml_ctx, ctx->backend, q, k, v, n_head, mask, false);  // [N, n_token, embed_dim]
 +        x = ggml_ext_attention_ext(ctx->ggml_ctx, ctx->backend, q, k, v, n_head, mask,
 +                                   false, ctx->flash_attn_enabled,
-+                                   ctx->attn_scale > 0.0f ? ctx->attn_scale : 1.0f);
++                                   ctx->attn_scale > 0.0f ? ctx->attn_scale : 1.0f);  // [N, n_token, embed_dim]
  
          x = out_proj->forward(ctx, x);  // [N, n_token, embed_dim]
 diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
 --- a/src/conditioning/conditioner.hpp
 +++ b/src/conditioning/conditioner.hpp
-@@ -120,6 +120,10 @@ struct Conditioner {
+@@ -148,7 +148,11 @@
+     virtual void set_graph_cut_layer_split_enabled(bool enabled) {}
+     virtual void set_graph_cut_layer_split_backend_vram_limits(const std::vector<size_t>& limits) {}
      virtual void get_layer_split_param_tensors(std::map<std::string, ggml_tensor*>& tensors) {}
      virtual void set_flash_attention_enabled(bool enabled) = 0;
 +    virtual void set_scale_overrides(float linear_scale, float attn_scale) {
@@ -100,14 +131,14 @@ diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
 +    }
      virtual void set_weight_adapter(const std::shared_ptr<WeightAdapter>& adapter) {}
      virtual void runner_end() {}
-@@ -801,6 +805,15 @@ struct LLMEmbedder : public Conditioner {
+@@ -1874,9 +1878,16 @@
      void set_flash_attention_enabled(bool enabled) override {
          llm->set_flash_attention_enabled(enabled);
          if (byt5) {
              byt5->set_flash_attention_enabled(enabled);
          }
      }
-+
+ 
 +    void set_scale_overrides(float linear_scale, float attn_scale) override {
 +        if (llm) {
 +            llm->set_scale_overrides(linear_scale, attn_scale);
@@ -116,12 +147,14 @@ diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
 +            byt5->set_scale_overrides(linear_scale, attn_scale);
 +        }
 +    }
- 
++
      void set_weight_adapter(const std::shared_ptr<WeightAdapter>& adapter) override {
+         if (llm) {
+             llm->set_weight_adapter(adapter);
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
-@@ -1200,6 +1200,22 @@ bool StableDiffusionGGML::validate_and_load_runners() {
+@@ -1081,6 +1081,25 @@ bool StableDiffusionGGML::validate_and_load_runners() {
      const auto* sd_ctx_params   = &config_->params;
      const bool use_tae          = uses_tae();
      const bool tae_preview_only = this->tae_preview_only();
@@ -132,13 +165,9 @@ diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.c
 +            cond_stage_model->set_scale_overrides(sd_ctx_params->linear_scale,
 +                                                  sd_ctx_params->attn_scale);
 +        }
-+        if (diffusion_model) {
-+            diffusion_model->set_scale_overrides(sd_ctx_params->linear_scale,
-+                                                 sd_ctx_params->attn_scale);
-+        }
-+        if (high_noise_diffusion_model) {
-+            high_noise_diffusion_model->set_scale_overrides(sd_ctx_params->linear_scale,
-+                                                            sd_ctx_params->attn_scale);
++        if (clip_vision) {
++            clip_vision->set_scale_overrides(sd_ctx_params->linear_scale,
++                                             sd_ctx_params->attn_scale);
 +        }
 +        if (first_stage_model) {
 +            first_stage_model->set_scale_overrides(sd_ctx_params->linear_scale,
@@ -148,9 +177,14 @@ diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.c
 +            preview_vae->set_scale_overrides(sd_ctx_params->linear_scale,
 +                                             sd_ctx_params->attn_scale);
 +        }
-+        if (clip_vision) {
-+            clip_vision->set_scale_overrides(sd_ctx_params->linear_scale,
-+                                             sd_ctx_params->attn_scale);
++        if (diffusion_model) {
++            diffusion_model->set_scale_overrides(sd_ctx_params->linear_scale,
++                                                  sd_ctx_params->attn_scale);
++        }
++        if (high_noise_diffusion_model) {
++            high_noise_diffusion_model->set_scale_overrides(sd_ctx_params->linear_scale,
++                                                            sd_ctx_params->attn_scale);
 +        }
 +    }
      if (sd_ctx_params->flash_attn) {
+         LOG_INFO("Using flash attention");
