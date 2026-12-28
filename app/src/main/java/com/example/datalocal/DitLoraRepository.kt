@@ -949,7 +949,7 @@ class DitLoraRepository(
             if (kleinAdapter) {
                 val recommendation = when (DitLoraIdentity.canonicalFileName(file.name)) {
                     "flux_klein_nsfw_v2.safetensors" ->
-                        "Nguồn công bố Ai-Toolkit rank 32 BF16. Với FLUX.2 Klein 9B distilled Q4_0 trong MyAI, baseline phải giữ 4 bước, CFG 1.0 và Euler; thử một LoRA ở strength 0.55–0.70 tại 512x512. Chỉ A/B thêm 6 hoặc 8 bước sau khi xác nhận đủ tensor và cùng seed. Ví dụ 20/50 bước thuộc Base (không distilled), không phải recipe mặc định cho checkpoint distilled."
+                        "Nguồn công bố Ai-Toolkit rank 32 BF16. Với FLUX.2 Klein 9B distilled Q4_0 trong MyAI, baseline là 4 bước, CFG 1.0 và Euler. Hướng dẫn BFL cho LoRA dùng strength 1.0 làm mốc; nếu LoRA lấn át prompt, A/B 0.9 rồi 0.7 bằng cùng seed. Đây là mốc tham chiếu, chưa phải benchmark trên native Q4_0 của MyAI. Chỉ A/B thêm 6 hoặc 8 bước sau khi mapping đã xác nhận. Ví dụ 20/50 bước thuộc Base (không distilled), không phải recipe mặc định cho checkpoint distilled."
                     "sexgod_improvednudity_klein9b_v4.safetensors" ->
                         "Thông tin tác giả gợi ý checkpoint distilled 8 bước và CFG 1.0. Trong MyAI hãy so sánh baseline 4 bước của Klein 9B với 8 bước theo đúng recipe; không tự tăng bước khi bật LoRA và không dùng recipe 20/50 bước của Base cho checkpoint distilled."
                     "remove_clothing_censor.safetensors" ->
