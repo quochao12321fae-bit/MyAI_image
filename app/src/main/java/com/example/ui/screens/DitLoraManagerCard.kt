@@ -100,7 +100,10 @@ private data class DitLoraCatalogEntry(
     val sha256: String? = null,
     val moderationLabel: String = "Chưa xác minh · phụ thuộc model và ứng dụng",
     val installedNamePrefixes: List<String> = emptyList(),
-    val sourceActionLabel: String = "Mở trang nguồn"
+    val sourceActionLabel: String = "Mở trang nguồn",
+    val collections: Set<String> = emptySet(),
+    val supportingAssetUrl: String? = null,
+    val supportingAssetLabel: String? = null
 )
 
 /**
@@ -559,6 +562,111 @@ private val DIT_LORA_CATALOG = listOf(
         modelIds = setOf("flux2_klein_9b"),
         sha256 = "5197292c9db088157b564b66591112a1f81cdf633cc36f1c496d0fe8fa2ce2eb",
         moderationLabel = "NSFW LoRA · Klein 9B · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "Radiance Chrome Voluptuous — Flux.3 Klein v1.0",
+        fileName = DitLoraIdentity.FLUX3_RADIANCE_CHROME_FILE,
+        fileInfo = "161 MB · FLUX.3 Klein Base + Distilled · SHA-256 verified",
+        description = "T2I photorealism / character style. Nguồn tác giả xác nhận dùng được trên FLUX.3 Klein Base và Step Distilled; strength 1.0, Euler Simple. Style có tương phản/màu bão hòa và ánh sáng mạnh, có thiên hướng vóc dáng riêng nên có thể giảm độ đa dạng hình thể. MyAI giữ EXPERIMENTAL tới khi native tensor report và A/B xác nhận.",
+        downloadUrl = "https://huggingface.co/AIImageStudio/RadianceChromeVoluptuous_Flux3Klein_v1.0/resolve/main/RadianceChromeVoluptuous_Flux3Klein_v1.0.safetensors?download=true",
+        infoUrl = "https://huggingface.co/AIImageStudio/RadianceChromeVoluptuous_Flux3Klein_v1.0",
+        initialStrength = 1.0f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "e4388d3fa379c1f501b2187073748270a9f996cfed5940539721090865f0823b",
+        moderationLabel = "Photorealism / character · Base + Distilled · experimental",
+        collections = setOf(
+            "FLUX.3 Klein · T2I Photorealism",
+            "FLUX.3 Klein · Nhân vật"
+        )
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "MoreReal F3K — public beta",
+        fileName = DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
+        fileInfo = "MoreReal.safetensors · public beta on CivitAI · version F3K",
+        description = "A2R (image-to-photorealistic) LoRA. Trigger: Convert this image into a photograph. Nguồn đề xuất weight 0.6–0.9. PromptHero xác nhận có beta F3K công khai trên CivitAI; bản private trên Patreon không phải cùng tệp. Trang nguồn cần chọn version F3K rồi tải thủ công vì chưa có version-ID cố định đáng tin cậy để tạo URL trực tiếp. I2I trong ComfyUI gốc cần plugin/workflow phụ; MyAI không tự giả định workflow đó đã được port.",
+        infoUrl = "https://civitai.com/models/2904424",
+        initialStrength = 0.75f,
+        modelIds = setOf("flux3_image_klein"),
+        moderationLabel = "A2R / photorealism · beta · source download",
+        sourceActionLabel = "Mở CivitAI · chọn F3K beta",
+        collections = setOf(
+            "FLUX.3 Klein · T2I Photorealism",
+            "FLUX.3 Klein · I2I Skin"
+        )
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "B!G BODY Figure Enhancer — FLUX.3 Klein v2.0",
+        fileName = DitLoraIdentity.FLUX3_BIG_BODY_FILE,
+        fileInfo = "67.8 MB · v2.0 · SHA-256 verified at source",
+        description = "LoRA điều chỉnh hình thể nhân vật cho FLUX.3 Klein. File chính chủ được ghi là flux3klein_lora_b!gb0dyV2.safetensors; trigger word không bắt buộc theo trang hướng dẫn. Bản v2.0 là phiên bản mới hơn v1.0. Strength bắt đầu 0.8; tăng từng bước khi cần. Trang CivitAI được mở để người dùng tải đúng phiên bản vì chưa xác minh được model-version ID cho direct API download. Experimental tới khi mapping và native coverage được xác nhận.",
+        infoUrl = "https://civitai.com/models/3009239",
+        initialStrength = 0.8f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "c7d12fc3c4494d359f38e736e9199cf6575dab5675526ef350813dc333ec493e",
+        moderationLabel = "Figure / character · v2.0 · source download",
+        sourceActionLabel = "Mở CivitAI · tải v2.0",
+        collections = setOf("FLUX.3 Klein · T2I Photorealism")
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "Natural Facial Skin Texture — checkpoint 5000",
+        fileName = DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
+        fileInfo = "321 MB · I2I skin detail · checkpoint 5000 · SHA-256 verified",
+        description = "I2I LoRA cho texture da mặt tự nhiên. Chọn checkpoint 5000 theo bộ checkpoint tác giả khuyến nghị cùng checkpoint 5600; không cài cả hai cùng lúc. Nguồn gắn task Image-to-Image, Klein Base; strength theo workflow tác giả cần kiểm thử trên MyAI Distilled, bắt đầu 1.0 rồi giảm nếu texture quá gắt. Không có trigger token bắt buộc được nêu rõ; mô tả tự nhiên vùng da và chi tiết cần phục hồi. Experimental trên runtime MyAI.",
+        downloadUrl = "https://huggingface.co/yang520333/Flux3-image-klein-natural-facial-skin-texture-lora/resolve/main/Flux3%20image%20klein%20Natural%20facial%20skin%20texture_000005000.safetensors?download=true",
+        infoUrl = "https://huggingface.co/yang520333/Flux3-image-klein-natural-facial-skin-texture-lora",
+        initialStrength = 1.0f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "c23942cb917abc3ed12f7d97278ea323d5a082a6035cf61ecbe18c9261f2ab5b",
+        moderationLabel = "I2I · facial skin texture · experimental",
+        collections = setOf("FLUX.3 Klein · I2I Skin")
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "Hires Skin Texture — high-pass restoration",
+        fileName = DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
+        fileInfo = "161 MB · LoRA weights · requires high-pass workflow + optional embedding",
+        description = "Đây không phải LoRA I2I thông thường. Tác giả yêu cầu tách ảnh thành low-pass (Gaussian blur) và high-pass, chạy LoRA chỉ trên high-pass với prompt Restore Skin, rồi ghép high-pass đã phục hồi với low-pass gốc. MyAI hiện chưa có bước tách/ghép high-pass chuyên biệt; không bật adapter này như LoRA toàn ảnh nếu chưa triển khai workflow đó. Tệp restore_skin.safetensors (6.55 MB) là embedding phụ trợ tuỳ chọn, không phải LoRA thứ hai. Giữ mục này ở trạng thái workflow-dependent.",
+        downloadUrl = "https://huggingface.co/Felox/restore_skin/resolve/main/restoreskin_v1.safetensors?download=true",
+        infoUrl = "https://huggingface.co/Felox/restore_skin",
+        initialStrength = 1.0f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "74f2c8c6168179e63fecf1b3c978f3a66da1e161aa1b103ea28d04ffc5c14d67",
+        moderationLabel = "I2I high-pass only · workflow-dependent, not generic LoRA",
+        collections = setOf("FLUX.3 Klein · I2I Skin"),
+        supportingAssetUrl = "https://huggingface.co/Felox/restore_skin/resolve/main/restore_skin.safetensors?download=true",
+        supportingAssetLabel = "Mở embedding Restore Skin (6.55 MB, optional)"
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "Model Mommy v1 — FLUX.3 Klein",
+        fileName = DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
+        fileInfo = "153.47 MB · CivitAI version 3533569 · SHA-256 verified",
+        description = "Character / realism LoRA cho FLUX.3 Klein Base; model card nói cải thiện realism và hỗ trợ T2I/I2I. Direct download dùng đúng CivitAI model-version ID 3533569. Strength khởi điểm 0.8; native tensor coverage và chất lượng trên bản Distilled của MyAI vẫn cần A/B. Chỉ dùng với nhân vật trưởng thành và nội dung hợp pháp.",
+        downloadUrl = "https://civitai.com/api/download/models/3533569?type=Model&format=SafeTensor",
+        infoUrl = "https://civarchive.com/models/3094647?modelVersionId=3533569",
+        initialStrength = 0.8f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "05c34cfff7676f8514c91005ce253d55584930b7ac1ef6fae9752334543e8bf8",
+        moderationLabel = "Character / realism · T2I + I2I · experimental",
+        collections = setOf("FLUX.3 Klein · Nhân vật")
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "Asian Mix LoRA v1.0 — hinablue",
+        fileName = DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
+        fileInfo = "153.25 MB · CivitAI version 3411732 · SHA-256 verified",
+        description = "Character-feature LoRA được huấn luyện trên FLUX.3 Klein Base; nguồn nói dùng được trên bản Distilled. Trigger: asian woman. Nguồn cảnh báo khả năng đáp ứng prompt NSFW có thể kém. Strength khởi điểm 0.8; cần A/B native tensor và fixed-seed trên MyAI.",
+        downloadUrl = "https://civitai.com/api/download/models/3411732?type=Model&format=SafeTensor",
+        infoUrl = "https://civarchive.com/models/3006882?modelVersionId=3411732",
+        initialStrength = 0.8f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "bcb81f7f1a1a66426db11d8b23364f3419af741c81da271668ce57432a86d4df",
+        moderationLabel = "Character / Asian mix · Base + Distilled · experimental",
+        collections = setOf("FLUX.3 Klein · Nhân vật")
     ),
     DitLoraCatalogEntry(
         category = "FLUX.3 Klein · Thử nghiệm",
@@ -1224,7 +1332,12 @@ fun DitLoraManagerCard(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D", "FLUX.2 Klein 9B · Thử nghiệm", "FLUX.3 Klein · Thử nghiệm").forEach { category ->
+                        listOf(
+                            "Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D",
+                            "FLUX.2 Klein 9B · Thử nghiệm", "FLUX.3 Klein · Thử nghiệm",
+                            "FLUX.3 Klein · T2I Photorealism", "FLUX.3 Klein · I2I Skin",
+                            "FLUX.3 Klein · Nhân vật"
+                        ).forEach { category ->
                             FilterChip(
                                 selected = selectedCatalogCategory == category,
                                 onClick = { selectedCatalogCategory = category },
@@ -1268,10 +1381,15 @@ fun DitLoraManagerCard(
                             Text(if (busy) "Đang tải…" else "Tải mục đã chọn")
                         }
                     }
-                    listOf("Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D", "FLUX.2 Klein 9B · Thử nghiệm").forEach { category ->
+                    listOf(
+                        "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D",
+                        "FLUX.2 Klein 9B · Thử nghiệm", "FLUX.3 Klein · Thử nghiệm",
+                        "FLUX.3 Klein · T2I Photorealism", "FLUX.3 Klein · I2I Skin",
+                        "FLUX.3 Klein · Nhân vật"
+                    ).forEach { category ->
                         val query = catalogSearch.trim()
                         val categoryItems = catalogForModel.filter {
-                            it.category == category &&
+                            (it.category == category || category in it.collections) &&
                                 (selectedCatalogCategory == "Tất cả" || selectedCatalogCategory == category) &&
                                 (query.isBlank() || it.title.contains(query, ignoreCase = true) ||
                                     it.description.contains(query, ignoreCase = true) ||
@@ -1416,6 +1534,15 @@ fun DitLoraManagerCard(
                                             enabled = !busy,
                                             modifier = Modifier.align(Alignment.End)
                                         ) { Text(entry.sourceActionLabel) }
+                                    }
+                                    if (entry.supportingAssetUrl != null) {
+                                        OutlinedButton(
+                                            onClick = { uriHandler.openUri(entry.supportingAssetUrl) },
+                                            enabled = !busy,
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) {
+                                            Text(entry.supportingAssetLabel ?: "Mở tệp phụ trợ")
+                                        }
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
