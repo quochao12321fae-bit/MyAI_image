@@ -770,7 +770,7 @@ class ExampleRobolectricTest {
                 timestampMs = 3L,
                 level = "INFO",
                 tag = "sd_core",
-                message = "[MyAI-LoRA] unmatched tensor keys=1; samples=block.0.attn.to_q | lora_file_path = /data/loras/$file"
+                message = "[MyAI-LoRA] unmatched tensor keys=1; samples=block.0.attn.to_q; lora_file_path = /data/loras/$file"
             )
         )
         val partialStats = com.example.engine.parseNativeLoraTensorStats(partial, file)
