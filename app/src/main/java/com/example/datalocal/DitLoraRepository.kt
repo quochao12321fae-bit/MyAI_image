@@ -102,6 +102,15 @@ class DitLoraRepository(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
             DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE
         )
+        val flux3Files = setOf(
+            DitLoraIdentity.FLUX3_RADIANCE_CHROME_FILE,
+            DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
+            DitLoraIdentity.FLUX3_BIG_BODY_FILE,
+            DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
+            DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
+            DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
+            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE
+        )
         // Author filenames begin with "Flux2-klein-9b-base_", not "HerbstPhoto_v4".
         val isHerbstPhotoV4 = identity in setOf(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
@@ -126,22 +135,29 @@ class DitLoraRepository(
         val metadataSaysSdxl = metadataText.contains("sdxl") ||
             metadataText.contains("stable-diffusion-xl") ||
             metadataText.contains("stable_diffusion_xl")
+        val isFlux3Curated = identity in flux3Files
         return when (modelDir.name) {
-            // Keep the shared adapter library fully browsable on FLUX.3.
-            // The FLUX.3 normalizer never reuses Qwen/FLUX.2 aliases; unmatched
-            // targets reach native diagnostics instead of being hidden here.
-            "flux3_image_klein" -> true
+            // Keep FLUX.3 imports and generic unknown adapters available, but
+            // never expose adapters identified as Qwen, FLUX.2 or SDXL.
+            "flux3_image_klein" ->
+                isFlux3Curated || metadataSaysFlux3 ||
+                    (!qwenIdentity && !metadataSaysQwen && !metadataSaysFlux2 &&
+                        !metadataSaysKlein && !metadataSaysSdxl &&
+                        !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein"))
             "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
-                identity.startsWith("flux2_klein") ||
-                (identity.startsWith("flux_") && metadataSaysKlein) ||
-                metadataSaysKlein
+                (!isFlux3Curated && !metadataSaysFlux3) &&
+                (identity.startsWith("flux2_klein") ||
+                    (identity.startsWith("flux_") && metadataSaysKlein) ||
+                    metadataSaysKlein)
             "qwen_image_2_1", "qwen_image_2_1_turbo",
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf" ->
-                !isHerbstPhotoV4 && identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
+                !isHerbstPhotoV4 && !isFlux3Curated && !metadataSaysFlux3 &&
+                    identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
                     !identity.startsWith("flux_klein") && !metadataSaysKlein &&
-                    (!metadataSaysQwen || qwenIdentity || metadataSaysQwen)
-            else -> !isHerbstPhotoV4 && !qwenIdentity && identity !in kleinFiles &&
-                !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein")
+                    (!metadataSaysSdxl && (!metadataSaysQwen || qwenIdentity || metadataSaysQwen))
+            else -> !isHerbstPhotoV4 && !isFlux3Curated && !metadataSaysFlux3 &&
+                !qwenIdentity && identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
+                !identity.startsWith("flux_klein") && !metadataSaysSdxl
         }
     }
 
@@ -936,6 +952,31 @@ class DitLoraRepository(
      */
     private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
+        val identityForCompatibility = DitLoraIdentity.canonicalFileName(file.name)
+        val flux3Identity = identityForCompatibility in setOf(
+            DitLoraIdentity.FLUX3_RADIANCE_CHROME_FILE,
+            DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
+            DitLoraIdentity.FLUX3_BIG_BODY_FILE,
+            DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
+            DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
+            DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
+            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE
+        )
+        val compatibilityMetadataText = runCatching {
+            readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
+                ?.lowercase().orEmpty()
+        }.getOrDefault("")
+        val metadataSaysFlux3 = compatibilityMetadataText.contains("flux3") ||
+            compatibilityMetadataText.contains("flux-3") ||
+            compatibilityMetadataText.contains("flux 3")
+        if (modelId in setOf(
+                "qwen_image_2_1", "qwen_image_2_1_turbo",
+                "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
+                "flux2_klein_9b"
+            ) && (flux3Identity || metadataSaysFlux3)) {
+            return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                "Đây là LoRA FLUX.3 Klein; không thể ánh xạ sang kiến trúc Qwen hoặc FLUX.2."
+        }
         if (modelId in setOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo")) {
             val explanation = when (modelId) {
                 "flux2_klein_4b" ->
