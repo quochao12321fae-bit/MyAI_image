@@ -383,11 +383,10 @@ class PipelineDit : public Pipeline {
 
     // Unified generation/edit models consume clean, separately VAE-encoded
     // references (and Qwen also sends them through its VLM). Explicit
-    // reference_images keep their source aspect ratios and are authoritative;
-    // when none are supplied, the init image is also used as reference 1.
-    // A mask or denoise strength below 1 additionally starts from init_rgb as
-    // an init latent. At strength 1 without a mask, the base stays reference-only
-    // and the complete schedule runs.
+    // reference_images keep their source aspect ratios and are authoritative.
+    // When none are supplied, the init image becomes reference 1. Generic latent
+    // img2img and explicit inpaint paths may also use init_rgb as a noised init
+    // latent; unmasked FLUX.2 Klein editing is reference-only (see below).
     const bool native_edit =
         isNativeEditModel() && (!req.reference_images.empty() || req.img2img);
     const bool hasOmniTurbo = hasAnyOmniTurbo;
