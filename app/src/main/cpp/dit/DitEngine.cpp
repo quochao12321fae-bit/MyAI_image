@@ -8,13 +8,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <mutex>
 #include <string>
 #include <vector>
 
+#include "ggml-backend.h"
 #include "stable-diffusion.h"
 
 namespace {
@@ -82,9 +85,100 @@ struct dit_ctx {
   dit_model_kind kind = DIT_MODEL_Z_IMAGE;
   std::string last_error;
   int preview_interval = 0;
+  // HTP session state is retained across generations. A lost DSP session is
+  // never allowed to produce another apparently successful image.
+  std::string htp_dev_name;
+  bool htp_lost = false;
 };
 
 namespace {
+
+constexpr size_t kMiB = 1024 * 1024;
+constexpr size_t kHtpBudgetHeadroom = 256 * kMiB;
+constexpr size_t kDitComputeReserve = 1024 * kMiB;
+constexpr const char *kHtpSessionLostMsg =
+    "htp_session_lost: the HTP (DSP) session was lost. Reload the model before "
+    "starting another generation.";
+
+struct HtpAutoBudget {
+  std::string max_vram;
+  bool params_disk = false;
+  int arch = 0;
+};
+
+std::string diffusion_device_name(const char *backend) {
+  const std::string spec = backend ? backend : "";
+  const std::string key = "diffusion=";
+  size_t pos = spec.find(key);
+  if (pos == std::string::npos) return "HTP0";
+  pos += key.size();
+  const size_t end = spec.find(',', pos);
+  return spec.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+}
+
+bool htp_auto_budget(const dit_ctx_params *params, HtpAutoBudget *out) {
+  if (!params || !out || !params->diffusion_model_path) return false;
+  const std::string dev_name = diffusion_device_name(params->backend);
+  ggml_backend_dev_t dev = ggml_backend_dev_by_name(dev_name.c_str());
+  if (!dev) return false;
+
+  // Each active HTP device owns a separate FastRPC window. The measured
+  // single-device budget is only valid when one HTP device is registered.
+  if (ggml_backend_reg_dev_count(ggml_backend_dev_backend_reg(dev)) >= 2)
+    return false;
+
+  using get_vmem_fn = bool (*)(ggml_backend_dev_t, int *, size_t *);
+  auto get_vmem = reinterpret_cast<get_vmem_fn>(
+      ggml_backend_reg_get_proc_address(
+          ggml_backend_dev_backend_reg(dev),
+          "ggml_backend_hexagon_dev_get_vmem"));
+  int arch = 0;
+  size_t vmem = 0;
+  if (!get_vmem || !get_vmem(dev, &arch, &vmem)) return false;
+  out->arch = arch;
+  if (vmem <= kHtpBudgetHeadroom) return false;
+
+  const size_t budget = vmem - kHtpBudgetHeadroom;
+  const double gib =
+      std::floor(static_cast<double>(budget) / (1024.0 * kMiB) * 1000.0) /
+      1000.0;
+  char value[32];
+  std::snprintf(value, sizeof(value), "%.3f", gib);
+  out->max_vram = value;
+
+  std::error_code ec;
+  const auto dit_bytes =
+      std::filesystem::file_size(params->diffusion_model_path, ec);
+  out->params_disk =
+      ec || dit_bytes > budget || kDitComputeReserve > budget - dit_bytes;
+
+  char message[320];
+  std::snprintf(
+      message, sizeof(message),
+      "[MyAI-HTP-Budget] %s v%d maps %zu MiB; max_vram=%s GiB; DiT=%llu MiB; "
+      "parameter_policy=%s",
+      dev_name.c_str(), arch, vmem / kMiB, out->max_vram.c_str(),
+      ec ? 0ull : static_cast<unsigned long long>(dit_bytes / kMiB),
+      out->params_disk ? "all=disk" : "configured");
+  if (g_log_cb) g_log_cb(SD_LOG_INFO, message, g_log_user_data);
+  return true;
+}
+
+// Some Hexagon versions expose a session-loss query. Older/current v73 builds
+// can report a queue failure after graph execution; versions without this
+// optional hook safely return false and retain the normal upstream behavior.
+bool htp_session_lost(const std::string &dev_name) {
+  if (dev_name.empty()) return false;
+  ggml_backend_dev_t dev = ggml_backend_dev_by_name(dev_name.c_str());
+  if (!dev) return false;
+  using lost_fn = bool (*)(ggml_backend_dev_t);
+  auto is_lost = reinterpret_cast<lost_fn>(
+      ggml_backend_reg_get_proc_address(
+          ggml_backend_dev_backend_reg(dev),
+          "ggml_backend_hexagon_dev_session_lost"));
+  return is_lost && is_lost(dev);
+}
+
 
 void forward_log(enum sd_log_level_t level, const char *text, void *) {
   // stable-diffusion.cpp uses the same global progress callback for model
@@ -172,8 +266,18 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
   if (params->params_backend && params->params_backend[0])
     sd_params.params_backend = params->params_backend;
 
+  // Query the actual FastRPC mapping window instead of assuming a fixed HTP
+  // budget. If the DiT plus inference activations cannot fit, stream all model
+  // components from disk; this policy is isolated to the native DiT runtime.
+  HtpAutoBudget auto_budget;
+  if (htp_auto_budget(params, &auto_budget)) {
+    sd_params.max_vram = auto_budget.max_vram.c_str();
+    if (auto_budget.params_disk) sd_params.params_backend = "all=disk";
+  }
+
   auto *ctx = new dit_ctx();
   ctx->kind = params->kind;
+  ctx->htp_dev_name = diffusion_device_name(params->backend);
   ctx->sd = new_sd_ctx(&sd_params);
   if (!ctx->sd) {
     g_create_error = "new_sd_ctx failed";
@@ -196,6 +300,11 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   ctx->last_error.clear();
 
   std::lock_guard<std::mutex> lock(g_gen_mutex);
+
+  if (ctx->htp_lost) {
+    ctx->last_error = kHtpSessionLostMsg;
+    return false;
+  }
 
   sd_img_gen_params_t gen;
   sd_img_gen_params_init(&gen);
@@ -427,9 +536,14 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
   // Clear the sticky cancel flag so the context stays usable afterwards.
   if (cancelled) sd_cancel_generation(ctx->sd, SD_CANCEL_RESET);
 
-  if (!ok || image_count < 1 || !images || !images[0].data) {
+  // A final DSP synchronize can fail after ggml has reported graph success.
+  // Never forward pixels when the backend says the session was lost.
+  ctx->htp_lost = htp_session_lost(ctx->htp_dev_name);
+  if (ctx->htp_lost || !ok || image_count < 1 || !images || !images[0].data) {
     if (cancelled) {
       ctx->last_error = "cancelled";
+    } else if (ctx->htp_lost) {
+      ctx->last_error = kHtpSessionLostMsg;
     } else if (ctx->last_error.empty()) {
       ctx->last_error = "generate_image failed (no native error detail was emitted)";
     } else {
