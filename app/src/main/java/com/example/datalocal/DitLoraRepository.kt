@@ -1774,7 +1774,7 @@ class DitLoraRepository(
 
         val imageMode = Regex("""^(?:content_)?mode_blocks\.(image|image_cond)\.(\d+)\.(.+)$""")
             .matchEntire(module)
-        val textMode = Regex("""^(?:content_)?mode_blocks\.txt\.(\d+)\.(.+)$""")
+        val textMode = Regex("""^(?:(?:content_)?mode_blocks\.txt|txt_mode_blocks)\.(\d+)\.(.+)$""")
             .matchEntire(module)
         val singleMode = Regex("""^(?:single_transformer_blocks|single_blocks)\.(\d+)\.(.+)$""")
             .matchEntire(module)
@@ -1805,13 +1805,14 @@ class DitLoraRepository(
                     "time_in.out_layer" to "time_in.out_layer",
                     "ref_time_in.in_layer" to "ref_time_in.in_layer",
                     "ref_time_in.out_layer" to "ref_time_in.out_layer",
-                    "early_stream_modulations.image" to "early_stream_modulations.image",
-                    "early_stream_modulations.image_cond" to "early_stream_modulations.image_cond",
-                    "early_stream_modulations.txt" to "early_stream_modulations.txt",
-                    "single_stream_modulations.image" to "single_stream_modulations.image",
-                    "single_stream_modulations.image_cond" to "single_stream_modulations.image_cond",
-                    "single_stream_modulations.txt" to "single_stream_modulations.txt",
-                    "final_layer.image" to "final_layer.image"
+                    "early_stream_modulations.image.lin" to "early_stream_modulations.image.lin",
+                    "early_stream_modulations.image_cond.lin" to "early_stream_modulations.image_cond.lin",
+                    "early_stream_modulations.txt.lin" to "early_stream_modulations.txt.lin",
+                    "single_stream_modulations.image.lin" to "single_stream_modulations.image.lin",
+                    "single_stream_modulations.image_cond.lin" to "single_stream_modulations.image_cond.lin",
+                    "single_stream_modulations.txt.lin" to "single_stream_modulations.txt.lin",
+                    "final_layer.image.linear" to "final_layer.image.linear",
+                    "final_layer.image.adaLN_modulation.1" to "final_layer.image.adaLN_modulation.1"
                 )
                 roots[module] ?: throw IOException(
                     "PEFT FLUX.3 target chưa được ánh xạ vào native three-stream graph: " + original
