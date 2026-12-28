@@ -510,7 +510,10 @@ class PipelineDit : public Pipeline {
     // FLUX.2 Klein 9B Distilled is guidance-distilled with a fixed
     // embedded guidance value of 1.0. The generic 3.5 value belongs to the
     // other guidance-distilled DiT path and can degrade Klein output quality.
-    params.guidance = kind_ == DIT_MODEL_FLUX2_KLEIN ? 1.0f : kDistilledGuidance;
+    params.guidance = (kind_ == DIT_MODEL_FLUX2_KLEIN ||
+                          kind_ == DIT_MODEL_FLUX3_KLEIN)
+                             ? 1.0f
+                             : kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
     // ChatR Labs Omni v0.2 base and Turbo adapters use ER-SDE + Simple,
     // including when composed at runtime on raw Base. Do not silently replace
