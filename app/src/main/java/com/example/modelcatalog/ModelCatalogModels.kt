@@ -212,6 +212,11 @@ enum class RuntimeFailureReason(val code: String, val shortTitle: String, val us
         code = "INVALID_DOWNLOAD_URL",
         shortTitle = "URL tải lỗi",
         userGuidance = "Đường dẫn tải không hợp lệ hoặc máy chủ từ chối kết nối."
+    ),
+    UNSUPPORTED_MODEL_ARCHITECTURE(
+        code = "UNSUPPORTED_MODEL_ARCHITECTURE",
+        shortTitle = "Kiến trúc model chưa được hỗ trợ",
+        userGuidance = "FLUX.3 cần native loader, tensor converter và pipeline riêng; runtime Qualcomm hiện tại chưa có đủ các thành phần này."
     )
 }
 
