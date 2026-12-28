@@ -893,6 +893,14 @@ class DitLoraSafetensorsNormalizationTest {
                 )
                 assertFalse("Import must never auto-enable a realism adapter: $filename", listed.getValue(filename).enabled)
             }
+            val qwenRepository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                sharedDir
+            )
+            assertTrue(
+                "FLUX.2 Klein realism adapters must not leak into Qwen library",
+                qwenRepository.list().isEmpty()
+            )
 
             assertEquals(
                 0.8f,
