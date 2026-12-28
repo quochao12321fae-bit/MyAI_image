@@ -717,7 +717,7 @@ object ModelCatalogRegistry {
 // Qualcomm fork does not yet contain the FLUX.3 converter/runtime.
 // The native launcher rejects this backend until that port lands.
 localDreamBackendType = "flux3klein",
-ditMarkerFileName = "FLUX3_KLEIN",
+ditMarkerFileName = "KLEIN",
                 runtimeFamily = ModelRuntimeFamily.DIT_NPU,
                 architectureFamily = ModelArchitectureFamily.FLUX_DIT,
                 sizeTier = ModelSizeTier.OVER_3GB,
