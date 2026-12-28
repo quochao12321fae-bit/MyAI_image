@@ -477,13 +477,15 @@ class DitLoraRepository(
                         requiredOmniBase in selectedNames)
                 val isChatRlabsOmni = DitLoraIdentity.isOmniV01(itemIdentity) ||
                     DitLoraIdentity.isOmniV02(itemIdentity)
+                val isFlux2UnlockedV2 = itemIdentity == "flux2_klein_unlocked_v2.safetensors"
+                val persistedStrength = when {
+                    isChatRlabsOmni -> 1.0f
+                    isFlux2UnlockedV2 -> item.strength.coerceIn(MIN_STRENGTH, 0.7f)
+                    else -> item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                }
                 payload.put(item.fileName, JSONObject()
                     .put("enabled", item.enabled && dependencyReady)
-                    .put(
-                        "strength",
-                        (if (isChatRlabsOmni) 1.0f else item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH))
-                            .toDouble()
-                    ))
+                    .put("strength", persistedStrength.toDouble()))
             }
         }
         writeSettingsAtomically(payload)
