@@ -1606,8 +1606,11 @@ class DitLoraRepository(
         // scalar per adapter target so native applies alpha / rank. Do not do
         // this when a converter has already folded that scale into lora_up.
         var appendedAlphaPayload = ByteArray(0)
+        val bakedScale = metadata?.optString("baked_scale")
+            ?.trim()
+            ?.lowercase() in setOf("true", "1", "yes", "on")
         if (modelDir.name == "flux2_klein_9b" &&
-            metadata != null && !metadata.has("baked_scale") &&
+            metadata != null && !bakedScale &&
             peftA.isEmpty() && peftB.isEmpty()) {
             // Kohya commonly stores the file-wide network alpha as
             // ss_network_alpha. Other exporters use alpha/network_alpha. Prefer
