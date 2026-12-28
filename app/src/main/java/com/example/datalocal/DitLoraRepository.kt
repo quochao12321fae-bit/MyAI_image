@@ -1704,12 +1704,6 @@ class DitLoraRepository(
      * that can never match a Qwen model tensor.
      */
     /**
-     * FLUX.2 Klein uses the FLUX.2 Kohya namespace. Keep this mapping separate
-     * from Qwen: block names and fused projections are architecture-specific.
-     * Only one-to-one modules are normalized here; fused QKV exports are rejected
-     * until their tensor slices can be converted without changing tensor bytes.
-     */
-    /**
      * FLUX.2 Klein is represented by a fused native graph in the pinned
      * stable-diffusion.cpp revision. Normalize PEFT/Diffusers names to that
      * graph, not to Diffusers names: otherwise import succeeds while native
