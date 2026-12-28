@@ -3521,7 +3521,7 @@ private fun DitLoraQuickControlsCard(
                 }
                 Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
             }
-            if (modelId == "flux2_klein_9b" && selectedCount > 1) {
+            if (modelId == "flux2_klein_9b" && useLoras && selectedCount > 1) {
                 Text(
                     "Đang ghép $selectedCount LoRA. Các delta có thể chồng lên cùng QKV/MLP và làm ảnh hạt hoặc biến dạng. " +
                         "Hãy kiểm tra từng LoRA riêng ở strength khoảng 0.55–0.70 trước; khi ghép nhiều adapter, bắt đầu thấp hơn " +
