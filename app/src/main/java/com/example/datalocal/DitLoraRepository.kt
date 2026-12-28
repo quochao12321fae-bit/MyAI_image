@@ -975,8 +975,12 @@ class DitLoraRepository(
                 isFlux3 -> "Metadata xác nhận FLUX.3."
                 else -> "Chưa có metadata xác định model gốc."
             }
+            if (isQwen || isFlux2 || isSdxl) {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "$sourceHint LoRA không được phép chạy trên FLUX.3 Klein; chọn đúng kiến trúc gốc."
+            }
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
-                "$sourceHint Vẫn cho phép thử trên FLUX.3; mapper giữ nguyên target không nhận diện và native runtime sẽ báo applied/skipped theo tensor thực tế."
+                "$sourceHint Mapper FLUX.3 giữ target riêng theo image/image_cond/text streams; chỉ xác nhận VERIFIED sau native applied/skipped report và A/B fixed-seed."
         }
         // FLUX.2 Klein 9B adapters are deliberately isolated from the Qwen registry.
         // Matching the published base family is only experimental compatibility;
