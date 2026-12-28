@@ -894,7 +894,10 @@ class DitLoraRepository(
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",
             "qwen_image_2_1_omni" to "Qwen Image 2.1 Uncensored Omni",
             "qwen_image_2_1_uncensored_gguf" to "Qwen Image 2.1 Uncensored GGUF",
-            "flux2_klein_9b" to "FLUX.2 Klein 9B"
+            "flux2_klein_9b" to "FLUX.2 Klein 9B",
+            "flux2_klein_4b" to "FLUX.2 Klein 4B",
+            "z_image_turbo" to "Z-Image Turbo",
+            "krea_2_turbo" to "Krea 2 Turbo"
         ).map { (targetId, label) ->
             val (status, explanation) = compatibilityFor(file, targetId)
             DitLoraModelAssessment(targetId, label, status, explanation)
@@ -909,6 +912,17 @@ class DitLoraRepository(
      */
     private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
+        if (modelId in setOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo")) {
+            val explanation = when (modelId) {
+                "flux2_klein_4b" ->
+                    "MyAI chưa có mapper FLUX.2 Klein 4B đã được kiểm thử riêng. Mapper 9B không được dùng thay vì khác hidden size và cấu trúc."
+                "z_image_turbo" ->
+                    "MyAI chưa có mapper tensor Z-Image Turbo riêng. Không dùng mapper Qwen hoặc FLUX cho kiến trúc này."
+                else ->
+                    "MyAI chưa có mapper tensor Krea 2 Turbo riêng. Không dùng mapper Qwen hoặc FLUX cho kiến trúc này."
+            }
+            return DitLoraCompatibilityStatus.INCOMPATIBLE to explanation
+        }
         // FLUX.3 has its own three-stream native target graph. Explicitly
         // identified adapters from another architecture are incompatible, but
         // unknown safetensors remain available for a user-controlled runtime test.
@@ -1743,6 +1757,10 @@ class DitLoraRepository(
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
+        // PEFT alpha and native/Kohya scale are alternative scale encodings.
+        // Native prefers .scale and would leave a coexisting .alpha unused,
+        // producing a misleading partial tensor receipt and an ambiguous scale.
+        validateNoAlphaScaleConflicts(normalized)
         validateChatRlabsOmniV02Layout(file.name, normalized)
         if (!hasSameTensorKeys(header, normalized)) {
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized, appendedAlphaPayload)
@@ -1895,23 +1913,72 @@ class DitLoraRepository(
      * Unknown Kohya modules fail closed rather than being stored under a name
      * that can never match a Qwen model tensor.
      */
-    private fun normalizePeftModuleForCurrentModel(original: String): String = when (modelDir.name) {
-        "flux3_image_klein" -> normalizeFlux3PeftModule(original)
-        "flux2_klein_9b" -> normalizeFlux2PeftModule(original)
-        else -> normalizeQwenPeftModule(original)
+    private fun isQwenImage21Model(): Boolean = modelDir.name in setOf(
+        "qwen_image_2_1",
+        "qwen_image_2_1_turbo",
+        "qwen_image_2_1_omni",
+        "qwen_image_2_1_uncensored_gguf"
+    )
+
+    private fun unsupportedLoraMapper(): IOException = IOException(
+        "MyAI chưa có bộ ánh xạ tensor LoRA đã xác minh cho kiến trúc " +
+            modelDir.name + ". Không chuyển adapter qua mapper Qwen/FLUX khác."
+    )
+
+    private fun normalizePeftModuleForCurrentModel(original: String): String = when {
+        isQwenImage21Model() -> normalizeQwenPeftModule(original)
+        modelDir.name == "flux3_image_klein" -> normalizeFlux3PeftModule(original)
+        modelDir.name == "flux2_klein_9b" -> normalizeFlux2PeftModule(original)
+        else -> throw unsupportedLoraMapper()
     }
 
-    private fun normalizeKohyaStemForCurrentModel(original: String): String = when (modelDir.name) {
-        "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
-        "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
-        else -> normalizeQwenKohyaStem(original)
+    private fun normalizeKohyaStemForCurrentModel(original: String): String = when {
+        isQwenImage21Model() -> normalizeQwenKohyaStem(original)
+        modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
+        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        else -> throw unsupportedLoraMapper()
     }
 
     private fun normalizeNativeLoraStemForCurrentModel(original: String, qwenModel: Boolean): String = when {
-        qwenModel -> normalizeQwenNativeLoraStem(original)
+        qwenModel && isQwenImage21Model() -> normalizeQwenNativeLoraStem(original)
         modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
         modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
-        else -> normalizeQwenKohyaStem(original)
+        else -> throw unsupportedLoraMapper()
+    }
+
+    /**
+     * Kohya exports inconsistently include the parameter suffix in the module
+     * stem for scalar alpha keys, e.g. lora_unet_...linear2.weight.alpha.
+     * Factor keys often omit that suffix. Strip only repeated terminal
+     * ".weight" segments before applying an architecture-specific mapping.
+     */
+    private fun stripKohyaTerminalWeightSuffixes(original: String): String {
+        var module = original.trim('.')
+        while (module.endsWith(".weight")) {
+            module = module.removeSuffix(".weight")
+        }
+        return module
+    }
+
+    private fun validateNoAlphaScaleConflicts(header: JSONObject) {
+        val alphaBases = mutableSetOf<String>()
+        val scaleBases = mutableSetOf<String>()
+        val keys = header.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (!key.startsWith("lora.")) continue
+            when {
+                key.endsWith(".alpha") -> alphaBases += key.removeSuffix(".alpha")
+                key.endsWith(".scale") -> scaleBases += key.removeSuffix(".scale")
+            }
+        }
+        val conflicts = alphaBases.intersect(scaleBases)
+        if (conflicts.isNotEmpty()) {
+            throw IOException(
+                "Một module LoRA không được chứa đồng thời alpha và scale: " +
+                    conflicts.sorted().take(5).joinToString()
+            )
+        }
     }
 
     /**
@@ -2032,7 +2099,7 @@ class DitLoraRepository(
         if (!original.startsWith("lora_unet_")) {
             return normalizeFlux3PeftModule(original)
         }
-        val module = original.removePrefix("lora_unet_")
+        val module = stripKohyaTerminalWeightSuffixes(original.removePrefix("lora_unet_"))
         val imageMode = Regex("""^mode_blocks_(image|image_cond)_(\d+)_(.+)$""")
             .matchEntire(module)
         val textMode = Regex("""^mode_blocks_txt_(\d+)_(.+)$""").matchEntire(module)
@@ -2345,7 +2412,7 @@ class DitLoraRepository(
         if (!original.startsWith("lora_unet_")) {
             return normalizeFlux2PeftModule(original)
         }
-        val module = original.removePrefix("lora_unet_")
+        val module = stripKohyaTerminalWeightSuffixes(original.removePrefix("lora_unet_"))
         val double = Regex("""^double_blocks_(\d+)_(.+)$""").matchEntire(module)
         if (double != null) {
             val index = double.groupValues[1]
@@ -2390,7 +2457,7 @@ class DitLoraRepository(
 
     private fun normalizeQwenKohyaStem(original: String): String {
         if (!original.startsWith("lora_unet_")) return original
-        val module = original.removePrefix("lora_unet_")
+        val module = stripKohyaTerminalWeightSuffixes(original.removePrefix("lora_unet_"))
         val rootModules = mapOf(
             "img_in" to "img_in",
             "txt_in_in_layer" to "txt_in.in_layer",
