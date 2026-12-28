@@ -485,7 +485,16 @@ class DitLoraSafetensorsNormalizationTest {
             assertTrue(header.has("$target.lora_down"))
             assertTrue(header.has("$target.lora_up"))
             assertFalse("PEFT has no alpha tensor and must not receive a Kohya fallback", header.has("$target.alpha"))
+            assertEquals("true", header.getJSONObject("__metadata__")
+                .getString("myai_peft_alpha_fallback_suppressed"))
             assertEquals(originalPayload.size, payload.size)
+
+            // The second validation sees native down/up names, not PEFT A/B.
+            // The persisted marker must still prevent synthetic global alpha.
+            repository.validateSafetensorsLoraHeader(file)
+            val (secondHeader, secondPayload) = readSafetensors(file)
+            assertFalse(secondHeader.has("$target.alpha"))
+            assertEquals(payload.size, secondPayload.size)
         } finally {
             root.deleteRecursively()
         }
