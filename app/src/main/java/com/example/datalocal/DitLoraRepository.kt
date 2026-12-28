@@ -105,10 +105,16 @@ class DitLoraRepository(
         val metadataSaysQwen = metadataText.contains("qwen")
         val metadataSaysFlux3 = metadataText.contains("flux3") ||
             metadataText.contains("flux-3") || metadataText.contains("flux 3")
+        val metadataSaysFlux2 = metadataText.contains("flux2") ||
+            (metadataText.contains("flux") && metadataText.contains("klein") && !metadataSaysFlux3)
+        val metadataSaysSdxl = metadataText.contains("sdxl") ||
+            metadataText.contains("stable-diffusion-xl") ||
+            metadataText.contains("stable_diffusion_xl")
         return when (modelDir.name) {
-            // Until the FLUX.3-native graph and LoRA converter are ported, only
-            // adapters whose metadata explicitly names FLUX.3 may be displayed.
-            "flux3_image_klein" -> metadataSaysFlux3
+            // Unknown but structurally valid adapters stay testable on FLUX.3.
+            // Explicitly identified Qwen, FLUX.2 and SDXL adapters stay out.
+            "flux3_image_klein" -> !qwenIdentity && !metadataSaysQwen &&
+                !metadataSaysFlux2 && !metadataSaysSdxl && identity !in kleinFiles
             "flux2_klein_9b" -> identity in kleinFiles ||
                 identity.startsWith("flux2_klein") ||
                 (identity.startsWith("flux_") && metadataSaysKlein) ||
@@ -896,22 +902,31 @@ class DitLoraRepository(
      */
     private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
-        // FLUX.3 has a different three-stream transformer graph and its own
-        // Diffusers/PEFT module namespace. The pinned Qualcomm fork currently
-        // has no FLUX.3 model enum or converter; never route these keys through
-        // the FLUX.2 or Qwen normalizers and never advertise runtime support.
+        // FLUX.3 has its own three-stream native target graph. Explicitly
+        // identified adapters from another architecture are incompatible, but
+        // unknown safetensors remain available for a user-controlled runtime test.
         if (modelId == "flux3_image_klein") {
             val metadataText = runCatching {
                 readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
                     ?.lowercase().orEmpty()
             }.getOrDefault("")
-            val explicitlyFlux3 = metadataText.contains("flux3") ||
+            val isFlux3 = metadataText.contains("flux3") ||
                 metadataText.contains("flux-3") || metadataText.contains("flux 3")
-            return DitLoraCompatibilityStatus.INCOMPATIBLE to
-                if (explicitlyFlux3) {
-                    "Đã nhận diện metadata FLUX.3, nhưng native backend của MyAI chưa có FLUX.3 LoRA converter/target graph. Không bật để tránh tensor bị ánh xạ sai."
+            val isQwen = metadataText.contains("qwen")
+            val isFlux2 = metadataText.contains("flux2") ||
+                (metadataText.contains("flux") && metadataText.contains("klein") && !isFlux3)
+            val isSdxl = metadataText.contains("sdxl") ||
+                metadataText.contains("stable-diffusion-xl") ||
+                metadataText.contains("stable_diffusion_xl")
+            if (isQwen || isFlux2 || isSdxl) {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Metadata xác định adapter thuộc kiến trúc khác (Qwen/FLUX.2/SDXL); không ánh xạ sang FLUX.3."
+            }
+            return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                if (isFlux3) {
+                    "Metadata xác nhận họ FLUX.3. Cho phép áp dụng runtime; kiểm tra applied/skipped tensor để đánh giá mức khớp thực tế."
                 } else {
-                    "Không có bằng chứng metadata xác nhận FLUX.3; từ chối adapter chưa rõ kiến trúc. FLUX.3 LoRA runtime chưa được tích hợp."
+                    "Chưa có metadata xác nhận model gốc. Vẫn cho phép thử LoRA trên FLUX.3; native runtime sẽ đối chiếu tensor và báo phần được áp dụng/bị bỏ qua."
                 }
         }
         // FLUX.2 Klein 9B adapters are deliberately isolated from the Qwen registry.
@@ -1266,12 +1281,6 @@ class DitLoraRepository(
     }
 
     internal fun validateSafetensorsLoraHeader(file: File) {
-        if (modelDir.name == "flux3_image_klein") {
-            throw IOException(
-                "FLUX.3 Image Klein LoRA chưa được hỗ trợ bởi native backend hiện tại; " +
-                    "không chuẩn hóa tensor qua mapper Qwen/FLUX.2."
-            )
-        }
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
