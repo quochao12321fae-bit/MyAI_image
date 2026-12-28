@@ -70,6 +70,7 @@ class ExampleUnitTest {
         val cyberDmd2 = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_CYBER_REALISTIC_V10_DMD2)
         assertNotNull(cyberDmd2)
         assertFalse("DMD2 4-step distilled model disables negative prompt", cyberDmd2!!.parameterSpec.supportsNegativePrompt)
+        assertTrue("Existing SDXL DMD2 model must keep its QNN/HTTP backends", cyberDmd2.supportedBackends.isNotEmpty())
 
         // 5. Verify DiT models (libdit_engine.so: Klein, Z-Image, Qwen-Image 2.1, Krea-2)
         val klein = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX2_KLEIN_4B)
@@ -87,6 +88,7 @@ class ExampleUnitTest {
         val flux3 = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN)
         assertNotNull(flux3)
         assertEquals("flux3klein", flux3!!.localDreamBackendType)
+        assertTrue("FLUX.3 must not advertise unsupported runtime backends", flux3.supportedBackends.isEmpty())
         assertEquals("KLEIN", flux3.ditMarkerFileName)
         assertTrue(flux3.requiredWeightFiles.any { it.fileName == "dit.safetensors" })
         assertEquals("klein", klein.localDreamBackendType) // FLUX.2 remains on its existing backend.
