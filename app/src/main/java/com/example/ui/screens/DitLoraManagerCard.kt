@@ -584,13 +584,14 @@ private val DIT_LORA_CATALOG = listOf(
         category = "FLUX.3 Klein · Thử nghiệm",
         title = "MoreReal F3K — public beta",
         fileName = DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
-        fileInfo = "MoreReal.safetensors · public beta on CivitAI · version F3K",
-        description = "A2R (image-to-photorealistic) LoRA. Trigger: Convert this image into a photograph. Nguồn đề xuất weight 0.6–0.9. PromptHero xác nhận có beta F3K công khai trên CivitAI; bản private trên Patreon không phải cùng tệp. Trang nguồn cần chọn version F3K rồi tải thủ công vì chưa có version-ID cố định đáng tin cậy để tạo URL trực tiếp. I2I trong ComfyUI gốc cần plugin/workflow phụ; MyAI không tự giả định workflow đó đã được port.",
-        infoUrl = "https://civitai.com/models/2904424",
+        fileInfo = "MoreReal.safetensors · public beta · CivitAI version 3374264",
+        description = "A2R (image-to-photorealistic) LoRA. Trigger: Convert this image into a photograph. Nguồn workflow ghi strength 0.6–0.9. PromptHero xác nhận bản public beta F3K trên CivitAI; bản private trên Patreon là bản khác. Direct download được ghim vào đúng version ID 3374264. I2I trong ComfyUI gốc cần plugin/workflow phụ; MyAI chưa port plugin đó nên cài LoRA không tự thêm high-pass/A2R processing.",
+        downloadUrl = "https://civitai.com/api/download/models/3374264?type=Model&format=SafeTensor",
+        infoUrl = "https://civarchive.com/models/2904424/morereal?modelVersionId=3374264",
         initialStrength = 0.75f,
         modelIds = setOf("flux3_image_klein"),
-        moderationLabel = "A2R / photorealism · beta · source download",
-        sourceActionLabel = "Mở CivitAI · chọn F3K beta",
+        moderationLabel = "A2R / photorealism · beta · version pinned",
+        sourceActionLabel = "Mở model card"
         collections = setOf(
             "FLUX.3 Klein · T2I Photorealism",
             "FLUX.3 Klein · I2I Skin"
