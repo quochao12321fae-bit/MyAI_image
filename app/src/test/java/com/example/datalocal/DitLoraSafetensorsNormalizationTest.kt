@@ -876,6 +876,67 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun flux3GlobalNetworkAlphaIsMaterializedForEveryPeftTarget() {
+        val root = Files.createTempDirectory("myai-flux3-global-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux3-global-alpha.safetensors")
+            val originalPayload = writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec(
+                        "transformer.mode_blocks.image.0.attn.to_q.lora_A.weight",
+                        intArrayOf(2, 4)
+                    ),
+                    TensorSpec(
+                        "transformer.mode_blocks.image.0.attn.to_q.lora_B.weight",
+                        intArrayOf(4, 2)
+                    ),
+                    TensorSpec(
+                        "transformer.single_transformer_blocks.2.attn.to_k.lora_A.weight",
+                        intArrayOf(2, 4)
+                    ),
+                    TensorSpec(
+                        "transformer.single_transformer_blocks.2.attn.to_k.lora_B.weight",
+                        intArrayOf(4, 2)
+                    )
+                ),
+                metadata = JSONObject().put("network_alpha", "4")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+            val (header, payload) = readSafetensors(file)
+            val alphaKeys = listOf(
+                "lora.model.diffusion_model.content_mode_blocks.image.0.q_proj.weight.alpha",
+                "lora.model.diffusion_model.single_blocks.2.k_proj.weight.alpha"
+            )
+            alphaKeys.forEachIndexed { index, key ->
+                assertTrue("Missing normalized FLUX.3 alpha key: $key", header.has(key))
+                val descriptor = header.getJSONObject(key)
+                assertEquals("F32", descriptor.getString("dtype"))
+                assertEquals(0, descriptor.getJSONArray("shape").length())
+                val start = descriptor.getJSONArray("data_offsets").getLong(0).toInt()
+                assertEquals(originalPayload.size + index * 4, start)
+                assertEquals(
+                    4.0f,
+                    ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getFloat(start)
+                )
+            }
+            assertEquals(originalPayload.size + 8, payload.size)
+
+            // Revalidation must not append a second pair of global alpha scalars.
+            repository.validateSafetensorsLoraHeader(file)
+            val (secondHeader, secondPayload) = readSafetensors(file)
+            assertEquals(tensorKeys(header), tensorKeys(secondHeader))
+            assertEquals(payload.size, secondPayload.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unsupportedDitArchitecturesDoNotFallThroughToQwenMapper() {
         val root = Files.createTempDirectory("myai-lora-unsupported-dit-mapper-").toFile()
         try {
