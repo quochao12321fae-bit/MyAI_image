@@ -44,6 +44,10 @@ class DitLoraIdentityTest {
             "unlisted_qwen_adapter_1.safetensors",
             DitLoraIdentity.canonicalFileName("unlisted_qwen_adapter_1.safetensors")
         )
+        assertEquals(
+            "remove_clothing_censor.safetensors",
+            DitLoraIdentity.canonicalFileName("Remove_Clothing_Censor_1.safetensors")
+        )
     }
 
     @Test

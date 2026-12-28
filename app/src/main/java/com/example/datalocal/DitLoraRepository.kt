@@ -88,7 +88,8 @@ class DitLoraRepository(
         val kleinFiles = setOf(
             "sexgod_improvednudity_klein9b_v4.safetensors",
             "flux_klein_nsfw_v2.safetensors",
-            "flux2_klein_unlocked_v2.safetensors"
+            "flux2_klein_unlocked_v2.safetensors",
+            "remove_clothing_censor.safetensors"
         )
         val qwenIdentity = identity.startsWith("chatrlabs-") ||
             identity.startsWith("q2.1_") ||
@@ -505,10 +506,9 @@ class DitLoraRepository(
         )
     }
 
-    private fun shouldActivateAfterExplicitInstall(fileName: String): Boolean {
-        // Installation is not consent to change inference behavior.
-        // Compatibility status only controls whether the user may opt in.
-        return false
+    internal fun shouldActivateAfterExplicitInstall(fileName: String): Boolean {
+        return modelDir.name == "flux2_klein_9b" &&
+            DitLoraIdentity.canonicalFileName(fileName) == "remove_clothing_censor.safetensors"
     }
 
     @Synchronized
@@ -542,12 +542,12 @@ class DitLoraRepository(
             validateSafetensorsForStorage(part, destination.name)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             published = true
-            val activate = false
+            val activate = shouldActivateAfterExplicitInstall(destination.name)
             val updated = list().filterNot { it.fileName == destination.name }.toMutableList()
             updated += ManagedDitLora(
                 destination.name,
                 enabled = activate,
-                strength = 1.0f,
+                strength = if (activate) 0.7f else 1.0f,
                 sizeBytes = destination.length()
             )
             save(updated)
@@ -897,7 +897,8 @@ class DitLoraRepository(
             val kleinAdapter = when (DitLoraIdentity.canonicalFileName(file.name)) {
                 "sexgod_improvednudity_klein9b_v4.safetensors",
                 "flux_klein_nsfw_v2.safetensors",
-                "flux2_klein_unlocked_v2.safetensors" -> true
+                "flux2_klein_unlocked_v2.safetensors",
+                "remove_clothing_censor.safetensors" -> true
                 else -> false
             }
             if (kleinAdapter) {
@@ -906,6 +907,8 @@ class DitLoraRepository(
                         "Ai-Toolkit rank 32 BF16. MyAI đã có ánh xạ native cho double-block QKV/MLP; thử A/B đầu tiên ở strength 0.70, 512x512, 20 bước. Đây là recipe tham chiếu bên ngoài, không phải xác nhận chạy trên thiết bị này."
                     "sexgod_improvednudity_klein9b_v4.safetensors" ->
                         "Tác giả thường dùng checkpoint distilled 8 bước, CFG 1.0; sampler gợi ý Euler/Euler a. Hãy giữ đúng cấu hình checkpoint, không mặc định recipe 20 bước."
+                    "remove_clothing_censor.safetensors" ->
+                        "Felldude/Sentinel7 xác định FLUX.2 Klein 9B. Nguồn không nêu trigger word bắt buộc; T2I là mục tiêu chính. Không hứa giữ danh tính khuôn mặt hoặc tự cởi quần áo ở Img2Img. MyAI chưa xác minh tensor coverage trên GGUF Q4_0; cần native tensor receipt và A/B fixed-seed."
                     else ->
                         "Đã có ánh xạ Kohya QKV/MLP vào native Klein; chưa có recipe công khai đủ tin cậy để tự ép strength hoặc số bước."
                 }

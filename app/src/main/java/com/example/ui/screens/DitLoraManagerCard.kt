@@ -497,6 +497,19 @@ private val DIT_LORA_CATALOG = listOf(
     ),
     DitLoraCatalogEntry(
         category = "FLUX.2 Klein 9B · Thử nghiệm",
+        title = "Remove Clothing Censors — Felldude",
+        fileName = "Remove_Clothing_Censor.safetensors",
+        fileInfo = "316 MB · FLUX.2 Klein 9B · SHA-256 source verified",
+        description = "LoRA cộng đồng được công bố cho FLUX.2 Klein 9B. Nguồn mô tả không cần trigger word, huấn luyện trên hơn 300 ảnh và hướng đến T2I hình thể nữ. Tác giả lưu ý LoRA không bảo toàn danh tính khuôn mặt và không phải công cụ tự cởi quần áo trong Img2Img. MyAI sẽ tự bật sau khi tải hoặc nhập rõ ràng vào model Klein 9B; trạng thái tương thích vẫn là THỬ NGHIỆM cho đến khi native tensor receipt và A/B fixed-seed được xác nhận. Strength khởi điểm 0.7 là thiết lập thử nghiệm trong MyAI, không phải recipe được tác giả xác nhận.",
+        downloadUrl = "https://huggingface.co/Sentinel7/flux2/resolve/main/730405/2850798/Remove_Clothing_Censor.safetensors?download=true",
+        infoUrl = "https://civitai.com/models/730405?modelVersionId=2850798",
+        initialStrength = 0.7f,
+        modelIds = setOf("flux2_klein_9b"),
+        sha256 = "5197292c9db088157b564b66591112a1f81cdf633cc36f1c496d0fe8fa2ce2eb",
+        moderationLabel = "NSFW LoRA · Klein 9B · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "FLUX.2 Klein 9B · Thử nghiệm",
         title = "FLUX2 Klein Unlocked v2",
         fileName = "FLUX2_KLEIN_UNLOCKED_V2.safetensors",
         fileInfo = "331 MB · FLUX.2 Klein 9B · community mirror",

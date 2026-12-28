@@ -19,6 +19,36 @@ import java.io.File
 @Config(sdk = [35])
 class DitLoraSharedStorageTest {
     @Test
+    fun `Remove Clothing Censors is Klein9B-only experimental and opt in until explicit install`() {
+        val root = createTempDir(prefix = "myai-remove-clothing-censor-")
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            File(shared, "Remove_Clothing_Censor.safetensors")
+                .writeBytes(ByteArray(512) { (it % 127).toByte() })
+
+            val klein = DitLoraRepository(
+                File(root, "flux2_klein_9b").apply { mkdirs() },
+                shared
+            )
+            val qwen = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                shared
+            )
+
+            val item = klein.list().single()
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, item.compatibilityStatus)
+            assertFalse(item.enabled)
+            assertFalse(klein.isUseLoraEnabled())
+            assertTrue(klein.shouldActivateAfterExplicitInstall(item.fileName))
+            assertFalse(klein.shouldActivateAfterExplicitInstall("flux_klein_nsfw_v2.safetensors"))
+            assertFalse(qwen.shouldActivateAfterExplicitInstall(item.fileName))
+            assertTrue(qwen.list().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `Base and Turbo share adapter bytes but keep independent settings`() {
         val root = createTempDir(prefix = "myai-shared-lora-")
         try {

@@ -83,7 +83,8 @@ internal object DitLoraIdentity {
         "tiny-london-v3.safetensors",
         "sexgod_improvednudity_klein9b_v4.safetensors",
         "flux_klein_nsfw_v2.safetensors",
-        "flux2_klein_unlocked_v2.safetensors"
+        "flux2_klein_unlocked_v2.safetensors",
+        "remove_clothing_censor.safetensors"
     )
 
     /**
