@@ -144,8 +144,17 @@ apply_local_patch_file("${GGML_HTP_VMEM_PATCH}" "${GGML_DIR}" "src/ggml-hexagon/
 
 file(READ "${GGML_DIR}/src/ggml-hexagon/ggml-hexagon.cpp" _htp_vmem_source)
 string(FIND "${_htp_vmem_source}" "ggml_backend_hexagon_dev_get_vmem" _htp_vmem_hook_index)
-if(_htp_vmem_hook_index EQUAL -1)
-    message(FATAL_ERROR "HTP virtual-memory measurement hook was not applied")
+# On older v73 DSPs, return queue failures to the host instead of aborting
+# the entire app process. v75+ retains upstream behavior; the host-side hook
+# reports loss only on architectures where this safe-fail path is enabled.
+set(GGML_SOFT_FAIL_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/ggml-hexagon-soft-fail.patch")
+apply_local_patch_file("${GGML_SOFT_FAIL_PATCH}" "${GGML_DIR}" "src/ggml-hexagon/ggml-hexagon.cpp")
+
+file(READ "${GGML_DIR}/src/ggml-hexagon/ggml-hexagon.cpp" _htp_vmem_source)
+string(FIND "${_htp_vmem_source}" "ggml_backend_hexagon_dev_get_vmem" _htp_vmem_hook_index)
+string(FIND "${_htp_vmem_source}" "ggml_backend_hexagon_dev_session_lost" _htp_session_lost_hook_index)
+if(_htp_vmem_hook_index EQUAL -1 OR _htp_session_lost_hook_index EQUAL -1)
+    message(FATAL_ERROR "Required HTP vmem/session integrity hooks were not applied")
 endif()
 
 set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
