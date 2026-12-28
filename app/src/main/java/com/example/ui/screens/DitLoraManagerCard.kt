@@ -64,7 +64,8 @@ private val ANATOMY_LORA_FILE_NAMES = setOf(
     "qwen21_fullbody_pass2.safetensors",
     "pussy_concepts_qwen_image_2.1.safetensors",
     "nsfw_qwen_21.safetensors",
-    "tumblr_2.1_v3.safetensors"
+    "tumblr_2.1_v3.safetensors",
+    "Remove_Clothing_Censor.safetensors"
 )
 
 private fun isAnatomyLoraFile(fileName: String): Boolean {
