@@ -901,8 +901,16 @@ class DitLoraRepository(
                 else -> false
             }
             if (kleinAdapter) {
+                val recommendation = when (DitLoraIdentity.canonicalFileName(file.name)) {
+                    "flux_klein_nsfw_v2.safetensors" ->
+                        "Ai-Toolkit rank 32 BF16. MyAI đã có ánh xạ native cho double-block QKV/MLP; thử A/B đầu tiên ở strength 0.70, 512x512, 20 bước. Đây là recipe tham chiếu bên ngoài, không phải xác nhận chạy trên thiết bị này."
+                    "sexgod_improvednudity_klein9b_v4.safetensors" ->
+                        "Tác giả thường dùng checkpoint distilled 8 bước, CFG 1.0; sampler gợi ý Euler/Euler a. Hãy giữ đúng cấu hình checkpoint, không mặc định recipe 20 bước."
+                    else ->
+                        "Đã có ánh xạ Kohya QKV/MLP vào native Klein; chưa có recipe công khai đủ tin cậy để tự ép strength hoặc số bước."
+                }
                 return DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "Nguồn công bố adapter cho FLUX.2 Klein 9B. MyAI gửi qua native runtime nhưng chưa xác minh đủ tensor match trên transformer GGUF Q4_0; phải kiểm tra báo cáo tensor và ảnh A/B. Không coi là VERIFIED."
+                    recommendation + " Chỉ nâng lên VERIFIED khi log native báo đủ tensor, không có tensor bị bỏ qua và A/B fixed-seed cho thấy LoRA có tác động."
             }
             val headerMetadata = runCatching {
                 readSafetensorsHeader(file).second.optJSONObject("__metadata__")
