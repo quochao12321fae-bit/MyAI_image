@@ -89,7 +89,7 @@ class ExampleUnitTest {
         assertNotNull(flux3)
         assertEquals("flux3klein", flux3!!.localDreamBackendType)
         assertEquals(
-            setOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+            setOf(com.example.modelcatalog.ComputeBackend.QNN_HTP_NPU, com.example.modelcatalog.ComputeBackend.LOCAL_DREAM_HTTP),
             flux3.supportedBackends.toSet()
         )
         assertEquals("KLEIN", flux3.ditMarkerFileName)
