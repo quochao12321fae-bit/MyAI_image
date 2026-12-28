@@ -14,6 +14,10 @@ internal object DitLoraIdentity {
         "flux2_klein_9b_realistic_detail_lora_000001000.safetensors"
     const val FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE =
         "realistic_enhanced_details_lora-flux-2-klein-9b-realis-txubt7pl.safetensors"
+    const val HERBSTPHOTO_V4_TEXTURE_FILE =
+        "flux2-klein-9b-base_herbstphoto_v4_texture.safetensors"
+    const val HERBSTPHOTO_V4_FIDELITY_FILE =
+        "flux2-klein-9b-base_herbstphoto_v4_fidelity.safetensors"
 
     const val OMNI_V01_BASE = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
     const val OMNI_V01_TURBO_8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
@@ -91,7 +95,9 @@ internal object DitLoraIdentity {
         "flux2_klein_unlocked_v2.safetensors",
         "remove_clothing_censor.safetensors",
         FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
-        FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE
+        FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE,
+        HERBSTPHOTO_V4_TEXTURE_FILE,
+        HERBSTPHOTO_V4_FIDELITY_FILE
     )
 
     /**
