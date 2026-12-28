@@ -248,6 +248,47 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun flux3AllowsExplicitCrossArchitectureAdaptersAsExperimentalNativeTrials() {
+        val root = Files.createTempDirectory("myai-flux3-cross-arch-").toFile()
+        try {
+            val modelDir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "qwen-peft-on-flux3-experiment.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_A.weight", intArrayOf(32, 64)),
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_B.weight", intArrayOf(64, 32))
+                ),
+                metadata = JSONObject().put("modelspec.architecture", "Qwen Image 2.1")
+            )
+
+            val item = repository.list().single()
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, item.compatibilityStatus)
+            assertTrue(item.compatibilityMessage.contains("Qwen"))
+            repository.save(listOf(item.copy(enabled = true, strength = 0.7f)))
+            repository.setUseLoraEnabled(true)
+
+            val active = repository.loadActive()
+            assertEquals(1, active.size)
+            val (header, _) = readSafetensors(file)
+            assertTrue(
+                tensorKeys(header).contains(
+                    "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_down"
+                )
+            )
+            assertTrue(
+                tensorKeys(header).contains(
+                    "lora.model.diffusion_model.transformer_blocks.0.attn.to_q.weight.lora_up"
+                )
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun flux2AiToolkitPeftNamesNormalizeToNativeFusedQkv() {
         val root = Files.createTempDirectory("myai-flux2-peft-").toFile()
         try {
@@ -393,8 +434,13 @@ class DitLoraSafetensorsNormalizationTest {
 
     private data class TensorSpec(val name: String, val shape: IntArray)
 
-    private fun writeSafetensors(file: File, tensors: List<TensorSpec>): ByteArray {
+    private fun writeSafetensors(
+        file: File,
+        tensors: List<TensorSpec>,
+        metadata: JSONObject? = null
+    ): ByteArray {
         val header = JSONObject()
+        metadata?.let { header.put("__metadata__", it) }
         var offset = 0L
         tensors.forEach { spec ->
             val elements = spec.shape.fold(1L) { total, dim -> total * dim }
