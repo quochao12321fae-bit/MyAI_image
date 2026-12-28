@@ -169,7 +169,9 @@ class DitLoraSafetensorsNormalizationTest {
                     TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2)),
                     TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.alpha", intArrayOf()),
                     TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_B.weight", intArrayOf(8, 2))
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_B.weight", intArrayOf(8, 2)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.2.weight.weight.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.2.weight.weight.lora_B.weight", intArrayOf(4, 2))
                 )
             )
 
@@ -182,7 +184,9 @@ class DitLoraSafetensorsNormalizationTest {
                     "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.lora_up",
                     "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.alpha",
                     "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_down",
-                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_up"
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_up",
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.2.weight.lora_down",
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.2.weight.lora_up"
                 ),
                 tensorKeys(header)
             )
