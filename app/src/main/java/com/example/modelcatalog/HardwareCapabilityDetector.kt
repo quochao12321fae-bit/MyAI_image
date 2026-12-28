@@ -266,7 +266,7 @@ class HardwareCapabilityDetector(private val context: Context) {
                     canRunOnCpuGpu = false,
                     canRunOnNpu = false
                 ),
-                recommendedAlternativeId = null,
+                recommendedAlternativeModelId = null,
                 errorMessage = reason
             )
         }
