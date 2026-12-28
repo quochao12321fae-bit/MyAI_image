@@ -11,7 +11,7 @@ internal object DitLoraIdentity {
     const val F23G_FILE = "nsfw_qwen_21.safetensors"
 
     const val FLUX2_KLEIN_9B_SRX_DETAIL_FILE =
-        "flux2_klein_9b_srx_detail_lora.safetensors"
+        "flux2_klein_9b_realistic_detail_lora_000001000.safetensors"
     const val FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE =
         "realistic_enhanced_details_lora-flux-2-klein-9b-realis-txubt7pl.safetensors"
 
