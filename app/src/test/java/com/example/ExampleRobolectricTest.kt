@@ -689,6 +689,35 @@ class ExampleRobolectricTest {
         assertEquals(com.example.llm.TextProcessingOrigin.EXTRACTIVE_RULE_BASED_FALLBACK, enhanceRes.origin)
         assertTrue(enhanceRes.text.contains("cinematic lighting"))
     }
+    @Test
+    fun `FLUX3 remains unavailable even when a generic DiT runtime is present`() {
+        val detector = HardwareCapabilityDetector(context)
+        val flux3 = ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN)!!
+        val hardware = detector.inspectDevice(probeLocalPort = false).copy(
+            isArm64Supported = true,
+            hasNativeCoreExecutable = true,
+            hasDitEngineExecutable = true,
+            isLocalDreamHttpServerReachable = true
+        )
+
+        val evaluation = detector.evaluateModelCompatibility(
+            model = flux3,
+            hardware = hardware,
+            hasVerifiedWeightsOnDisk = true
+        )
+
+        assertEquals(ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE, evaluation.compatibilityStatus)
+        assertFalse(evaluation.compatibilityStatus.canExecuteLocally)
+        assertEquals(ComputeBackend.NONE, evaluation.activeOrRecommendedBackend)
+        assertEquals(RuntimeFailureReason.UNSUPPORTED_MODEL_ARCHITECTURE, evaluation.runtimeFailureReason)
+        assertTrue(evaluation.readinessMatrix.canDownload)
+        assertFalse(evaluation.readinessMatrix.canLoadModel)
+        assertFalse(evaluation.readinessMatrix.canRunOnCpuGpu)
+        assertFalse(evaluation.readinessMatrix.canRunOnNpu)
+        assertTrue(evaluation.compatibilityReason.contains("FLUX.3"))
+        assertTrue(evaluation.compatibilityReason.contains("FLUX.2 Klein"))
+    }
+
 }
 
 
