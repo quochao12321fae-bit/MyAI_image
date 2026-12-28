@@ -713,8 +713,11 @@ object ModelCatalogRegistry {
                 baseModelAuthor = "black-forest-labs",
                 modelFamily = "FLUX",
                 architecture = "4B DiT + Qwen3-4B (klein)",
-                localDreamBackendType = "klein",
-                ditMarkerFileName = "KLEIN",
+                // Do not alias FLUX.3 to the FLUX.2 Klein backend. The pinned
+// Qualcomm fork does not yet contain the FLUX.3 converter/runtime.
+// The native launcher rejects this backend until that port lands.
+localDreamBackendType = "flux3klein",
+ditMarkerFileName = "FLUX3_KLEIN",
                 runtimeFamily = ModelRuntimeFamily.DIT_NPU,
                 architectureFamily = ModelArchitectureFamily.FLUX_DIT,
                 sizeTier = ModelSizeTier.OVER_3GB,
