@@ -50,11 +50,17 @@ file(READ "${SDCPP_DIR}/src/name_conversion.cpp" _flux3_name_conversion_source)
 file(READ "${SDCPP_DIR}/src/model_loader.cpp" _flux3_model_loader_source)
 string(FIND "${_flux3_name_conversion_source}" "convert_diffusers_dit_to_original_flux3" _flux3_converter_index)
 string(FIND "${_flux3_name_conversion_source}" "sd_version_is_flux3(version)" _flux3_dispatch_index)
-string(FIND "${_flux3_model_loader_source}" "model.diffusion_model.mode_blocks.txt.0.attn.to_q.weight" _flux3_diffusers_detection_index)
+string(FIND "${_flux3_model_loader_source}" "model.diffusion_model.transformer.txt_mode_blocks.0.attn.to_q.weight" _flux3_diffusers_detection_index)
+string(FIND "${_flux3_name_conversion_source}" "\"q_proj\"" _flux3_qproj_protection_index)
+string(FIND "${_flux3_name_conversion_source}" "\"single_blocks\"" _flux3_single_block_protection_index)
+string(FIND "${_flux3_name_conversion_source}" "\"early_stream_modulations\"" _flux3_modulation_protection_index)
 if(_flux3_converter_index EQUAL -1 OR
    _flux3_dispatch_index EQUAL -1 OR
-   _flux3_diffusers_detection_index EQUAL -1)
-    message(FATAL_ERROR "FLUX.3 name conversion/model detection patch was not applied")
+   _flux3_diffusers_detection_index EQUAL -1 OR
+   _flux3_qproj_protection_index EQUAL -1 OR
+   _flux3_single_block_protection_index EQUAL -1 OR
+   _flux3_modulation_protection_index EQUAL -1)
+    message(FATAL_ERROR "FLUX.3 name conversion/model detection patch was not applied completely")
 endif()
 
 # Fail the native build if the adapter architecture mapping or runtime statistics
