@@ -2724,7 +2724,7 @@ private fun AdvancedParametersSheetContent(
     val seedText by seedTextState
     val stepsHint = when (activeSpec.id) {
         "flux2_klein_9b" ->
-            "Klein 9B đang dùng checkpoint distilled: mặc định 4 bước. LoRA Klein không tự khóa số bước; có thể chỉnh thủ công trong phạm vi 1–20."
+            "Klein 9B trong MyAI là checkpoint distilled: giữ 4 bước làm mốc, CFG 1.0 và Euler. Bật LoRA không tự động cần tăng bước; chỉ A/B 6 hoặc 8 bước sau khi xác nhận tensor đã ánh xạ đúng. Recipe 20/50 bước thuộc Klein Base, không áp mặc định cho bản distilled."
         "qwen_image_2_1_turbo" ->
             "Qwen Image Turbo sử dụng recipe Turbo 8 bước cố định."
         else ->
