@@ -862,6 +862,58 @@ class DitLoraSafetensorsNormalizationTest {
         }
     }
 
+    @Test
+    fun flux2KleinRealismLorasAreVisibleAndReceiveSafeImportDefaults() {
+        val root = Files.createTempDirectory("myai-flux2-klein-realism-catalog-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val filenames = listOf(
+                DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+                DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE,
+                "HerbstPhoto_v4_Fidelity.safetensors",
+                "HerbstPhoto_v4_Texture.safetensors"
+            )
+
+            filenames.forEachIndexed { index, filename ->
+                writeSafetensors(
+                    File(sharedDir, filename),
+                    listOf(TensorSpec("placeholder_$index", intArrayOf(64)))
+                )
+            }
+
+            val listed = repository.list().associateBy { it.fileName }
+            filenames.forEach { filename ->
+                assertTrue("Klein 9B realism adapter must remain visible after import: $filename", listed.containsKey(filename))
+                assertEquals(
+                    "Curated realism files stay trial-only until native coverage is checked: $filename",
+                    DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    listed.getValue(filename).compatibilityStatus
+                )
+                assertFalse("Import must never auto-enable a realism adapter: $filename", listed.getValue(filename).enabled)
+            }
+
+            assertEquals(
+                0.8f,
+                repository.suggestedStrengthForImport(DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE),
+                0.0001f
+            )
+            assertEquals(
+                0.5f,
+                repository.suggestedStrengthForImport(DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE),
+                0.0001f
+            )
+            assertEquals(
+                0.73f,
+                repository.suggestedStrengthForImport("HerbstPhoto_v4_Texture.safetensors"),
+                0.0001f
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private data class TensorSpec(val name: String, val shape: IntArray)
 
     private fun writeSafetensors(
