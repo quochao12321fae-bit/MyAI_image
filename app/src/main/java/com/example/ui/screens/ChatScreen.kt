@@ -3521,6 +3521,15 @@ private fun DitLoraQuickControlsCard(
                 }
                 Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
             }
+            if (modelId == "flux2_klein_9b" && selectedCount > 1) {
+                Text(
+                    "Đang ghép $selectedCount LoRA. Các delta có thể chồng lên cùng QKV/MLP và làm ảnh hạt hoặc biến dạng. " +
+                        "Hãy kiểm tra từng LoRA riêng ở strength khoảng 0.55–0.70 trước; khi ghép nhiều adapter, bắt đầu thấp hơn " +
+                        "(khoảng 0.25–0.40 mỗi adapter), thêm từng cái một và so sánh cùng seed. Đây là mức thử nghiệm, không phải strength tối ưu cố định.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
             if (adapters.isEmpty()) {
                 Text(
                     "Chưa có LoRA trên thiết bị. Tải adapter trong Cài đặt → Quản lý LoRA.",
