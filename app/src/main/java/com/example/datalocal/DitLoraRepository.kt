@@ -1709,51 +1709,157 @@ class DitLoraRepository(
      * Only one-to-one modules are normalized here; fused QKV exports are rejected
      * until their tensor slices can be converted without changing tensor bytes.
      */
+    /**
+     * FLUX.2 Klein is represented by a fused native graph in the pinned
+     * stable-diffusion.cpp revision. Normalize PEFT/Diffusers names to that
+     * graph, not to Diffusers names: otherwise import succeeds while native
+     * runtime cannot find the target model tensors.
+     */
     private fun normalizeFlux2PeftModule(original: String): String {
-        val module = original.removePrefix("base_model.model.")
-            .removePrefix("transformer.")
+        var module = original.trim('.')
+        if (module.startsWith("lora_unet_")) {
+            return normalizeFlux2KohyaStem(module).removeSuffix(".weight")
+        }
+
+        val wrappers = listOf(
+            "base_model.model.",
+            "base_model.",
+            "model.diffusion_model.",
+            "diffusion_model.",
+            "model.",
+            "transformer."
+        )
+        var changed = true
+        while (changed) {
+            changed = false
+            wrappers.firstOrNull { module.startsWith(it) }?.let {
+                module = module.removePrefix(it)
+                changed = true
+            }
+        }
+        module = module.removeSuffix(".weight")
         if (module.isBlank() || module.contains("..")) {
             throw IOException("Tên module PEFT FLUX.2 không hợp lệ: " + original)
         }
-        return module.removeSuffix(".weight")
-    }
 
-    private fun normalizeFlux2KohyaStem(original: String): String {
-        if (!original.startsWith("lora_unet_")) return original
-        val module = original.removePrefix("lora_unet_")
-        val match = Regex("""^double_blocks_(\d+)_(.+)$""").matchEntire(module)
-        if (match != null) {
-            val index = match.groupValues[1]
-            val suffix = match.groupValues[2]
-            val mapped = when (suffix) {
-                "img_attn_proj" -> "attn.to_out.0"
-                "txt_attn_proj" -> "attn.to_add_out"
-                "img_mlp_0" -> "ff.linear_in"
-                "img_mlp_2" -> "ff.linear_out"
-                "txt_mlp_0" -> "ff_context.linear_in"
-                "txt_mlp_2" -> "ff_context.linear_out"
+        // Diffusers exports split Q/K/V while the pinned native Klein graph
+        // stores one fused QKV Linear. Never alias a split matrix to that fused
+        // target: its output shape/order would be wrong.
+        val diffusersDouble = Regex("""^transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        if (diffusersDouble != null) {
+            val index = diffusersDouble.groupValues[1]
+            val mapped = when (diffusersDouble.groupValues[2]) {
+                "attn.to_out.0" -> "double_blocks." + index + ".img_attn.proj"
+                "attn.to_add_out" -> "double_blocks." + index + ".txt_attn.proj"
+                "ff.linear_in" -> "double_blocks." + index + ".img_mlp.0"
+                "ff.linear_out" -> "double_blocks." + index + ".img_mlp.2"
+                "ff_context.linear_in" -> "double_blocks." + index + ".txt_mlp.0"
+                "ff_context.linear_out" -> "double_blocks." + index + ".txt_mlp.2"
+                "attn.to_q", "attn.to_k", "attn.to_v",
+                "attn.add_q_proj", "attn.add_k_proj", "attn.add_v_proj" ->
+                    throw IOException(
+                        "LoRA FLUX.2 có Q/K/V tách riêng; MyAI native Klein dùng QKV gộp. " +
+                            "Cần merge payload theo đúng thứ tự Q-K-V trước khi nạp: " + original
+                    )
                 else -> throw IOException(
-                    "FLUX.2 Kohya module cần chuyển tensor đặc biệt hoặc chưa hỗ trợ: " + original
+                    "Diffusers FLUX.2 PEFT target chưa được ánh xạ vào native Klein: " + original
                 )
             }
-            return "transformer_blocks.$index.$mapped"
+            return "model.diffusion_model." + mapped
         }
+
+        val diffusersSingle = Regex("""^single_transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        if (diffusersSingle != null) {
+            val index = diffusersSingle.groupValues[1]
+            val mapped = when (diffusersSingle.groupValues[2]) {
+                "attn.to_qkv_mlp_proj" -> "single_blocks." + index + ".linear1"
+                "attn.to_out" -> "single_blocks." + index + ".linear2"
+                else -> throw IOException(
+                    "Diffusers FLUX.2 single-block target chưa được ánh xạ vào native Klein: " + original
+                )
+            }
+            return "model.diffusion_model." + mapped
+        }
+
+        val doubleNative = Regex("""^double_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        if (doubleNative != null) {
+            val valid = setOf(
+                "img_attn.qkv", "img_attn.proj",
+                "txt_attn.qkv", "txt_attn.proj",
+                "img_mlp.0", "img_mlp.2",
+                "txt_mlp.0", "txt_mlp.2"
+            )
+            if (doubleNative.groupValues[2] !in valid) {
+                throw IOException("Native FLUX.2 double-block module không tồn tại: " + original)
+            }
+            return "model.diffusion_model." + module
+        }
+
+        val singleNative = Regex("""^single_blocks\.(\d+)\.(linear1|linear2)$""").matchEntire(module)
+        if (singleNative != null) return "model.diffusion_model." + module
+
+        val rootAliases = mapOf(
+            "img_in" to "img_in",
+            "x_embedder" to "img_in",
+            "txt_in" to "txt_in",
+            "context_embedder" to "txt_in",
+            "time_in.in_layer" to "time_in.in_layer",
+            "time_guidance_embed.timestep_embedder.linear_1" to "time_in.in_layer",
+            "time_in.out_layer" to "time_in.out_layer",
+            "time_guidance_embed.timestep_embedder.linear_2" to "time_in.out_layer",
+            "final_layer.linear" to "final_layer.linear",
+            "proj_out" to "final_layer.linear"
+        )
+        rootAliases[module]?.let { return "model.diffusion_model." + it }
+
+        throw IOException("PEFT FLUX.2 target không thuộc native Klein graph: " + original)
+    }
+
+    /**
+     * Convert Kohya stems to exact stable-diffusion.cpp parameter names.
+     * Keep attention factors fused because native SelfAttention exposes qkv.
+     */
+    private fun normalizeFlux2KohyaStem(original: String): String {
+        if (!original.startsWith("lora_unet_")) {
+            return normalizeFlux2PeftModule(original)
+        }
+        val module = original.removePrefix("lora_unet_")
+        val double = Regex("""^double_blocks_(\d+)_(.+)$""").matchEntire(module)
+        if (double != null) {
+            val index = double.groupValues[1]
+            val mapped = when (double.groupValues[2]) {
+                "img_attn_qkv" -> "img_attn.qkv"
+                "img_attn_proj" -> "img_attn.proj"
+                "txt_attn_qkv" -> "txt_attn.qkv"
+                "txt_attn_proj" -> "txt_attn.proj"
+                "img_mlp_0" -> "img_mlp.0"
+                "img_mlp_2" -> "img_mlp.2"
+                "txt_mlp_0" -> "txt_mlp.0"
+                "txt_mlp_2" -> "txt_mlp.2"
+                else -> throw IOException(
+                    "FLUX.2 Kohya double-block target không có trong native Klein graph: " + original
+                )
+            }
+            return "model.diffusion_model.double_blocks." + index + "." + mapped
+        }
+
         val single = Regex("""^single_blocks_(\d+)_(linear1|linear2)$""").matchEntire(module)
         if (single != null) {
-            val index = single.groupValues[1]
-            val mapped = if (single.groupValues[2] == "linear1")
-                "attn.to_qkv_mlp_proj" else "attn.to_out"
-            return "single_transformer_blocks.$index.$mapped"
+            return "model.diffusion_model.single_blocks." +
+                single.groupValues[1] + "." + single.groupValues[2]
         }
+
         val roots = mapOf(
-            "img_in" to "x_embedder",
-            "txt_in" to "context_embedder",
-            "time_in_in_layer" to "time_guidance_embed.timestep_embedder.linear_1",
-            "time_in_out_layer" to "time_guidance_embed.timestep_embedder.linear_2",
-            "final_layer_linear" to "proj_out"
+            "img_in" to "img_in",
+            "txt_in" to "txt_in",
+            "time_in_in_layer" to "time_in.in_layer",
+            "time_in_out_layer" to "time_in.out_layer",
+            "final_layer_linear" to "final_layer.linear"
         )
-        return roots[module]?.let { "transformer.$it" }
-            ?: throw IOException("Namespace Kohya không thuộc FLUX.2 Klein hoặc chưa được ánh xạ: " + original)
+        return roots[module]?.let { "model.diffusion_model." + it }
+            ?: throw IOException(
+                "FLUX.2 Kohya namespace không thuộc native Klein graph hoặc chưa được hỗ trợ: " + original
+            )
     }
 
     private fun normalizeQwenKohyaStem(original: String): String {
