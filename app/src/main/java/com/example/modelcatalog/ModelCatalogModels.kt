@@ -298,7 +298,7 @@ data class AiModelSpec(
     val baseModelAuthor: String = developer,
     val modelFamily: String, // "SD 1.5", "SDXL", "FLUX", "DiT"
     val architecture: String,
-    val localDreamBackendType: String, // "sd15cpu", "sd15npu", "sdxl", "sdxlmnn", "klein", "zimage", "qwen21", "krea2turbo"
+    val localDreamBackendType: String, // "sd15cpu", "sd15npu", "sdxl", "sdxlmnn", "klein", "flux3klein", "zimage", "qwen21", "krea2turbo"
     val ditMarkerFileName: String? = null, // "KLEIN", "ZIMAGE", "QWEN_IMAGE_2_1", "KREA_2_TURBO"
     val runtimeFamily: ModelRuntimeFamily,
     val architectureFamily: ModelArchitectureFamily,
