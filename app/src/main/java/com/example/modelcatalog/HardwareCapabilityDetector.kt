@@ -249,6 +249,28 @@ class HardwareCapabilityDetector(private val context: Context) {
             canRunOnNpu = canRunNpu
         )
 
+        // FLUX.3 has its own transformer graph and checkpoint namespace. The
+        // pinned Qualcomm stable-diffusion.cpp fork currently lacks the complete
+        // FLUX.3 converter/runtime path. Keep the package downloadable, but fail
+        // closed even when a generic DiT runtime or an HTTP server is present.
+        if (model.localDreamBackendType == "flux3klein") {
+            val reason = "FLUX.3 Image Klein chưa được hỗ trợ bởi native Qualcomm backend hiện tại: thiếu loader, tensor-name converter và pipeline FLUX.3 riêng. Không được nạp bằng backend FLUX.2 Klein."
+            return ModelEvaluationResult(
+                spec = model,
+                compatibilityStatus = ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
+                activeOrRecommendedBackend = ComputeBackend.NONE,
+                compatibilityReason = reason,
+                runtimeFailureReason = RuntimeFailureReason.UNSUPPORTED_MODEL_ARCHITECTURE,
+                readinessMatrix = readinessMatrix.copy(
+                    canLoadModel = false,
+                    canRunOnCpuGpu = false,
+                    canRunOnNpu = false
+                ),
+                recommendedAlternativeId = null,
+                errorMessage = reason
+            )
+        }
+
         // 1. Check ABI compatibility
         if (!hardware.isArm64Supported && !hardware.isLocalDreamHttpServerReachable) {
             return ModelEvaluationResult(
