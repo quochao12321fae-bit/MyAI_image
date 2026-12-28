@@ -949,9 +949,9 @@ class DitLoraRepository(
             if (kleinAdapter) {
                 val recommendation = when (DitLoraIdentity.canonicalFileName(file.name)) {
                     "flux_klein_nsfw_v2.safetensors" ->
-                        "Ai-Toolkit rank 32 BF16. MyAI đã có ánh xạ native cho double-block QKV/MLP; thử A/B đầu tiên ở strength 0.70, 512x512, 20 bước. Đây là recipe tham chiếu bên ngoài, không phải xác nhận chạy trên thiết bị này."
+                        "Nguồn công bố Ai-Toolkit rank 32 BF16. Với FLUX.2 Klein 9B distilled Q4_0 trong MyAI, baseline phải giữ 4 bước, CFG 1.0 và Euler; thử một LoRA ở strength 0.55–0.70 tại 512x512. Chỉ A/B thêm 6 hoặc 8 bước sau khi xác nhận đủ tensor và cùng seed. Ví dụ 20/50 bước thuộc Base (không distilled), không phải recipe mặc định cho checkpoint distilled."
                     "sexgod_improvednudity_klein9b_v4.safetensors" ->
-                        "Tác giả thường dùng checkpoint distilled 8 bước, CFG 1.0; sampler gợi ý Euler/Euler a. Hãy giữ đúng cấu hình checkpoint, không mặc định recipe 20 bước."
+                        "Thông tin tác giả gợi ý checkpoint distilled 8 bước và CFG 1.0. Trong MyAI hãy so sánh baseline 4 bước của Klein 9B với 8 bước theo đúng recipe; không tự tăng bước khi bật LoRA và không dùng recipe 20/50 bước của Base cho checkpoint distilled."
                     "remove_clothing_censor.safetensors" ->
                         "Felldude/Sentinel7 xác định FLUX.2 Klein 9B. Nguồn không nêu trigger word bắt buộc; T2I là mục tiêu chính. Không hứa giữ danh tính khuôn mặt hoặc tự cởi quần áo ở Img2Img. MyAI chưa xác minh tensor coverage trên GGUF Q4_0; cần native tensor receipt và A/B fixed-seed."
                     else ->
