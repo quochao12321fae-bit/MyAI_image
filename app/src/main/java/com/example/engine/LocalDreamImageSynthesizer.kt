@@ -1311,6 +1311,8 @@ class LocalDreamImageSynthesizer(
             DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_TURBO_8) in activeDitLoraNames
         val hasOmniV01Turbo4 = isRawQwenBase &&
             DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_TURBO_4) in activeDitLoraNames
+        val hasFlux2UnlockedLora = request.model.id == "flux2_klein_9b" &&
+            "flux2_klein_unlocked_v2.safetensors" in activeDitLoraNames
         val recipe = resolveDitSamplingRecipe(
             modelId = request.model.id,
             requestedSteps = request.steps,
@@ -1322,7 +1324,8 @@ class LocalDreamImageSynthesizer(
             hasF23gLora = hasF23gLora,
             hasOmniV01BaseLora = hasOmniV01BaseLora,
             hasOmniV01Turbo8 = hasOmniV01Turbo8,
-            hasOmniV01Turbo4 = hasOmniV01Turbo4
+            hasOmniV01Turbo4 = hasOmniV01Turbo4,
+            hasFlux2UnlockedLora = hasFlux2UnlockedLora
         )
         val totalSteps = recipe.steps
         val cfgScale = recipe.cfg
