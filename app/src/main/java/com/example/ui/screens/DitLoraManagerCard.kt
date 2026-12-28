@@ -591,7 +591,7 @@ private val DIT_LORA_CATALOG = listOf(
         initialStrength = 0.75f,
         modelIds = setOf("flux3_image_klein"),
         moderationLabel = "A2R / photorealism · beta · version pinned",
-        sourceActionLabel = "Mở model card"
+        sourceActionLabel = "Mở model card",
         collections = setOf(
             "FLUX.3 Klein · T2I Photorealism",
             "FLUX.3 Klein · I2I Skin"
