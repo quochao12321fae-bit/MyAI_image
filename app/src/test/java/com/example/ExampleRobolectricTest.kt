@@ -719,12 +719,16 @@ class ExampleRobolectricTest {
 
     @Test
     fun `FLUX3 PEFT LoRA maps image and text stream targets to native graph names`() {
-        val modelDir = java.io.File(context.cacheDir, "flux3_image_klein_lora_test").apply {
+        // DitLoraRepository resolves architecture from the canonical model ID
+        // (modelDir.name). Keep the scratch-test root separate from that ID.
+        val testRoot = java.io.File(context.cacheDir, "flux3_image_klein_lora_test").apply {
             deleteRecursively()
             mkdirs()
         }
-        val sharedDir = java.io.File(context.cacheDir, "flux3_shared_lora_test").apply {
-            deleteRecursively()
+        val modelDir = java.io.File(testRoot, ModelCatalogRegistry.ID_FLUX3_IMAGE_KLEIN).apply {
+            mkdirs()
+        }
+        val sharedDir = java.io.File(testRoot, "shared_loras").apply {
             mkdirs()
         }
         val repository = com.example.datalocal.DitLoraRepository(modelDir, sharedDir)
@@ -792,8 +796,7 @@ class ExampleRobolectricTest {
             )
         )
         assertEquals("FLUX.3 Klein", normalizedHeader.getJSONObject("__metadata__").getString("modelspec.architecture"))
-        modelDir.deleteRecursively()
-        sharedDir.deleteRecursively()
+        testRoot.deleteRecursively()
     }
 
     @Test
