@@ -1290,6 +1290,8 @@ class DitLoraRepository(
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
+        val peftScalingAlreadyHandled =
+            metadata?.optString("myai_peft_alpha_fallback_suppressed")?.equals("true", ignoreCase = true) == true
         val peftA = linkedMapOf<String, JSONObject>()
         val peftB = linkedMapOf<String, JSONObject>()
         val peftAlpha = linkedMapOf<String, JSONObject>()
@@ -1454,6 +1456,14 @@ class DitLoraRepository(
                 }
                 else -> throw IOException("Định dạng LoRA chưa được hỗ trợ: " + key)
             }
+        }
+
+        // Persist this fact in the Safetensors metadata because the normalized
+        // native keys are re-read on every later validation. Without the marker,
+        // a PEFT file carrying ss_network_alpha could be mistaken for Kohya on
+        // the second pass and receive a second alpha/rank scale.
+        if ((peftA.isNotEmpty() || peftB.isNotEmpty()) && !peftScalingAlreadyHandled) {
+            metadata?.put("myai_peft_alpha_fallback_suppressed", "true")
         }
 
         // Some published adapters legitimately bundle PEFT and native factors
@@ -1651,6 +1661,7 @@ class DitLoraRepository(
             ?.lowercase() in setOf("true", "1", "yes", "on")
         if (modelDir.name == "flux2_klein_9b" &&
             metadata != null && !bakedScale &&
+            !peftScalingAlreadyHandled &&
             peftA.isEmpty() && peftB.isEmpty()) {
             // Kohya commonly stores the file-wide network alpha as
             // ss_network_alpha. Other exporters use alpha/network_alpha. Prefer
