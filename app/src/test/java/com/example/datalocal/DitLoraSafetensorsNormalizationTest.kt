@@ -501,8 +501,8 @@ class DitLoraSafetensorsNormalizationTest {
             writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4096)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12288, 2)),
                     TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.alpha", intArrayOf()),
                     TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_A.weight", intArrayOf(2, 4096)),
                     TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_B.weight", intArrayOf(24576, 2)),
