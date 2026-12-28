@@ -1359,11 +1359,7 @@ class DitLoraRepository(
                 }
                 nativeKey.endsWith(".lora.up.weight") -> {
                     val rawModule = nativeKey.removeSuffix(".lora.up.weight")
-                    val module = if (modelDir.name == "flux2_klein_9b") {
-                        normalizeFlux2PeftModule(rawModule)
-                    } else {
-                        normalizeQwenPeftModule(rawModule)
-                    }
+                    val module = normalizePeftModuleForCurrentModel(rawModule)
                     val target = if (module.endsWith(".weight")) module else module + ".weight"
                     putUnique(nativeUp, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
@@ -1382,11 +1378,7 @@ class DitLoraRepository(
                 }
                 nativeKey.endsWith(".lora_up.weight") -> {
                     val rawStem = nativeKey.removeSuffix(".lora_up.weight")
-                    val stem = if (modelDir.name == "flux2_klein_9b") {
-                        normalizeFlux2KohyaStem(rawStem)
-                    } else {
-                        normalizeQwenKohyaStem(rawStem)
-                    }
+                    val stem = normalizeKohyaStemForCurrentModel(rawStem)
                     val name = if (modelDir.name == "flux2_klein_9b" && !stem.endsWith(".weight"))
                         "$stem.weight" else stem + ".weight"
                     putUnique(nativeUp, name, tensor)
@@ -1403,8 +1395,10 @@ class DitLoraRepository(
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
                     val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
-                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b") &&
-                        !mappedStem.endsWith(".weight")) "$mappedStem.weight" else mappedStem
+                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b" ||
+                        modelDir.name == "flux3_image_klein") && !mappedStem.endsWith(".weight")) {
+                        "$mappedStem.weight"
+                    } else mappedStem
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
