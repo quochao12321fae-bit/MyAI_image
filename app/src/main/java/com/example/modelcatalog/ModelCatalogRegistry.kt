@@ -546,7 +546,7 @@ object ModelCatalogRegistry {
                 minRamMb = 12288,
                 recommendedRamMb = 16384,
                 minSnapdragonTier = 3,
-                supportedBackends = emptyList(),
+                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
@@ -1329,7 +1329,7 @@ object ModelCatalogRegistry {
                 recommendedRamMb = 16384,
                 minSnapdragonTier = 3,
                 requiresSm8750ForDit = true,
-                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                supportedBackends = emptyList(),
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
