@@ -105,6 +105,10 @@ class DitLoraSafetensorsNormalizationTest {
                 "lora_unet_txt_in" to 4,
                 "lora_unet_time_in_in_layer" to 4,
                 "lora_unet_time_in_out_layer" to 4,
+                "lora_unet_double_stream_modulation_img_lin" to 24,
+                "lora_unet_double_stream_modulation_txt_lin" to 24,
+                "lora_unet_single_stream_modulation_lin" to 12,
+                "lora_unet_final_layer_adaLN_modulation_1" to 8,
                 "lora_unet_final_layer_linear" to 4
             )
             val tensors = modules.flatMap { (stem, outputWidth) ->
@@ -133,6 +137,10 @@ class DitLoraSafetensorsNormalizationTest {
                 "txt_in",
                 "time_in.in_layer",
                 "time_in.out_layer",
+                "double_stream_modulation_img.lin",
+                "double_stream_modulation_txt.lin",
+                "single_stream_modulation.lin",
+                "final_layer.adaLN_modulation.1",
                 "final_layer.linear"
             ).map { "model.diffusion_model.$it.weight" }.toSet()
             val expectedKeys = nativeModules.flatMap { base ->
