@@ -524,6 +524,18 @@ class DitLoraRepository(
         )
     }
 
+    /**
+     * Safe starting strengths for the three curated FLUX.2 Klein 9B realism LoRAs.
+     * Import stays disabled; these are only slider defaults, not a claim of
+     * measured optimum on MyAI's distilled/Q4_0 checkpoint.
+     */
+    internal fun suggestedStrengthForImport(fileName: String): Float = when {
+        DitLoraIdentity.canonicalFileName(fileName) == DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE -> 0.8f
+        DitLoraIdentity.canonicalFileName(fileName) == DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE -> 0.5f
+        fileName.startsWith("HerbstPhoto_v4", ignoreCase = true) -> 0.73f
+        else -> 1.0f
+    }
+
     internal fun shouldActivateAfterExplicitInstall(fileName: String): Boolean {
         return modelDir.name == "flux2_klein_9b" &&
             DitLoraIdentity.canonicalFileName(fileName) == "remove_clothing_censor.safetensors"
@@ -565,7 +577,7 @@ class DitLoraRepository(
             updated += ManagedDitLora(
                 destination.name,
                 enabled = activate,
-                strength = if (activate) 0.7f else 1.0f,
+                strength = if (activate) 0.7f else suggestedStrengthForImport(destination.name),
                 sizeBytes = destination.length()
             )
             save(updated)
@@ -953,21 +965,30 @@ class DitLoraRepository(
         // Matching the published base family is only experimental compatibility;
         // native tensor coverage and on-device A/B remain required.
         if (modelId == "flux2_klein_9b") {
-            val kleinAdapter = when (DitLoraIdentity.canonicalFileName(file.name)) {
+            val kleinIdentity = DitLoraIdentity.canonicalFileName(file.name)
+            val isHerbstPhotoV4 = file.name.startsWith("HerbstPhoto_v4", ignoreCase = true)
+            val kleinAdapter = kleinIdentity in setOf(
                 "sexgod_improvednudity_klein9b_v4.safetensors",
                 "flux_klein_nsfw_v2.safetensors",
                 "flux2_klein_unlocked_v2.safetensors",
-                "remove_clothing_censor.safetensors" -> true
-                else -> false
-            }
+                "remove_clothing_censor.safetensors",
+                DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+                DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE
+            ) || isHerbstPhotoV4
             if (kleinAdapter) {
-                val recommendation = when (DitLoraIdentity.canonicalFileName(file.name)) {
-                    "flux_klein_nsfw_v2.safetensors" ->
+                val recommendation = when {
+                    kleinIdentity == DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE ->
+                        "SOLRICKS Realistic Detail: model card xác định FLUX.2 Klein-dev 9B (Base/dev), trigger srx_detail, strength 0.6–0.8; bắt đầu 0.8 và hạ về 0.6 nếu da/chân dung bị sắc gắt. Nguồn công bố mục tiêu T2I; chưa xác minh trên Klein distilled Q4_0 của MyAI nên chỉ EXPERIMENTAL. "
+                    kleinIdentity == DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE ->
+                        "Floyo Realistic Enhanced Details là recipe I2I: 1 MP, 4 bước, CFG 1, LoRA 0.5; tăng 0.7–0.8 để rõ texture hoặc giảm 0.3 để giữ ảnh gốc. LoRA weights không có link công khai trực tiếp trong workflow; cần import đúng file .safetensors. Chỉ EXPERIMENTAL trên MyAI. "
+                    isHerbstPhotoV4 ->
+                        "HerbstPhoto v4 cho FLUX.2 Klein 9B có hai biến thể Fidelity (giữ chủ thể) và Texture (grain/bloom mạnh hơn), trigger HerbstPhoto; strength 0.73, guidance 2.5 theo model card, 1344x768; I2I denoise 0.6–0.9. Tác giả ghi recipe sampler dpmpp_2s_a + sgm_uni và base fp8; MyAI distilled Q4_0 có thể không trùng recipe này. Chỉ EXPERIMENTAL. "
+                    kleinIdentity == "flux_klein_nsfw_v2.safetensors" ->
                         "Nguồn công bố Ai-Toolkit rank 32 BF16. Với FLUX.2 Klein 9B distilled Q4_0 trong MyAI, baseline là 4 bước, CFG 1.0 và Euler. Hướng dẫn BFL cho LoRA dùng strength 1.0 làm mốc; nếu LoRA lấn át prompt, A/B 0.9 rồi 0.7 bằng cùng seed. Đây là mốc tham chiếu, chưa phải benchmark trên native Q4_0 của MyAI. Chỉ A/B thêm 6 hoặc 8 bước sau khi mapping đã xác nhận. Ví dụ 20/50 bước thuộc Base (không distilled), không phải recipe mặc định cho checkpoint distilled."
-                    "sexgod_improvednudity_klein9b_v4.safetensors" ->
+                    DitLoraIdentity.canonicalFileName(file.name) == "sexgod_improvednudity_klein9b_v4.safetensors" ->
                         "Thông tin tác giả gợi ý checkpoint distilled 8 bước và CFG 1.0. Trong MyAI hãy so sánh baseline 4 bước của Klein 9B với 8 bước theo đúng recipe; không tự tăng bước khi bật LoRA và không dùng recipe 20/50 bước của Base cho checkpoint distilled."
-                    "remove_clothing_censor.safetensors" ->
-                        "Felldude/Sentinel7 xác định FLUX.2 Klein 9B. Nguồn không nêu trigger word bắt buộc; T2I là mục tiêu chính. Không hứa giữ danh tính khuôn mặt hoặc tự cởi quần áo ở Img2Img. MyAI chưa xác minh tensor coverage trên GGUF Q4_0; cần native tensor receipt và A/B fixed-seed."
+                    kleinIdentity == "remove_clothing_censor.safetensors" ->
+                        "Felldude/Sentinel7 xác định FLUX.2 Klein 9B. Nguồn không nêu trigger word bắt buộc; T2I là mục tiêu chính. Không hứa giữ danh tính khuôn mặt hoặc tự cởi quần áo trong Img2Img. MyAI chưa xác minh tensor coverage trên GGUF Q4_0; cần native tensor receipt và A/B fixed-seed."
                     else ->
                         "Đã có ánh xạ Kohya QKV/MLP vào native Klein; chưa có recipe công khai đủ tin cậy để tự ép strength hoặc số bước."
                 }
