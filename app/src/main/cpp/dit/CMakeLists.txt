@@ -136,6 +136,18 @@ apply_local_patch_file("${GGML_PATCH}" "${GGML_DIR}" "src/ggml-hexagon/CMakeList
 apply_local_patch_file("${GGML_PATCH}" "${GGML_DIR}" "src/ggml-hexagon/ggml-hexagon.cpp")
 apply_local_patch_file("${GGML_PATCH}" "${GGML_DIR}" "src/ggml-hexagon/htp/cpy-ops.c")
 
+# Measure the actual FastRPC/HTP mapping window before choosing max_vram.
+# This is used by DitEngine to avoid assuming every Snapdragon exposes the
+# same virtual-memory budget (especially on single-device HTP configurations).
+set(GGML_HTP_VMEM_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/ggml-htp-vmem-budget.patch")
+apply_local_patch_file("${GGML_HTP_VMEM_PATCH}" "${GGML_DIR}" "src/ggml-hexagon/ggml-hexagon.cpp")
+
+file(READ "${GGML_DIR}/src/ggml-hexagon/ggml-hexagon.cpp" _htp_vmem_source)
+string(FIND "${_htp_vmem_source}" "ggml_backend_hexagon_dev_get_vmem" _htp_vmem_hook_index)
+if(_htp_vmem_hook_index EQUAL -1)
+    message(FATAL_ERROR "HTP virtual-memory measurement hook was not applied")
+endif()
+
 set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
@@ -152,6 +164,7 @@ add_library(dit_engine SHARED DitEngine.cpp)
 target_include_directories(dit_engine PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../include"
     "${SDCPP_DIR}/include"
+    "${SDCPP_DIR}/ggml/include"
 )
 
 target_link_libraries(dit_engine PRIVATE stable-diffusion log)
