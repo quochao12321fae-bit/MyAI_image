@@ -137,11 +137,11 @@ class DitLoraRepository(
             metadataText.contains("stable_diffusion_xl")
         val isFlux3Curated = identity in flux3Files
         return when (modelDir.name) {
-            // Keep FLUX.3 imports and generic unknown adapters available, but
-            // never expose adapters identified as Qwen, FLUX.2 or SDXL.
+            // Explicit Qwen-metadata imports remain visible for deliberate experimental trials.
+            // FLUX.2 and SDXL adapters remain hidden from the FLUX.3 library.
             "flux3_image_klein" ->
                 isFlux3Curated || metadataSaysFlux3 ||
-                    (!qwenIdentity && !metadataSaysQwen && !metadataSaysFlux2 &&
+                    (!qwenIdentity && !metadataSaysFlux2 &&
                         !metadataSaysKlein && !metadataSaysSdxl &&
                         !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein"))
             "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
@@ -1016,9 +1016,13 @@ class DitLoraRepository(
                 isFlux3 -> "Metadata xác nhận FLUX.3."
                 else -> "Chưa có metadata xác định model gốc."
             }
-            if (isQwen || isFlux2 || isSdxl) {
+            if (isFlux2 || isSdxl) {
                 return DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "$sourceHint LoRA không được phép chạy trên FLUX.3 Klein; chọn đúng kiến trúc gốc."
+            }
+            if (isQwen) {
+                return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "$sourceHint Adapter khác kiến trúc chỉ được thử khi người dùng chủ động bật; cần native applied/skipped report và A/B fixed-seed trước khi VERIFIED."
             }
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
                 "$sourceHint Mapper FLUX.3 giữ target riêng theo image/image_cond/text streams; chỉ xác nhận VERIFIED sau native applied/skipped report và A/B fixed-seed."
