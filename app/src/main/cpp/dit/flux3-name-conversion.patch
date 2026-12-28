@@ -45,7 +45,7 @@ index 59fe9be..89b47b0 100644
 +        name = convert_diffusers_dit_to_original_flux3(name);
      } else if (sd_version_is_hunyuan_video(version)) {
          name = convert_hunyuan_video_to_original_flux(name);
-@@ -1227,5 +1247,13 @@ std::string convert_sep_to_dot(std::string name) {
+@@ -1227,5 +1247,30 @@ std::string convert_sep_to_dot(std::string name) {
          "output_proj",
          "token_refiner",
 +        // FLUX.3 native stream/block names contain intentional underscores.
@@ -56,6 +56,23 @@ index 59fe9be..89b47b0 100644
 +        "attn_out",
 +        "mlp_in",
 +        "mlp_out",
++        "single_blocks",
++        "early_stream_modulations",
++        "single_stream_modulations",
++        "q_proj",
++        "k_proj",
++        "v_proj",
++        "query_norm",
++        "key_norm",
++        "emb_in",
++        "txt_in",
++        "time_in",
++        "ref_time_in",
++        "final_layer",
++        "adaLN_modulation",
++        "context_embedder",
++        "x_embedders",
++        "norm_final",
      };
  
      // record the positions of underscores that should NOT be replaced
