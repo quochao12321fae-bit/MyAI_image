@@ -6,6 +6,24 @@ import org.junit.Test
 
 class DitSamplingRecipeTest {
     @Test
+    fun `FLUX2 Klein Unlocked adapter uses distilled four step Euler recipe`() {
+        val recipe = resolveDitSamplingRecipe(
+            modelId = "flux2_klein_9b",
+            requestedSteps = 16,
+            requestedCfg = 3.5f,
+            requestedSampler = "dpm",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasFlux2UnlockedLora = true
+        )
+        assertEquals(4, recipe.steps)
+        assertEquals(1.0f, recipe.cfg)
+        assertEquals("euler", recipe.sampler)
+        assertNull(recipe.noiseScheduler)
+    }
+
+    @Test
     fun `Base plus Omni version 0_2 and 8 step Turbo uses ER-SDE Simple CFG one`() {
         val recipe = resolveDitSamplingRecipe(
             modelId = "qwen_image_2_1",
