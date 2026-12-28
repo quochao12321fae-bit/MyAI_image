@@ -134,6 +134,46 @@ class DitLoraIdentityTest {
     }
 
     @Test
+    fun `canonicalizes all curated FLUX3 Klein LoRA filenames and duplicate imports`() {
+        assertEquals(
+            DitLoraIdentity.FLUX3_RADIANCE_CHROME_FILE,
+            DitLoraIdentity.canonicalFileName("RadianceChromeVoluptuous_Flux3Klein_v1.0.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
+            DitLoraIdentity.canonicalFileName("MoreReal.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_BIG_BODY_FILE,
+            DitLoraIdentity.canonicalFileName("flux3klein_lora_b!gb0dyV2.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "Flux3 image klein Natural facial skin texture_000005000.safetensors"
+            )
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
+            DitLoraIdentity.canonicalFileName("restoreskin_v1.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
+            DitLoraIdentity.canonicalFileName("flux3ByModelMommy_v1.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
+            DitLoraIdentity.canonicalFileName("hina_FluxKlein_asianMix_v1.0-lora.safetensors")
+        )
+        assertEquals(
+            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
+            DitLoraIdentity.canonicalFileName(
+                "hina_FluxKlein_asianMix_v1.0-lora_2.safetensors"
+            )
+        )
+    }
+
+    @Test
     fun `canonicalizes and identifies original Omni v0_1 files`() {
         assertEquals(
             DitLoraIdentity.OMNI_V01_BASE,
