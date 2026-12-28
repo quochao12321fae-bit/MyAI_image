@@ -155,6 +155,99 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun flux3DiffusersPeftTargetsNormalizeAcrossAllThreeModesAndSingleBlocks() {
+        val root = Files.createTempDirectory("myai-flux3-peft-").toFile()
+        try {
+            val modelDir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux3-peft-all-streams.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("transformer.mode_blocks.image.0.attn.to_q.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.mode_blocks.image.0.attn.to_q.lora_B.weight", intArrayOf(6, 2)),
+                    TensorSpec("transformer.mode_blocks.image_cond.1.attn.to_k.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.mode_blocks.image_cond.1.attn.to_k.lora_B.weight", intArrayOf(6, 2)),
+                    TensorSpec("transformer.txt_mode_blocks.0.attn.to_v.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.txt_mode_blocks.0.attn.to_v.lora_B.weight", intArrayOf(6, 2)),
+                    TensorSpec("transformer.single_transformer_blocks.0.attn.to_out.0.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.single_transformer_blocks.0.attn.to_out.0.lora_B.weight", intArrayOf(4, 2)),
+                    TensorSpec("transformer.context_embedder.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.context_embedder.lora_B.weight", intArrayOf(6, 2)),
+                    TensorSpec("transformer.x_embedders.image.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.x_embedders.image.lora_B.weight", intArrayOf(6, 2)),
+                    TensorSpec("transformer.proj_out.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.proj_out.lora_B.weight", intArrayOf(6, 2))
+                )
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, _) = readSafetensors(file)
+            val expectedBases = setOf(
+                "model.diffusion_model.content_mode_blocks.image.0.q_proj.weight",
+                "model.diffusion_model.content_mode_blocks.image_cond.1.k_proj.weight",
+                "model.diffusion_model.txt_mode_blocks.0.v_proj.weight",
+                "model.diffusion_model.single_blocks.0.attn_out.weight",
+                "model.diffusion_model.txt_in.weight",
+                "model.diffusion_model.emb_in.image.weight",
+                "model.diffusion_model.final_layer.image.linear.weight"
+            )
+            val expected = expectedBases.flatMap { base ->
+                listOf("lora.$base.lora_down", "lora.$base.lora_up")
+            }.toSet()
+
+            assertEquals(expected, tensorKeys(header))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux3KohyaNamesNormalizeAcrossImageTextAndSingleStreams() {
+        val root = Files.createTempDirectory("myai-flux3-kohya-").toFile()
+        try {
+            val modelDir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux3-kohya-streams.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("lora_unet_mode_blocks_image_0_attn_to_q.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_mode_blocks_image_0_attn_to_q.lora_up.weight", intArrayOf(6, 2)),
+                    TensorSpec("lora_unet_mode_blocks_image_cond_1_attn_to_k.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_mode_blocks_image_cond_1_attn_to_k.lora_up.weight", intArrayOf(6, 2)),
+                    TensorSpec("lora_unet_mode_blocks_txt_0_attn_to_v.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_mode_blocks_txt_0_attn_to_v.lora_up.weight", intArrayOf(6, 2)),
+                    TensorSpec("lora_unet_single_transformer_blocks_0_attn_to_out_0.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_single_transformer_blocks_0_attn_to_out_0.lora_up.weight", intArrayOf(4, 2))
+                )
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, _) = readSafetensors(file)
+            assertEquals(
+                setOf(
+                    "lora.model.diffusion_model.content_mode_blocks.image.0.q_proj.weight.lora_down",
+                    "lora.model.diffusion_model.content_mode_blocks.image.0.q_proj.weight.lora_up",
+                    "lora.model.diffusion_model.content_mode_blocks.image_cond.1.k_proj.weight.lora_down",
+                    "lora.model.diffusion_model.content_mode_blocks.image_cond.1.k_proj.weight.lora_up",
+                    "lora.model.diffusion_model.txt_mode_blocks.0.v_proj.weight.lora_down",
+                    "lora.model.diffusion_model.txt_mode_blocks.0.v_proj.weight.lora_up",
+                    "lora.model.diffusion_model.single_blocks.0.attn_out.weight.lora_down",
+                    "lora.model.diffusion_model.single_blocks.0.attn_out.weight.lora_up"
+                ),
+                tensorKeys(header)
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun flux2AiToolkitPeftNamesNormalizeToNativeFusedQkv() {
         val root = Files.createTempDirectory("myai-flux2-peft-").toFile()
         try {
