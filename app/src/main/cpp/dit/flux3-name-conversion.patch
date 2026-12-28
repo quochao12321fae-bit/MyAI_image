@@ -2,7 +2,7 @@ diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
 index 59fe9be..89b47b0 100644
 --- a/src/name_conversion.cpp
 +++ b/src/name_conversion.cpp
-@@ -683,6 +683,24 @@ std::string convert_diffusers_dit_to_original_flux(std::string name) {
+@@ -683,4 +683,27 @@ std::string convert_diffusers_dit_to_original_flux(std::string name) {
      return name;
  }
  
@@ -30,7 +30,7 @@ index 59fe9be..89b47b0 100644
 +}
 +
  std::string convert_hunyuan_video_to_original_flux(std::string name) {
-@@ -893,6 +911,8 @@ std::string convert_diffusion_model_name(std::string name, std::string prefix, SDVersion version) {
+@@ -893,5 +911,7 @@ std::string convert_diffusion_model_name(std::string name, std::string prefix, SDVersion version) {
          name = convert_diffusers_dit_to_original_sd3(name);
      } else if (sd_version_is_flux(version) || sd_version_is_flux2(version) || sd_version_is_longcat(version) || sd_version_is_sefi_image(version)) {
          name = convert_diffusers_dit_to_original_flux(name);
@@ -38,7 +38,7 @@ index 59fe9be..89b47b0 100644
 +        name = convert_diffusers_dit_to_original_flux3(name);
      } else if (sd_version_is_hunyuan_video(version)) {
          name = convert_hunyuan_video_to_original_flux(name);
-@@ -1227,6 +1247,12 @@ std::string convert_sep_to_dot(std::string name) {
+@@ -1227,5 +1247,13 @@ std::string convert_sep_to_dot(std::string name) {
          "output_proj",
          "token_refiner",
 +        // FLUX.3 native stream/block names contain intentional underscores.
@@ -56,7 +56,7 @@ diff --git a/src/model_loader.cpp b/src/model_loader.cpp
 index d2fa328..d2fa328 100644
 --- a/src/model_loader.cpp
 +++ b/src/model_loader.cpp
-@@ -416,10 +416,23 @@ SDVersion ModelLoader::get_sd_version() const {
+@@ -416,8 +416,19 @@ SDVersion ModelLoader::get_sd_version() const {
  SDVersion ModelLoader::get_sd_version() const {
      TensorStorage token_embedding_weight, input_block_weight, context_ebedding_weight;
  
