@@ -94,7 +94,8 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
   req.output_format = sanitize_format(json.value("output_format", "raw"));
 
   // Optional per-request DiT LoRA selections. Only safe .safetensors basenames
-  // are accepted; the native pipeline resolves files under model_dir/loras.
+  // are accepted; PipelineDit resolves each file under the shared adapter store
+  // at model_dir.parent_path()/shared_dit_loras/adapters.
   if (json.contains("loras")) {
     const auto &loras = json["loras"];
     if (!loras.is_array()) throw std::invalid_argument("'loras' must be an array");
