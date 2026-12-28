@@ -1798,6 +1798,7 @@ class DitLoraRepository(
             }
             else -> {
                 val roots = mapOf(
+                    // Native BFL/ComfyUI names.
                     "emb_in.image" to "emb_in.image",
                     "emb_in.image_cond" to "emb_in.image_cond",
                     "txt_in" to "txt_in",
@@ -1812,7 +1813,20 @@ class DitLoraRepository(
                     "single_stream_modulations.image_cond.lin" to "single_stream_modulations.image_cond.lin",
                     "single_stream_modulations.txt.lin" to "single_stream_modulations.txt.lin",
                     "final_layer.image.linear" to "final_layer.image.linear",
-                    "final_layer.image.adaLN_modulation.1" to "final_layer.image.adaLN_modulation.1"
+                    "final_layer.image.adaLN_modulation.1" to "final_layer.image.adaLN_modulation.1",
+                    // Diffusers aliases for optional non-block targets.
+                    "x_embedders.image" to "emb_in.image",
+                    "x_embedders.image_cond" to "emb_in.image_cond",
+                    "context_embedder" to "txt_in",
+                    "time_text_embed.timestep_embedder.linear_1" to "time_in.in_layer",
+                    "time_text_embed.timestep_embedder.linear_2" to "time_in.out_layer",
+                    "proj_out" to "final_layer.image.linear",
+                    "early_stream_modulations.image.linear" to "early_stream_modulations.image.lin",
+                    "early_stream_modulations.image_cond.linear" to "early_stream_modulations.image_cond.lin",
+                    "early_stream_modulations.txt.linear" to "early_stream_modulations.txt.lin",
+                    "single_stream_modulations.image.linear" to "single_stream_modulations.image.lin",
+                    "single_stream_modulations.image_cond.linear" to "single_stream_modulations.image_cond.lin",
+                    "single_stream_modulations.txt.linear" to "single_stream_modulations.txt.lin"
                 )
                 roots[module] ?: throw IOException(
                     "PEFT FLUX.3 target chưa được ánh xạ vào native three-stream graph: " + original
