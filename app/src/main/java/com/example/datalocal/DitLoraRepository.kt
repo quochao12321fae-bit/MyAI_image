@@ -1754,6 +1754,141 @@ class DitLoraRepository(
      * that can never match a Qwen model tensor.
      */
     /**
+     * FLUX.3 has image, image-conditioning and text mode streams. Its native
+     * graph keeps separate q/k/v projections and uses q_proj/k_proj/v_proj,
+     * attn_out, mlp_in and mlp_out names. Never reuse the fused FLUX.2 mapper.
+     */
+    private fun normalizeFlux3PeftModule(original: String): String {
+        var module = original.trim('.')
+        val wrappers = listOf(
+            "base_model.model.",
+            "base_model.",
+            "model.diffusion_model.",
+            "diffusion_model.",
+            "model.",
+            "transformer."
+        )
+        var changed = true
+        while (changed) {
+            changed = false
+            wrappers.firstOrNull { module.startsWith(it) }?.let {
+                module = module.removePrefix(it)
+                changed = true
+            }
+        }
+        while (module.endsWith(".weight")) module = module.removeSuffix(".weight")
+        if (module.isBlank() || module.contains("..")) {
+            throw IOException("Tên module PEFT FLUX.3 không hợp lệ: " + original)
+        }
+
+        val imageMode = Regex("""^(?:content_)?mode_blocks\.(image|image_cond)\.(\d+)\.(.+)$""")
+            .matchEntire(module)
+        val textMode = Regex("""^(?:content_)?mode_blocks\.txt\.(\d+)\.(.+)$""")
+            .matchEntire(module)
+        val singleMode = Regex("""^(?:single_transformer_blocks|single_blocks)\.(\d+)\.(.+)$""")
+            .matchEntire(module)
+
+        val nativeModule = when {
+            imageMode != null -> {
+                val mode = imageMode.groupValues[1]
+                val index = imageMode.groupValues[2]
+                val suffix = normalizeFlux3BlockSuffix(imageMode.groupValues[3], original)
+                "content_mode_blocks." + mode + "." + index + "." + suffix
+            }
+            textMode != null -> {
+                val index = textMode.groupValues[1]
+                val suffix = normalizeFlux3BlockSuffix(textMode.groupValues[2], original)
+                "txt_mode_blocks." + index + "." + suffix
+            }
+            singleMode != null -> {
+                val index = singleMode.groupValues[1]
+                val suffix = normalizeFlux3BlockSuffix(singleMode.groupValues[2], original)
+                "single_blocks." + index + "." + suffix
+            }
+            else -> {
+                val roots = mapOf(
+                    "emb_in.image" to "emb_in.image",
+                    "emb_in.image_cond" to "emb_in.image_cond",
+                    "txt_in" to "txt_in",
+                    "time_in.in_layer" to "time_in.in_layer",
+                    "time_in.out_layer" to "time_in.out_layer",
+                    "ref_time_in.in_layer" to "ref_time_in.in_layer",
+                    "ref_time_in.out_layer" to "ref_time_in.out_layer",
+                    "early_stream_modulations.image" to "early_stream_modulations.image",
+                    "early_stream_modulations.image_cond" to "early_stream_modulations.image_cond",
+                    "early_stream_modulations.txt" to "early_stream_modulations.txt",
+                    "single_stream_modulations.image" to "single_stream_modulations.image",
+                    "single_stream_modulations.image_cond" to "single_stream_modulations.image_cond",
+                    "single_stream_modulations.txt" to "single_stream_modulations.txt",
+                    "final_layer.image" to "final_layer.image"
+                )
+                roots[module] ?: throw IOException(
+                    "PEFT FLUX.3 target chưa được ánh xạ vào native three-stream graph: " + original
+                )
+            }
+        }
+        return "model.diffusion_model." + nativeModule
+    }
+
+    private fun normalizeFlux3BlockSuffix(original: String, fullName: String): String {
+        return when (original) {
+            "attn.to_q", "q_proj" -> "q_proj"
+            "attn.to_k", "k_proj" -> "k_proj"
+            "attn.to_v", "v_proj" -> "v_proj"
+            "attn.to_out.0", "attn_out" -> "attn_out"
+            "ff.linear_in", "mlp_in" -> "mlp_in"
+            "ff.linear_out", "mlp_out" -> "mlp_out"
+            "norm.query_norm", "norm.query_norm.scale" -> "norm.query_norm.scale"
+            "norm.key_norm", "norm.key_norm.scale" -> "norm.key_norm.scale"
+            else -> throw IOException(
+                "FLUX.3 block LoRA target không có trong native graph: " + fullName
+            )
+        }
+    }
+
+    /**
+     * Kohya commonly flattens the mode stream and block index into underscores.
+     * Parse the stream/index explicitly; never blanket-replace underscores in
+     * module names such as image_cond, query_norm or mlp_in.
+     */
+    private fun normalizeFlux3KohyaStem(original: String): String {
+        if (!original.startsWith("lora_unet_")) {
+            return normalizeFlux3PeftModule(original)
+        }
+        val module = original.removePrefix("lora_unet_")
+        val imageMode = Regex("""^mode_blocks_(image|image_cond)_(\d+)_(.+)$""")
+            .matchEntire(module)
+        val textMode = Regex("""^mode_blocks_txt_(\d+)_(.+)$""").matchEntire(module)
+        val singleMode = Regex("""^(?:single_transformer_blocks|single_blocks)_(\d+)_(.+)$""")
+            .matchEntire(module)
+        val dotted = when {
+            imageMode != null -> "mode_blocks." + imageMode.groupValues[1] + "." +
+                imageMode.groupValues[2] + "." + normalizeFlux3KohyaSuffix(imageMode.groupValues[3], original)
+            textMode != null -> "mode_blocks.txt." + textMode.groupValues[1] + "." +
+                normalizeFlux3KohyaSuffix(textMode.groupValues[2], original)
+            singleMode != null -> "single_transformer_blocks." + singleMode.groupValues[1] + "." +
+                normalizeFlux3KohyaSuffix(singleMode.groupValues[2], original)
+            else -> throw IOException("Namespace Kohya FLUX.3 chưa được ánh xạ an toàn: " + original)
+        }
+        return normalizeFlux3PeftModule(dotted)
+    }
+
+    private fun normalizeFlux3KohyaSuffix(original: String, fullName: String): String {
+        return when (original) {
+            "attn_to_q" -> "attn.to_q"
+            "attn_to_k" -> "attn.to_k"
+            "attn_to_v" -> "attn.to_v"
+            "attn_to_out_0" -> "attn.to_out.0"
+            "ff_linear_in" -> "ff.linear_in"
+            "ff_linear_out" -> "ff.linear_out"
+            "norm_query_norm" -> "norm.query_norm"
+            "norm_key_norm" -> "norm.key_norm"
+            "q_proj", "k_proj", "v_proj", "attn_out", "mlp_in", "mlp_out" -> original
+            else -> throw IOException("Module Kohya FLUX.3 chưa được ánh xạ an toàn: " + fullName)
+        }
+    }
+
+    /**
      * FLUX.2 Klein is represented by a fused native graph in the pinned
      * stable-diffusion.cpp revision. Normalize PEFT/Diffusers names to that
      * graph, not to Diffusers names: otherwise import succeeds while native
