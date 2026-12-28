@@ -1809,6 +1809,11 @@ class DitLoraRepository(
             "time_guidance_embed.timestep_embedder.linear_1" to "time_in.in_layer",
             "time_in.out_layer" to "time_in.out_layer",
             "time_guidance_embed.timestep_embedder.linear_2" to "time_in.out_layer",
+            "double_stream_modulation_img.lin" to "double_stream_modulation_img.lin",
+            "double_stream_modulation_txt.lin" to "double_stream_modulation_txt.lin",
+            "single_stream_modulation.lin" to "single_stream_modulation.lin",
+            "final_layer.adaLN_modulation.1" to "final_layer.adaLN_modulation.1",
+            "norm_out.linear" to "final_layer.adaLN_modulation.1",
             "final_layer.linear" to "final_layer.linear",
             "proj_out" to "final_layer.linear"
         )
@@ -1856,6 +1861,10 @@ class DitLoraRepository(
             "txt_in" to "txt_in",
             "time_in_in_layer" to "time_in.in_layer",
             "time_in_out_layer" to "time_in.out_layer",
+            "double_stream_modulation_img_lin" to "double_stream_modulation_img.lin",
+            "double_stream_modulation_txt_lin" to "double_stream_modulation_txt.lin",
+            "single_stream_modulation_lin" to "single_stream_modulation.lin",
+            "final_layer_adaLN_modulation_1" to "final_layer.adaLN_modulation.1",
             "final_layer_linear" to "final_layer.linear"
         )
         return roots[module]?.let { "model.diffusion_model." + it }
