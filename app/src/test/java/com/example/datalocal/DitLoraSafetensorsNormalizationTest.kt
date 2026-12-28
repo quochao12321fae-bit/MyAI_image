@@ -765,6 +765,117 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun flux3KleinCuratedAdaptersAreVisibleAndHiresSkinIsWorkflowGuarded() {
+        val root = Files.createTempDirectory("myai-flux3-klein-curated-loras-").toFile()
+        try {
+            val modelDir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val files = listOf(
+                DitLoraIdentity.FLUX3_RADIANCE_CHROME_FILE,
+                DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
+                DitLoraIdentity.FLUX3_BIG_BODY_FILE,
+                DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
+                DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
+                DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
+                DitLoraIdentity.FLUX3_ASIAN_MIX_FILE
+            )
+            files.forEachIndexed { index, name ->
+                writeSafetensors(
+                    File(sharedDir, name),
+                    listOf(TensorSpec("dummy_$index", intArrayOf(64)))
+                )
+            }
+
+            val listed = repository.list().associateBy { it.fileName }
+            files.forEach { name ->
+                assertTrue("FLUX.3 Klein adapter must be visible: $name", listed.containsKey(name))
+            }
+            files.filterNot { it == DitLoraIdentity.FLUX3_HIRES_SKIN_FILE }.forEach { name ->
+                assertEquals(
+                    "FLUX.3 curated adapter must remain experimental until native receipt/A-B: $name",
+                    DitLoraCompatibilityStatus.EXPERIMENTAL,
+                    listed.getValue(name).compatibilityStatus
+                )
+                assertFalse("New FLUX.3 adapters must not auto-enable: $name", listed.getValue(name).enabled)
+            }
+            assertEquals(
+                DitLoraCompatibilityStatus.INCOMPATIBLE,
+                listed.getValue(DitLoraIdentity.FLUX3_HIRES_SKIN_FILE).compatibilityStatus
+            )
+            assertFalse(
+                "High-pass-only LoRA must not be toggled as a normal image-wide adapter",
+                listed.getValue(DitLoraIdentity.FLUX3_HIRES_SKIN_FILE).enabled
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux3PeftTargetsMapIntoDistinctImageImageConditioningAndSingleStreams() {
+        val root = Files.createTempDirectory("myai-flux3-stream-target-map-").toFile()
+        try {
+            val modelDir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux3-stream-targets.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec(
+                        "transformer.mode_blocks.image.0.attn.to_q.lora_A.weight",
+                        intArrayOf(2, 4)
+                    ),
+                    TensorSpec(
+                        "transformer.mode_blocks.image.0.attn.to_q.lora_B.weight",
+                        intArrayOf(4, 2)
+                    ),
+                    TensorSpec(
+                        "transformer.mode_blocks.image_cond.1.ff.linear_in.lora_A.weight",
+                        intArrayOf(2, 4)
+                    ),
+                    TensorSpec(
+                        "transformer.mode_blocks.image_cond.1.ff.linear_in.lora_B.weight",
+                        intArrayOf(4, 2)
+                    ),
+                    TensorSpec(
+                        "transformer.single_transformer_blocks.2.attn.to_k.lora_A.weight",
+                        intArrayOf(2, 4)
+                    ),
+                    TensorSpec(
+                        "transformer.single_transformer_blocks.2.attn.to_k.lora_B.weight",
+                        intArrayOf(4, 2)
+                    ),
+                    TensorSpec(
+                        "transformer.mode_blocks.txt.3.attn.to_v.lora_A.weight",
+                        intArrayOf(2, 4)
+                    ),
+                    TensorSpec(
+                        "transformer.mode_blocks.txt.3.attn.to_v.lora_B.weight",
+                        intArrayOf(4, 2)
+                    )
+                )
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+            val (header, _) = readSafetensors(file)
+            val expectedNativePairs = listOf(
+                "lora.model.diffusion_model.content_mode_blocks.image.0.q_proj.weight",
+                "lora.model.diffusion_model.content_mode_blocks.image_cond.1.mlp_in.weight",
+                "lora.model.diffusion_model.single_blocks.2.k_proj.weight",
+                "lora.model.diffusion_model.txt_mode_blocks.3.v_proj.weight"
+            )
+            expectedNativePairs.forEach { base ->
+                assertTrue("Missing native FLUX.3 down factor: $base", header.has("$base.lora_down"))
+                assertTrue("Missing native FLUX.3 up factor: $base", header.has("$base.lora_up"))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unsupportedDitArchitecturesDoNotFallThroughToQwenMapper() {
         val root = Files.createTempDirectory("myai-lora-unsupported-dit-mapper-").toFile()
         try {
