@@ -546,7 +546,7 @@ object ModelCatalogRegistry {
                 minRamMb = 12288,
                 recommendedRamMb = 16384,
                 minSnapdragonTier = 3,
-                supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.LOCAL_DREAM_HTTP),
+                supportedBackends = emptyList(),
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
@@ -1335,7 +1335,7 @@ object ModelCatalogRegistry {
                     ModelTaskCapability.IMAGE_TO_IMAGE,
                     ModelTaskCapability.MULTI_REFERENCE,
                 ),
-                expectedLatencyLabel = "Experimental: 16 default steps",
+                expectedLatencyLabel = "Chưa có native runtime tương thích",
                 qualityRating = 5,
                 speedRating = 4,
                 description = "FLUX.3 Image Klein FP8 với Qwen3-VL-4B. Có thể tải gói, nhưng chưa thể chạy bằng native Qualcomm backend hiện tại.",
