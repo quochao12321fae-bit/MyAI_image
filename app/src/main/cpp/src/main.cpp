@@ -62,6 +62,7 @@ struct ServerOptions {
     kAnima,
     kZImage,
     kFlux2Klein,
+    kFlux3Klein,
     kQwenImage21,
     kKrea2Turbo,
   };
@@ -105,7 +106,8 @@ struct ServerOptions {
   // DiT formats served by libdit_engine.so: no fixed canvas, no QNN contexts.
   bool isDit() const {
     return type == ModelType::kZImage || type == ModelType::kFlux2Klein ||
-           type == ModelType::kQwenImage21 || type == ModelType::kKrea2Turbo;
+           type == ModelType::kFlux3Klein || type == ModelType::kQwenImage21 ||
+           type == ModelType::kKrea2Turbo;
   }
 };
 
@@ -113,7 +115,7 @@ static void showHelp() {
   std::cout
       << "Usage:\n"
          "  stable_diffusion_core --type "
-         "<sd15cpu|sd15npu|sdxl|sdxlmnn|anima|zimage|klein|qwen21|krea2turbo> "
+         "<sd15cpu|sd15npu|sdxl|sdxlmnn|anima|zimage|klein|flux3klein|qwen21|krea2turbo> "
          "--model_dir <dir> [--lib_dir <dir>] [options]\n"
          "  stable_diffusion_core --upscaler_mode [--lib_dir <dir>] "
          "[options]\n"
@@ -122,7 +124,7 @@ static void showHelp() {
          "Modes:\n"
          "  --type <type>          Model format: sd15cpu (MNN), sd15npu "
          "(QNN), sdxl (QNN), sdxlmnn (MNN), anima (QNN), "
-         "zimage/klein/qwen21/krea2turbo "
+         "zimage/klein/flux3klein/qwen21/krea2turbo "
          "(DiT engine)\n"
          "  --upscaler_mode        Upscale-only server, no diffusion model\n"
          "  --convert <dir>        Convert model.safetensors in <dir> to MNN "
@@ -299,9 +301,7 @@ static ServerOptions processCommandLine(int argc, char **argv) {
   else if (typeStr == "klein")
     opts.type = ServerOptions::ModelType::kFlux2Klein;
   else if (typeStr == "flux3klein")
-    showHelpAndExit(
-        "FLUX.3 Image Klein is not supported by this pinned Qualcomm DiT backend yet. "
-        "Refusing to load FLUX.3 weights as FLUX.2 Klein.");
+    opts.type = ServerOptions::ModelType::kFlux3Klein;
   else if (typeStr == "qwen21")
     opts.type = ServerOptions::ModelType::kQwenImage21;
   else if (typeStr == "krea2turbo")
@@ -394,6 +394,8 @@ static std::unique_ptr<Pipeline> createPipeline(const ServerOptions &opts,
             ? DIT_MODEL_Z_IMAGE
             : opts.type == ServerOptions::ModelType::kFlux2Klein
                   ? DIT_MODEL_FLUX2_KLEIN
+                  : opts.type == ServerOptions::ModelType::kFlux3Klein
+                  ? DIT_MODEL_FLUX3_KLEIN
                   : opts.type == ServerOptions::ModelType::kKrea2Turbo
                         ? DIT_MODEL_KREA_2_TURBO
                         : DIT_MODEL_QWEN_IMAGE_2_1;
