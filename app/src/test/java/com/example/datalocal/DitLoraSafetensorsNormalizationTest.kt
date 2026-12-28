@@ -872,8 +872,8 @@ class DitLoraSafetensorsNormalizationTest {
             val filenames = listOf(
                 DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
                 DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE,
-                "HerbstPhoto_v4_Fidelity.safetensors",
-                "HerbstPhoto_v4_Texture.safetensors"
+                "Flux2-klein-9B-base_HerbstPhoto_v4_Fidelity.safetensors",
+                "Flux2-klein-9b-base_HerbstPhoto_v4_Texture.safetensors"
             )
 
             filenames.forEachIndexed { index, filename ->
@@ -914,7 +914,7 @@ class DitLoraSafetensorsNormalizationTest {
             )
             assertEquals(
                 0.73f,
-                repository.suggestedStrengthForImport("HerbstPhoto_v4_Texture.safetensors"),
+                repository.suggestedStrengthForImport("Flux2-klein-9b-base_HerbstPhoto_v4_Texture.safetensors"),
                 0.0001f
             )
         } finally {
