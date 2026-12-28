@@ -23,7 +23,8 @@ internal fun resolveDitSamplingRecipe(
     hasF23gLora: Boolean = false,
     hasOmniV01BaseLora: Boolean = false,
     hasOmniV01Turbo8: Boolean = false,
-    hasOmniV01Turbo4: Boolean = false
+    hasOmniV01Turbo4: Boolean = false,
+    hasFlux2UnlockedLora: Boolean = false
 ): DitSamplingRecipe {
     val usesV01 = hasOmniV01BaseLora || hasOmniV01Turbo8 || hasOmniV01Turbo4
     val usesV02 = hasOmniBaseLora || hasOmniTurbo8 || hasOmniTurbo4
@@ -83,6 +84,19 @@ internal fun resolveDitSamplingRecipe(
     }
     require(!isMergedOmniCheckpoint || !hasOmniBaseLora) {
         "Checkpoint Omni đã chứa Omni v0.2; không nạp adapter Base lần hai."
+    }
+
+    // The FLUX.2 Klein 9B package in MyAI is a distilled 4-step Q4_0
+    // checkpoint. The community Unlocked v2 adapter has no validated 16/20-step
+    // recipe for this quantized checkpoint; keep its runtime on the model's
+    // native distilled baseline instead of forwarding stale UI sampling values.
+    if (modelId == "flux2_klein_9b" && hasFlux2UnlockedLora) {
+        return DitSamplingRecipe(
+            steps = 4,
+            cfg = 1.0f,
+            sampler = "euler",
+            noiseScheduler = null
+        )
     }
 
     // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.
