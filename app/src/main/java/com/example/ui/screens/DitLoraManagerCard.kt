@@ -510,6 +510,19 @@ private val DIT_LORA_CATALOG = listOf(
         moderationLabel = "NSFW LoRA · Klein 9B · thử nghiệm"
     ),
     DitLoraCatalogEntry(
+        category = "FLUX.3 Klein · Thử nghiệm",
+        title = "FLUX.3 Klein Identity v1 — giữ danh tính từ 2 ảnh tham chiếu",
+        fileName = "flux3_klein_identity_v1.safetensors",
+        fileInfo = "80.4 MB · rank 16 · FLUX.3 Klein Base-trained · distilled thử nghiệm",
+        description = "LoRA nhận diện danh tính từ hai ảnh tham chiếu của cùng một người và tạo cảnh mới. Tác giả huấn luyện trên FLUX.3 Klein Base, hướng dẫn gốc 50 bước / guidance 3.5 và scale 1.0; tác giả chưa kiểm thử trên Klein Distilled. MyAI cho tải và bật thử trên FLUX.3 Distilled với strength khởi điểm 0.7. Dùng ít nhất hai ảnh tham chiếu cùng người và kiểm tra native applied/skipped tensor report; đây là thử nghiệm, không phải bảo đảm giữ mặt.",
+        downloadUrl = "https://huggingface.co/AnWoj/flux3-klein-identity-v1/resolve/main/flux3_klein_identity_v1.safetensors",
+        infoUrl = "https://huggingface.co/AnWoj/flux3-klein-identity-v1",
+        initialStrength = 0.7f,
+        modelIds = setOf("flux3_image_klein"),
+        sha256 = "49cb017516f53061695ee7f6f2fc6acb5d92f987855b93285864bf2d85cf5ce9",
+        moderationLabel = "FLUX.3 Identity · distilled chưa xác minh"
+    ),
+    DitLoraCatalogEntry(
         category = "FLUX.2 Klein 9B · Thử nghiệm",
         title = "FLUX2 Klein Unlocked v2",
         fileName = "FLUX2_KLEIN_UNLOCKED_V2.safetensors",
@@ -1133,7 +1146,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b")) {
+            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b", "flux3_image_klein")) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
                 val installedFileNames = adapters.map { it.fileName }
@@ -1160,7 +1173,7 @@ fun DitLoraManagerCard(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D", "FLUX.2 Klein 9B · Thử nghiệm").forEach { category ->
+                        listOf("Tất cả", "Giải phẫu", "Không kiểm duyệt", "Chân thật", "Anime", "Manga", "3D", "FLUX.2 Klein 9B · Thử nghiệm", "FLUX.3 Klein · Thử nghiệm").forEach { category ->
                             FilterChip(
                                 selected = selectedCatalogCategory == category,
                                 onClick = { selectedCatalogCategory = category },
