@@ -111,10 +111,10 @@ class DitLoraRepository(
             metadataText.contains("stable-diffusion-xl") ||
             metadataText.contains("stable_diffusion_xl")
         return when (modelDir.name) {
-            // Unknown but structurally valid adapters stay testable on FLUX.3.
-            // Explicitly identified Qwen, FLUX.2 and SDXL adapters stay out.
-            "flux3_image_klein" -> !qwenIdentity && !metadataSaysQwen &&
-                !metadataSaysFlux2 && !metadataSaysSdxl && identity !in kleinFiles
+            // Keep the shared adapter library fully browsable on FLUX.3.
+            // The FLUX.3 normalizer never reuses Qwen/FLUX.2 aliases; unmatched
+            // targets reach native diagnostics instead of being hidden here.
+            "flux3_image_klein" -> true
             "flux2_klein_9b" -> identity in kleinFiles ||
                 identity.startsWith("flux2_klein") ||
                 (identity.startsWith("flux_") && metadataSaysKlein) ||
@@ -918,16 +918,15 @@ class DitLoraRepository(
             val isSdxl = metadataText.contains("sdxl") ||
                 metadataText.contains("stable-diffusion-xl") ||
                 metadataText.contains("stable_diffusion_xl")
-            if (isQwen || isFlux2 || isSdxl) {
-                return DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "Metadata xác định adapter thuộc kiến trúc khác (Qwen/FLUX.2/SDXL); không ánh xạ sang FLUX.3."
+            val sourceHint = when {
+                isQwen -> "Metadata cho biết Qwen."
+                isFlux2 -> "Metadata cho biết FLUX.2."
+                isSdxl -> "Metadata cho biết SDXL."
+                isFlux3 -> "Metadata xác nhận FLUX.3."
+                else -> "Chưa có metadata xác định model gốc."
             }
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
-                if (isFlux3) {
-                    "Metadata xác nhận họ FLUX.3. Cho phép áp dụng runtime; kiểm tra applied/skipped tensor để đánh giá mức khớp thực tế."
-                } else {
-                    "Chưa có metadata xác nhận model gốc. Vẫn cho phép thử LoRA trên FLUX.3; native runtime sẽ đối chiếu tensor và báo phần được áp dụng/bị bỏ qua."
-                }
+                "$sourceHint Vẫn cho phép thử trên FLUX.3; mapper giữ nguyên target không nhận diện và native runtime sẽ báo applied/skipped theo tensor thực tế."
         }
         // FLUX.2 Klein 9B adapters are deliberately isolated from the Qwen registry.
         // Matching the published base family is only experimental compatibility;
@@ -1830,9 +1829,11 @@ class DitLoraRepository(
                     "single_stream_modulations.image_cond.linear" to "single_stream_modulations.image_cond.lin",
                     "single_stream_modulations.txt.linear" to "single_stream_modulations.txt.lin"
                 )
-                roots[module] ?: throw IOException(
-                    "PEFT FLUX.3 target chưa được ánh xạ vào native three-stream graph: " + original
-                )
+                // Preserve unknown PEFT target names as explicit, non-matching
+                // native candidates. This lets a user trial cross-architecture or
+                // future modules; stable-diffusion.cpp will report them as skipped
+                // rather than silently aliasing them to a different FLUX.3 weight.
+                roots[module] ?: module
             }
         }
         return "model.diffusion_model." + nativeModule
@@ -1848,9 +1849,8 @@ class DitLoraRepository(
             "ff.linear_out", "mlp_out" -> "mlp_out"
             "norm.query_norm", "norm.query_norm.scale" -> "norm.query_norm.scale"
             "norm.key_norm", "norm.key_norm.scale" -> "norm.key_norm.scale"
-            else -> throw IOException(
-                "FLUX.3 block LoRA target không có trong native graph: " + fullName
-            )
+            // Keep custom/future modules visible to native matching diagnostics.
+            else -> original
         }
     }
 
@@ -1876,7 +1876,9 @@ class DitLoraRepository(
                 normalizeFlux3KohyaSuffix(textMode.groupValues[2], original)
             singleMode != null -> "single_transformer_blocks." + singleMode.groupValues[1] + "." +
                 normalizeFlux3KohyaSuffix(singleMode.groupValues[2], original)
-            else -> throw IOException("Namespace Kohya FLUX.3 chưa được ánh xạ an toàn: " + original)
+            // Unknown Kohya module stems remain isolated and will be
+            // counted as unmatched by the native model graph.
+            else -> return "model.diffusion_model." + module
         }
         return normalizeFlux3PeftModule(dotted)
     }
@@ -1892,7 +1894,7 @@ class DitLoraRepository(
             "norm_query_norm" -> "norm.query_norm"
             "norm_key_norm" -> "norm.key_norm"
             "q_proj", "k_proj", "v_proj", "attn_out", "mlp_in", "mlp_out" -> original
-            else -> throw IOException("Module Kohya FLUX.3 chưa được ánh xạ an toàn: " + fullName)
+            else -> original
         }
     }
 
