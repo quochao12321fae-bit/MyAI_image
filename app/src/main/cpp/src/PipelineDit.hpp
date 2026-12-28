@@ -507,7 +507,10 @@ class PipelineDit : public Pipeline {
                                 (hasOmniBase || hasOmniV01Base) ? 5.0f : req.cfg;
     params.steps = qwen_turbo_ ? 8 : effective_steps;
     params.cfg_scale = qwen_turbo_ ? 1.0f : effective_cfg;
-    params.guidance = kDistilledGuidance;
+    // FLUX.2 Klein 9B Distilled is guidance-distilled with a fixed
+    // embedded guidance value of 1.0. The generic 3.5 value belongs to the
+    // other guidance-distilled DiT path and can degrade Klein output quality.
+    params.guidance = kind_ == DIT_MODEL_FLUX2_KLEIN ? 1.0f : kDistilledGuidance;
     params.seed = static_cast<int64_t>(req.seed);
     // ChatR Labs Omni v0.2 base and Turbo adapters use ER-SDE + Simple,
     // including when composed at runtime on raw Base. Do not silently replace
@@ -541,6 +544,10 @@ class PipelineDit : public Pipeline {
         hasOmniV02Recipe ? "simple" :
         (req.noise_scheduler.empty() ? nullptr : req.noise_scheduler.c_str());
     params.scheduler = effective_noise_scheduler;
+    QNN_INFO("[MyAI-DiT-Sampling] model=%s; steps=%d; cfg_scale=%.3f; guidance_embed=%.3f; sampler=%s; scheduler=%s",
+             model_dir_name_.c_str(), params.steps, params.cfg_scale,
+             params.guidance, params.sample_method,
+             effective_noise_scheduler ? effective_noise_scheduler : "model-default");
     QNN_INFO("[MyAI-OmniRecipe] model=%s; v01_base=%d; v01_turbo8=%d; v01_turbo4=%d; "
              "v02_base=%d; v02_turbo8=%d; v02_turbo4=%d; steps=%d; cfg=%.3f; sampler=%s; noise_scheduler=%s; flow_shift=%.6f; lora_count=%d",
              model_dir_name_.c_str(), hasOmniV01Base ? 1 : 0,
