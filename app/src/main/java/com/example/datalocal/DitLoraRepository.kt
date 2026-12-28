@@ -1571,12 +1571,67 @@ class DitLoraRepository(
             normalized.put(upName, upTensor)
         }
         }
+        // The Qualcomm stable-diffusion.cpp submodule pinned by this app does not
+        // read the file-level Safetensors "alpha" metadata. Materialize it as a
+        // scalar per adapter target so native applies alpha / rank. Do not do
+        // this when a converter has already folded that scale into lora_up.
+        var appendedAlphaPayload = ByteArray(0)
+        if (modelDir.name == "flux2_klein_9b" &&
+            metadata != null && metadata.has("alpha") && !metadata.has("baked_scale")) {
+            val metadataAlpha = metadata.optString("alpha").toFloatOrNull()
+                ?: throw IOException("LoRA metadata alpha của FLUX.2 Klein 9B không hợp lệ.")
+            if (!metadataAlpha.isFinite() || metadataAlpha < 0f) {
+                throw IOException("LoRA metadata alpha của FLUX.2 Klein 9B phải là số hữu hạn không âm.")
+            }
+
+            val downNames = mutableListOf<String>()
+            val normalizedKeys = normalized.keys()
+            while (normalizedKeys.hasNext()) {
+                val name = normalizedKeys.next()
+                if (name.startsWith("lora.") && name.endsWith(".lora_down")) {
+                    downNames += name
+                }
+            }
+
+            val alphaValues = mutableListOf<Float>()
+            val originalPayloadBytes = file.length() - 8L - oldHeaderLength
+            if (originalPayloadBytes < 0L) {
+                throw IOException("Payload Safetensors không hợp lệ khi thêm metadata alpha.")
+            }
+            downNames.forEach { downName ->
+                val stem = downName.removeSuffix(".lora_down")
+                val upName = "$stem.lora_up"
+                if (!normalized.has(upName)) {
+                    throw IOException("Thiếu lora_up tương ứng khi xử lý metadata alpha: $stem")
+                }
+                val alphaName = "$stem.alpha"
+                val scaleName = "$stem.scale"
+                if (!normalized.has(alphaName) && !normalized.has(scaleName)) {
+                    val start = originalPayloadBytes + alphaValues.size * 4L
+                    normalized.put(
+                        alphaName,
+                        JSONObject()
+                            .put("dtype", "F32")
+                            .put("shape", JSONArray())
+                            .put("data_offsets", JSONArray().put(start).put(start + 4L))
+                    )
+                    alphaValues += metadataAlpha
+                }
+            }
+            if (alphaValues.isNotEmpty()) {
+                val alphaBuffer = ByteBuffer.allocate(alphaValues.size * 4)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                alphaValues.forEach { alphaBuffer.putFloat(it) }
+                appendedAlphaPayload = alphaBuffer.array()
+            }
+        }
+
         if (normalized.length() <= 1) {
             throw IOException("Không tìm thấy tensor LoRA hợp lệ.")
         }
         validateChatRlabsOmniV02Layout(file.name, normalized)
         if (!hasSameTensorKeys(header, normalized)) {
-            rewriteSafetensorsHeader(file, oldHeaderLength, normalized)
+            rewriteSafetensorsHeader(file, oldHeaderLength, normalized, appendedAlphaPayload)
         }
     }
 
@@ -2320,7 +2375,12 @@ class DitLoraRepository(
         }
     }
 
-    private fun rewriteSafetensorsHeader(file: File, oldHeaderLength: Long, header: JSONObject) {
+    private fun rewriteSafetensorsHeader(
+        file: File,
+        oldHeaderLength: Long,
+        header: JSONObject,
+        appendedPayload: ByteArray = ByteArray(0)
+    ) {
         val rawJson = header.toString().toByteArray(StandardCharsets.UTF_8)
         val padding = (8 - rawJson.size % 8) % 8
         val newHeaderBytes = rawJson + ByteArray(padding) { 0x20 }
@@ -2346,6 +2406,9 @@ class DitLoraRepository(
                         if (count < 0) break
                         output.write(buffer, 0, count)
                     }
+                    // New alpha scalars sit after the original payload; all
+                    // pre-existing tensor offsets therefore remain unchanged.
+                    if (appendedPayload.isNotEmpty()) output.write(appendedPayload)
                     output.flush()
                     output.fd.sync()
                 }
