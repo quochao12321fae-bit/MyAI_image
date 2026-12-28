@@ -1739,7 +1739,11 @@ class DitLoraRepository(
                 changed = true
             }
         }
-        module = module.removeSuffix(".weight")
+        // Repair older imports that duplicated the parameter suffix.
+        // The native target gets exactly one ".weight" when factors are emitted.
+        while (module.endsWith(".weight")) {
+            module = module.removeSuffix(".weight")
+        }
         if (module.isBlank() || module.contains("..")) {
             throw IOException("Tên module PEFT FLUX.2 không hợp lệ: " + original)
         }
