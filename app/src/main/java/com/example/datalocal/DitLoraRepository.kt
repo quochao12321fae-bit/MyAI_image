@@ -951,6 +951,11 @@ class DitLoraRepository(
         // identified adapters from another architecture are incompatible, but
         // unknown safetensors remain available for a user-controlled runtime test.
         if (modelId == "flux3_image_klein") {
+            val identity = DitLoraIdentity.canonicalFileName(file.name)
+            if (identity == DitLoraIdentity.FLUX3_HIRES_SKIN_FILE) {
+                return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                    "Hires Skin Texture chỉ được huấn luyện cho high-pass layer: phải tách low-pass/high-pass, chạy LoRA trên high-pass rồi ghép với low-pass gốc. MyAI hiện chưa có pipeline tách/ghép chuyên biệt; không bật như LoRA I2I toàn ảnh. Có thể tải và lưu, nhưng nút bật bị khóa để tránh áp sai quy trình."
+            }
             val metadataText = runCatching {
                 readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
                     ?.lowercase().orEmpty()
