@@ -471,8 +471,8 @@ class DitLoraSafetensorsNormalizationTest {
             val originalPayload = writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2))
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4096)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12288, 2))
                 ),
                 metadata = JSONObject().put("ss_network_alpha", "8")
             )
@@ -504,10 +504,10 @@ class DitLoraSafetensorsNormalizationTest {
                     TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
                     TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2)),
                     TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.alpha", intArrayOf()),
-                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_B.weight", intArrayOf(8, 2)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.2.weight.weight.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.2.weight.weight.lora_B.weight", intArrayOf(4, 2))
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_A.weight", intArrayOf(2, 4096)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_B.weight", intArrayOf(24576, 2)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.2.weight.weight.lora_A.weight", intArrayOf(2, 12288)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.2.weight.weight.lora_B.weight", intArrayOf(4096, 2))
                 )
             )
 
@@ -532,49 +532,97 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
-    fun flux2DiffusersOneToOneTargetsMapAndSplitQkvIsRejected() {
-        val root = Files.createTempDirectory("myai-flux2-diffusers-").toFile()
+    fun flux2DiffusersSplitDoubleAndSingleBlockTargetsMapToIndexedNativePairs() {
+        val root = Files.createTempDirectory("myai-flux2-diffusers-fused-").toFile()
         try {
             val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
             val sharedDir = File(root, "shared_loras").apply { mkdirs() }
             val repository = DitLoraRepository(modelDir, sharedDir)
-            val supported = File(sharedDir, "flux2-diffusers-supported.safetensors")
+            val file = File(sharedDir, "flux2-diffusers-split-qkv.safetensors")
+            val specs = mutableListOf<TensorSpec>()
+
+            fun addPair(name: String, input: Int, output: Int) {
+                specs += TensorSpec("$name.lora_A.weight", intArrayOf(2, input))
+                specs += TensorSpec("$name.lora_B.weight", intArrayOf(output, 2))
+            }
+
+            // Double-stream image Q/K/V -> img_attn.qkv, output slices 0/1/2.
+            addPair("transformer.transformer_blocks.0.attn.to_q", 4096, 4096)
+            addPair("transformer.transformer_blocks.0.attn.to_k", 4096, 4096)
+            addPair("transformer.transformer_blocks.0.attn.to_v", 4096, 4096)
+
+            // Double-stream text Q/K/V -> txt_attn.qkv, output slices 0/1/2.
+            addPair("transformer.transformer_blocks.0.attn.add_q_proj", 4096, 4096)
+            addPair("transformer.transformer_blocks.0.attn.add_k_proj", 4096, 4096)
+            addPair("transformer.transformer_blocks.0.attn.add_v_proj", 4096, 4096)
+
+            // Single-stream linear1 -> Q/K/V plus proj_mlp (slice 3).
+            addPair("transformer.single_transformer_blocks.0.attn.to_q", 4096, 4096)
+            addPair("transformer.single_transformer_blocks.0.attn.to_k", 4096, 4096)
+            addPair("transformer.single_transformer_blocks.0.attn.to_v", 4096, 4096)
+            addPair("transformer.single_transformer_blocks.0.proj_mlp", 4096, 24576)
+
+            // One-to-one projections continue to map to their native weights.
+            addPair("transformer.transformer_blocks.0.attn.to_out.0", 4096, 4096)
+            addPair("transformer.transformer_blocks.0.ff.linear_in", 4096, 24576)
+            addPair("transformer.transformer_blocks.0.ff.linear_out", 12288, 4096)
+            writeSafetensors(file, specs)
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, _) = readSafetensors(file)
+            val imgQkv = "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight"
+            val txtQkv = "lora.model.diffusion_model.double_blocks.0.txt_attn.qkv.weight"
+            val singleLinear1 = "lora.model.diffusion_model.single_blocks.0.linear1.weight"
+            val expectedKeys = buildSet {
+                for (base in listOf(imgQkv, txtQkv)) {
+                    for (index in 0..2) {
+                        val indexed = if (index == 0) base else "$base.$index"
+                        add("$indexed.lora_down")
+                        add("$indexed.lora_up")
+                    }
+                }
+                for (index in 0..3) {
+                    val indexed = if (index == 0) singleLinear1 else "$singleLinear1.$index"
+                    add("$indexed.lora_down")
+                    add("$indexed.lora_up")
+                }
+                add("lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.lora_down")
+                add("lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.lora_up")
+                add("lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_down")
+                add("lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_up")
+                add("lora.model.diffusion_model.double_blocks.0.img_mlp.2.weight.lora_down")
+                add("lora.model.diffusion_model.double_blocks.0.img_mlp.2.weight.lora_up")
+            }
+            assertEquals(expectedKeys, tensorKeys(header))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2RejectsKlein4bWidthWhenImportingInto9b() {
+        val root = Files.createTempDirectory("myai-flux2-reject-4b-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-klein-4b-width.safetensors")
             writeSafetensors(
-                supported,
+                file,
                 listOf(
-                    TensorSpec("transformer.transformer_blocks.0.attn.to_out.0.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("transformer.transformer_blocks.0.attn.to_out.0.lora_B.weight", intArrayOf(4, 2)),
-                    TensorSpec("transformer.transformer_blocks.0.ff.linear_in.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("transformer.transformer_blocks.0.ff.linear_in.lora_B.weight", intArrayOf(8, 2))
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_A.weight", intArrayOf(2, 3072)),
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_B.weight", intArrayOf(3072, 2))
                 )
-            )
-            repository.validateSafetensorsLoraHeader(supported)
-            val (supportedHeader, _) = readSafetensors(supported)
-            assertEquals(
-                setOf(
-                    "lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.lora_down",
-                    "lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.lora_up",
-                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_down",
-                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_up"
-                ),
-                tensorKeys(supportedHeader)
             )
 
-            val splitQkv = File(sharedDir, "flux2-diffusers-split-qkv.safetensors")
-            writeSafetensors(
-                splitQkv,
-                listOf(
-                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_B.weight", intArrayOf(4, 2))
-                )
-            )
             var rejected = false
             try {
-                repository.validateSafetensorsLoraHeader(splitQkv)
+                repository.validateSafetensorsLoraHeader(file)
             } catch (error: java.io.IOException) {
-                rejected = error.message.orEmpty().contains("Q/K/V tách riêng")
+                rejected = error.message.orEmpty().contains("cần 4096/4096")
             }
-            assertTrue("Split Q/K/V must fail explicitly instead of silently targeting a fused weight", rejected)
+            assertTrue("Klein 4B-width LoRA must not be falsely accepted for Klein 9B", rejected)
         } finally {
             root.deleteRecursively()
         }
