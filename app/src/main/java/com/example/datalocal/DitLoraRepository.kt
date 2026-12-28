@@ -1577,7 +1577,8 @@ class DitLoraRepository(
         // this when a converter has already folded that scale into lora_up.
         var appendedAlphaPayload = ByteArray(0)
         if (modelDir.name == "flux2_klein_9b" &&
-            metadata != null && !metadata.has("baked_scale")) {
+            metadata != null && !metadata.has("baked_scale") &&
+            peftA.isEmpty() && peftB.isEmpty()) {
             // Kohya commonly stores the file-wide network alpha as
             // ss_network_alpha. Other exporters use alpha/network_alpha. Prefer
             // explicit per-layer .alpha/.scale tensors below; this fallback is
