@@ -736,10 +736,12 @@ fun ChatScreen(
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
-                    // Qwen's ordinary reference edit uses the full native sampling
-                    // schedule; denoise strength applies only to its explicit mask path.
-                    showEditStrength = activeSpec.localDreamBackendType != "qwen21" ||
-                        generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
+                    // Qwen and FLUX.2 Klein ordinary edits use native reference
+                    // conditioning, not generic SDEdit strength. Show denoise strength
+                    // only for their explicit mask/inpaint path.
+                    showEditStrength =
+                        activeSpec.localDreamBackendType !in setOf("qwen21", "klein") ||
+                            generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
                     inpaintMaskStrokes = generationConfig.inpaintMaskStrokes,
                     canUndoMask = canUndoMask,
