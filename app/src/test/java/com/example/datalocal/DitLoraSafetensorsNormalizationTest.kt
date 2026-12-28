@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -299,8 +300,8 @@ class DitLoraSafetensorsNormalizationTest {
             val originalPayload = writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
-                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2))
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2))
                 ),
                 metadata = JSONObject().put("alpha", "8")
             )
@@ -360,6 +361,128 @@ class DitLoraSafetensorsNormalizationTest {
                 "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.alpha"
             val (header, payload) = readSafetensors(file)
             assertFalse("Baked adapters must not receive a second alpha scale", header.has(alphaName))
+            assertEquals(originalPayload.size, payload.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2KohyaQkvAndProjectionNormalizeAndUseGlobalNetworkAlpha() {
+        val root = Files.createTempDirectory("myai-flux2-kohya-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-kohya-qkv-proj.safetensors")
+            val originalPayload = writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(4, 2))
+                ),
+                metadata = JSONObject().put("ss_network_alpha", "8")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val qkv = "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight"
+            val projection = "lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight"
+            val (header, payload) = readSafetensors(file)
+            assertTrue(header.has("$qkv.lora_down"))
+            assertTrue(header.has("$qkv.lora_up"))
+            assertTrue(header.has("$projection.lora_down"))
+            assertTrue(header.has("$projection.lora_up"))
+            for (alphaName in listOf("$qkv.alpha", "$projection.alpha")) {
+                assertTrue("Global Kohya network alpha should be materialized for $alphaName", header.has(alphaName))
+                val alpha = header.getJSONObject(alphaName)
+                assertEquals("F32", alpha.getString("dtype"))
+                assertEquals(0, alpha.getJSONArray("shape").length())
+                val start = alpha.getJSONArray("data_offsets").getLong(0)
+                val end = alpha.getJSONArray("data_offsets").getLong(1)
+                assertEquals(4L, end - start)
+                assertEquals(
+                    8.0f,
+                    ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getFloat(start.toInt())
+                )
+            }
+            assertEquals(originalPayload.size + 8, payload.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2KohyaLayerAlphaOverridesGlobalNetworkAlpha() {
+        val root = Files.createTempDirectory("myai-flux2-kohya-layer-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-kohya-layer-alpha.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12, 2)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.alpha", intArrayOf()),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(4, 2))
+                ),
+                metadata = JSONObject().put("ss_network_alpha", "8")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, payload) = readSafetensors(file)
+            val qkvAlpha = header.getJSONObject(
+                "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.alpha"
+            )
+            val qkvOffset = qkvAlpha.getJSONArray("data_offsets").getLong(0).toInt()
+            assertEquals(
+                0.0f,
+                ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getFloat(qkvOffset)
+            )
+            val projectionAlpha = header.getJSONObject(
+                "lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.alpha"
+            )
+            val projectionOffset = projectionAlpha.getJSONArray("data_offsets").getLong(0).toInt()
+            assertEquals(
+                8.0f,
+                ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getFloat(projectionOffset)
+            )
+            assertEquals(4, payload.size - (file.length() - payload.size).toInt() * 0)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2PeFtFilesDoNotReceiveKohyaGlobalAlphaFallback() {
+        val root = Files.createTempDirectory("myai-flux2-peft-global-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-peft-no-alpha.safetensors")
+            val originalPayload = writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2))
+                ),
+                metadata = JSONObject().put("ss_network_alpha", "8")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, payload) = readSafetensors(file)
+            val target = "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight"
+            assertTrue(header.has("$target.lora_down"))
+            assertTrue(header.has("$target.lora_up"))
+            assertFalse("PEFT has no alpha tensor and must not receive a Kohya fallback", header.has("$target.alpha"))
             assertEquals(originalPayload.size, payload.size)
         } finally {
             root.deleteRecursively()
