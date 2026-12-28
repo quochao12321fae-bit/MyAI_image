@@ -233,18 +233,28 @@ class DitLoraRepository(
                 }
                 val isChatRlabsOmni = DitLoraIdentity.isOmniV01(fileIdentity) ||
                     DitLoraIdentity.isOmniV02(fileIdentity)
+                val isFlux2UnlockedV2 = fileIdentity == "flux2_klein_unlocked_v2.safetensors"
                 ManagedDitLora(
                     fileName = file.name,
                     enabled = selectedEnabled,
                     // ChatR Labs published every Base/Turbo adapter at strength 1.0.
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
-                    strength = if (isChatRlabsOmni) 1.0f else
-                        (settings?.optDouble("strength", 1.0) ?: 1.0)
-                            .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH),
+                    strength = when {
+                        isChatRlabsOmni -> 1.0f
+                        // Unlocked v2 is an experimental community adapter with no
+                        // validated recipe on MyAI's distilled Q4_0 checkpoint.
+                        // Keep its runtime strength at the catalog's conservative 0.7 baseline.
+                        isFlux2UnlockedV2 -> (settings?.optDouble("strength", 0.7) ?: 0.7)
+                            .toFloat().coerceIn(MIN_STRENGTH, 0.7f)
+                        else -> (settings?.optDouble("strength", 1.0) ?: 1.0)
+                            .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                    },
                     sizeBytes = file.length(),
                     compatibilityStatus = compatibility.first,
                     compatibilityMessage = when {
+                        isFlux2UnlockedV2 ->
+                            compatibility.second + " MyAI giới hạn strength runtime tối đa 0.7 và dùng recipe Klein distilled 4 bước / CFG 1 / Euler; không áp dụng strength 1.0 hoặc recipe Base 20 bước."
                         compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
                             compatibility.second
                         needsOmniCompanion ->
