@@ -1400,11 +1400,20 @@ class DitLoraRepository(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
-                    val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
-                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b" ||
-                        modelDir.name == "flux3_image_klein") && !mappedStem.endsWith(".weight")) {
-                        "$mappedStem.weight"
-                    } else mappedStem
+                    val name = if (modelDir.name == "flux2_klein_9b") {
+                        val target = normalizeFlux2PeftTarget(rawStem)
+                        val factorSuffix = target.factorIndex
+                            ?.takeIf { it > 0 }
+                            ?.let { ".$it" }
+                            .orEmpty()
+                        target.module + ".weight" + factorSuffix
+                    } else {
+                        val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
+                        if ((qwenModel || modelDir.name == "flux3_image_klein") &&
+                            !mappedStem.endsWith(".weight")) {
+                            "$mappedStem.weight"
+                        } else mappedStem
+                    }
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1418,11 +1427,20 @@ class DitLoraRepository(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
-                    val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
-                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b" ||
-                        modelDir.name == "flux3_image_klein") && !mappedStem.endsWith(".weight")) {
-                        "$mappedStem.weight"
-                    } else mappedStem
+                    val name = if (modelDir.name == "flux2_klein_9b") {
+                        val target = normalizeFlux2PeftTarget(rawStem)
+                        val factorSuffix = target.factorIndex
+                            ?.takeIf { it > 0 }
+                            ?.let { ".$it" }
+                            .orEmpty()
+                        target.module + ".weight" + factorSuffix
+                    } else {
+                        val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
+                        if ((qwenModel || modelDir.name == "flux3_image_klein") &&
+                            !mappedStem.endsWith(".weight")) {
+                            "$mappedStem.weight"
+                        } else mappedStem
+                    }
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1515,6 +1533,10 @@ class DitLoraRepository(
                     detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
             )
         }
+        if (modelDir.name == "flux2_klein_9b") {
+            val nativeTargets = nativeDown.keys.associateWith { normalizeFlux2PeftTarget(it) }
+            validateFlux2PeftGroups(nativeTargets)
+        }
         val nativeAuxiliaryBases = mutableMapOf<String, MutableSet<String>>()
         auxiliary.forEach { (name, tensor) ->
             val kind = when {
@@ -1522,10 +1544,20 @@ class DitLoraRepository(
                 else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
             }
             val rawBase = name.removeSuffix("." + kind)
-            val normalizedBase = normalizeKohyaStemForCurrentModel(rawBase)
-            val candidates = listOf(normalizedBase, "$normalizedBase.weight")
-                .distinct()
-                .filter { candidate -> candidate in nativeDown && candidate in nativeUp }
+            val flux2ScaleTarget = if (modelDir.name == "flux2_klein_9b") {
+                normalizeFlux2PeftTarget(rawBase)
+            } else null
+            val normalizedBase = flux2ScaleTarget?.module
+                ?: normalizeKohyaStemForCurrentModel(rawBase)
+            val factorSuffix = flux2ScaleTarget?.factorIndex
+                ?.takeIf { it > 0 }
+                ?.let { ".$it" }
+                .orEmpty()
+            val candidates = if (flux2ScaleTarget != null) {
+                listOf(normalizedBase + ".weight" + factorSuffix)
+            } else {
+                listOf(normalizedBase, "$normalizedBase.weight")
+            }.distinct().filter { candidate -> candidate in nativeDown && candidate in nativeUp }
             val base = when (candidates.size) {
                 1 -> candidates.single()
                 0 -> throw IOException(
@@ -1554,20 +1586,28 @@ class DitLoraRepository(
                 "qwen_image_2_1", "qwen_image_2_1_turbo",
                 "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
             )
+            val flux2AlphaTarget = if (modelDir.name == "flux2_klein_9b") {
+                normalizeFlux2PeftTarget(rawAlphaBase)
+            } else null
             val baseWithoutPrefix = when {
                 modelDir.name == "flux3_image_klein" ->
                     normalizeFlux3KohyaStem(rawAlphaBase)
                 modelDir.name == "flux2_klein_9b" ->
-                    normalizeFlux2PeftModule(rawAlphaBase)
+                    flux2AlphaTarget!!.module
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
                 rawAlphaBase.startsWith("lora_unet_") ->
                     normalizeQwenKohyaStem(rawAlphaBase)
                 else -> rawAlphaBase
             }
-            val candidates = listOf(
-                baseWithoutPrefix,
-                "$baseWithoutPrefix.weight"
-            ).distinct().filter { candidate ->
+            val flux2FactorSuffix = flux2AlphaTarget?.factorIndex
+                ?.takeIf { it > 0 }
+                ?.let { ".$it" }
+                .orEmpty()
+            val candidates = if (flux2AlphaTarget != null) {
+                listOf(baseWithoutPrefix + ".weight" + flux2FactorSuffix)
+            } else {
+                listOf(baseWithoutPrefix, "$baseWithoutPrefix.weight")
+            }.distinct().filter { candidate ->
                 candidate in nativeDown && candidate in nativeUp
             }
             val base = when (candidates.size) {
@@ -2045,6 +2085,14 @@ class DitLoraRepository(
                 changed = true
             }
         }
+        // Re-opened normalized files encode extra fused factors as
+        // <native-weight>.1/.2/.3. Recover that index before stripping ".weight".
+        val indexedWeight = Regex("""^(.*)\\.weight\\.(\\d+)$""").matchEntire(module)
+        val explicitFactorIndex = indexedWeight?.groupValues?.get(2)?.toIntOrNull()
+        if (indexedWeight != null && explicitFactorIndex == null) {
+            throw IOException("FLUX.2 native factor index không hợp lệ: " + original)
+        }
+        if (indexedWeight != null) module = indexedWeight.groupValues[1]
         while (module.endsWith(".weight")) {
             module = module.removeSuffix(".weight")
         }
@@ -2122,7 +2170,7 @@ class DitLoraRepository(
             if (doubleNative.groupValues[2] !in valid) {
                 throw IOException("Native FLUX.2 double-block module không tồn tại: " + original)
             }
-            return Flux2PeftTarget("model.diffusion_model." + module)
+            return Flux2PeftTarget("model.diffusion_model." + module, explicitFactorIndex)
         }
 
         val singleNative = Regex("""^single_blocks\.(\d+)\.(linear1|linear2)$""").matchEntire(module)
@@ -2132,7 +2180,7 @@ class DitLoraRepository(
             if (block !in 0 until 24) {
                 throw IOException("FLUX.2 Klein 9B chỉ có single-block 0–23: " + original)
             }
-            return Flux2PeftTarget("model.diffusion_model." + module)
+            return Flux2PeftTarget("model.diffusion_model." + module, explicitFactorIndex)
         }
 
         val rootAliases = mapOf(
@@ -2164,18 +2212,15 @@ class DitLoraRepository(
         downTensor: JSONObject,
         upTensor: JSONObject
     ) {
-        val raw = nativeBase
-            .removePrefix("model.diffusion_model.")
-            .removeSuffix(".weight")
-        val indexed = Regex("""^(.*)\\.(\\d+)$""").matchEntire(raw)
+        val indexed = Regex("""^(.*)\\.weight\\.(\\d+)$""").matchEntire(nativeBase)
         val target = if (indexed != null) {
             Flux2PeftTarget(
-                "model.diffusion_model." + indexed.groupValues[1],
+                indexed.groupValues[1],
                 indexed.groupValues[2].toIntOrNull()
                     ?: throw IOException("FLUX.2 native factor index không hợp lệ: " + nativeBase)
             )
         } else {
-            Flux2PeftTarget("model.diffusion_model." + raw)
+            Flux2PeftTarget(nativeBase.removeSuffix(".weight"))
         }
         validateFlux2PeftTargetShape(nativeBase, target, downTensor, upTensor)
     }
