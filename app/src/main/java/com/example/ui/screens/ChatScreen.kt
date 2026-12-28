@@ -2722,6 +2722,14 @@ private fun AdvancedParametersSheetContent(
     val p = activeSpec.parameterSpec
     val negativePrompt by negativePromptState
     val seedText by seedTextState
+    val stepsHint = when (activeSpec.id) {
+        "flux2_klein_9b" ->
+            "Klein 9B đang dùng checkpoint distilled: mặc định 4 bước. LoRA Klein không tự khóa số bước; có thể chỉnh thủ công trong phạm vi 1–20."
+        "qwen_image_2_1_turbo" ->
+            "Qwen Image Turbo sử dụng recipe Turbo 8 bước cố định."
+        else ->
+            "Một số Qwen Turbo LoRA có recipe riêng và có thể tự cố định số bước khi tạo ảnh."
+    }
     var stepsDraft by remember(activeSpec.id, config.steps) {
         mutableStateOf(config.steps.toFloat())
     }
@@ -2956,7 +2964,7 @@ private fun AdvancedParametersSheetContent(
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Số bước cấu hình: ${stepsDraft.toInt()} (mặc định model: ${p.defaultSteps}). Turbo LoRA có thể tự cố định số bước khi tạo ảnh.",
+            text = "Số bước cấu hình: ${stepsDraft.toInt()} (mặc định model: ${p.defaultSteps}). $stepsHint",
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
