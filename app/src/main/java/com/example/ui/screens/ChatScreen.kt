@@ -3524,8 +3524,9 @@ private fun DitLoraQuickControlsCard(
             if (modelId == "flux2_klein_9b" && useLoras && selectedCount > 1) {
                 Text(
                     "Đang ghép $selectedCount LoRA. Các delta có thể chồng lên cùng QKV/MLP và làm ảnh hạt hoặc biến dạng. " +
-                        "Hãy kiểm tra từng LoRA riêng ở strength khoảng 0.55–0.70 trước; khi ghép nhiều adapter, bắt đầu thấp hơn " +
-                        "(khoảng 0.25–0.40 mỗi adapter), thêm từng cái một và so sánh cùng seed. Đây là mức thử nghiệm, không phải strength tối ưu cố định.",
+                        "Hãy kiểm tra từng LoRA riêng trước. BFL lấy strength 1.0 làm mốc và khuyên A/B 0.9 rồi 0.7 nếu hiệu ứng lấn át prompt; " +
+                        "đây chỉ là tham chiếu, chưa benchmark trên native Q4_0 của MyAI. Khi ghép nhiều adapter, thêm từng cái một, " +
+                        "so sánh cùng seed và chỉ hạ strength khi xuất hiện nhiễu/biến dạng. Không có một mức strength chung cho mọi LoRA.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.tertiary
                 )
