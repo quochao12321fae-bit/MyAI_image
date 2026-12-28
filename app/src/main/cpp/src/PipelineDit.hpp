@@ -741,10 +741,12 @@ class PipelineDit : public Pipeline {
   bool isNativeEditModel() const {
     // Krea 2 Turbo is published by Local Dream as text-to-image only.
     return kind_ == DIT_MODEL_FLUX2_KLEIN ||
+           kind_ == DIT_MODEL_FLUX3_KLEIN ||
            kind_ == DIT_MODEL_QWEN_IMAGE_2_1;
   }
 
   size_t maxNativeReferenceImages() const {
+    if (kind_ == DIT_MODEL_FLUX3_KLEIN) return 10U;
     return kind_ == DIT_MODEL_KREA_2_TURBO ? 1U : 3U;
   }
 
