@@ -41,6 +41,21 @@ apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-runtime-reset.patch" "$
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-exact-shape.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-lora-safetensors-reader.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-v02-flow-shift.patch" "${SDCPP_DIR}")
+# The pinned Qualcomm fork already contains the FLUX.3 transformer runner,
+# model builder, flow denoiser and reference-latent path. It was missing the
+# dedicated Diffusers tensor-name converter and pre-conversion model detection.
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-name-conversion.patch" "${SDCPP_DIR}")
+
+file(READ "${SDCPP_DIR}/src/name_conversion.cpp" _flux3_name_conversion_source)
+file(READ "${SDCPP_DIR}/src/model_loader.cpp" _flux3_model_loader_source)
+string(FIND "${_flux3_name_conversion_source}" "convert_diffusers_dit_to_original_flux3" _flux3_converter_index)
+string(FIND "${_flux3_name_conversion_source}" "sd_version_is_flux3(version)" _flux3_dispatch_index)
+string(FIND "${_flux3_model_loader_source}" "model.diffusion_model.mode_blocks.txt.0.attn.to_q.weight" _flux3_diffusers_detection_index)
+if(_flux3_converter_index EQUAL -1 OR
+   _flux3_dispatch_index EQUAL -1 OR
+   _flux3_diffusers_detection_index EQUAL -1)
+    message(FATAL_ERROR "FLUX.3 name conversion/model detection patch was not applied")
+endif()
 
 # Fail the native build if the adapter architecture mapping or runtime statistics
 # hooks were not actually applied to the pinned stable-diffusion.cpp submodule.
