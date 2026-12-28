@@ -1528,7 +1528,7 @@ class DitLoraRepository(
             )
             val baseWithoutPrefix = when {
                 modelDir.name == "flux3_image_klein" ->
-                    normalizeFlux3PeftModule(rawAlphaBase)
+                    normalizeFlux3KohyaStem(rawAlphaBase)
                 modelDir.name == "flux2_klein_9b" ->
                     normalizeFlux2PeftModule(rawAlphaBase)
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
