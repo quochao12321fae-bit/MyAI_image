@@ -126,13 +126,15 @@ internal object DitLoraIdentity {
         val leaf = fileName.substringAfterLast('/').substringAfterLast('\\')
             .lowercase(java.util.Locale.ROOT)
         if (leaf in f23gAliases) return F23G_FILE
-        if (leaf in curatedFiles) return leaf
+        // Preserve canonical spelling for curated names; FLUX.3 entries include mixed case.
+        curatedFiles.firstOrNull { it.equals(leaf, ignoreCase = true) }?.let { return it }
 
         val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
             .matchEntire(leaf)?.groupValues?.get(1)?.plus(".safetensors")
         return when {
             duplicateBase != null && duplicateBase in f23gAliases -> F23G_FILE
-            duplicateBase != null && duplicateBase in curatedFiles -> duplicateBase
+            duplicateBase != null ->
+                curatedFiles.firstOrNull { it.equals(duplicateBase, ignoreCase = true) } ?: leaf
             else -> leaf
         }
     }
