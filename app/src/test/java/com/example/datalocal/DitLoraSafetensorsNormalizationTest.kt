@@ -807,6 +807,29 @@ class DitLoraSafetensorsNormalizationTest {
                 "High-pass-only LoRA must not be toggled as a normal image-wide adapter",
                 listed.getValue(DitLoraIdentity.FLUX3_HIRES_SKIN_FILE).enabled
             )
+
+            val qwenRepository = DitLoraRepository(
+                File(root, "qwen_image_2_1").apply { mkdirs() },
+                sharedDir
+            )
+            val flux2Repository = DitLoraRepository(
+                File(root, "flux2_klein_9b").apply { mkdirs() },
+                sharedDir
+            )
+            assertTrue("FLUX.3 adapters must not leak into Qwen's library", qwenRepository.list().isEmpty())
+            assertTrue("FLUX.3 adapters must not leak into FLUX.2 Klein's library", flux2Repository.list().isEmpty())
+            files.forEach { name ->
+                assertEquals(
+                    "FLUX.3 adapter must be rejected on Qwen: $name",
+                    DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    qwenRepository.analyzeModelTargets(name).first { it.modelId == "qwen_image_2_1" }.status
+                )
+                assertEquals(
+                    "FLUX.3 adapter must be rejected on FLUX.2 Klein: $name",
+                    DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    flux2Repository.analyzeModelTargets(name).first { it.modelId == "flux2_klein_9b" }.status
+                )
+            }
         } finally {
             root.deleteRecursively()
         }
