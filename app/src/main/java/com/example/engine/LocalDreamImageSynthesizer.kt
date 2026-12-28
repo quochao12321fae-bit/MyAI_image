@@ -101,6 +101,10 @@ internal fun shouldSendNativeReferenceImages(
         ModelTaskCapability.MULTI_REFERENCE
     )
     "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
+    "flux3klein" -> editMode in setOf(
+        ModelTaskCapability.IMAGE_TO_IMAGE,
+        ModelTaskCapability.MULTI_REFERENCE
+    )
     else -> false
 }
 
@@ -562,7 +566,7 @@ class LocalDreamImageSynthesizer(
                         "Hãy kiểm tra tiến trình đang sử dụng cổng trước khi thử lại."
                 ))
             }
-            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
+            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
             val requiresQnn = selectedBackend == ComputeBackend.QNN_HTP_NPU || requiresDit
             val libDir = if (appContext != null) {
                 try {
@@ -1226,7 +1230,7 @@ class LocalDreamImageSynthesizer(
         releaseCachedUpscalerFromGenerationSession(session)
         val startWallClockMs = SystemClock.elapsedRealtime()
         val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
-        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "qwen21", "krea2turbo")
+        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
         val resolutionError = GenerationResolutionPolicy.validate(request.model, request.width, request.height)
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width
@@ -1431,7 +1435,7 @@ class LocalDreamImageSynthesizer(
                 val maskRect = editRequest.inpaintMaskNormalizedRect
                 val hasMask = maskRect != null || editRequest.inpaintMaskStrokes.isNotEmpty()
                 val nativeDitReferenceModel =
-                    isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
+                    isDit && request.model.localDreamBackendType in setOf("klein", "flux3klein", "qwen21")
                 val nativeDitMaskModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
                 if (hasMask && isDit && !nativeDitMaskModel) {
