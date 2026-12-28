@@ -131,10 +131,10 @@ class DitLoraRepository(
                 metadataSaysKlein
             "qwen_image_2_1", "qwen_image_2_1_turbo",
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf" ->
-                identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
+                !isHerbstPhotoV4 && identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
                     !identity.startsWith("flux_klein") && !metadataSaysKlein &&
                     (!metadataSaysQwen || qwenIdentity || metadataSaysQwen)
-            else -> !qwenIdentity && identity !in kleinFiles &&
+            else -> !isHerbstPhotoV4 && !qwenIdentity && identity !in kleinFiles &&
                 !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein")
         }
     }
