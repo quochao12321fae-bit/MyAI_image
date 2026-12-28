@@ -231,6 +231,10 @@ std::vector<float> applyLoRA(
                                weight_name);
     }
 
+    if (down_shape[0] <= 0 || up_shape[0] <= 0) {
+      throw std::runtime_error("LoRA rank/output dimension must be positive for " +
+                               weight_name);
+    }
     const size_t rank = static_cast<size_t>(down_shape[0]);
     const size_t in_features = [&]() {
       return lora_shape_elements(
