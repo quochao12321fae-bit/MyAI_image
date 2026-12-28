@@ -83,36 +83,148 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
-    fun `normalizes FLUX2 Klein Kohya double block factors with architecture mapper`() {
+    fun flux2KohyaTensorsNormalizeToPinnedNativeFusedGraphNames() {
         val root = Files.createTempDirectory("myai-flux2-kohya-").toFile()
         try {
             val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
             val sharedDir = File(root, "shared_loras").apply { mkdirs() }
             val repository = DitLoraRepository(modelDir, sharedDir)
             val file = File(sharedDir, "flux2-klein-kohya-test.safetensors")
+            val modules = listOf(
+                "lora_unet_double_blocks_0_img_attn_qkv" to 12,
+                "lora_unet_double_blocks_0_img_attn_proj" to 4,
+                "lora_unet_double_blocks_0_txt_attn_qkv" to 12,
+                "lora_unet_double_blocks_0_txt_attn_proj" to 4,
+                "lora_unet_double_blocks_0_img_mlp_0" to 8,
+                "lora_unet_double_blocks_0_img_mlp_2" to 4,
+                "lora_unet_double_blocks_0_txt_mlp_0" to 8,
+                "lora_unet_double_blocks_0_txt_mlp_2" to 4,
+                "lora_unet_single_blocks_0_linear1" to 16,
+                "lora_unet_single_blocks_0_linear2" to 4,
+                "lora_unet_img_in" to 4,
+                "lora_unet_txt_in" to 4,
+                "lora_unet_time_in_in_layer" to 4,
+                "lora_unet_time_in_out_layer" to 4,
+                "lora_unet_final_layer_linear" to 4
+            )
+            val tensors = modules.flatMap { (stem, outputWidth) ->
+                listOf(
+                    TensorSpec("$stem.lora_down.weight", intArrayOf(2, 4)),
+                    TensorSpec("$stem.lora_up.weight", intArrayOf(outputWidth, 2))
+                )
+            }
+            writeSafetensors(file, tensors)
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, _) = readSafetensors(file)
+            val nativeModules = setOf(
+                "double_blocks.0.img_attn.qkv",
+                "double_blocks.0.img_attn.proj",
+                "double_blocks.0.txt_attn.qkv",
+                "double_blocks.0.txt_attn.proj",
+                "double_blocks.0.img_mlp.0",
+                "double_blocks.0.img_mlp.2",
+                "double_blocks.0.txt_mlp.0",
+                "double_blocks.0.txt_mlp.2",
+                "single_blocks.0.linear1",
+                "single_blocks.0.linear2",
+                "img_in",
+                "txt_in",
+                "time_in.in_layer",
+                "time_in.out_layer",
+                "final_layer.linear"
+            ).map { "model.diffusion_model.$it.weight" }.toSet()
+            val expectedKeys = nativeModules.flatMap { base ->
+                listOf("lora.$base.lora_down", "lora.$base.lora_up")
+            }.toSet()
+            assertEquals(expectedKeys, tensorKeys(header))
+            assertTrue(expectedKeys.any { it.contains("double_blocks.0.img_attn.qkv") })
+            assertTrue(expectedKeys.any { it.contains("single_blocks.0.linear1") })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2AiToolkitPeftNamesNormalizeToNativeFusedQkv() {
+        val root = Files.createTempDirectory("myai-flux2-peft-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-klein-peft-test.safetensors")
             writeSafetensors(
                 file,
                 listOf(
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_attn_proj.lora_up.weight", intArrayOf(3, 2)),
-                    TensorSpec("lora_unet_double_blocks_0_img_mlp_0.lora_down.weight", intArrayOf(2, 4)),
-                    TensorSpec("lora_unet_double_blocks_0_img_mlp_0.lora_up.weight", intArrayOf(3, 2))
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight", intArrayOf(12, 2)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("diffusion_model.double_blocks.0.img_mlp.0.lora_B.weight", intArrayOf(8, 2))
                 )
             )
 
             repository.validateSafetensorsLoraHeader(file)
 
             val (header, _) = readSafetensors(file)
-            val actualKeys = tensorKeys(header)
             assertEquals(
                 setOf(
-                    "lora.transformer_blocks.0.attn.to_out.0.weight.lora_down",
-                    "lora.transformer_blocks.0.attn.to_out.0.weight.lora_up",
-                    "lora.transformer_blocks.0.ff.linear_in.weight.lora_down",
-                    "lora.transformer_blocks.0.ff.linear_in.weight.lora_up"
+                    "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.lora_down",
+                    "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.lora_up",
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_down",
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_up"
                 ),
-                actualKeys
+                tensorKeys(header)
             )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2DiffusersOneToOneTargetsMapAndSplitQkvIsRejected() {
+        val root = Files.createTempDirectory("myai-flux2-diffusers-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val supported = File(sharedDir, "flux2-diffusers-supported.safetensors")
+            writeSafetensors(
+                supported,
+                listOf(
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_out.0.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_out.0.lora_B.weight", intArrayOf(4, 2)),
+                    TensorSpec("transformer.transformer_blocks.0.ff.linear_in.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.transformer_blocks.0.ff.linear_in.lora_B.weight", intArrayOf(8, 2))
+                )
+            )
+            repository.validateSafetensorsLoraHeader(supported)
+            val (supportedHeader, _) = readSafetensors(supported)
+            assertEquals(
+                setOf(
+                    "lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.lora_down",
+                    "lora.model.diffusion_model.double_blocks.0.img_attn.proj.weight.lora_up",
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_down",
+                    "lora.model.diffusion_model.double_blocks.0.img_mlp.0.weight.lora_up"
+                ),
+                tensorKeys(supportedHeader)
+            )
+
+            val splitQkv = File(sharedDir, "flux2-diffusers-split-qkv.safetensors")
+            writeSafetensors(
+                splitQkv,
+                listOf(
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("transformer.transformer_blocks.0.attn.to_q.lora_B.weight", intArrayOf(4, 2))
+                )
+            )
+            var rejected = false
+            try {
+                repository.validateSafetensorsLoraHeader(splitQkv)
+            } catch (error: java.io.IOException) {
+                rejected = error.message.orEmpty().contains("Q/K/V tách riêng")
+            }
+            assertTrue("Split Q/K/V must fail explicitly instead of silently targeting a fused weight", rejected)
         } finally {
             root.deleteRecursively()
         }
