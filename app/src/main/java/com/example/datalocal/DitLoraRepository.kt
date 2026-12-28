@@ -1656,8 +1656,21 @@ class DitLoraRepository(
             ?.trim()
             ?.lowercase()
             .orEmpty() in setOf("true", "1", "yes", "on")
+        // AI-Toolkit-style FLUX.2 PEFT exports use diffusion_model.* lora_A/B
+        // keys. Their ss_network_alpha is Kohya metadata, not an instruction to
+        // synthesize per-target alpha tensors. Persist this decision because the
+        // next validation pass sees only the normalized native down/up names.
+        val isFlux2AiToolkitPeft = modelDir.name == "flux2_klein_9b" &&
+            peftA.keys.any { it.startsWith("diffusion_model.") }
+        if (isFlux2AiToolkitPeft && metadata != null) {
+            metadata.put("myai_peft_alpha_fallback_suppressed", "true")
+        }
+        val peftAlphaFallbackSuppressed = metadata
+            ?.optString("myai_peft_alpha_fallback_suppressed")
+            ?.trim()
+            ?.lowercase() in setOf("true", "1", "yes", "on")
         if (modelDir.name == "flux2_klein_9b" &&
-            metadata != null && !bakedScale) {
+            metadata != null && !bakedScale && !peftAlphaFallbackSuppressed) {
             // Kohya and some PEFT exports store one file-wide network alpha
             // instead of per-module alpha tensors. Apply it to every normalized
             // target that has no explicit .alpha/.scale. This also covers PEFT
