@@ -1413,8 +1413,10 @@ class DitLoraRepository(
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )
                     val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
-                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b") &&
-                        !mappedStem.endsWith(".weight")) "$mappedStem.weight" else mappedStem
+                    val name = if ((qwenModel || modelDir.name == "flux2_klein_9b" ||
+                        modelDir.name == "flux3_image_klein") && !mappedStem.endsWith(".weight")) {
+                        "$mappedStem.weight"
+                    } else mappedStem
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
