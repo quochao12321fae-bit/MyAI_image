@@ -2142,7 +2142,7 @@ class LocalDreamImageSynthesizer(
                         .asReversed()
                         .filter { it.tag == "sd_core" }
                         .takeLast(35)
-                        .joinToString(" || ") { it.message.replace('\\n', ' ').take(320) }
+                        .joinToString(" || ") { it.message.replace('\n', ' ').take(320) }
                         .ifBlank { "no sd_core stdout/stderr captured" }
                     val failureReports = loraSnapshot.associate { lora ->
                         lora.fileName to parseNativeLoraTensorStats(evidence, lora.fileName)
