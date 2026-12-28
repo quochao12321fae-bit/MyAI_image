@@ -1365,7 +1365,7 @@ object ModelCatalogRegistry {
                     supportedSamplers = listOf("euler"),
                     defaultSampler = "euler",
                     supportsNegativePrompt = false,
-                    maxReferenceImages = 3
+                    maxReferenceImages = 10
                 ),
                 engineId = "engine_local_dream"
             )
