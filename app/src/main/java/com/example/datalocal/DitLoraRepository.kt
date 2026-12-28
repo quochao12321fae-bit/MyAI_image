@@ -1577,13 +1577,30 @@ class DitLoraRepository(
         // this when a converter has already folded that scale into lora_up.
         var appendedAlphaPayload = ByteArray(0)
         if (modelDir.name == "flux2_klein_9b" &&
-            metadata != null && metadata.has("alpha") && !metadata.has("baked_scale")) {
-            val metadataAlpha = metadata.optString("alpha").toFloatOrNull()
-                ?: throw IOException("LoRA metadata alpha của FLUX.2 Klein 9B không hợp lệ.")
-            if (!metadataAlpha.isFinite() || metadataAlpha < 0f) {
-                throw IOException("LoRA metadata alpha của FLUX.2 Klein 9B phải là số hữu hạn không âm.")
+            metadata != null && !metadata.has("baked_scale")) {
+            // Kohya commonly stores the file-wide network alpha as
+            // ss_network_alpha. Other exporters use alpha/network_alpha. Prefer
+            // explicit per-layer .alpha/.scale tensors below; this fallback is
+            // only used for modules that do not already carry their own scalar.
+            val globalAlphaKeys = listOf("ss_network_alpha", "network_alpha", "lora_alpha", "alpha")
+            val globalAlphaValues = globalAlphaKeys.mapNotNull { key ->
+                if (!metadata.has(key)) return@mapNotNull null
+                val value = metadata.optString(key).toFloatOrNull()
+                    ?: throw IOException("LoRA metadata $key của FLUX.2 Klein 9B không hợp lệ.")
+                if (!value.isFinite() || value < 0f) {
+                    throw IOException("LoRA metadata $key của FLUX.2 Klein 9B phải là số hữu hạn không âm.")
+                }
+                key to value
             }
-
+            val distinctGlobalAlphas = globalAlphaValues.map { it.second }.distinct()
+            if (distinctGlobalAlphas.size > 1) {
+                throw IOException(
+                    "LoRA FLUX.2 Klein có nhiều metadata alpha toàn cục mâu thuẫn: " +
+                        globalAlphaValues.joinToString { it.first + "=" + it.second }
+                )
+            }
+            val metadataAlpha = distinctGlobalAlphas.singleOrNull()
+            if (metadataAlpha != null) {
             val downNames = mutableListOf<String>()
             val normalizedKeys = normalized.keys()
             while (normalizedKeys.hasNext()) {
@@ -1623,6 +1640,7 @@ class DitLoraRepository(
                     .order(ByteOrder.LITTLE_ENDIAN)
                 alphaValues.forEach { alphaBuffer.putFloat(it) }
                 appendedAlphaPayload = alphaBuffer.array()
+            }
             }
         }
 
