@@ -3,6 +3,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -169,68 +170,133 @@ std::vector<uint8_t> quantizeWeights(const std::vector<float> &weights,
   return result;
 }
 
+// Applies a conventional LoRA update using tensor metadata rather than
+// guessing rank from flattened element counts. Linear weights and convolution
+// LoRAs with a 1x1 up projection are represented as the same [out, in] product.
+static size_t lora_shape_elements(const std::vector<int> &shape,
+                                  const std::string &tensor_name) {
+  if (shape.empty()) {
+    throw std::runtime_error("LoRA tensor has a scalar/empty shape: " +
+                             tensor_name);
+  }
+  size_t elements = 1;
+  for (const int dim : shape) {
+    if (dim <= 0 ||
+        elements > std::numeric_limits<size_t>::max() /
+                       static_cast<size_t>(dim)) {
+      throw std::runtime_error("Invalid/overflowing LoRA tensor shape: " +
+                               tensor_name);
+    }
+    elements *= static_cast<size_t>(dim);
+  }
+  return elements;
+}
+
 std::vector<float> applyLoRA(
     const std::vector<float> &original_weights, const std::string &weight_name,
     const std::vector<SafeTensorReader *> &lora_readers,
     const std::vector<float> &lora_weights = {}) {
   std::vector<float> final_weights = original_weights;
 
-  auto it = lora_mapping.find(weight_name);
-  if (it != lora_mapping.end()) {
-    const std::string &lora_key = it->second;
+  const auto mapping = lora_mapping.find(weight_name);
+  if (mapping == lora_mapping.end()) return final_weights;
 
-    for (size_t lora_idx = 0; lora_idx < lora_readers.size(); ++lora_idx) {
-      auto *lora_reader = lora_readers[lora_idx];
-      float lora_weight =
-          (lora_idx < lora_weights.size()) ? lora_weights[lora_idx] : 1.0f;
-
-      std::string alpha_key = lora_key + ".alpha";
-      std::string lora_down_key = lora_key + ".lora_down.weight";
-      std::string lora_up_key = lora_key + ".lora_up.weight";
-
-      if (!lora_reader->has_tensor(lora_down_key) ||
-          !lora_reader->has_tensor(lora_up_key)) {
-        // std::cout << "Missing LoRA tensors for weight: " << weight_name
-        //           << std::endl;
-        continue;
-      }
-
-      float alpha = 1.0f;
-      if (lora_reader->has_tensor(alpha_key)) {
-        lora_reader->read(alpha_key);
-        alpha = lora_reader->data.empty() ? 1.0f : lora_reader->data[0];
-      }
-
-      lora_reader->read(lora_down_key);
-      std::vector<float> lora_down = lora_reader->data;
-
-      lora_reader->read(lora_up_key);
-      std::vector<float> lora_up = lora_reader->data;
-
-      if (!lora_down.empty() && !lora_up.empty()) {
-        int total_elements = original_weights.size();
-        int rank = static_cast<int>(
-            sqrt(lora_down.size() / (total_elements / lora_up.size())));
-        int out_features = lora_up.size() / rank;
-        int in_features = lora_down.size() / rank;
-
-        xt::xarray<float> lora_up_tensor =
-            xt::adapt(lora_up, {out_features, rank});
-        xt::xarray<float> lora_down_tensor =
-            xt::adapt(lora_down, {rank, in_features});
-        xt::xarray<float> original_tensor =
-            xt::adapt(final_weights, {out_features, in_features});
-
-        xt::xarray<float> lora_delta =
-            xt::eval(lora_weight * alpha / rank *
-                     xt::linalg::dot(lora_up_tensor, lora_down_tensor));
-
-        original_tensor += lora_delta;
-
-        std::copy(original_tensor.begin(), original_tensor.end(),
-                  final_weights.begin());
-      }
+  const std::string &lora_key = mapping->second;
+  for (size_t lora_idx = 0; lora_idx < lora_readers.size(); ++lora_idx) {
+    auto *lora_reader = lora_readers[lora_idx];
+    const float lora_weight =
+        (lora_idx < lora_weights.size()) ? lora_weights[lora_idx] : 1.0f;
+    if (!std::isfinite(lora_weight)) {
+      throw std::runtime_error("Non-finite LoRA strength for target: " +
+                               weight_name);
     }
+    if (lora_weight == 0.0f) continue;
+
+    const std::string alpha_key = lora_key + ".alpha";
+    const std::string lora_down_key = lora_key + ".lora_down.weight";
+    const std::string lora_up_key = lora_key + ".lora_up.weight";
+
+    if (!lora_reader->has_tensor(lora_down_key) ||
+        !lora_reader->has_tensor(lora_up_key)) {
+      // This adapter simply does not target this mapped layer.
+      continue;
+    }
+
+    const std::vector<int> down_shape =
+        lora_reader->get_tensor_shape(lora_down_key);
+    const std::vector<int> up_shape =
+        lora_reader->get_tensor_shape(lora_up_key);
+    if (down_shape.size() < 2 || up_shape.size() < 2) {
+      throw std::runtime_error("LoRA down/up tensors must have rank >= 2 for " +
+                               weight_name);
+    }
+
+    const size_t rank = static_cast<size_t>(down_shape[0]);
+    const size_t in_features = [&]() {
+      return lora_shape_elements(
+          std::vector<int>(down_shape.begin() + 1, down_shape.end()),
+          lora_down_key);
+    }();
+    const size_t out_features = static_cast<size_t>(up_shape[0]);
+    const size_t up_inner = lora_shape_elements(
+        std::vector<int>(up_shape.begin() + 1, up_shape.end()), lora_up_key);
+
+    if (rank == 0 || up_inner != rank ||
+        out_features > std::numeric_limits<size_t>::max() / rank ||
+        rank > std::numeric_limits<size_t>::max() / in_features ||
+        out_features > std::numeric_limits<size_t>::max() / in_features ||
+        out_features * in_features != original_weights.size()) {
+      throw std::runtime_error(
+          "LoRA shape mismatch for target " + weight_name +
+          " (base elements=" + std::to_string(original_weights.size()) +
+          ", out=" + std::to_string(out_features) +
+          ", rank=" + std::to_string(rank) +
+          ", in=" + std::to_string(in_features) + ")");
+    }
+
+    lora_reader->read(lora_down_key);
+    const std::vector<float> lora_down = lora_reader->data;
+    lora_reader->read(lora_up_key);
+    const std::vector<float> lora_up = lora_reader->data;
+
+    if (lora_down.size() != rank * in_features ||
+        lora_up.size() != out_features * rank) {
+      throw std::runtime_error("LoRA tensor data/shape mismatch for target: " +
+                               weight_name);
+    }
+
+    float alpha = 1.0f;
+    if (lora_reader->has_tensor(alpha_key)) {
+      const std::vector<int> alpha_shape =
+          lora_reader->get_tensor_shape(alpha_key);
+      lora_reader->read(alpha_key);
+      if (lora_reader->data.size() != 1 ||
+          (!alpha_shape.empty() &&
+           lora_shape_elements(alpha_shape, alpha_key) != 1)) {
+        throw std::runtime_error("LoRA alpha must be a scalar: " + alpha_key);
+      }
+      alpha = lora_reader->data[0];
+    }
+    if (!std::isfinite(alpha)) {
+      throw std::runtime_error("Non-finite LoRA alpha: " + alpha_key);
+    }
+
+    xt::xarray<float> lora_up_tensor =
+        xt::adapt(lora_up, {static_cast<size_t>(out_features),
+                            static_cast<size_t>(rank)});
+    xt::xarray<float> lora_down_tensor =
+        xt::adapt(lora_down, {static_cast<size_t>(rank),
+                              static_cast<size_t>(in_features)});
+    xt::xarray<float> original_tensor =
+        xt::adapt(final_weights, {static_cast<size_t>(out_features),
+                                  static_cast<size_t>(in_features)});
+
+    xt::xarray<float> lora_delta =
+        xt::eval((lora_weight * alpha / static_cast<float>(rank)) *
+                 xt::linalg::dot(lora_up_tensor, lora_down_tensor));
+    original_tensor += lora_delta;
+    std::copy(original_tensor.begin(), original_tensor.end(),
+              final_weights.begin());
   }
 
   return final_weights;
