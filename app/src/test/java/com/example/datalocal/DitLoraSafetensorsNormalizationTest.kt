@@ -102,15 +102,15 @@ class DitLoraSafetensorsNormalizationTest {
                 "lora_unet_double_blocks_0_txt_mlp_2" to (12288 to 4096),
                 "lora_unet_single_blocks_0_linear1" to (4096 to 36864),
                 "lora_unet_single_blocks_0_linear2" to (16384 to 4096),
-                "lora_unet_img_in" to 4,
-                "lora_unet_txt_in" to 4,
-                "lora_unet_time_in_in_layer" to 4,
-                "lora_unet_time_in_out_layer" to 4,
-                "lora_unet_double_stream_modulation_img_lin" to 24,
-                "lora_unet_double_stream_modulation_txt_lin" to 24,
-                "lora_unet_single_stream_modulation_lin" to 12,
-                "lora_unet_final_layer_adaLN_modulation_1" to 8,
-                "lora_unet_final_layer_linear" to 4
+                "lora_unet_img_in" to (4 to 4),
+                "lora_unet_txt_in" to (4 to 4),
+                "lora_unet_time_in_in_layer" to (4 to 4),
+                "lora_unet_time_in_out_layer" to (4 to 4),
+                "lora_unet_double_stream_modulation_img_lin" to (4 to 24),
+                "lora_unet_double_stream_modulation_txt_lin" to (4 to 24),
+                "lora_unet_single_stream_modulation_lin" to (4 to 12),
+                "lora_unet_final_layer_adaLN_modulation_1" to (4 to 8),
+                "lora_unet_final_layer_linear" to (4 to 4)
             )
             val tensors = modules.flatMap { (stem, dimensions) ->
                 val (inputWidth, outputWidth) = dimensions
