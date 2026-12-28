@@ -1589,6 +1589,9 @@ class DitLoraRepository(
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
+            if (modelDir.name == "flux2_klein_9b") {
+                validateFlux2NativePairShape(base, downTensor, upTensor)
+            }
             val downName = "lora." + base + ".lora_down"
             val upName = "lora." + base + ".lora_up"
             if (normalized.has(downName) || normalized.has(upName)) {
@@ -2151,6 +2154,27 @@ class DitLoraRepository(
         }
 
         throw IOException("PEFT FLUX.2 target không thuộc native Klein graph: " + original)
+    }
+
+    private fun validateFlux2NativePairShape(
+        nativeBase: String,
+        downTensor: JSONObject,
+        upTensor: JSONObject
+    ) {
+        val raw = nativeBase
+            .removePrefix("model.diffusion_model.")
+            .removeSuffix(".weight")
+        val indexed = Regex("""^(.*)\\.(\\d+)$""").matchEntire(raw)
+        val target = if (indexed != null) {
+            Flux2PeftTarget(
+                "model.diffusion_model." + indexed.groupValues[1],
+                indexed.groupValues[2].toIntOrNull()
+                    ?: throw IOException("FLUX.2 native factor index không hợp lệ: " + nativeBase)
+            )
+        } else {
+            Flux2PeftTarget("model.diffusion_model." + raw)
+        }
+        validateFlux2PeftTargetShape(nativeBase, target, downTensor, upTensor)
     }
 
     /** Ensure split projections form a contiguous output prefix for native concatenation. */
