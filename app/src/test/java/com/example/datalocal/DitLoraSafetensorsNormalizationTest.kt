@@ -501,6 +501,124 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
+    fun flux2KohyaWeightAlphaKeysNormalizeAcrossMlpAndSingleBlocks() {
+        val root = Files.createTempDirectory("myai-flux2-kohya-weight-alpha-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-kohya-weight-alpha.safetensors")
+            val originalPayload = writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec("lora_unet_double_blocks_2_img_mlp_0.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_2_img_mlp_0.lora_up.weight", intArrayOf(24576, 2)),
+                    TensorSpec("lora_unet_double_blocks_2_img_mlp_0.weight.alpha", intArrayOf()),
+                    TensorSpec("lora_unet_double_blocks_2_img_mlp_2.lora_down.weight", intArrayOf(2, 12288)),
+                    TensorSpec("lora_unet_double_blocks_2_img_mlp_2.lora_up.weight", intArrayOf(4096, 2)),
+                    TensorSpec("lora_unet_double_blocks_2_img_mlp_2.weight.alpha", intArrayOf()),
+                    TensorSpec("lora_unet_single_blocks_10_linear2.lora_down.weight", intArrayOf(2, 16384)),
+                    TensorSpec("lora_unet_single_blocks_10_linear2.lora_up.weight", intArrayOf(4096, 2)),
+                    TensorSpec("lora_unet_single_blocks_10_linear2.weight.alpha", intArrayOf()),
+                    // This fourth pair has no layer alpha and must receive the
+                    // Kohya global network alpha once, without rewriting factors.
+                    TensorSpec("lora_unet_double_blocks_2_img_attn_proj.lora_down.weight", intArrayOf(2, 4096)),
+                    TensorSpec("lora_unet_double_blocks_2_img_attn_proj.lora_up.weight", intArrayOf(4096, 2))
+                ),
+                metadata = JSONObject().put("ss_network_alpha", "8")
+            )
+
+            repository.validateSafetensorsLoraHeader(file)
+
+            val (header, payload) = readSafetensors(file)
+            val explicitAlphaKeys = listOf(
+                "lora.model.diffusion_model.double_blocks.2.img_mlp.0.weight.alpha",
+                "lora.model.diffusion_model.double_blocks.2.img_mlp.2.weight.alpha",
+                "lora.model.diffusion_model.single_blocks.10.linear2.weight.alpha"
+            )
+            explicitAlphaKeys.forEach { key ->
+                assertTrue("Layer alpha target must normalize exactly: $key", header.has(key))
+                val start = header.getJSONObject(key).getJSONArray("data_offsets").getLong(0)
+                assertTrue("Original layer alpha payload must remain in-place", start < originalPayload.size)
+            }
+
+            val globalAlphaKey =
+                "lora.model.diffusion_model.double_blocks.2.img_attn.proj.weight.alpha"
+            assertTrue("Missing layer alpha must use the global Kohya network alpha", header.has(globalAlphaKey))
+            val globalOffset = header.getJSONObject(globalAlphaKey)
+                .getJSONArray("data_offsets").getLong(0)
+            assertEquals(originalPayload.size.toLong(), globalOffset)
+            assertEquals(
+                8.0f,
+                ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getFloat(globalOffset.toInt())
+            )
+
+            val requiredPairs = listOf(
+                "lora.model.diffusion_model.double_blocks.2.img_mlp.0.weight",
+                "lora.model.diffusion_model.double_blocks.2.img_mlp.2.weight",
+                "lora.model.diffusion_model.single_blocks.10.linear2.weight",
+                "lora.model.diffusion_model.double_blocks.2.img_attn.proj.weight"
+            )
+            requiredPairs.forEach { base ->
+                assertTrue(header.has("$base.lora_down"))
+                assertTrue(header.has("$base.lora_up"))
+            }
+            assertTrue(tensorKeys(header).none { it.contains(".weight.weight.") })
+
+            // A normalized file must be stable when active adapters are
+            // revalidated immediately before a generation request.
+            repository.validateSafetensorsLoraHeader(file)
+            val (secondHeader, secondPayload) = readSafetensors(file)
+            assertEquals(tensorKeys(header), tensorKeys(secondHeader))
+            assertEquals(payload.size, secondPayload.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flux2HybridPeftAlphaAndNativeScaleConflictIsRejected() {
+        val root = Files.createTempDirectory("myai-flux2-alpha-scale-conflict-").toFile()
+        try {
+            val modelDir = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val repository = DitLoraRepository(modelDir, sharedDir)
+            val file = File(sharedDir, "flux2-alpha-scale-conflict.safetensors")
+            writeSafetensors(
+                file,
+                listOf(
+                    TensorSpec(
+                        "diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight",
+                        intArrayOf(2, 4096)
+                    ),
+                    TensorSpec(
+                        "diffusion_model.double_blocks.0.img_attn.qkv.lora_B.weight",
+                        intArrayOf(12288, 2)
+                    ),
+                    TensorSpec(
+                        "diffusion_model.double_blocks.0.img_attn.qkv.alpha",
+                        intArrayOf()
+                    ),
+                    TensorSpec(
+                        "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight.scale",
+                        intArrayOf()
+                    )
+                )
+            )
+
+            var rejected = false
+            try {
+                repository.validateSafetensorsLoraHeader(file)
+            } catch (error: java.io.IOException) {
+                rejected = error.message.orEmpty().contains("không được chứa đồng thời alpha và scale")
+            }
+            assertTrue("A module cannot silently carry both alpha and scale", rejected)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun flux2AiToolkitPeftNamesNormalizeToNativeFusedQkv() {
         val root = Files.createTempDirectory("myai-flux2-peft-").toFile()
         try {
@@ -641,6 +759,50 @@ class DitLoraSafetensorsNormalizationTest {
                 rejected = error.message.orEmpty().contains("cần 4096/4096")
             }
             assertTrue("Klein 4B-width LoRA must not be falsely accepted for Klein 9B", rejected)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unsupportedDitArchitecturesDoNotFallThroughToQwenMapper() {
+        val root = Files.createTempDirectory("myai-lora-unsupported-dit-mapper-").toFile()
+        try {
+            val sharedDir = File(root, "shared_loras").apply { mkdirs() }
+            val imported = File(sharedDir, "generic-peft-adapter.safetensors")
+            writeSafetensors(
+                imported,
+                listOf(
+                    TensorSpec(
+                        "transformer.transformer_blocks.0.attn.to_q.lora_A.weight",
+                        intArrayOf(2, 4096)
+                    ),
+                    TensorSpec(
+                        "transformer.transformer_blocks.0.attn.to_q.lora_B.weight",
+                        intArrayOf(4096, 2)
+                    )
+                )
+            )
+
+            val assessmentRepository =
+                DitLoraRepository(File(root, "qwen_image_2_1").apply { mkdirs() }, sharedDir)
+            val assessments = assessmentRepository.analyzeModelTargets(imported.name).associateBy { it.modelId }
+            listOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo").forEach { modelId ->
+                assertEquals(
+                    "No unverified mapper should be exposed for $modelId",
+                    DitLoraCompatibilityStatus.INCOMPATIBLE,
+                    assessments[modelId]?.status
+                )
+
+                val modelRepository = DitLoraRepository(File(root, modelId).apply { mkdirs() }, sharedDir)
+                var rejected = false
+                try {
+                    modelRepository.validateSafetensorsLoraHeader(imported)
+                } catch (error: java.io.IOException) {
+                    rejected = error.message.orEmpty().contains("chưa có bộ ánh xạ tensor LoRA đã xác minh")
+                }
+                assertTrue("Unsupported architecture must not use the Qwen mapper: $modelId", rejected)
+            }
         } finally {
             root.deleteRecursively()
         }
