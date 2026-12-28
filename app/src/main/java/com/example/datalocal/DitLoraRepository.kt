@@ -1737,29 +1737,29 @@ class DitLoraRepository(
             ?.optString("myai_peft_alpha_fallback_suppressed")
             ?.trim()
             ?.lowercase() in setOf("true", "1", "yes", "on")
-        if (modelDir.name == "flux2_klein_9b" &&
+        if (modelDir.name in setOf("flux2_klein_9b", "flux3_image_klein") &&
             metadata != null && !bakedScale && !peftAlphaFallbackSuppressed) {
-            // Kohya and some PEFT exports store one file-wide network alpha
-            // instead of per-module alpha tensors. Apply it to every normalized
-            // target that has no explicit .alpha/.scale. This also covers PEFT
-            // A/B pairs after they have been translated to native down/up keys.
-            // Revalidation is idempotent: existing per-target scalars are retained
-            // and never appended a second time. Only an explicit baked_scale=true
-            // suppresses this fallback.
+            // Kohya and PEFT exports may store one file-wide network alpha instead
+            // of per-module scalar tensors. The pinned native runtime consumes
+            // .alpha as alpha/rank and defaults to 1.0 when no scalar is present.
+            // Materialize the declared global alpha for every normalized target
+            // without a per-target .alpha/.scale. Revalidation is idempotent:
+            // existing scalars are retained and never appended a second time.
+            // An explicit baked_scale marker suppresses this fallback.
             val globalAlphaKeys = listOf("ss_network_alpha", "network_alpha", "lora_alpha", "alpha")
             val globalAlphaValues = globalAlphaKeys.mapNotNull { key ->
                 if (!metadata.has(key)) return@mapNotNull null
                 val value = metadata.optString(key).toFloatOrNull()
-                    ?: throw IOException("LoRA metadata $key của FLUX.2 Klein 9B không hợp lệ.")
+                    ?: throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein 9B"} không hợp lệ.")
                 if (!value.isFinite() || value < 0f) {
-                    throw IOException("LoRA metadata $key của FLUX.2 Klein 9B phải là số hữu hạn không âm.")
+                    throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein 9B"} phải là số hữu hạn không âm.")
                 }
                 key to value
             }
             val distinctGlobalAlphas = globalAlphaValues.map { it.second }.distinct()
             if (distinctGlobalAlphas.size > 1) {
                 throw IOException(
-                    "LoRA FLUX.2 Klein có nhiều metadata alpha toàn cục mâu thuẫn: " +
+                    "LoRA ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein"} có nhiều metadata alpha toàn cục mâu thuẫn: " +
                         globalAlphaValues.joinToString { it.first + "=" + it.second }
                 )
             }
