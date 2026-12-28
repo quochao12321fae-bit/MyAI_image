@@ -628,6 +628,7 @@ class PipelineDit : public Pipeline {
     const bool flux2_klein_9b_long_axis =
         kind_ == DIT_MODEL_FLUX2_KLEIN &&
         model_dir_name_ == "flux2_klein_9b" &&
+        req.width != req.height &&
         vae_tile_size_ > 0 &&
         static_cast<long long>(std::max(req.width, req.height)) >
             static_cast<long long>(vae_tile_size_) * 16LL;
