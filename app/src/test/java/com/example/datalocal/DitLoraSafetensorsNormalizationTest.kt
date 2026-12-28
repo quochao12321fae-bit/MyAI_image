@@ -304,7 +304,7 @@ class DitLoraSafetensorsNormalizationTest {
                     TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_down.weight", intArrayOf(2, 4096)),
                     TensorSpec("lora_unet_double_blocks_0_img_attn_qkv.lora_up.weight", intArrayOf(12288, 2))
                 ),
-                metadata = JSONObject().put("alpha", "8")
+                metadata = JSONObject().put("alpha", "8").put("baked_scale", "false")
             )
 
             repository.validateSafetensorsLoraHeader(file)
