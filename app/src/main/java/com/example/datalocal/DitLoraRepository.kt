@@ -1534,29 +1534,35 @@ class DitLoraRepository(
         }
 
         if (nativeDown.isNotEmpty() || nativeUp.isNotEmpty()) {
-        if (nativeDown.isEmpty() || nativeDown.keys != nativeUp.keys) {
-            val missingUp = nativeDown.keys - nativeUp.keys
-            val missingDown = nativeUp.keys - nativeDown.keys
-            val detail = buildString {
-                if (missingUp.isNotEmpty()) append(" thiếu lora_up: ").append(missingUp.take(4).joinToString())
-                if (missingDown.isNotEmpty()) append(" thiếu lora_down: ").append(missingDown.take(4).joinToString())
-                if (nativeDown.isEmpty() && nativeUp.isEmpty()) append(" không nhận diện được tên tensor adapter")
-            }
-            throw IOException(
-                "LoRA không có đủ cặp tensor trong chính tệp này (down=${nativeDown.size}, up=${nativeUp.size})." +
-                    detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
-            )
-        }
-        if (modelDir.name == "flux2_klein_9b") {
-            val nativeTargets = nativeDown.keys.associateWith { base ->
-                resolveFlux2NativeTarget(
-                    base,
-                    nativeDown.getValue(base),
-                    nativeUp.getValue(base)
+            if (nativeDown.isEmpty() || nativeUp.isEmpty() || nativeDown.keys != nativeUp.keys) {
+                val missingUp = nativeDown.keys - nativeUp.keys
+                val missingDown = nativeUp.keys - nativeDown.keys
+                val detail = buildString {
+                    if (missingUp.isNotEmpty()) append(" thiếu lora_up: ").append(missingUp.take(4).joinToString())
+                    if (missingDown.isNotEmpty()) append(" thiếu lora_down: ").append(missingDown.take(4).joinToString())
+                }
+                throw IOException(
+                    "LoRA không có đủ cặp tensor trong chính tệp này (down=${nativeDown.size}, up=${nativeUp.size})." +
+                        detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
                 )
             }
-            validateFlux2PeftGroups(nativeTargets)
+            if (modelDir.name == "flux2_klein_9b") {
+                val nativeTargets = nativeDown.keys.associateWith { base ->
+                    resolveFlux2NativeTarget(base, nativeDown.getValue(base), nativeUp.getValue(base))
+                }
+                validateFlux2PeftGroups(nativeTargets)
+            }
         }
+
+        // Hybrid Safetensors may mix PEFT down/up factors with native/Kohya
+        // .scale or .alpha metadata. Resolve against BOTH the source-native maps
+        // and PEFT factors already emitted into the normalized header.
+        fun hasNormalizedPair(base: String): Boolean {
+            if (base in nativeDown && base in nativeUp) return true
+            val prefix = "lora." + base + "."
+            return normalized.has(prefix + "lora_down") && normalized.has(prefix + "lora_up")
+        }
+
         val nativeAuxiliaryBases = mutableMapOf<String, MutableSet<String>>()
         auxiliary.forEach { (name, tensor) ->
             val kind = when {
@@ -1577,11 +1583,11 @@ class DitLoraRepository(
                 listOf(normalizedBase + ".weight" + factorSuffix)
             } else {
                 listOf(normalizedBase, "$normalizedBase.weight")
-            }.distinct().filter { candidate -> candidate in nativeDown && candidate in nativeUp }
+            }.distinct().filter(::hasNormalizedPair)
             val base = when (candidates.size) {
                 1 -> candidates.single()
                 0 -> throw IOException(
-                    "Tensor " + kind + " không có cặp lora_down/lora_up: " + name
+                    "Tensor " + kind + " không có cặp lora_down/lora_up trong cùng tệp: " + name
                 )
                 else -> throw IOException(
                     "Tensor metadata khớp nhiều module LoRA: " + name
@@ -1591,21 +1597,20 @@ class DitLoraRepository(
             if (!kinds.add(kind)) {
                 throw IOException("Tensor metadata native bị trùng: " + name)
             }
-            normalized.put("lora." + base + "." + kind, tensor)
+            val scaleName = "lora." + base + ".scale"
+            if (normalized.has(scaleName)) {
+                throw IOException("Tensor scale bị trùng sau chuẩn hóa: " + base)
+            }
+            normalized.put(scaleName, tensor)
         }
+
         peftAlpha.filterKeys { it !in peftA.keys }.forEach { (storedBase, tensor) ->
-            // Kohya/SD-style Qwen keys commonly store the scalar as
-            // lora_unet_transformer_blocks_0_attn_to_k.alpha, while the paired
-            // factors are named lora_unet_transformer_blocks_0_attn_to_k.
-            // .lora_down.weight / .lora_up.weight. The factor stem therefore
-            // carries a synthetic trailing ".weight" in nativeDown/nativeUp.
-            // Match the exact module with that one documented suffix variant;
-            // never pair by order, substring, or another adapter file.
+            // Kohya/SD-style and native exports may write alpha with or without
+            // a terminal ".weight" in the module stem. Normalize it through the
+            // same architecture mapper as its down/up pair and require an exact
+            // paired target in this very Safetensors file.
             val rawAlphaBase = storedBase.removePrefix("lora.")
-            val qwenModel = modelDir.name in setOf(
-                "qwen_image_2_1", "qwen_image_2_1_turbo",
-                "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-            )
+            val qwenModel = isQwenImage21Model()
             val flux2AlphaTarget = if (modelDir.name == "flux2_klein_9b") {
                 normalizeFlux2PeftTarget(rawAlphaBase)
             } else null
@@ -1616,7 +1621,7 @@ class DitLoraRepository(
                     flux2AlphaTarget!!.module
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
                 rawAlphaBase.startsWith("lora_unet_") ->
-                    normalizeQwenKohyaStem(rawAlphaBase)
+                    normalizeKohyaStemForCurrentModel(rawAlphaBase)
                 else -> rawAlphaBase
             }
             val flux2FactorSuffix = flux2AlphaTarget?.factorIndex
@@ -1627,13 +1632,11 @@ class DitLoraRepository(
                 listOf(baseWithoutPrefix + ".weight" + flux2FactorSuffix)
             } else {
                 listOf(baseWithoutPrefix, "$baseWithoutPrefix.weight")
-            }.distinct().filter { candidate ->
-                candidate in nativeDown && candidate in nativeUp
-            }
+            }.distinct().filter(::hasNormalizedPair)
             val base = when (candidates.size) {
                 1 -> candidates.single()
                 0 -> throw IOException(
-                    "Tensor alpha không có cặp lora_down/lora_up: " + storedBase
+                    "Tensor alpha không có cặp lora_down/lora_up trong cùng tệp: " + storedBase
                 )
                 else -> throw IOException(
                     "Tensor alpha khớp nhiều module LoRA; từ chối ghép không xác định: " + storedBase
@@ -1646,6 +1649,7 @@ class DitLoraRepository(
             if (normalized.has(alphaName)) throw IOException("Tensor alpha bị trùng sau chuẩn hóa: " + base)
             normalized.put(alphaName, tensor)
         }
+
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
@@ -1659,7 +1663,6 @@ class DitLoraRepository(
             }
             normalized.put(downName, downTensor)
             normalized.put(upName, upTensor)
-        }
         }
         // The Qualcomm stable-diffusion.cpp submodule pinned by this app does not
         // read the file-level Safetensors "alpha" metadata. Materialize it as a
