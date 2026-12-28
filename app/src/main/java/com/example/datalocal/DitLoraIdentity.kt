@@ -10,6 +10,11 @@ package com.example.datalocal
 internal object DitLoraIdentity {
     const val F23G_FILE = "nsfw_qwen_21.safetensors"
 
+    const val FLUX2_KLEIN_9B_SRX_DETAIL_FILE =
+        "flux2_klein_9b_srx_detail_lora.safetensors"
+    const val FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE =
+        "realistic_enhanced_details_lora-flux-2-klein-9b-realis-txubt7pl.safetensors"
+
     const val OMNI_V01_BASE = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
     const val OMNI_V01_TURBO_8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
     const val OMNI_V01_TURBO_4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
@@ -84,7 +89,9 @@ internal object DitLoraIdentity {
         "sexgod_improvednudity_klein9b_v4.safetensors",
         "flux_klein_nsfw_v2.safetensors",
         "flux2_klein_unlocked_v2.safetensors",
-        "remove_clothing_censor.safetensors"
+        "remove_clothing_censor.safetensors",
+        FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+        FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE
     )
 
     /**
