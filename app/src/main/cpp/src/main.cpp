@@ -298,6 +298,10 @@ static ServerOptions processCommandLine(int argc, char **argv) {
     opts.type = ServerOptions::ModelType::kZImage;
   else if (typeStr == "klein")
     opts.type = ServerOptions::ModelType::kFlux2Klein;
+  else if (typeStr == "flux3klein")
+    showHelpAndExit(
+        "FLUX.3 Image Klein is not supported by this pinned Qualcomm DiT backend yet. "
+        "Refusing to load FLUX.3 weights as FLUX.2 Klein.");
   else if (typeStr == "qwen21")
     opts.type = ServerOptions::ModelType::kQwenImage21;
   else if (typeStr == "krea2turbo")
