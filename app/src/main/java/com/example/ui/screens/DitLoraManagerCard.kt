@@ -98,12 +98,14 @@ private data class DitLoraCatalogEntry(
     val initialStrength: Float = 1.0f,
     val modelIds: Set<String> = emptySet(),
     val sha256: String? = null,
-    val moderationLabel: String = "Chưa xác minh · phụ thuộc model và ứng dụng"
+    val moderationLabel: String = "Chưa xác minh · phụ thuộc model và ứng dụng",
+    val installedNamePrefixes: List<String> = emptyList(),
+    val sourceActionLabel: String = "Mở trang nguồn"
 )
 
 /**
- * Catalog entries are curated for Qwen Image 2.1 / 2.1 Turbo. Entries without a
- * verified runtime path are link-only and clearly explain why they cannot be installed.
+ * Catalog entries are curated per model architecture. Entries without a
+ * public direct weight URL are source/manual-import only and are never downloaded as weights.
  */
 private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
@@ -473,6 +475,44 @@ private val DIT_LORA_CATALOG = listOf(
         modelIds = setOf("qwen_image_2_1_turbo")
     ),
 
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "FLUX.2 Klein 9B Realistic Detail — SOLRICKS",
+        fileName = DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
+        fileInfo = "166 MB · Safetensors · trigger srx_detail · SHA-256 verified",
+        description = "LoRA tăng chi tiết thực tế, texture hữu cơ, bề mặt và chi tiết môi trường. Nguồn ghi base_model FLUX.2-klein-dev-9B, pipeline T2I; không phải bằng chứng đã kiểm thử trên Klein distilled Q4_0 của MyAI. Trigger: srx_detail. Strength bắt đầu 0.8; dùng 0.6–0.8 để tự nhiên, 0.8–1.0 mạnh hơn; nếu da chân dung quá gắt, hạ về 0.6. Chỉ bật sau khi tải, kiểm tra native applied/skipped và A/B cùng seed.",
+        downloadUrl = "https://huggingface.co/SOLRICKS/Flux2-Klein-9B-Realistic-Detail/resolve/896d974dbd0f5a8f55615c07d02629ef6d075b6a/Flux2%20Klein%209B%20Realistic%20Detail%20LoRA_000001000.safetensors?download=true",
+        infoUrl = "https://huggingface.co/SOLRICKS/Flux2-Klein-9B-Realistic-Detail",
+        initialStrength = 0.8f,
+        modelIds = setOf("flux2_klein_9b"),
+        sha256 = "241cf69bb90580409bdd9be687e8c8214ed2c7a48bc7107bbe7b722346694e8a",
+        moderationLabel = "Chân thật · T2I · Dev-trained, Klein distilled thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "Realistic Enhanced Details LoRA — Floyo",
+        fileName = DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE,
+        fileInfo = "FLUX.2 Klein 9B · I2I · model weights chưa có URL tải công khai",
+        description = "LoRA I2I để chuyển render 3D, minh họa, ảnh phẳng hoặc ảnh mềm thành ảnh có texture và chi tiết quang học chân thực hơn. Workflow Floyo liệt kê file realistic_enhanced_details_lora-flux-2-klein-9b-realis-TxUBt7PL.safetensors nhưng không cung cấp link weights công khai; nút bên dưới chỉ mở workflow, không tải JSON giả làm LoRA. Khi có đúng file .safetensors, nhập bằng nút Chọn tệp. Recipe nguồn: 1 MP, 4 bước, CFG 1, strength 0.5; tăng 0.7–0.8 nếu cần nhiều chi tiết (có thể oversharpen), giảm 0.3 nếu cần giữ bố cục ảnh gốc. MyAI vẫn cần native tensor report và A/B trên máy.",
+        infoUrl = "https://www.floyo.ai/workflows/flux-2-klein-9b-realistic-enhanced-d-1ieko41ok5ef",
+        initialStrength = 0.5f,
+        modelIds = setOf("flux2_klein_9b"),
+        sourceActionLabel = "Mở workflow I2I",
+        moderationLabel = "Chân thật · I2I · cần nhập weights .safetensors"
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật",
+        title = "HerbstPhoto v4 — CalvinHerbst",
+        fileName = "",
+        fileInfo = "FLUX.2 Klein 9B · v4_Fidelity / v4_Texture · trigger HerbstPhoto",
+        description = "LoRA phong cách ảnh analog: micro-texture, film grain, emulsion bloom và optical artifacts. Có hai biến thể: v4_Fidelity giữ độ rõ chủ thể tốt hơn; v4_Texture thêm grain/bloom/flare mạnh hơn và giảm độ bám prompt. Trigger: HerbstPhoto. Model card đề xuất strength 0.73, guidance 2.5, 1344×768; I2I dùng denoise 0.6–0.9. Sampler nguồn ghi dpmpp_2s_a + sgm_uni, không ép sampler này lên MyAI vì runtime Klein distilled có thể dùng recipe khác. Hugging Face chỉ có model card; weights lấy qua trang tác giả/Patreon (free tier) rồi nhập .safetensors trong MyAI. Cần A/B cố định seed, không xem là VERIFIED trên Q4_0.",
+        infoUrl = "https://huggingface.co/CalvinHerbst/HerbstPhoto_v4_Flux.2-Klein-9b",
+        initialStrength = 0.73f,
+        modelIds = setOf("flux2_klein_9b"),
+        installedNamePrefixes = listOf("HerbstPhoto_v4"),
+        sourceActionLabel = "Mở model card / trang tải",
+        moderationLabel = "Phong cách analog · 2 biến thể · Klein distilled thử nghiệm"
+    ),
     DitLoraCatalogEntry(
         category = "FLUX.2 Klein 9B · Thử nghiệm",
         title = "SexGod Improved Nudity v4 — Klein 9B",
@@ -1233,7 +1273,14 @@ fun DitLoraManagerCard(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             categoryItems.forEach { entry ->
-                                val isAlreadyInstalled = DitLoraIdentity.isInstalled(entry.fileName, installedFileNames)
+                                val isAlreadyInstalled =
+                                    (entry.fileName.isNotBlank() &&
+                                        DitLoraIdentity.isInstalled(entry.fileName, installedFileNames)) ||
+                                        entry.installedNamePrefixes.any { prefix ->
+                                            installedFileNames.any { installed ->
+                                                installed.startsWith(prefix, ignoreCase = true)
+                                            }
+                                        }
                                 val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(entry.fileName)
                                 val requiresOmniBase = when (requiredOmniBase) {
                                     DitLoraIdentity.OMNI_V01_BASE -> modelId == "qwen_image_2_1"
@@ -1346,6 +1393,7 @@ fun DitLoraManagerCard(
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_8 -> "Tải Turbo 8 bước"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_4 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_4 -> "Tải Turbo 4 bước"
+                                                    entry.category == "Chân thật" && modelId == "flux2_klein_9b" -> "Tải & xác minh (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
                                             )
@@ -1356,7 +1404,7 @@ fun DitLoraManagerCard(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
                                             enabled = !busy,
                                             modifier = Modifier.align(Alignment.End)
-                                        ) { Text("Mở trang nguồn") }
+                                        ) { Text(entry.sourceActionLabel) }
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
