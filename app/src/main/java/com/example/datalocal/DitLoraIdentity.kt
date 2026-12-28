@@ -19,6 +19,16 @@ internal object DitLoraIdentity {
     const val HERBSTPHOTO_V4_FIDELITY_FILE =
         "flux2-klein-9b-base_herbstphoto_v4_fidelity.safetensors"
 
+    const val FLUX3_RADIANCE_CHROME_FILE =
+        "RadianceChromeVoluptuous_Flux3Klein_v1.0.safetensors"
+    const val FLUX3_MORE_REAL_F3K_FILE = "MoreReal.safetensors"
+    const val FLUX3_BIG_BODY_FILE = "flux3klein_lora_b!gb0dyV2.safetensors"
+    const val FLUX3_NATURAL_FACIAL_SKIN_FILE =
+        "Flux3 image klein Natural facial skin texture_000005000.safetensors"
+    const val FLUX3_HIRES_SKIN_FILE = "restoreskin_v1.safetensors"
+    const val FLUX3_MODEL_MOMMY_FILE = "flux3ByModelMommy_v1.safetensors"
+    const val FLUX3_ASIAN_MIX_FILE = "hina_FluxKlein_asianMix_v1.0-lora.safetensors"
+
     const val OMNI_V01_BASE = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
     const val OMNI_V01_TURBO_8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
     const val OMNI_V01_TURBO_4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
@@ -97,7 +107,14 @@ internal object DitLoraIdentity {
         FLUX2_KLEIN_9B_SRX_DETAIL_FILE,
         FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE,
         HERBSTPHOTO_V4_TEXTURE_FILE,
-        HERBSTPHOTO_V4_FIDELITY_FILE
+        HERBSTPHOTO_V4_FIDELITY_FILE,
+        FLUX3_RADIANCE_CHROME_FILE,
+        FLUX3_MORE_REAL_F3K_FILE,
+        FLUX3_BIG_BODY_FILE,
+        FLUX3_NATURAL_FACIAL_SKIN_FILE,
+        FLUX3_HIRES_SKIN_FILE,
+        FLUX3_MODEL_MOMMY_FILE,
+        FLUX3_ASIAN_MIX_FILE
     )
 
     /**
