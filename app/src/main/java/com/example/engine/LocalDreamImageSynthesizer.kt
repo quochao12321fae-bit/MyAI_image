@@ -67,9 +67,8 @@ internal fun parsePromptTokenCountResponse(body: String): Pair<Int, Int?> {
 
 /**
  * ChatR Labs Omni Turbo v0.1/v0.2 adapters are clean-reference-only.
- * For an explicit mask request, omit only the incompatible Turbo adapter for
- * this generation; retain the selected Omni base and all unrelated LoRAs.
- * The user's saved LoRA switches are never modified.
+ * Keep Turbo during masked edits by compositing the painted region after
+ * clean-reference inference. The native masked init-image route is separate.
  */
 internal fun isOmniTurboAdapterUnsupportedForMask(fileName: String): Boolean {
     val canonical = com.example.datalocal.DitLoraIdentity.canonicalFileName(fileName)
@@ -81,8 +80,29 @@ internal fun isOmniTurboAdapterUnsupportedForMask(fileName: String): Boolean {
     )
 }
 
-internal fun usesOutputMaskOnly(backendType: String, editMode: ModelTaskCapability): Boolean =
-    backendType == "flux3klein" && editMode == ModelTaskCapability.INPAINT_MASK
+internal fun usesOutputMaskOnly(
+    backendType: String, editMode: ModelTaskCapability, omniTurbo: Boolean = false
+): Boolean = editMode == ModelTaskCapability.INPAINT_MASK &&
+    (backendType == "flux3klein" || (backendType == "qwen21" && omniTurbo))
+
+// The engine owns the total, including shortened img2img schedules. Only the
+// validated saved image can report 100%. Discard duplicate VAE heartbeats.
+internal class SamplingProgress {
+    var step = 0
+        private set
+    var total = 0
+        private set
+    val fraction get() = (step.toFloat() / total.coerceAtLeast(1)).coerceAtMost(0.99f)
+
+    fun accept(current: Int, count: Int): Boolean {
+        if (count <= 0 || current !in 0..count) return false
+        if (step > 0 && (current <= step || count != total)) return false
+        if (step == current && total == count) return false
+        step = current
+        total = count
+        return true
+    }
+}
 
 /**
  * Select the native clean-reference input contract by model and task.
@@ -360,9 +380,10 @@ private fun persistNativeLoraRuntimeReport(
     errorMessage: String?,
     masterEnabled: Boolean,
     adapters: List<ManagedDitLora>,
-    reports: Map<String, NativeLoraTensorStats?>
+    reports: Map<String, NativeLoraTensorStats?>,
+    skippedBeforeSend: Map<String, String> = emptyMap(),
+    submitted: Boolean = true
 ) {
-    if (adapters.isEmpty() && outcome != "success_with_lora_warning") return
     val report = JSONObject().apply {
         put("schema_version", 1)
         put("timestamp_ms", System.currentTimeMillis())
@@ -373,13 +394,14 @@ private fun persistNativeLoraRuntimeReport(
         put("failure_stage", failureStage ?: JSONObject.NULL)
         put("error", errorMessage ?: JSONObject.NULL)
         put("lora_master_enabled", masterEnabled)
+        put("skipped_before_send", JSONObject(skippedBeforeSend))
         put("adapters", org.json.JSONArray().apply {
             adapters.forEach { adapter ->
                 val stats = reports[adapter.fileName]
                 put(JSONObject().apply {
                     put("file", adapter.fileName)
                     put("strength", adapter.strength.toDouble())
-                    put("sent_to_backend", true)
+                    put("sent_to_backend", submitted)
                     put("native_status", stats?.status ?: "not_reported")
                     put("applied", stats?.appliedTensorCount ?: JSONObject.NULL)
                     put("compatible", stats?.compatibleTensorCount ?: JSONObject.NULL)
@@ -1238,98 +1260,47 @@ class LocalDreamImageSynthesizer(
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width
         val height = request.height
-        val ditLoraRepository = if (isDit) {
-            try {
-                DitLoraRepository(
-                    modelDir = session.modelDir,
-                    sharedLoraDir = File(session.modelDir.parentFile, "shared_dit_loras/adapters")
-                )
-            } catch (error: Exception) {
-                // Do not silently use the base checkpoint when the user enabled
-                // LoRA. Inspect the per-model switch even if repository init fails.
-                val enabled = DitLoraRepository.isMasterSwitchEnabled(session.modelDir)
-                if (enabled) {
-                    throw IllegalStateException(
-                        "LoRA đang bật nhưng không thể khởi tạo thư viện adapter; dừng tạo ảnh để tránh chạy model gốc.",
-                        error
-                    )
-                }
-                EngineDiagnosticLogger.warn(
-                    "DitLoRA",
-                    "Không mở được kho LoRA nhưng master switch đang tắt; tiếp tục bằng model gốc: ${error.message}"
-                )
-                null
-            }
-        } else null
-        // With the master switch enabled, adapter parsing/validation/load errors
-        // are fatal for this request rather than silently dropping every LoRA.
-        val loadedDitLoras = ditLoraRepository?.loadActive().orEmpty()
-        val isMaskInpaintRequest =
-            editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK
-        val omittedIncompatibleTurboLoras = if (isMaskInpaintRequest) {
-            loadedDitLoras.filter { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
-        } else {
-            emptyList()
-        }
-        // Keep mask generation running with the compatible base/other adapters.
-        // Only the clean-reference-only Turbo adapter is omitted from this one
-        // request; persisted user selections remain untouched.
-        val activeDitLoras = if (isMaskInpaintRequest) {
-            loadedDitLoras.filterNot { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
-        } else {
-            loadedDitLoras
-        }
-        if (omittedIncompatibleTurboLoras.isNotEmpty()) {
-            EngineDiagnosticLogger.warn(
-                "ImageEditRouting",
-                "INPAINT_MASK: temporarily omitted clean-reference-only Omni Turbo adapter(s) " +
-                    omittedIncompatibleTurboLoras.joinToString { it.fileName } +
-                    "; compatible LoRAs retained; saved switches unchanged."
+        val repository = if (isDit) DitLoraRepository(session.modelDir) else null
+        val skippedBeforeSend = linkedMapOf<String, String>()
+        var masterSelected = false
+        fun preflightFailed(stage: String, error: Exception, selected: List<ManagedDitLora>): Nothing {
+            val detail = error.message ?: error.javaClass.simpleName
+            EngineDiagnosticLogger.error("DitLoRA", "model=${request.model.id} stage=$stage error=$detail")
+            persistNativeLoraRuntimeReport(
+                session.modelDir, request.model.id, session.backendTypeFlag,
+                editRequest?.editMode?.name?.lowercase() ?: "text_to_image",
+                "failed", stage, detail, masterSelected, selected, emptyMap(), skippedBeforeSend, false
             )
+            throw error
         }
+        val activeDitLoras = try {
+            masterSelected = repository?.isUseLoraEnabled() == true
+            if (masterSelected) repository?.loadActive { name, reason ->
+                skippedBeforeSend[name] = reason
+                EngineDiagnosticLogger.warn("DitLoRA",
+                    "model=${request.model.id} file=$name stage=preflight sent=false reason=$reason")
+            }.orEmpty() else emptyList()
+        } catch (error: Exception) {
+            preflightFailed("adapter_preflight", error, emptyList())
+        }
+        val omniTurbo = activeDitLoras.any { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
         // Recipe selection uses stable curated identities, not the storage filename.
         // Duplicate imports may carry a numeric suffix while the native file path must
         // still point at the exact physical file on disk.
         val activeDitLoraNames = activeDitLoras
             .map { com.example.datalocal.DitLoraIdentity.canonicalFileName(it.fileName) }
             .toSet()
-        val hasF23gLora = activeDitLoras.any { DitLoraIdentity.isF23g(it.fileName) }
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
-        val supportsChatRLabsOmniTurbo = request.model.id in setOf(
-            "qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-        )
-        val hasOmniTurbo8 = supportsChatRLabsOmniTurbo &&
-            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors") in activeDitLoraNames
-        val hasOmniTurbo4 = supportsChatRLabsOmniTurbo &&
-            DitLoraIdentity.canonicalFileName("chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors") in activeDitLoraNames
-        val hasOmniBaseLora = request.model.id in setOf(
-            "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
-        ) && DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V02_BASE) in activeDitLoraNames
-        val isRawQwenBase = request.model.id == "qwen_image_2_1"
-        val hasOmniV01BaseLora = isRawQwenBase &&
-            DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_BASE) in activeDitLoraNames
-        val hasOmniV01Turbo8 = isRawQwenBase &&
-            DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_TURBO_8) in activeDitLoraNames
-        val hasOmniV01Turbo4 = isRawQwenBase &&
-            DitLoraIdentity.canonicalFileName(DitLoraIdentity.OMNI_V01_TURBO_4) in activeDitLoraNames
-        val hasFlux2UnlockedLora = request.model.id == "flux2_klein_9b" &&
-            "flux2_klein_unlocked_v2.safetensors" in activeDitLoraNames
-        val recipe = resolveDitSamplingRecipe(
-            modelId = request.model.id,
-            requestedSteps = request.steps,
-            requestedCfg = request.guidanceScale,
-            requestedSampler = request.sampler,
-            hasOmniTurbo8 = hasOmniTurbo8,
-            hasOmniTurbo4 = hasOmniTurbo4,
-            hasOmniBaseLora = hasOmniBaseLora,
-            hasF23gLora = hasF23gLora,
-            hasOmniV01BaseLora = hasOmniV01BaseLora,
-            hasOmniV01Turbo8 = hasOmniV01Turbo8,
-            hasOmniV01Turbo4 = hasOmniV01Turbo4,
-            hasFlux2UnlockedLora = hasFlux2UnlockedLora
-        )
+        val hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in activeDitLoraNames
+        val hasOmniV01BaseLora = DitLoraIdentity.OMNI_V01_BASE in activeDitLoraNames
+        val recipe = try {
+            samplingForAdapters(request.model.id, request.steps, request.guidanceScale,
+                request.sampler, activeDitLoraNames)
+        } catch (error: Exception) {
+            preflightFailed("sampling_recipe", error, activeDitLoras)
+        }
         val totalSteps = recipe.steps
         val cfgScale = recipe.cfg
         val sampleMethod = recipe.sampler
@@ -1340,8 +1311,7 @@ class LocalDreamImageSynthesizer(
             "DitRecipe",
             "model=${request.model.id}; steps=$totalSteps; cfg=$cfgScale; " +
                 "sampler=$sampleMethod; noise_scheduler=${noiseScheduler ?: "default"}; " +
-                "omni_v01_base=$hasOmniV01BaseLora; omni_v01_turbo8=$hasOmniV01Turbo8; omni_v01_turbo4=$hasOmniV01Turbo4; " +
-                "omni_v02_base=$hasOmniBaseLora; omni_v02_turbo8=$hasOmniTurbo8; omni_v02_turbo4=$hasOmniTurbo4; f23g=$hasF23gLora"
+                "manual_steps=${request.steps} omni_turbo=$omniTurbo adapters=$activeDitLoraNames"
         )
         val effectiveNegativePrompt = when {
             (isNewQwenUncensoredModel || hasOmniBaseLora || hasOmniV01BaseLora) &&
@@ -1420,7 +1390,7 @@ class LocalDreamImageSynthesizer(
             put("output_format", "png")
 
             if (isDit) {
-                val masterEnabled = ditLoraRepository?.isUseLoraEnabled() == true
+                val masterEnabled = masterSelected
                 val activeLoras = activeDitLoras
                 loraMasterEnabled = masterEnabled
                 loraSnapshot = activeLoras.toList()
@@ -1447,7 +1417,7 @@ class LocalDreamImageSynthesizer(
                     isDit && request.model.localDreamBackendType in setOf("klein", "flux3klein", "qwen21")
                 val nativeDitMaskModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
-                val outputMaskOnly = usesOutputMaskOnly(request.model.localDreamBackendType, editRequest.editMode)
+                val outputMaskOnly = usesOutputMaskOnly(request.model.localDreamBackendType, editRequest.editMode, omniTurbo)
                 if (hasMask && isDit && !nativeDitMaskModel && !outputMaskOnly) {
                     throw IllegalArgumentException(
                         "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
@@ -1455,7 +1425,7 @@ class LocalDreamImageSynthesizer(
                 }
                 val useNativeReferenceConditioning = nativeDitReferenceModel &&
                     (outputMaskOnly || shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode))
-                val sendInitImageAlongsideReferences = useNativeReferenceConditioning &&
+                val sendInitImageAlongsideReferences = !outputMaskOnly && useNativeReferenceConditioning &&
                     shouldSendInitImageAlongsideNativeReferences(request.model.localDreamBackendType, editRequest.editMode)
                 EngineDiagnosticLogger.info(
                     "ImageEditRouting",
@@ -1562,10 +1532,10 @@ class LocalDreamImageSynthesizer(
 
         onProgress(
             GenerationProgress(
-                stageName = "Quá trình tạo ảnh đang tiến hành Step0/${totalSteps}",
+                stageName = "Đang chuẩn bị dữ liệu đầu vào",
                 currentStep = 0,
                 totalSteps = totalSteps,
-                progressFraction = 0.02f,
+                progressFraction = 0f,
                 activeBackend = session.activeBackend,
                 elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
             )
@@ -1643,6 +1613,7 @@ class LocalDreamImageSynthesizer(
             var finalBitmap: Bitmap? = null
             var finalSeed: Long = request.seed
             var finalStepsExecuted = totalSteps
+            val samplingProgress = SamplingProgress()
             var sseLinesRead = 0
             var sseDataEventsRead = 0
             var sseLastLineElapsedMs = 0L
@@ -1690,19 +1661,24 @@ class LocalDreamImageSynthesizer(
                     val event = JSONObject(jsonStr)
                     when (event.optString("type")) {
                         "progress" -> {
-                            val step = event.optInt("step", 1)
-                            lastSseEvent = "progress:" + step + "/" + event.optInt("total_steps", totalSteps)
-                            val total = event.optInt("total_steps", totalSteps).coerceAtLeast(1)
-                            finalStepsExecuted = total
+                            val step = event.optInt("step", -1)
+                            val total = event.optInt("total_steps", totalSteps)
+                            if (!samplingProgress.accept(step, total)) continue
+                            lastSseEvent = "progress:$step/$total"
+                            if (step > 0) finalStepsExecuted = total
                             if (step == 1 || step == total || step % 5 == 0) {
                                 EngineDiagnosticLogger.info("LocalDreamHTTP", "Denoising $step/$total; elapsed=${SystemClock.elapsedRealtime() - startWallClockMs}ms")
                             }
                             onProgress(
                                 GenerationProgress(
-                                    stageName = "Quá trình tạo ảnh đang tiến hành Step$step/$total",
+                                    stageName = when (step) {
+                                        0 -> "Đang mã hóa dữ liệu đầu vào"
+                                        total -> "Đang giải mã và lưu ảnh"
+                                        else -> "Đang lấy mẫu"
+                                    },
                                     currentStep = step,
                                     totalSteps = total,
-                                    progressFraction = (step.toFloat() / total.toFloat()).coerceIn(0.05f, 0.95f),
+                                    progressFraction = samplingProgress.fraction,
                                     activeBackend = session.activeBackend,
                                     elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
                                 )
@@ -1963,10 +1939,9 @@ class LocalDreamImageSynthesizer(
                             "unmatched=${stats.unmatchedTensorCount}, skipped=${stats.skippedTensorCount})"
                     }
                 }
-            val omittedWarning = omittedIncompatibleTurboLoras.takeIf { it.isNotEmpty() }?.let { omitted ->
-                "Mask tạm bỏ qua " + omitted.joinToString { it.fileName }
-            }
-            val loraWarning = listOfNotNull(omittedWarning, coverageWarning).takeIf { it.isNotEmpty() }
+            val skippedWarning = skippedBeforeSend.entries.takeIf { it.isNotEmpty() }
+                ?.joinToString { "${it.key} (${it.value})" }
+            val loraWarning = listOfNotNull(skippedWarning, coverageWarning).takeIf { it.isNotEmpty() }
                 ?.joinToString(" · ")
             if (loraWarning != null) {
                 EngineDiagnosticLogger.warn(
@@ -1984,7 +1959,8 @@ class LocalDreamImageSynthesizer(
                 errorMessage = loraWarning,
                 masterEnabled = loraMasterEnabled,
                 adapters = loraSnapshot,
-                reports = nativeLoraReports
+                reports = nativeLoraReports,
+                skippedBeforeSend = skippedBeforeSend
             )
 
             // Private, local inference receipt. Tensor counters prove native matches only;
@@ -2011,7 +1987,11 @@ class LocalDreamImageSynthesizer(
                     put("negative_prompt", request.negativePrompt)
                     put("scheduler", sampleMethod)
                     put("seed", finalSeed)
+                    put("configured_steps", request.steps)
                     put("requested_steps", totalSteps)
+                    put("last_sampling_step", samplingProgress.step)
+                    put("sampling_events_received", samplingProgress.step > 0)
+                    put("skipped_before_send", JSONObject(skippedBeforeSend))
                     put("reported_progress_steps", finalStepsExecuted)
                     put("width", outWidth)
                     put("height", outHeight)
@@ -2130,7 +2110,9 @@ class LocalDreamImageSynthesizer(
                     engineDiagnosticLog = committed.engineDiagnosticLog + " | POST_SAVE_WARNING=${error.javaClass.simpleName}"
                 )
             } else {
-                if (loraSnapshot.isNotEmpty()) {
+                EngineDiagnosticLogger.error("Generation",
+                    "model=${request.model.id} stage=$generationStage last=$lastSseEvent error=${error.message}")
+                if (isDit) {
                     // Native stdout/stderr is drained on a separate reader thread. On a
                     // failed SSE request the exception can reach this catch before the
                     // final LoRA counters are forwarded to EngineDiagnosticLogger.
@@ -2166,7 +2148,9 @@ class LocalDreamImageSynthesizer(
                         errorMessage = error.message ?: error.javaClass.simpleName,
                         masterEnabled = loraMasterEnabled,
                         adapters = loraSnapshot,
-                        reports = failureReports
+                        reports = failureReports,
+                        skippedBeforeSend = skippedBeforeSend,
+                        submitted = httpStatus in 200..299
                     )
                     EngineDiagnosticLogger.error(
                         "DitLoRA",

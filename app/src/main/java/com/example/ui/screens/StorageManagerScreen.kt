@@ -55,7 +55,8 @@ private data class StoredModelRow(
 private data class StoredLoraRow(
     val fileName: String,
     val sizeBytes: Long,
-    val copyCount: Int
+    val modelId: String,
+    val modelName: String
 )
 
 private data class AppStorageSnapshot(
@@ -75,7 +76,7 @@ fun StorageManagerScreen(
     modelInventoryKey: Int,
     isBusy: Boolean,
     onDeleteModel: (AiModelSpec) -> Unit,
-    onDeleteLora: suspend (String) -> Result<Long>,
+    onDeleteLora: suspend (String, String) -> Result<Long>,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -133,7 +134,7 @@ fun StorageManagerScreen(
                     snapshot?.let { data ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         StorageMetricRow("Model đã tải / nhập", data.modelBytes)
-                        StorageMetricRow("LoRA Qwen", data.loraBytes)
+                        StorageMetricRow("LoRA theo model", data.loraBytes)
                         StorageMetricRow("Manifest, marker và dữ liệu phụ", data.otherBytes)
                     }
                     Text(
@@ -198,7 +199,7 @@ fun StorageManagerScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("LoRA đã lưu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Xóa LoRA tại đây sẽ bỏ lựa chọn của adapter khỏi tất cả model Qwen, rồi xóa file dùng chung và các bản sao legacy trong bộ nhớ MyAI.",
+                    "Mỗi tệp thuộc một model. Xóa tệp chỉ thay đổi model ghi trên dòng đó.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -207,10 +208,10 @@ fun StorageManagerScreen(
         val loraRows = snapshot?.loras.orEmpty()
         if (!isScanning && loraRows.isEmpty()) {
             item {
-                Text("Chưa có LoRA .safetensors trong thư viện Qwen của MyAI.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Chưa có LoRA đã gán. Quản lý tệp cũ tại mục Upscale.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(loraRows, key = { "stored-lora-${it.fileName}" }) { row ->
+        items(loraRows, key = { "stored-lora-${it.modelId}/${it.fileName}" }) { row ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -224,7 +225,7 @@ fun StorageManagerScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(row.fileName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${formatStorageSize(row.sizeBytes)} · ${row.copyCount} bản lưu",
+                            "${row.modelName} · ${formatStorageSize(row.sizeBytes)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -232,9 +233,9 @@ fun StorageManagerScreen(
                     OutlinedButton(
                         onClick = { pendingLoraDelete = row },
                         enabled = !isBusy && deletingLoraName == null,
-                        modifier = Modifier.testTag("storage_delete_lora_${row.fileName}")
+                        modifier = Modifier.testTag("storage_delete_lora_${row.modelId}_${row.fileName}")
                     ) {
-                        if (deletingLoraName == row.fileName) {
+                        if (deletingLoraName == "${row.modelId}/${row.fileName}") {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -295,8 +296,7 @@ fun StorageManagerScreen(
             title = { Text("Xóa LoRA khỏi bộ nhớ?") },
             text = {
                 Text(
-                    "${row.fileName} sẽ bị gỡ khỏi tất cả cấu hình model Qwen và xóa ${row.copyCount} bản lưu do MyAI quản lý. " +
-                        "Bạn sẽ cần nhập hoặc tải lại nếu muốn dùng adapter này sau."
+                    "Xóa ${row.fileName} của ${row.modelName}? Các model khác giữ nguyên tệp của mình."
                 )
             },
             confirmButton = {
@@ -304,9 +304,9 @@ fun StorageManagerScreen(
                     enabled = !isBusy && deletingLoraName == null,
                     onClick = {
                         val fileName = row.fileName
-                        deletingLoraName = fileName
+                        deletingLoraName = "${row.modelId}/$fileName"
                         scope.launch {
-                            val result = onDeleteLora(fileName)
+                            val result = onDeleteLora(row.modelId, fileName)
                             result.onSuccess { bytes ->
                                 statusMessage = "Đã xóa $fileName và giải phóng ${formatStorageSize(bytes)}."
                                 pendingLoraDelete = null
@@ -364,22 +364,11 @@ private fun scanAppStorage(modelsRootDir: File, modelSpecs: List<AiModelSpec>): 
         if (bytes <= 0L) null else StoredModelRow(spec, bytes)
     }.sortedByDescending { it.sizeBytes }
 
-    val loraFiles = linkedMapOf<String, MutableList<File>>()
-    val shared = File(modelsRootDir, "shared_dit_loras/adapters")
-    shared.listFiles().orEmpty()
-        .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-        .forEach { loraFiles.getOrPut(it.name) { mutableListOf() }.add(it) }
-
-    modelSpecs.filter { it.localDreamBackendType == "qwen21" }.distinctBy { it.id }.forEach { spec ->
-        val legacyDir = File(modelsRootDir, "${spec.id}/loras")
-        legacyDir.listFiles().orEmpty()
+    val loraRows = modelSpecs.distinctBy { it.id }.flatMap { spec ->
+        val dir = File(modelsRootDir, "${spec.id}/loras")
+        dir.listFiles().orEmpty()
             .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-            .forEach { loraFiles.getOrPut(it.name) { mutableListOf() }.add(it) }
-    }
-
-    val loraRows = loraFiles.map { (name, files) ->
-        val uniqueFiles = files.distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
-        StoredLoraRow(name, uniqueFiles.sumOf { it.length().coerceAtLeast(0L) }, uniqueFiles.size)
+            .map { StoredLoraRow(it.name, it.length(), spec.id, spec.displayName) }
     }.sortedByDescending { it.sizeBytes }
 
     val total = sizeOf(modelsRootDir)

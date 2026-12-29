@@ -1007,7 +1007,17 @@ class ModelDownloadManager(
             job.cancelAndJoin()
         }
 
-        if (modelDir.exists() && !modelDir.deleteRecursively()) {
+        // LoRAs are separately managed downloads. Replacing/removing model
+        // weights must not erase the user's adapters or their selections.
+        val keepLoras = File(modelDir, "loras").isDirectory
+        if (keepLoras) {
+            val children = modelDir.listFiles() ?: throw IOException("Không đọc được thư mục model.")
+            for (child in children) {
+                if (child.name == "loras" || child.name == "myai_lora_selection.json") continue
+                if (!child.deleteRecursively()) return@withContext Result.failure(
+                    IOException("Không xóa được ${child.name} của ${spec.displayName}."))
+            }
+        } else if (modelDir.exists() && !modelDir.deleteRecursively()) {
             return@withContext Result.failure(IOException("Không xóa hết được thư mục model ${spec.displayName}."))
         }
 

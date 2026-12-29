@@ -419,7 +419,7 @@ fun ChatScreen(
         }
         if (isGenerating) {
             MyAiRgbProgressIndicator(
-                progress = null,
+                progress = generationProgress?.progressFraction,
                 height = 3.5.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1897,7 +1897,7 @@ private fun ActiveGenerationProgressCard(
     val currentStep = if (totalSteps > 0) {
         (progress?.currentStep ?: 0).coerceIn(0, totalSteps)
     } else 0
-    val stepFraction = if (totalSteps > 0) currentStep.toFloat() / totalSteps.toFloat() else null
+    val stepFraction = progress?.progressFraction?.coerceIn(0f, 1f)
     val rawStage = progress?.stageName.orEmpty()
     val displayStage = when {
         rawStage.isBlank() -> uiCopy(
@@ -1979,7 +1979,7 @@ private fun ActiveGenerationProgressCard(
             )
             Spacer(modifier = Modifier.height(6.dp))
             val progressSummary = if (totalSteps > 0) {
-                val percent = (stepFraction!! * 100f).toInt()
+                val percent = ((stepFraction ?: 0f) * 100f).toInt()
                 uiCopy(
                     language,
                     "Tiến trình: $currentStep/$totalSteps bước • $percent%",
@@ -2732,21 +2732,32 @@ private fun AdvancedParametersSheetContent(
     val seedText by seedTextState
     val stepsHint = when (activeSpec.id) {
         "flux2_klein_9b" ->
-            "Klein 9B trong MyAI là checkpoint distilled: giữ 4 bước làm mốc, CFG 1.0 và Euler. Bật LoRA không tự động cần tăng bước; chỉ A/B 6 hoặc 8 bước sau khi xác nhận tensor đã ánh xạ đúng. Recipe 20/50 bước thuộc Klein Base, không áp mặc định cho bản distilled."
+            "Klein 9B distilled mặc định 4 bước, CFG 1 và Euler. Kiểm tra từng LoRA với cùng seed nếu thấy nhiễu."
         "flux3_image_klein" ->
             "FLUX.3 Klein mặc định 16 bước, Euler và CFG 1.0. Dùng tối đa 10 ảnh tham chiếu. Chế độ ghép vùng tô cần một ảnh."
         "qwen_image_2_1" ->
-            "Qwen Base mặc định 20 bước. Omni Base dùng 35 bước, Turbo đi kèm dùng 4 hoặc 8 bước. Khi tô mask, MyAI tạm bỏ qua Omni Turbo."
+            "Omni dùng 35 bước. Turbo tự chuyển sang 4 hoặc 8 bước. Khi dùng Turbo, vùng tô được ghép sau khi tạo ảnh."
         "qwen_image_2_1_turbo" ->
             "Qwen Image Turbo sử dụng recipe Turbo 8 bước cố định."
         else ->
-            "Một số Qwen Turbo LoRA có recipe riêng và có thể tự cố định số bước khi tạo ảnh."
+            "LoRA tăng tốc có lịch lấy mẫu riêng sẽ tự đặt số bước."
     }
     var stepsDraft by remember(activeSpec.id, config.steps) {
         mutableStateOf(config.steps.toFloat())
     }
     var cfgDraft by remember(activeSpec.id, config.guidanceScale) {
         mutableStateOf(config.guidanceScale)
+    }
+    var activeFiles by remember(activeSpec.id) { mutableStateOf(emptyList<String>()) }
+    val resolved = remember(activeSpec.id, activeFiles, config.steps, config.guidanceScale, config.sampler) {
+        if (activeFiles.isEmpty() && activeSpec.id != "qwen_image_2_1_turbo" &&
+            activeSpec.id != "qwen_image_2_1_omni") null
+        else runCatching {
+            com.example.engine.samplingForAdapters(activeSpec.id, config.steps,
+                config.guidanceScale, config.sampler, activeFiles)
+        }.onFailure {
+            com.example.engine.EngineDiagnosticLogger.error("LoRAQuick", "${activeSpec.id} · ${it.message}")
+        }.getOrNull()
     }
     Column(
         modifier = Modifier
@@ -2803,30 +2814,18 @@ private fun AdvancedParametersSheetContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            DitLoraQuickControlsCard(
-                modelId = activeSpec.id,
-                modelName = activeSpec.displayName,
-                modelsRootDir = modelsRootDir
-            )
-            var showManager by rememberSaveable(activeSpec.id) {
-                mutableStateOf(activeSpec.id in setOf("flux2_klein_9b", "flux3_image_klein"))
-            }
-            androidx.compose.material3.TextButton(onClick = { showManager = !showManager }) {
-                Text(if (showManager) "Thu gọn quản lý LoRA" else "Tải và quản lý LoRA")
-            }
-            if (showManager) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "TẢI VÀ QUẢN LÝ LoRA CHO ${activeSpec.displayName.uppercase()}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                DitLoraManagerCard(
+            androidx.compose.runtime.key(activeSpec.id) {
+                DitLoraQuickControlsCard(
                     modelId = activeSpec.id,
                     modelName = activeSpec.displayName,
-                    modelsRootDir = modelsRootDir
+                    modelsRootDir = modelsRootDir,
+                    onActiveFiles = { activeFiles = it }
                 )
+            }
+            resolved?.let {
+                Text("Lịch chạy · ${it.steps} bước · CFG ${it.cfg} · ${it.sampler}" +
+                    (it.noiseScheduler?.let { scheduler -> " / $scheduler" } ?: ""),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             }
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -2985,7 +2984,9 @@ private fun AdvancedParametersSheetContent(
 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Số bước cấu hình: ${stepsDraft.toInt()} (mặc định model: ${p.defaultSteps}). $stepsHint",
+            text = if (resolved != null)
+                "Sẽ chạy ${resolved.steps} bước · Cài đặt thủ công ${stepsDraft.toInt()} bước. $stepsHint"
+            else "Số bước ${stepsDraft.toInt()} · Mặc định ${p.defaultSteps}. $stepsHint",
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
@@ -3002,7 +3003,8 @@ private fun AdvancedParametersSheetContent(
         )
 
         Text(
-            text = "Guidance Scale (CFG): ${String.format("%.1f", cfgDraft)}",
+            text = if (resolved != null) "CFG sẽ chạy ${resolved.cfg} · Thủ công ${String.format("%.1f", cfgDraft)}"
+                else "Guidance Scale (CFG) ${String.format("%.1f", cfgDraft)}",
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
@@ -3392,14 +3394,12 @@ private fun PromptPreflightReviewDialog(
 private fun DitLoraQuickControlsCard(
     modelId: String,
     modelName: String,
-    modelsRootDir: File
+    modelsRootDir: File,
+    onActiveFiles: (List<String>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val repository = remember(modelId, modelsRootDir) {
-        DitLoraRepository(
-            modelDir = File(modelsRootDir, modelId),
-            sharedLoraDir = File(modelsRootDir, "shared_dit_loras/adapters")
-        )
+        DitLoraRepository(File(modelsRootDir, modelId))
     }
     var adapters by remember(modelId) { mutableStateOf(emptyList<ManagedDitLora>()) }
     var useLoras by remember(modelId) { mutableStateOf(false) }
@@ -3407,22 +3407,36 @@ private fun DitLoraQuickControlsCard(
     var status by remember(modelId) { mutableStateOf<String?>(null) }
     var refreshTick by remember(modelId) { mutableIntStateOf(0) }
     val libraryRevision by repository.libraryRevision.collectAsState()
-    val selectedCount = adapters.count { it.enabled && it.strength > 0f }
+    val selectedCount = adapters.count { it.enabled }
+    LaunchedEffect(modelId, adapters, useLoras) {
+        onActiveFiles(if (useLoras) adapters.filter { it.enabled && it.strength > 0f }.map { it.fileName }
+            else emptyList())
+    }
 
     LaunchedEffect(status) {
         val message = status
         if (!message.isNullOrBlank()) {
+            if (!message.startsWith("Đã") && !message.startsWith("LoRA đã"))
+                com.example.engine.EngineDiagnosticLogger.warn("LoRAQuick", "$modelId · $message")
             kotlinx.coroutines.delay(4_000)
             if (status == message) status = null
         }
     }
 
     LaunchedEffect(repository, refreshTick, libraryRevision) {
-        val loaded = withContext(Dispatchers.IO) {
-            repository.list() to repository.isUseLoraEnabled()
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                repository.quickList() to repository.isUseLoraEnabled()
+            }
+            adapters = loaded.first
+            useLoras = loaded.second
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            status = error.message ?: "Không đọc được LoRA của $modelName."
+            adapters = emptyList()
+            useLoras = false
         }
-        adapters = loaded.first
-        useLoras = loaded.second
     }
 
     fun persist(updated: List<ManagedDitLora>) {
@@ -3476,24 +3490,21 @@ private fun DitLoraQuickControlsCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("LoRA đã tải và sẵn sàng chọn", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("$modelName · $selectedCount/${adapters.size} đang chọn", style = MaterialTheme.typography.labelSmall,
+                    Text("$modelName · $selectedCount/8 đã chọn · ${adapters.size} đã tải", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
             }
             if (modelId == "flux2_klein_9b" && useLoras && selectedCount > 1) {
                 Text(
-                    "Đang ghép $selectedCount LoRA. Các delta có thể chồng lên cùng QKV/MLP và làm ảnh hạt hoặc biến dạng. " +
-                        "Hãy kiểm tra từng LoRA riêng trước. BFL lấy strength 1.0 làm mốc và khuyên A/B 0.9 rồi 0.7 nếu hiệu ứng lấn át prompt; " +
-                        "đây chỉ là tham chiếu, chưa benchmark trên native Q4_0 của MyAI. Khi ghép nhiều adapter, thêm từng cái một, " +
-                        "so sánh cùng seed và chỉ hạ strength khi xuất hiện nhiễu/biến dạng. Không có một mức strength chung cho mọi LoRA.",
+                    "Đang ghép $selectedCount LoRA. Nếu ảnh bị nhiễu, thử giảm từng trọng số và so sánh với cùng seed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.tertiary
                 )
             }
             if (adapters.isEmpty()) {
                 Text(
-                    "Chưa có LoRA trên thiết bị. Mở mục Tải và quản lý LoRA bên dưới.",
+                    "Chưa có LoRA dùng được cho $modelName. Vào Mô hình → Upscale để tải hoặc gán tệp cũ.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3535,12 +3546,7 @@ private fun DitLoraQuickControlsCard(
                                     if (item.fileName == adapter.fileName) item.copy(strength = value) else item
                                 }
                             },
-                            onValueChangeFinished = {
-                                scope.launch {
-                                    runCatching { withContext(Dispatchers.IO) { repository.save(adapters) } }
-                                        .onFailure { status = it.message ?: "Không lưu được trọng số." }
-                                }
-                            },
+                            onValueChangeFinished = { persist(adapters) },
                             valueRange = 0f..2f,
                             steps = 39,
                             enabled = !busy &&

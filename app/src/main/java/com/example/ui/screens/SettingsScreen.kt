@@ -309,13 +309,12 @@ fun SettingsScreen(
 
             if (selectedDitModel != null) {
                 item {
-                    DitLoraManagerCard(
-                        modelId = selectedDitModel.id,
-                        modelName = selectedDitModel.displayName,
-                        modelsRootDir = viewModel.downloadManager.modelsRootDir,
-                        isRuntimeBusy = isGenerating || switchingModelId != null,
-                        modelDirectory = viewModel.downloadManager.getModelDir(selectedDitModel.id)
-                    )
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.navigateTo(MainDestination.MODELS)
+                            viewModel.setModelManagerTab(com.example.viewmodel.ModelManagerTab.UPSCALERS)
+                        }, modifier = Modifier.fillMaxWidth()
+                    ) { Text(l("Quản lý LoRA trong Upscale", "Manage LoRAs in Upscale", "在放大页面管理 LoRA")) }
                 }
             }
 

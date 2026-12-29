@@ -1,5 +1,7 @@
 package com.example.engine
 
+import com.example.datalocal.DitLoraIdentity
+
 /**
  * One source of truth for model-specific DiT sampling recipes.
  * This describes the request sent to native code; it does not claim that a
@@ -31,18 +33,12 @@ internal fun resolveDitSamplingRecipe(
     require(!(usesV01 && usesV02)) {
         "Không được trộn Omni v0.1 với Omni v0.2; hãy chọn các adapter cùng một phiên bản."
     }
-    require(!hasF23gLora || !(usesV01 || usesV02)) {
-        "F23G chưa có recipe ghép với Omni. Hãy chạy riêng F23G hoặc tắt F23G khi dùng Omni."
-    }
     require(!(hasOmniTurbo8 && hasOmniTurbo4) &&
         !(hasOmniV01Turbo8 && hasOmniV01Turbo4)) {
         "Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước."
     }
     require(!hasF23gLora || modelId == "qwen_image_2_1") {
         "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác."
-    }
-    require(!hasF23gLora || !(hasOmniBaseLora || hasOmniTurbo8 || hasOmniTurbo4)) {
-        "F23G chưa có recipe ghép với Omni. Hãy chạy riêng F23G hoặc tắt F23G khi dùng Omni."
     }
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
@@ -101,7 +97,7 @@ internal fun resolveDitSamplingRecipe(
 
     // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.
     // Keep the user's higher step count; raise only requests below the minimum.
-    if (hasF23gLora) {
+    if (hasF23gLora && !usesV01 && !usesV02) {
         return DitSamplingRecipe(
             steps = requestedSteps.coerceIn(25, 50),
             cfg = 1.0f,
@@ -154,4 +150,28 @@ internal fun resolveDitSamplingRecipe(
         else -> null
     }
     return DitSamplingRecipe(steps, cfg, sampler, noiseScheduler)
+}
+
+// Quick controls and the generation request share the same adapter identities and schedule.
+internal fun samplingForAdapters(
+    modelId: String, requestedSteps: Int, requestedCfg: Float, requestedSampler: String,
+    files: Collection<String>
+): DitSamplingRecipe {
+    val names = files.map(DitLoraIdentity::canonicalFileName).toSet()
+    val recipe = resolveDitSamplingRecipe(
+        modelId, requestedSteps, requestedCfg, requestedSampler,
+        hasOmniTurbo8 = DitLoraIdentity.OMNI_V02_TURBO_8 in names,
+        hasOmniTurbo4 = DitLoraIdentity.OMNI_V02_TURBO_4 in names,
+        hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in names,
+        hasF23gLora = DitLoraIdentity.F23G_FILE in names,
+        hasOmniV01BaseLora = DitLoraIdentity.OMNI_V01_BASE in names,
+        hasOmniV01Turbo8 = DitLoraIdentity.OMNI_V01_TURBO_8 in names,
+        hasOmniV01Turbo4 = DitLoraIdentity.OMNI_V01_TURBO_4 in names,
+        hasFlux2UnlockedLora = "flux2_klein_unlocked_v2.safetensors" in names
+    )
+    if (modelId == "qwen_image_2_1_turbo" || names.any(DitLoraIdentity::fixedStrength) ||
+        modelId == "flux2_klein_9b" && "flux2_klein_unlocked_v2.safetensors" in names) return recipe
+    val steps = names.mapNotNull(DitLoraIdentity::turboSteps).distinct().singleOrNull()
+        ?: return recipe
+    return recipe.copy(steps = steps, cfg = 1f)
 }

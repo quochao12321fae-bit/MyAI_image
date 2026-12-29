@@ -161,7 +161,7 @@ internal val DIT_LORA_CATALOG = listOf(
         title = "FUSAL Anime V3 R80 — Base",
         fileName = "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
         fileInfo = "419 MB · rank 80 · Base-only · strength 0.7–1.0",
-        description = "Bản FUSAL Base mới hơn, có các phong cách cel shading, gouache, watercolor và nét mực. Trigger: fusal style. Strength khởi điểm 0.7. Không bật cùng FUSAL V2/V4/Turbo. Qwen Research License, phi thương mại.",
+        description = "Bản FUSAL Base mới hơn, có các phong cách cel shading, gouache, watercolor và nét mực. Trigger: fusal style. Strength khởi điểm 0.7. Nên thử riêng trước khi ghép các bản FUSAL. Qwen Research License, phi thương mại.",
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-v3-exact-r80.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
         initialStrength = 0.7f,
@@ -172,7 +172,7 @@ internal val DIT_LORA_CATALOG = listOf(
         title = "FUSAL Anime V4 Preview R80 — Base",
         fileName = "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
         fileInfo = "419 MB · rank 80 · Base-only · preview",
-        description = "Bản preview có điều khiển pose từ ảnh tham chiếu; chưa phải bản ổn định. Dùng riêng, không chồng FUSAL V2/V3/Turbo. Strength khởi điểm 0.7.",
+        description = "Bản preview có điều khiển pose từ ảnh tham chiếu; chưa phải bản ổn định. Nên thử riêng trước khi ghép các bản FUSAL. Strength khởi điểm 0.7.",
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-v4-preview-r80.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
         initialStrength = 0.7f,
@@ -404,7 +404,7 @@ internal val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Qwen Image 2.1 Base only · 25+ steps · ER-SDE/Beta",
         fileName = "nsfw_qwen_21.safetensors",
         fileInfo = "159 MB · SHA-256 trùng TheseAlpacas · Diffusers PEFT",
-        description = "F23G là adapter PEFT được công bố cho Qwen Image 2.1 Base. MyAI dùng chung một bản cài với TheseAlpacas mirror vì SHA-256 trùng khớp (c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea). Khi bật, MyAI cố định recipe tối thiểu 25 bước, CFG 1.0, ER-SDE và Beta; yêu cầu nhiều hơn 25 bước vẫn được giữ nguyên. Chỉ hỗ trợ Qwen Base, không hiện trong danh mục Turbo và không ghép với Omni vì recipe khác nhau. Tensor coverage vẫn phải được xác nhận từ log native; bật adapter không tự chứng minh toàn bộ tensor đã áp dụng. Không có trigger word riêng được công bố. Tôn trọng giấy phép nguồn; không suy ra quyền thương mại từ việc tải được tệp.",
+        description = "F23G dành cho Qwen Image 2.1 Base. Khi chạy riêng, dùng ít nhất 25 bước, CFG 1 và ER-SDE / Beta. Khi ghép với Omni, lịch của Omni được ưu tiên. Có thể thêm các LoRA khác tới tổng 8 tệp. Kiểm tra báo cáo tensor và so sánh cùng seed để đánh giá chất lượng.",
         downloadUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1/resolve/main/NSFW%20Qwen%20Lora.safetensors",
         fallbackDownloadUrls = listOf(
             "https://huggingface.co/Wickedlizerd/NSFW-Qwen-Image-2.1-LoRA/resolve/main/nsfw_qwen_21.safetensors"
@@ -716,10 +716,7 @@ fun DitLoraManagerCard(
         modelDirectory ?: File(modelsRootDir, modelId)
     }
     val repository = remember(modelId, resolvedModelDir, modelsRootDir) {
-        DitLoraRepository(
-            modelDir = resolvedModelDir,
-            sharedLoraDir = File(modelsRootDir, "shared_dit_loras/adapters")
-        )
+        DitLoraRepository(resolvedModelDir)
     }
     var latestNativeReport by remember(modelId, resolvedModelDir) { mutableStateOf<JSONObject?>(null) }
 
@@ -738,7 +735,8 @@ fun DitLoraManagerCard(
     val downloadProgress by progressFlow.collectAsState()
     val libraryRevision by repository.libraryRevision.collectAsState()
     val latestAdapters by rememberUpdatedState(adapters)
-    val selectedCount = adapters.count { it.enabled && it.strength > 0.0f }
+    var legacyFiles by remember(modelId) { mutableStateOf(emptyList<String>()) }
+    val selectedCount = adapters.count { it.enabled }
     val enabledAnatomyCount = adapters.count {
         it.enabled && it.strength > 0.0f && isAnatomyLoraFile(it.fileName)
     }
@@ -749,6 +747,9 @@ fun DitLoraManagerCard(
     LaunchedEffect(status) {
         val message = status
         if (!message.isNullOrBlank()) {
+            if (message.startsWith("Đã") || message.startsWith("Đang"))
+                com.example.engine.EngineDiagnosticLogger.info("LoRAManager", "$modelId · $message")
+            else com.example.engine.EngineDiagnosticLogger.warn("LoRAManager", "$modelId · $message")
             kotlinx.coroutines.delay(4_000)
             if (status == message) status = null
         }
@@ -762,16 +763,13 @@ fun DitLoraManagerCard(
         try {
             refreshNativeReport()
             val loaded = withContext(Dispatchers.IO) {
-                val migrated = repository.activatePreviouslyInstalledAnatomyAdapters()
-                Triple(repository.list(), repository.isUseLoraEnabled(), migrated)
+                Triple(repository.list(), repository.isUseLoraEnabled(), repository.legacyCandidates())
             }
             adapters = loaded.first
             useLoras = loaded.second
-            if (loaded.third.isNotEmpty()) {
-                status = "Đã kiểm tra và kích hoạt lại LoRA giải phẫu đã cài từ phiên bản MyAI trước: " +
-                    loaded.third.joinToString()
-                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
-            }
+            legacyFiles = loaded.third
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             status = error.message ?: "Không đọc được cấu hình LoRA. MyAI giữ nguyên các file và không ghi đè cấu hình lỗi."
         }
@@ -790,7 +788,8 @@ fun DitLoraManagerCard(
                     repository.analyzeModelTargets(importedName)
                 }
                 useLoras = withContext(Dispatchers.IO) { repository.isUseLoraEnabled() }
-                val activeFiles = withContext(Dispatchers.IO) { repository.loadActive().map { it.fileName }.toSet() }
+                val activeFiles = if (useLoras) adapters.filter { it.enabled && it.strength > 0f }
+                    .map { it.fileName }.toSet() else emptySet()
                 val importedActive = importedName in activeFiles
                 status = if (importedActive) {
                     "Đã nhập và bật " + importedName + " cho " + modelName + ". MyAI sẽ gửi adapter trong request tạo ảnh kế tiếp; native tensor matching vẫn cần được xác nhận qua log."
@@ -1102,6 +1101,29 @@ fun DitLoraManagerCard(
                 )
             }
 
+            if (legacyFiles.isNotEmpty()) {
+                var showLegacy by remember(modelId) { mutableStateOf(false) }
+                OutlinedButton(onClick = { showLegacy = !showLegacy }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showLegacy) "Thu gọn kho cũ" else "Gán LoRA từ kho cũ (${legacyFiles.size})")
+                }
+                if (showLegacy) {
+                    Text("Các tệp này chưa xác định được model. Chỉ gán tệp phù hợp cho $modelName. Sau khi gán, LoRA mặc định tắt.",
+                        style = MaterialTheme.typography.bodySmall)
+                    legacyFiles.forEach { file ->
+                        OutlinedButton(enabled = !busy && !isRuntimeBusy, onClick = {
+                            scope.launch {
+                                busy = true
+                                try {
+                                    withContext(Dispatchers.IO) { repository.claimLegacy(file) }
+                                    status = "Đã gán $file cho $modelName."
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Không gán được $file."
+                                } finally { busy = false }
+                            }
+                        }) { Text("Gán · $file") }
+                    }
+                }
+            }
             latestNativeReport?.let { report ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1131,6 +1153,12 @@ fun DitLoraManagerCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
+                        }
+                        report.optJSONObject("skipped_before_send")?.let { skipped ->
+                            for (file in skipped.keys()) {
+                                Text("Chưa gửi · $file · ${skipped.optString(file)}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
                         }
                         val rows = report.optJSONArray("adapters")
                         if (rows != null) {
@@ -1258,7 +1286,7 @@ fun DitLoraManagerCard(
 
             if (modelId == "qwen_image_2_1") {
                 Text(
-                    "Qwen Image 2.1 Base: chọn đúng một hệ. Omni v0.1 cần Main v0.1 strength 1.0; Turbo v0.1 8/4 bước cũng strength 1.0 và dùng FlowMatchEuler mặc định, không terminal-stretch. Omni v0.2 cần Main v0.2 strength 1.0; Turbo v0.2 8/4 bước dùng ER-SDE + Simple. Không trộn phiên bản. MyAI ghép các adapter ở runtime thay vì fuse Main ngoại tuyến như workflow v0.1; cần kiểm tra applied-tensor và ảnh A/B trước khi coi là tương đương đã xác minh.",
+                    "Chọn Omni v0.1 hoặc v0.2. Bật Turbo 4 hoặc 8 bước sẽ chọn Omni cùng phiên bản, mỗi tệp có trọng số 1. Hai tệp chiếm 2/8 vị trí, còn 6 vị trí cho LoRA khác. Tắt Turbo để quay về lịch của Omni.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1307,7 +1335,7 @@ fun DitLoraManagerCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "MyAI tải, xác minh và lưu thẳng vào thư viện LoRA dùng chung. Khi hiện “Đã tải”, adapter đã sẵn sàng để chọn/bật ở mục bên dưới hoặc trong màn tạo ảnh; không cần cài lại lần thứ hai.",
+                    "Tệp tải xong chỉ thuộc $modelName. Bật LoRA tại đây hoặc trong cài đặt nhanh của model này.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1534,7 +1562,7 @@ fun DitLoraManagerCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("LoRA đã tải và sẵn sàng sử dụng", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        selectedCount.toString() + "/" + adapters.size + " adapter được chọn",
+                        "$selectedCount/8 đã chọn · ${adapters.size} đã tải",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

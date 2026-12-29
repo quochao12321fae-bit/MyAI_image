@@ -68,7 +68,8 @@ fun UpscaleModelManagerScreen(
     hardwareProfile: HardwareProfile,
     isBusy: Boolean,
     modelsRootDir: File,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialLoraModelId: String? = null
 ) {
     val context = LocalContext.current
     val manager = remember(context) { LocalDreamUpscalerManager(context) }
@@ -86,14 +87,21 @@ fun UpscaleModelManagerScreen(
     var detailSpec by remember { mutableStateOf<LocalDreamUpscalerManager.ModelSpec?>(null) }
     var deleteSpec by remember { mutableStateOf<LocalDreamUpscalerManager.ModelSpec?>(null) }
 
-    var showQwenLoraManager by remember { mutableStateOf(false) }
-    var loraTargetModelId by remember { mutableStateOf("qwen_image_2_1") }
-    val loraTargetModelName = when (loraTargetModelId) {
-        "qwen_image_2_1_turbo" -> "Qwen Image 2.1 Turbo"
-        "flux2_klein_9b" -> "FLUX.2 Klein 9B"
-        "flux3_image_klein" -> "FLUX.3 Klein"
-        else -> "Qwen Image 2.1 Base"
+    val targets = remember {
+        linkedMapOf(
+            "qwen_image_2_1" to "Qwen Base",
+            "qwen_image_2_1_turbo" to "Qwen Turbo",
+            "qwen_image_2_1_omni" to "Qwen Omni",
+            "qwen_image_2_1_uncensored_gguf" to "Qwen GGUF",
+            "flux2_klein_9b" to "FLUX.2 Klein 9B",
+            "flux3_image_klein" to "FLUX.3 Klein"
+        )
     }
+    var showLoraManager by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var loraTargetModelId by androidx.compose.runtime.saveable.rememberSaveable(initialLoraModelId) {
+        mutableStateOf(initialLoraModelId?.takeIf { it in targets } ?: targets.keys.first())
+    }
+    val loraTargetModelName = targets.getValue(loraTargetModelId)
 
     LaunchedEffect(refreshKey, catalog) {
         val states = withContext(Dispatchers.IO) {
@@ -459,77 +467,49 @@ fun UpscaleModelManagerScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            if (showQwenLoraManager) "Đang mở" else "Tùy chọn",
+                            if (showLoraManager) "Đang mở" else "Tùy chọn",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        "Tải và quản lý LoRA cho Qwen Image, FLUX.2 Klein 9B hoặc FLUX.3 Klein tại đây. LoRA áp dụng cho model DiT tương ứng khi tạo/chỉnh ảnh; không gắn vào model Upscale ESRGAN/RealESRGAN.",
+                        "Tệp và lựa chọn LoRA được lưu riêng cho từng model. Tối đa 8 LoRA mỗi lần tạo ảnh.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Chọn model nền cần quản lý LoRA",
+                        "Đang quản lý · $loraTargetModelName",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { loraTargetModelId = "qwen_image_2_1" },
-                            enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1",
-                            border = BorderStroke(
-                                1.dp,
-                                if (loraTargetModelId == "qwen_image_2_1") myAiAccentColor() else MaterialTheme.colorScheme.outline
-                            ),
-                            modifier = Modifier.weight(1f).height(44.dp)
-                        ) {
-                            Text("Qwen Base", color = if (loraTargetModelId == "qwen_image_2_1") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
-                        }
-                        OutlinedButton(
-                            onClick = { loraTargetModelId = "qwen_image_2_1_turbo" },
-                            enabled = !showQwenLoraManager || loraTargetModelId != "qwen_image_2_1_turbo",
-                            border = BorderStroke(
-                                1.dp,
-                                if (loraTargetModelId == "qwen_image_2_1_turbo") myAiAccentColor() else MaterialTheme.colorScheme.outline
-                            ),
-                            modifier = Modifier.weight(1f).height(44.dp)
-                        ) {
-                            Text("Qwen Turbo", color = if (loraTargetModelId == "qwen_image_2_1_turbo") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
+                    targets.entries.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (id, label) ->
+                                val selected = id == loraTargetModelId
+                                OutlinedButton(
+                                    onClick = { loraTargetModelId = id },
+                                    border = BorderStroke(if (selected) 2.dp else 1.dp,
+                                        if (selected) myAiAccentColor() else MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.weight(1f).testTag("select_lora_model_$id")
+                                ) {
+                                    Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
                     }
                     OutlinedButton(
-                        onClick = { loraTargetModelId = "flux2_klein_9b" },
-                        enabled = !showQwenLoraManager || loraTargetModelId != "flux2_klein_9b",
-                        border = BorderStroke(1.dp, if (loraTargetModelId == "flux2_klein_9b") myAiAccentColor() else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("select_lora_model_flux2_klein_9b")
-                    ) {
-                        Text("FLUX.2 Klein 9B", color = if (loraTargetModelId == "flux2_klein_9b") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
-                    }
-                    OutlinedButton(
-                        onClick = { loraTargetModelId = "flux3_image_klein" },
-                        enabled = !showQwenLoraManager || loraTargetModelId != "flux3_image_klein",
-                        border = BorderStroke(1.dp, if (loraTargetModelId == "flux3_image_klein") myAiAccentColor() else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("select_lora_model_flux3_klein")
-                    ) {
-                        Text("FLUX.3 Klein", color = if (loraTargetModelId == "flux3_image_klein") myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface)
-                    }
-                    OutlinedButton(
-                        onClick = { showQwenLoraManager = !showQwenLoraManager },
+                        onClick = { showLoraManager = !showLoraManager },
                         modifier = Modifier.fillMaxWidth().testTag("toggle_upscale_dit_lora_manager"),
                         border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
-                        Text(if (showQwenLoraManager) "Thu gọn quản lý LoRA" else "Mở quản lý và tải LoRA")
+                        Text(if (showLoraManager) "Thu gọn quản lý LoRA" else "Mở quản lý và tải LoRA")
                     }
                 }
             }
         }
-        if (showQwenLoraManager) {
-            item {
+        if (showLoraManager) {
+            item(key = "manager_$loraTargetModelId") {
                 DitLoraManagerCard(
                     modelId = loraTargetModelId,
                     modelName = loraTargetModelName,

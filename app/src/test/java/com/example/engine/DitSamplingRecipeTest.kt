@@ -180,23 +180,29 @@ class DitSamplingRecipeTest {
     }
 
     @Test
-    fun `F23G is not combined with Omni recipe adapters`() {
-        val error = runCatching {
-            resolveDitSamplingRecipe(
-                modelId = "qwen_image_2_1",
-                requestedSteps = 25,
-                requestedCfg = 1.0f,
-                requestedSampler = "er_sde",
-                hasOmniTurbo8 = false,
-                hasOmniTurbo4 = false,
-                hasOmniBaseLora = true,
-                hasF23gLora = true
-            )
-        }.exceptionOrNull()
-        assertEquals(
-            "F23G chưa có recipe ghép với Omni. Hãy chạy riêng F23G hoặc tắt F23G khi dùng Omni.",
-            error?.message
-        )
+    fun `Omni controls sampling while F23G and independent styles stay selected`() {
+        for ((release, sampler) in listOf("" to "euler", "-v0.2" to "er_sde")) {
+            val base = "chatrlabs-omni-lora-v0." + (if (release.isEmpty()) "1" else "2") + "-bf16.safetensors"
+            val files = listOf("NSFW_20Qwen_20Lora.safetensors", base, "style.safetensors")
+            assertEquals(35, samplingForAdapters("qwen_image_2_1", 25, 3f, "dpm", files).steps)
+            for (steps in listOf(4, 8)) {
+                val all = files + "chatrlabs-omni-turbo$release-${steps}step-fp32_2.safetensors"
+                val r = samplingForAdapters("qwen_image_2_1", 25, 3f, "dpm", all)
+                assertEquals(steps, r.steps)
+                assertEquals(1f, r.cfg, 0f)
+                assertEquals(sampler, r.sampler)
+                assertEquals(if (release.isEmpty()) null else "simple", r.noiseScheduler)
+            }
+        }
+    }
+
+    @Test
+    fun `explicit Turbo step tokens apply without guessing style ranks`() {
+        fun steps(name: String) = samplingForAdapters("flux3_image_klein", 16, 1f, "euler", listOf(name)).steps
+        assertEquals(4, steps("Klein-Turbo_4-steps.safetensors"))
+        assertEquals(8, steps("Turbo_8step.safetensors"))
+        assertEquals(16, steps("Turbo-e8-r128.safetensors"))
+        assertEquals(16, steps("other-4step.safetensors"))
     }
 
     @Test

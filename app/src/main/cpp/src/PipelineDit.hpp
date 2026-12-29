@@ -131,10 +131,7 @@ class PipelineDit : public Pipeline {
               std::string params_backend, int n_threads, int vae_tile_size,
               bool img2img_enabled)
       : Pipeline(text_encoder, model_dir, /*sdxl=*/false, /*use_v_pred=*/false),
-        // Shared by Qwen Image 2.1 Base and Turbo. Kotlin's DitLoraRepository
-        // stores model-specific selection settings separately under model_dir.
-        lora_dir_(std::filesystem::path(model_dir).parent_path() /
-                  "shared_dit_loras" / "adapters"),
+        lora_dir_(std::filesystem::path(model_dir) / "loras"),
         engine_path_(std::move(engine_path)),
         diffusion_model_path_(std::move(diffusion_model_path)),
         llm_path_(std::move(llm_path)),
@@ -275,15 +272,8 @@ class PipelineDit : public Pipeline {
         throw std::invalid_argument(
             "F23G is supported only on Qwen Image 2.1 Base");
       }
-      if (hasAnyOmniV01 || hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4) {
-        throw std::invalid_argument(
-            "F23G has a different sampling recipe from Omni; run F23G by itself");
-      }
-      if (req.steps < 25 || std::abs(req.cfg - 1.0f) > 0.0001f ||
-          req.scheduler_type != "er_sde" || req.noise_scheduler != "beta") {
-        throw std::invalid_argument(
-            "F23G requires 25+ steps, CFG 1.0, ER-SDE sampler and Beta scheduler");
-      }
+      // The Android recipe resolver owns step selection. In a stack the
+      // accelerator takes precedence over F23G's standalone 25-step recipe.
     }
     if (hasOmniBase && model_dir_name_ != "qwen_image_2_1" &&
         model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
@@ -530,8 +520,8 @@ class PipelineDit : public Pipeline {
     // the requested recipe with Euler: that changes the published schedule.
     // The stock Qwen Image 2.1 Turbo checkpoint remains on its separate Euler sigma table.
     std::string effectiveSampleMethod = "euler";
-    if (hasF23gLora) {
-      // The request was preflighted against the exact F23G recipe above.
+    if (hasF23gLora && !hasAnyOmniV01 && !hasAnyOmniV02) {
+      // F23G without Omni uses the standalone ER-SDE recipe.
       // Do not let the generic Qwen Base Euler default overwrite ER-SDE.
       effectiveSampleMethod = "er_sde";
     } else if (hasAnyOmniV02) {
@@ -645,15 +635,9 @@ class PipelineDit : public Pipeline {
              enable_vae_tiling ? params.vae_tile_size : 0,
              enable_vae_tiling ? params.vae_tile_overlap : 0.0f);
 
-    // One slot per VAE encode before sampling: every reference, plus the
-    // init latent for img2img/inpaint.
-    const int pre_sample_steps =
-        static_cast<int>(reference_ptrs.size()) +
-        (params.init_image_rgb != nullptr ? 1 : 0);
     Callbacks callbacks{&req, &progress_callback, nullptr, {}, 0, 0, 0, false,
                         fullScheduleForMaskedQwenTurbo ||
-                            (native_edit && params.init_image_rgb == nullptr),
-                        pre_sample_steps};
+                            (native_edit && params.init_image_rgb == nullptr)};
     const auto start = std::chrono::high_resolution_clock::now();
 
     uint8_t *out_pixels = nullptr;
@@ -795,7 +779,6 @@ class PipelineDit : public Pipeline {
     int sample_steps = 0;
     bool sampling_started = false;
     bool full_sampling_schedule = false;
-    int pre_sample_steps = 0;
   };
 
   static std::vector<uint8_t> planarFloatToRgb(const std::vector<float> &planar,
@@ -933,10 +916,8 @@ class PipelineDit : public Pipeline {
         cb->first_step_ms = static_cast<int>(step_seconds * 1000.0f);
     }
 
-    // img2img/inpaint first encodes the source image, so reserve one slot
-    // before sampling. Every mode reserves the last slot for VAE decode. Most
-    // importantly, use the *effective* step count reported by the engine:
-    // denoise strength trims a 4-step Klein request to only 1-3 sampling steps.
+    // VAE work never changes the sampling counter. The client displays
+    // finalization separately. Denoise may shorten the actual schedule.
     const int expected_steps =
         cb->full_sampling_schedule || !cb->req->img2img ||
                 cb->req->denoise_strength >= 1.0f
@@ -948,14 +929,10 @@ class PipelineDit : public Pipeline {
                   1, std::max(1, cb->req->steps));
     const int sample_steps =
         cb->sample_steps > 0 ? cb->sample_steps : expected_steps;
-    const int pre_sample = cb->pre_sample_steps;
-    const int scale = pre_sample + sample_steps + 1;
-    const int reported = cb->sampling_started
-                             ? pre_sample + cb->sampled_steps
-                             : 0;
+    const int reported = cb->sampling_started ? cb->sampled_steps : 0;
 
     try {
-      (*cb->progress)(reported, scale, cb->preview_b64);
+      (*cb->progress)(reported, sample_steps, cb->preview_b64);
       cb->preview_b64.clear();
       return true;
     } catch (...) {

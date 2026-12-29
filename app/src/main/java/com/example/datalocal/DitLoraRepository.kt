@@ -41,14 +41,10 @@ data class DitLoraModelAssessment(
 )
 
 /** Per-model private storage and validation for imported DiT LoRA adapters. */
-class DitLoraRepository(
+class DitLoraRepository internal constructor(
     private val modelDir: File,
-    sharedLoraDir: File? = null
+    private val loraDir: File = File(modelDir, "loras")
 ) {
-    // Both Qwen checkpoints point to the same physical adapter directory.
-    // Per-model enable/strength settings remain isolated in modelDir.
-    private val legacyLoraDir = File(modelDir, "loras")
-    private val loraDir = sharedLoraDir ?: legacyLoraDir
     private val configFile = File(modelDir, CONFIG_FILE_NAME)
 
     /** One PEFT factor routed into a fused FLUX.2 Klein native weight. */
@@ -64,32 +60,84 @@ class DitLoraRepository(
         sharedLibraryRevision.update { it + 1L }
     }
 
-    init {
-        migrateLegacyStorage()
-    }
-
-    /** One-time, non-destructive migration from the former per-model folder. */
-    private fun migrateLegacyStorage() {
-        if (loraDir.canonicalFile == legacyLoraDir.canonicalFile) return
-        if (!loraDir.exists() && !loraDir.mkdirs()) {
-            throw IOException("Không tạo được thư viện LoRA dùng chung.")
-        }
-        if (!legacyLoraDir.isDirectory) return
-        legacyLoraDir.listFiles().orEmpty().filter { it.isFile }.forEach { old ->
-            if (old.name == CONFIG_FILE_NAME) {
-                if (!configFile.exists()) old.copyTo(configFile, overwrite = false)
-            } else if (old.extension.equals("safetensors", ignoreCase = true)) {
-                val target = File(loraDir, old.name)
-                if (!target.exists()) old.copyTo(target, overwrite = false)
+    // Snapshot legacy ownership before a model saves a filtered list. A disabled
+    // row alone is weak evidence because older screens wrote every visible file.
+    // Only a unique enabled owner or a unique saved owner may auto-migrate.
+    private val legacyPool get() = File(modelDir.parentFile, "shared_dit_loras/adapters")
+    private fun migrateLegacyStorage() = synchronized(storageLock) {
+        if (loraDir != File(modelDir, "loras")) return@synchronized
+        val pool = legacyPool
+        if (!pool.isDirectory) return@synchronized
+        val index = File(pool, "owners_v1.json")
+        val owners = if (index.isFile) {
+            JSONObject(index.readText())
+        } else {
+            val snapshot = JSONObject()
+            val configs = modelDir.parentFile?.listFiles().orEmpty().filter { it.isDirectory }
+                .mapNotNull { dir ->
+                    val cfg = File(dir, CONFIG_FILE_NAME)
+                    if (!cfg.isFile) null else dir.name to JSONObject(cfg.readText())
+                }
+            pool.listFiles().orEmpty().filter { it.isFile && isSafeBaseName(it.name) }.forEach { file ->
+                val saved = configs.filter { it.second.has(file.name) }
+                val enabled = saved.filter { it.second.optJSONObject(file.name)?.optBoolean("enabled") == true }
+                val owner = enabled.ifEmpty { saved }.singleOrNull()?.first
+                val ownerDir = owner?.let { File(modelDir.parentFile, it) }
+                val unique = ownerDir != null && !File(ownerDir, "loras/${file.name}").exists() &&
+                    DitLoraRepository(ownerDir).legacyMatches(file)
+                snapshot.put(file.name, if (unique) owner.orEmpty() else "")
             }
+            val tmp = File(pool, "owners_v1.json.part")
+            tmp.writeText(snapshot.toString())
+            if (!tmp.renameTo(index)) throw IOException("Không lưu được danh sách LoRA cũ.")
+            snapshot
+        }
+        for (name in owners.keys()) {
+            if (owners.optString(name) != modelDir.name || !isSafeBaseName(name)) continue
+            val source = File(pool, name)
+            if (!source.isFile || File(loraDir, name).exists() || !legacyMatches(source)) continue
+            moveLegacyFile(source)
         }
     }
 
-    /**
-     * The physical adapter directory is shared by DiT checkpoints, but each
-     * model screen must expose only adapters belonging to that architecture.
-     * Never infer FLUX compatibility from a generic .safetensors extension.
-     */
+    private fun legacyMatches(file: File): Boolean {
+        if (!file.isFile || file.canonicalFile.parentFile != legacyPool.canonicalFile ||
+            !isSafeBaseName(file.name) || file.length() !in MIN_FILE_BYTES..MAX_FILE_BYTES) return false
+        val metadata = metadataTextFor(file)
+        return isAdapterVisibleForModel(file, metadata) &&
+            (compatibilityFor(file, modelDir.name, metadata).first != DitLoraCompatibilityStatus.INCOMPATIBLE ||
+                modelDir.name == "flux3_image_klein" &&
+                DitLoraIdentity.canonicalFileName(file.name) == DitLoraIdentity.FLUX3_HIRES_SKIN_FILE)
+    }
+
+    // Ambiguous downloads stay in the legacy pool until the user claims them in Upscale.
+    internal fun legacyCandidates(): List<String> = synchronized(storageLock) {
+        val index = File(legacyPool, "owners_v1.json")
+        val owners = if (index.isFile) JSONObject(index.readText()) else JSONObject()
+        legacyPool.listFiles().orEmpty().filter { file ->
+            owners.optString(file.name).isBlank() && !File(loraDir, file.name).exists() && legacyMatches(file)
+        }.map { it.name }.sorted()
+    }
+
+    private fun moveLegacyFile(source: File) {
+        val target = File(loraDir, source.name)
+        if ((!loraDir.isDirectory && !loraDir.mkdirs()) || !isInsideLoraDirectory(target) ||
+            target.exists() || !source.renameTo(target)) {
+            throw IOException("Không thể chuyển ${source.name} sang ${modelDir.name}. Tệp cũ vẫn được giữ.")
+        }
+        notifyLibraryChanged()
+    }
+
+    internal fun claimLegacy(fileName: String) = synchronized(storageLock) {
+        require(isSafeBaseName(fileName) && fileName in legacyCandidates()) { "LoRA cũ chưa thể gán cho model này." }
+        val source = File(legacyPool, fileName)
+        validateSafetensorsContainer(source)
+        val payload = readSavedSettings()
+        payload.remove(fileName)
+        writeSettingsAtomically(payload)
+        moveLegacyFile(source)
+    }
+
     private fun metadataTextFor(file: File): String = runCatching {
         readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
             ?.lowercase().orEmpty()
@@ -139,23 +187,19 @@ class DitLoraRepository(
             metadataText.contains("stable_diffusion_xl")
         val isFlux3Curated = identity in flux3Files
         return when (modelDir.name) {
-            // Explicit Qwen-metadata imports remain visible for deliberate experimental trials.
-            // FLUX.2 and SDXL adapters remain hidden from the FLUX.3 library.
-            "flux3_image_klein" ->
-                isFlux3Curated || metadataSaysFlux3 ||
-                    ((!qwenIdentity || metadataSaysQwen) && identity !in kleinFiles && !metadataSaysFlux2 &&
-                        !metadataSaysKlein && !metadataSaysSdxl &&
-                        !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein"))
+            "flux3_image_klein" -> isFlux3Curated ||
+                (!qwenIdentity && !metadataSaysQwen && identity !in kleinFiles &&
+                    !metadataSaysFlux2 && !metadataSaysSdxl && !identity.startsWith("flux2_klein") &&
+                    !identity.startsWith("flux_klein"))
             "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
-                (!isFlux3Curated && !metadataSaysFlux3) &&
-                (identity.startsWith("flux2_klein") ||
-                    (identity.startsWith("flux_") && metadataSaysKlein) ||
-                    metadataSaysKlein)
+                (!isFlux3Curated && !metadataSaysFlux3 && !metadataSaysSdxl &&
+                    !qwenIdentity && !metadataSaysQwen &&
+                    !(metadataText.contains("klein") && metadataText.contains("4b")))
             "qwen_image_2_1", "qwen_image_2_1_turbo",
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf" ->
                 !isHerbstPhotoV4 && !isFlux3Curated && !metadataSaysFlux3 &&
                     identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
-                    !identity.startsWith("flux_klein") && !metadataSaysKlein &&
+                    !identity.startsWith("flux_klein") && !metadataSaysKlein && !metadataSaysFlux2 &&
                     !metadataSaysSdxl
             else -> !isHerbstPhotoV4 && !isFlux3Curated && !metadataSaysFlux3 &&
                 !qwenIdentity && identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
@@ -165,12 +209,16 @@ class DitLoraRepository(
 
     @Synchronized
     fun list(): List<ManagedDitLora> {
+        runCatching { migrateLegacyStorage() }.onFailure {
+            com.example.engine.EngineDiagnosticLogger.error("LoRAMigration", "${modelDir.name}: ${it.message}")
+        }
         if (!loraDir.isDirectory) return emptyList()
         val saved = readSavedSettings()
         val files = loraDir.listFiles().orEmpty()
             .asSequence()
             .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-            .filter { isInsideLoraDirectory(it) && it.length() >= MIN_FILE_BYTES }
+            .filter { isInsideLoraDirectory(it) && isSafeBaseName(it.name) &&
+                it.length() in MIN_FILE_BYTES..MAX_FILE_BYTES }
             .sortedBy { it.name.lowercase() }
             .toList()
         val installedNames = files.map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
@@ -276,6 +324,11 @@ class DitLoraRepository(
      * never changes the model's generation behavior without user consent.
      */
     @Synchronized
+    fun quickList(): List<ManagedDitLora> = list().filter {
+        it.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
+    }
+
+    @Synchronized
     fun isUseLoraEnabled(): Boolean =
         readSavedSettings().optJSONObject(MANAGER_SETTINGS_KEY)?.optBoolean("enabled", false) ?: false
 
@@ -308,23 +361,44 @@ class DitLoraRepository(
     }
 
     @Synchronized
-    fun loadActive(): List<ManagedDitLora> {
+    fun loadActive(onSkipped: ((String, String) -> Unit)? = null): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
-        // The native DiT ABI and upstream engine accept at most eight adapters.
-        // Enforce the same limit here so users get an actionable error before
-        // the request reaches native generation.
-        val active = list().filter { it.enabled && it.strength > 0.0f }
+        val installed = list()
+        val saved = readSavedSettings()
+        for (name in saved.keys()) {
+            if (!isSafeBaseName(name) || saved.optJSONObject(name)?.optBoolean("enabled") != true) continue
+            val item = installed.firstOrNull { it.fileName == name }
+            if (item == null) onSkipped?.invoke(name, "Tệp thiếu, sai model hoặc chưa được gán trong mục Upscale.")
+            else if (!item.enabled) onSkipped?.invoke(name, item.compatibilityMessage)
+            else if (item.strength <= 0f) onSkipped?.invoke(name, "Strength bằng 0.")
+        }
+        val selected = installed.filter { it.enabled && it.strength > 0f }
+        val valid = selected.filter { item ->
+            try {
+                val file = File(loraDir, item.fileName)
+                if (!isInsideLoraDirectory(file) || !file.isFile) throw IOException("Tệp không hợp lệ.")
+                validateSafetensorsLoraHeader(file)
+                true
+            } catch (error: Exception) {
+                if (onSkipped == null) throw IOException("LoRA ${item.fileName}: ${error.message}", error)
+                onSkipped(item.fileName, error.message ?: error.javaClass.simpleName)
+                false
+            }
+        }
+        val identities = valid.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
+        val active = valid.filter { item ->
+            val companion = DitLoraIdentity.requiredCompanion(modelDir.name, item.fileName)
+            if (companion != null && companion !in identities && onSkipped != null) {
+                onSkipped(item.fileName, "Thiếu adapter đi kèm $companion.")
+                false
+            } else true
+        }
         if (active.size > MAX_ACTIVE_LORAS) {
             throw IOException(
                 "DiT runtime chỉ nhận tối đa $MAX_ACTIVE_LORAS LoRA cùng lúc; hiện đang bật ${active.size}. " +
                     "Hãy tắt bớt adapter hoặc đặt strength về 0."
             )
         }
-        // Compatibility assessment is advisory, not an execution gate. Users may
-        // explicitly trial an adapter whose source metadata targets another/unknown
-        // checkpoint. The native mapper remains authoritative: unmatched or
-        // shape-incompatible tensors are skipped and reported in the runtime report.
-        // Structural corruption is still rejected by the validation below.
         val activeNames = active.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
         val duplicateIdentities = active.groupBy { DitLoraIdentity.canonicalFileName(it.fileName) }
             .filterValues { it.size > 1 }
@@ -337,13 +411,6 @@ class DitLoraRepository(
         }
         val omniV01Active = activeNames.any(DitLoraIdentity::isOmniV01)
         val omniV02Active = activeNames.any(DitLoraIdentity::isOmniV02)
-        val f23gActive = DitLoraIdentity.F23G_FILE in activeNames
-        if (f23gActive && (omniV01Active || omniV02Active)) {
-            throw IOException(
-                "NSFW Qwen LoRA (F23G) dùng recipe riêng 25+ bước, CFG 1.0, ER-SDE + Beta; " +
-                    "hãy tắt toàn bộ Omni Base/Turbo trước khi tạo ảnh."
-            )
-        }
         if (omniV01Active && omniV02Active) {
             throw IOException("Không được trộn Omni v0.1 với v0.2; hãy chọn cùng một phiên bản cho cả Main và Turbo.")
         }
@@ -407,43 +474,13 @@ class DitLoraRepository(
                 throw IOException("Mayradai ID yêu cầu Quality LoRA ở strength 1.00; hiện tại là " + quality.strength + ".")
             }
         }
-        val fusalFamily = setOf(
-            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
-            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
-            "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
-            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
-        )
-        if (activeNames.intersect(fusalFamily).size > 1) {
-            throw IOException("Chỉ bật một phiên bản FUSAL tại một thời điểm; các bản V2/V3/V4/Turbo không được chồng lên nhau.")
-        }
-        // For the original RaymondJ Q4 checkpoint, the published v0.2 recipe
-        // requires Omni main + exactly one Turbo companion. The merged Omni
-        // checkpoint must use only its Turbo companion. These constraints are
-        // checked before files are handed to native code.
-        // Re-validate every active file immediately before it reaches native code.
-        // This catches truncated or externally replaced shared files.
-        active.forEach { item ->
-            val file = File(loraDir, item.fileName)
-            if (!isInsideLoraDirectory(file) || !file.isFile) {
-                throw IOException("Không tìm thấy LoRA hợp lệ: ${item.fileName}")
-            }
-            try {
-                validateSafetensorsLoraHeader(file)
-            } catch (error: IOException) {
-                // Name the physical adapter in the surfaced diagnostic. A user
-                // may have several adapters enabled; a tensor key alone cannot
-                // identify which file failed validation.
-                throw IOException(
-                    "LoRA ${item.fileName}: ${error.message ?: "cấu trúc tensor không hợp lệ"}",
-                    error
-                )
-            }
-        }
+        // Validate each selected file under the owning checkpoint only.
         return active
     }
 
     @Synchronized
     fun save(items: List<ManagedDitLora>) {
+        require(items.count { it.enabled } <= MAX_ACTIVE_LORAS) { "Tối đa $MAX_ACTIVE_LORAS LoRA đang bật." }
         if (!loraDir.exists() && !loraDir.mkdirs()) {
             throw IOException("Không tạo được thư mục LoRA của model.")
         }
@@ -488,7 +525,7 @@ class DitLoraRepository(
         writeSettingsAtomically(payload)
     }
 
-    private fun writeSettingsAtomically(payload: JSONObject) {
+    private fun writeSettingsAtomically(payload: JSONObject) = synchronized(storageLock) {
         if (!loraDir.exists() && !loraDir.mkdirs()) {
             throw IOException("Không tạo được thư mục LoRA của model.")
         }
@@ -497,8 +534,7 @@ class DitLoraRepository(
         if (!configParent.exists() && !configParent.mkdirs()) {
             throw IOException("Không tạo được thư mục cấu hình LoRA.")
         }
-        // Settings are per-model even though adapter bytes are shared. Keep the
-        // temporary file beside this model's config to avoid Base/Turbo write races.
+        // Publish the model's settings under the same lock as legacy migration.
         val tmp = File(configParent, CONFIG_FILE_NAME + ".part")
         FileOutputStream(tmp).use { stream ->
             stream.write(payload.toString(2).toByteArray(StandardCharsets.UTF_8))
@@ -582,6 +618,7 @@ class DitLoraRepository(
 
     @Synchronized
     fun importFromUri(context: Context, uri: Uri): String {
+        migrateLegacyStorage()
         if (!loraDir.exists() && !loraDir.mkdirs()) throw IOException("Không tạo được thư mục LoRA của model.")
         val pickedName = queryDisplayName(context, uri)
         if (!pickedName.endsWith(".safetensors", ignoreCase = true)) {
@@ -609,6 +646,7 @@ class DitLoraRepository(
             }
             if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
             validateSafetensorsForStorage(part, destination.name)
+            checkOwnerBeforePublish(part, destination)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             published = true
             val activate = shouldActivateAfterExplicitInstall(destination.name)
@@ -653,6 +691,7 @@ class DitLoraRepository(
         if (!suggestedFileName.endsWith(".safetensors", ignoreCase = true)) {
             throw IOException("Thư viện chỉ cho phép tải LoRA .safetensors.")
         }
+        migrateLegacyStorage()
         if (!loraDir.exists() && !loraDir.mkdirs()) {
             throw IOException("Không tạo được thư mục LoRA của model.")
         }
@@ -796,6 +835,7 @@ class DitLoraRepository(
             }
 
             validateSafetensorsForStorage(part, destination.name)
+            checkOwnerBeforePublish(part, destination)
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             }
@@ -825,108 +865,12 @@ class DitLoraRepository(
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         val target = File(loraDir, fileName)
         if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
-        // The adapter bytes are shared. Inspect every sibling config before
-        // changing this model's selection or unlinking the shared payload.
-        // A corrupt/unreadable sibling config must fail closed: it may still
-        // reference this adapter, so deleting it would break that model.
-        val siblingConfigs = modelDir.parentFile?.listFiles().orEmpty()
-            .filter { it.isDirectory && it.name != modelDir.name }
-            .map { File(it, CONFIG_FILE_NAME) }
-            .filter { it.isFile }
-        val referencedBySibling = siblingConfigs.any { config ->
-            val saved = try {
-                JSONObject(config.readText(StandardCharsets.UTF_8))
-            } catch (error: Exception) {
-                throw IOException(
-                    "Không thể xác minh cấu hình LoRA của ${config.parentFile?.name}; giữ nguyên adapter dùng chung.",
-                    error
-                )
-            }
-            saved.has(fileName)
-        }
-        save(list().filterNot { it.fileName == fileName })
-        if (!referencedBySibling && target.exists() && !target.delete()) {
-            throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
-        }
-        notifyLibraryChanged()
+        val settings = readSavedSettings()
+        settings.remove(fileName)
+        if (target.exists() && !target.delete()) throw IOException("Không xóa được $fileName của ${modelDir.name}.")
+        writeSettingsAtomically(settings)
     }
 
-    /**
-     * Removes one adapter from every model's selection and deletes every managed
-     * copy (shared and legacy per-model folders). This is the global storage
-     * manager action; the ordinary delete() above remains model-scoped.
-     *
-     * Unreadable selection files abort deletion so an adapter that may still be
-     * referenced by a model is never unlinked accidentally.
-     */
-    @Synchronized
-    fun deleteEverywhere(fileName: String): Long {
-        if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
-        val target = File(loraDir, fileName)
-        if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
-        val storageRoot = modelDir.parentFile
-            ?: throw IOException("Không xác định được thư mục model gốc.")
-        val siblingDirs = storageRoot.listFiles().orEmpty()
-            .filter { it.isDirectory && it.canonicalFile != loraDir.canonicalFile }
-
-        // First remove the adapter selection from every existing per-model config.
-        siblingDirs.forEach { siblingDir ->
-            val siblingConfig = File(siblingDir, CONFIG_FILE_NAME)
-            if (siblingConfig.isFile) {
-                val siblingRepository = if (siblingDir.canonicalFile == modelDir.canonicalFile) {
-                    this
-                } else {
-                    DitLoraRepository(siblingDir, loraDir)
-                }
-                val payload = siblingRepository.readSavedSettings()
-                if (payload.has(fileName)) {
-                    payload.remove(fileName)
-                    siblingRepository.writeSettingsAtomically(payload)
-                }
-            }
-        }
-
-        // Also remove old per-model copies left behind by the non-destructive migration.
-        var deletedBytes = 0L
-        siblingDirs.forEach { siblingDir ->
-            val legacyDir = File(siblingDir, "loras")
-            val legacyFile = File(legacyDir, fileName)
-            if (legacyFile.exists()) {
-                val canonicalLegacyDir = legacyDir.canonicalFile
-                val canonicalLegacyFile = legacyFile.canonicalFile
-                if (canonicalLegacyFile.parentFile != canonicalLegacyDir) {
-                    throw IOException("Đường dẫn LoRA legacy không hợp lệ.")
-                }
-                val length = legacyFile.length()
-                if (!legacyFile.delete()) throw IOException("Không xóa được LoRA legacy: ${legacyFile.name}")
-                deletedBytes += length
-                if (legacyDir.listFiles().isNullOrEmpty()) legacyDir.delete()
-            }
-        }
-
-        // Confirm that no model config still references the shared payload.
-        siblingDirs.forEach { siblingDir ->
-            val siblingConfig = File(siblingDir, CONFIG_FILE_NAME)
-            if (siblingConfig.isFile) {
-                val stillReferenced = try {
-                    JSONObject(siblingConfig.readText(StandardCharsets.UTF_8)).has(fileName)
-                } catch (error: Exception) {
-                    throw IOException("Không thể xác minh cấu hình LoRA của ${siblingDir.name}; giữ nguyên file để an toàn.", error)
-                }
-                if (stillReferenced) {
-                    throw IOException("LoRA vẫn được tham chiếu bởi model ${siblingDir.name}; chưa xóa file dùng chung.")
-                }
-            }
-        }
-
-        if (target.exists()) {
-            val length = target.length()
-            if (!target.delete()) throw IOException("Không xóa được LoRA khỏi thư viện dùng chung.")
-            deletedBytes += length
-        }
-        notifyLibraryChanged()
-        return deletedBytes
-    }
 
     /**
      * Analyze one imported adapter against every Qwen checkpoint currently supported
@@ -1026,13 +970,9 @@ class DitLoraRepository(
                 isFlux3 -> "Metadata xác nhận FLUX.3."
                 else -> "Chưa có metadata xác định model gốc."
             }
-            if (isFlux2 || isSdxl) {
+            if (isQwen || isFlux2 || isSdxl) {
                 return DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "$sourceHint LoRA không được phép chạy trên FLUX.3 Klein; chọn đúng kiến trúc gốc."
-            }
-            if (isQwen) {
-                return DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "$sourceHint Adapter khác kiến trúc chỉ được thử khi người dùng chủ động bật; cần native applied/skipped report và A/B fixed-seed trước khi VERIFIED."
             }
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
                 "$sourceHint Mapper FLUX.3 giữ target riêng theo image/image_cond/text streams; chỉ xác nhận VERIFIED sau native applied/skipped report và A/B fixed-seed."
@@ -1095,7 +1035,7 @@ class DitLoraRepository(
         when (canonicalAnatomyFileName(file.name)) {
             "nsfw_qwen_21.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    "f23gg / TheseAlpacas: Qwen Image 2.1 Base. MyAI áp dụng recipe 25+ bước, CFG 1.0, ER-SDE + Beta. Vẫn cần native tensor coverage và A/B trên thiết bị; recipe không chứng minh adapter đã áp dụng đủ tensor."
+                    "f23gg / TheseAlpacas: Qwen Image 2.1 Base. Khi không ghép Omni, MyAI dùng từ 25 bước, CFG 1.0, ER-SDE + Beta. Khi ghép, Omni quyết định lịch lấy mẫu. Vẫn cần native tensor coverage và A/B trên thiết bị; recipe không chứng minh adapter đã áp dụng đủ tensor."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "F23G được công bố cho Qwen Image 2.1 Base; không bật trên Turbo hoặc checkpoint khác."
             }
@@ -1231,7 +1171,7 @@ class DitLoraRepository(
                     "LoRA được công bố cho Qwen Image 2.1 Base.")
             "fusal-qwen-image-2.1-v4-preview-r80.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
-                    "Bản V4 preview cho Qwen Image 2.1 Base; không dùng cùng V2/V3.")
+                    "Bản V4 preview cho Qwen Image 2.1 Base; nên thử riêng trước khi ghép V2/V3.")
             "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors",
             "qwen-image-2.1-turbo-manga-lora-v2.safetensors" ->
                 Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
@@ -1289,9 +1229,11 @@ class DitLoraRepository(
             "Đã kiểm tra cấu trúc Safetensors/Qwen nhưng chưa xác định được model gốc. Hãy chỉ bật khi đã xác minh nguồn."
     }
 
-    private fun readSavedSettings(): JSONObject {
-        if (!configFile.isFile) return JSONObject()
-        return try {
+    private fun readSavedSettings(): JSONObject = synchronized(storageLock) {
+        val old = File(loraDir, CONFIG_FILE_NAME)
+        if (!configFile.exists() && old.isFile) old.copyTo(configFile, overwrite = false)
+        if (!configFile.isFile) return@synchronized JSONObject()
+        try {
             JSONObject(configFile.readText(StandardCharsets.UTF_8))
         } catch (error: Exception) {
             throw IOException(
@@ -1310,6 +1252,19 @@ class DitLoraRepository(
                 } else null
             } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "import.safetensors"
     }
+
+    private fun checkOwnerBeforePublish(part: File, destination: File) {
+        val metadata = metadataTextFor(part)
+        if (!isAdapterVisibleForModel(destination, metadata)) {
+            throw IOException("${destination.name} không thuộc kiến trúc của ${modelDir.name}.")
+        }
+        val (status, message) = compatibilityFor(destination, modelDir.name, metadata)
+        if (status == DitLoraCompatibilityStatus.INCOMPATIBLE &&
+            DitLoraIdentity.canonicalFileName(destination.name) != DitLoraIdentity.FLUX3_HIRES_SKIN_FILE) {
+            throw IOException("${destination.name} · ${modelDir.name} · $message")
+        }
+    }
+
 
     internal fun sanitizeFileName(original: String): String {
         val leaf = original.substringAfterLast('/').substringAfterLast('\\')
@@ -1828,7 +1783,13 @@ class DitLoraRepository(
         // Native prefers .scale and would leave a coexisting .alpha unused,
         // producing a misleading partial tensor receipt and an ambiguous scale.
         validateNoAlphaScaleConflicts(normalized)
-        validateChatRlabsOmniV02Layout(file.name, normalized)
+        // A different release layout is diagnostic. Container bounds, shapes,
+        // complete factor pairs and conflicting scales are checked independently.
+        try {
+            validateChatRlabsOmniV02Layout(file.name, normalized)
+        } catch (error: IOException) {
+            com.example.engine.EngineDiagnosticLogger.warn("LoRALayout", "${modelDir.name}/${file.name}: ${error.message}")
+        }
         if (!hasSameTensorKeys(header, normalized)) {
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized, appendedAlphaPayload)
         }
@@ -1843,7 +1804,7 @@ class DitLoraRepository(
      * export folds alpha/rank into lora_B, so no standalone alpha tensors are
      * missing: native must apply the stored factors at multiplier 1.0 and must
      * not synthesize or apply a second alpha scale. A complete explicit alpha
-     * set is still accepted for alternate exports; partial sets are rejected.
+     * set is accepted. Deviations are reported without adding synthetic alpha.
      * This validation is filename-scoped to the three curated releases.
      */
     private fun validateChatRlabsOmniV02Layout(fileName: String, header: JSONObject) {
@@ -1903,7 +1864,7 @@ class DitLoraRepository(
         // are intentional, not lost tensors. The native adapter must use the
         // already-scaled factors with its default multiplier 1.0; do not invent
         // alpha entries or multiply by alpha/rank a second time. Accept a full
-        // explicit alpha set only for alternate exports; reject partial sets.
+        // explicit alpha set for alternate exports and log partial sets.
         // Omni Main is different: its 224 alpha scalars are retained (672 total).
         val alphaOptional = identity == DitLoraIdentity.OMNI_V02_TURBO_4 ||
             identity == DitLoraIdentity.OMNI_V02_TURBO_8
@@ -1922,7 +1883,7 @@ class DitLoraRepository(
             throw IOException(
                 "$label không đúng layout ChatR Labs v0.2: cần $expectedCounts tensor, " +
                     "đang có ${actualKeys.size}; thiếu ${missing.size}, thừa ${unexpected.size}" +
-                    if (partialAlpha) "; alpha chỉ được có đủ 224 tensor hoặc không có tensor nào." else
+                    if (partialAlpha) "; số alpha khác bản phát hành, tiếp tục với tensor hiện có." else
                         ". Thiếu: ${missing.take(5).joinToString().ifBlank { "không có" }}. " +
                             "Ngoài layout: ${unexpected.take(5).joinToString().ifBlank { "không có" }}."
             )
@@ -2856,6 +2817,7 @@ class DitLoraRepository(
     }
 
     companion object {
+        private val storageLock = Any()
         /**
          * Read the per-model master switch without constructing the repository.
          * A malformed settings file fails closed rather than being mistaken for OFF.
@@ -2904,7 +2866,7 @@ class DitLoraRepository(
         private const val MIN_FILE_BYTES = 256L
         private const val MAX_FILE_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HEADER_BYTES = 16L * 1024L * 1024L
-        private const val MAX_ACTIVE_LORAS = 8
+        private const val MAX_ACTIVE_LORAS = DitLoraIdentity.MAX_ACTIVE
         private val FLOAT_ADAPTER_DTYPES = setOf("F16", "BF16", "F32", "F64")
         private const val MIN_STRENGTH = 0.0f
         private const val MAX_STRENGTH = 2.0f

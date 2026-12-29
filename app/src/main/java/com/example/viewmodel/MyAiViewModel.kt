@@ -2261,36 +2261,30 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
-    /**
-     * Remove one Qwen LoRA from app-managed storage and every Qwen model's
-     * selection file. This operation is blocked while image/model work is active.
-     */
-    suspend fun deleteLoraFromAppStorage(fileName: String): Result<Long> {
+    /** Delete only the selected owner's physical file and saved selection. */
+    suspend fun deleteLoraFromAppStorage(modelId: String, fileName: String): Result<Long> {
         if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
             activeGenerationJob?.isActive == true) {
             return Result.failure(IllegalStateException("Không thể xóa LoRA khi model đang nạp, tạo ảnh hoặc upscale."))
         }
         return try {
-            val qwenModels = ModelCatalogRegistry.allModels
-                .filter { it.localDreamBackendType == "qwen21" }
-            val primaryModel = qwenModels.firstOrNull()
-                ?: return Result.failure(IllegalStateException("Không tìm thấy model Qwen để quản lý thư viện LoRA."))
-            val sharedDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
+            require(ModelCatalogRegistry.allModels.any { it.id == modelId }) { "Không xác định được model của LoRA." }
             val bytesFreed = withContext(Dispatchers.IO) {
-                DitLoraRepository(
-                    modelDir = File(downloadManager.modelsRootDir, primaryModel.id),
-                    sharedLoraDir = sharedDir
-                ).deleteEverywhere(fileName)
+                val dir = downloadManager.getModelDir(modelId)
+                val file = File(File(dir, "loras"), fileName)
+                val size = file.length()
+                DitLoraRepository(dir).delete(fileName)
+                size
             }
             _catalogVersionTick.update { it + 1 }
             EngineDiagnosticLogger.info(
                 "StorageManager",
-                "Đã xóa LoRA $fileName khỏi các cấu hình model và bộ nhớ MyAI; giải phóng $bytesFreed bytes."
+                "Đã xóa $fileName của $modelId · $bytesFreed bytes."
             )
             refreshDiagnosticLogs()
             Result.success(bytesFreed)
         } catch (error: Exception) {
-            EngineDiagnosticLogger.error("StorageManager", "Không xóa được LoRA $fileName: ${error.message}")
+            EngineDiagnosticLogger.error("StorageManager", "Không xóa được LoRA $modelId/$fileName: ${error.message}")
             Result.failure(error)
         }
     }

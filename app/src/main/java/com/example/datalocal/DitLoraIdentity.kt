@@ -156,7 +156,17 @@ internal object DitLoraIdentity {
     fun isF23g(fileName: String): Boolean =
         canonicalF23gFileName(fileName) != null
 
-    private val fusal = curatedFiles.filter { it.startsWith("fusal-qwen-") }.toSet()
+    const val MAX_ACTIVE = 8
+
+    // A style trained ON a Turbo checkpoint is not a step accelerator.
+    // Only use an explicit inference step count, never version/rank/epoch numbers.
+    private val explicitSteps = Regex("""(?:^|[_. -])(4|8)[_. -]*steps?(?=[_. -]|$)""")
+    fun turboSteps(fileName: String): Int? {
+        val name = canonicalFileName(fileName).lowercase()
+        if ("turbo" !in name) return null
+        return explicitSteps.findAll(name).map { it.groupValues[1].toInt() }
+            .distinct().singleOrNull()
+    }
 
     fun fixedStrength(fileName: String) = isOmniV01(fileName) || isOmniV02(fileName)
 
@@ -204,16 +214,14 @@ internal object DitLoraIdentity {
                 name == companionKey -> item.copy(enabled = item.fileName == companionFile, strength = 1f)
                 !enable && key == omniBaseForTurbo(name) -> item.copy(enabled = false)
                 !enable && mayradai && key == QUALITY && name == ID -> item.copy(enabled = false)
-                enable && key in fusal && name in fusal -> item.copy(enabled = false)
                 enable && turboBase != null && omniBaseForTurbo(name) != null -> item.copy(enabled = false)
-                enable && ((isOmniV01(key) && isOmniV02(name)) || (isOmniV02(key) && isOmniV01(name)) ||
-                    (key == F23G_FILE && fixedStrength(name)) || (fixedStrength(key) && name == F23G_FILE)) ->
+                enable && ((isOmniV01(key) && isOmniV02(name)) || (isOmniV02(key) && isOmniV01(name))) ->
                     item.copy(enabled = false)
                 else -> item
             }
         }
-        require(!enable || updated.count { it.enabled && it.strength > 0f } <= 8) {
-            "Đã đạt giới hạn 8 LoRA hoạt động."
+        require(!enable || updated.count { it.enabled } <= MAX_ACTIVE) {
+            "Tối đa $MAX_ACTIVE LoRA, tính cả Omni và Turbo. Hãy tắt một LoRA trước."
         }
         return updated
     }

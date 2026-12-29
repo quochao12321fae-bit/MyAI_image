@@ -449,6 +449,7 @@ fun ModelManagerScreen(
                 hardwareProfile = hardwareProfile,
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
                 modelsRootDir = viewModel.downloadManager.modelsRootDir,
+                initialLoraModelId = activeModelId,
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedTab == ModelManagerTab.STORAGE) {
@@ -463,7 +464,7 @@ fun ModelManagerScreen(
                 },
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
                 onDeleteModel = { viewModel.deleteInstalledModel(it) },
-                onDeleteLora = { viewModel.deleteLoraFromAppStorage(it) },
+                onDeleteLora = { id, file -> viewModel.deleteLoraFromAppStorage(id, file) },
                 modifier = Modifier.weight(1f)
             )
         } else {
@@ -1351,33 +1352,12 @@ private fun ModelDetailDialog(
                     }
                 }
 
-                if (isInstalled && (
-                    (spec.localDreamBackendType == "qwen21" && spec.id in setOf(
-                        "qwen_image_2_1", "qwen_image_2_1_turbo",
-                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                    )) ||
-                    (spec.localDreamBackendType == "flux3klein" &&
-                        spec.id == "flux3_image_klein")
-                )) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text(
-                        "LoRA cho model này",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Nhập LoRA .safetensors, chọn adapter đã cài, chỉnh strength và xem báo cáo tensor native ngay tại chi tiết model.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    DitLoraManagerCard(
-                        modelId = spec.id,
-                        modelName = spec.displayName,
-                        modelsRootDir = modelsRootDir,
-                        isRuntimeBusy = isRuntimeBusy
-                    )
+                if (spec.id in setOf("qwen_image_2_1", "qwen_image_2_1_turbo",
+                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
+                    "flux2_klein_9b", "flux3_image_klein")) {
+                    Text("Tải, nhập và xem báo cáo LoRA ở Mô hình → Upscale. Chọn ${spec.displayName} để quản lý.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text("Nguồn tải: ${spec.downloadPackageUrl}", style = MaterialTheme.typography.labelSmall)
                 Text("Giấy phép: ${spec.licenseName}", style = MaterialTheme.typography.labelSmall)
