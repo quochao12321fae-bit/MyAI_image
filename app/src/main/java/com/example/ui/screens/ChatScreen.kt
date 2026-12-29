@@ -1921,7 +1921,7 @@ private fun ActiveGenerationProgressCard(
     val currentStep = if (totalSteps > 0) {
         (progress?.currentStep ?: 0).coerceIn(0, totalSteps)
     } else 0
-        val stepFraction = progress
+    val stepFraction = progress
         ?.takeIf { currentStep > 0 || it.progressFraction >= 1f }
         ?.progressFraction
         ?.coerceIn(0f, 1f)
@@ -2006,7 +2006,7 @@ private fun ActiveGenerationProgressCard(
             )
             Spacer(modifier = Modifier.height(6.dp))
             val progressSummary = if (totalSteps > 0) {
-                                val percent = if (progress?.progressFraction?.let { it >= 1f } == true) 100
+                val percent = if (progress?.progressFraction?.let { it >= 1f } == true) 100
                 else (currentStep.toLong() * 100 / totalSteps).toInt().coerceAtMost(99)
                 uiCopy(
                     language,
