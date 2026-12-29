@@ -361,7 +361,7 @@ internal fun parseNativeLoraTensorStats(
         appliedTensorCount = applied.first,
         compatibleTensorCount = applied.second,
         skippedTensorCount = skipped?.first ?: 0,
-        totalTensorCount = applied.second + (skipped?.second ?: 0),
+        totalTensorCount = skipped?.second ?: applied.second,
         unmatchedTensorNames = unmatchedNames,
         unmatchedTensorKeyCount = unmatchedKeyCount,
         runtimeExpectedTensorCount = runtimeExpected
