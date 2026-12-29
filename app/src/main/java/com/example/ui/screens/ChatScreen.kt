@@ -419,12 +419,8 @@ fun ChatScreen(
         }
         if (isGenerating) {
             MyAiRgbProgressIndicator(
-                // Stay indeterminate until the native sampler reports its first real step.
-                // progressFraction is derived only from accepted step/total callbacks.
-                progress = generationProgress
-                    ?.takeIf { it.currentStep > 0 || it.progressFraction >= 1f }
-                    ?.progressFraction
-                    ?.coerceIn(0f, 1f),
+                // No fill during input preparation; the bar advances only from accepted native sampling steps.
+                progress = generationProgress?.progressFraction?.coerceIn(0f, 1f) ?: 0f,
                 height = 3.5.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1921,10 +1917,7 @@ private fun ActiveGenerationProgressCard(
     val currentStep = if (totalSteps > 0) {
         (progress?.currentStep ?: 0).coerceIn(0, totalSteps)
     } else 0
-    val stepFraction = progress
-        ?.takeIf { currentStep > 0 || it.progressFraction >= 1f }
-        ?.progressFraction
-        ?.coerceIn(0f, 1f)
+    val stepFraction = progress?.progressFraction?.coerceIn(0f, 1f) ?: 0f
     val rawStage = progress?.stageName.orEmpty()
     val displayStage = when {
         rawStage.isBlank() -> uiCopy(
