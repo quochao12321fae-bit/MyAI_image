@@ -923,6 +923,16 @@ class DitLoraRepository internal constructor(
         }
     }
 
+    /** Remove a shared adapter from this model only; sibling model selections stay independent. */
+    @Synchronized
+    fun removeFromModel(fileName: String) {
+        if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
+        val settings = readSavedSettings()
+        settings.remove(fileName)
+        writeSettingsAtomically(settings)
+    }
+
+    /** Remove the physical adapter from the shared library and this model selection. */
     @Synchronized
     fun delete(fileName: String) {
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
@@ -931,7 +941,7 @@ class DitLoraRepository internal constructor(
         headerCache.remove(fileName)
         val settings = readSavedSettings()
         settings.remove(fileName)
-        if (target.exists() && !target.delete()) throw IOException("Không xóa được $fileName của ${modelDir.name}.")
+        if (target.exists() && !target.delete()) throw IOException("Không xóa được $fileName khỏi thư viện LoRA chung.")
         writeSettingsAtomically(settings)
     }
 
@@ -1100,8 +1110,10 @@ class DitLoraRepository internal constructor(
             "nsfw_qwen_21.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
                     "f23gg / TheseAlpacas: Qwen Image 2.1 Base. Khi không ghép Omni, MyAI dùng từ 25 bước, CFG 1.0, ER-SDE + Beta. Khi ghép, Omni quyết định lịch lấy mẫu. Vẫn cần native tensor coverage và A/B trên thiết bị; recipe không chứng minh adapter đã áp dụng đủ tensor."
+                "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "LoRA được huấn luyện cho Qwen Image 2.1 Base nhưng được cho phép thử trên Turbo. Turbo giữ lịch native 8 bước/Euler; hãy kiểm tra applied/skipped/unmatched tensors và tự so sánh ảnh cùng seed."
                 else -> DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "F23G được công bố cho Qwen Image 2.1 Base; không bật trên Turbo hoặc checkpoint khác."
+                    "F23G chỉ được mở thử trên Qwen Image 2.1 Base và Turbo."
             }
             "tumblr_2.1_v3.safetensors" -> return when (modelId) {
                 "qwen_image_2_1" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
@@ -1257,9 +1269,17 @@ class DitLoraRepository internal constructor(
             else -> null
         }
         if (curated != null) {
-            if (modelId !in curated.first) {
+            val isBaseAdapterTrialOnTurbo = modelId == "qwen_image_2_1_turbo" &&
+                "qwen_image_2_1" in curated.first &&
+                !DitLoraIdentity.isOmniV01(identityForCompatibility) &&
+                identityForCompatibility != DitLoraIdentity.OMNI_V02_BASE
+            if (modelId !in curated.first && !isBaseAdapterTrialOnTurbo) {
                 return DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "LoRA này chỉ dành cho ${curated.first.joinToString()}; model hiện tại là $modelId."
+            }
+            if (isBaseAdapterTrialOnTurbo) {
+                return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                    "LoRA được công bố cho Qwen Image 2.1 Base. MyAI cho phép thử trên Turbo cùng kiến trúc; đây không phải xác nhận hiệu quả. Kiểm tra tensor native và so sánh ảnh A/B cùng seed."
             }
             return curated.second to curated.third
         }
@@ -1281,8 +1301,12 @@ class DitLoraRepository internal constructor(
                     "Metadata chỉ rõ Qwen Image 2.1 Turbo; không áp dụng lên Base."
             }
             if (targetsBase && !targetsTurbo && modelId != "qwen_image_2_1") {
+                if (modelId == "qwen_image_2_1_turbo") {
+                    return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                        "Metadata chỉ rõ Qwen Image 2.1 Base. MyAI cho phép thử trên Turbo; kiểm tra native tensor mapping và tự so sánh ảnh A/B cùng seed."
+                }
                 return DitLoraCompatibilityStatus.INCOMPATIBLE to
-                    "Metadata chỉ rõ Qwen Image 2.1 Base; không tự động áp dụng lên Turbo."
+                    "Metadata chỉ rõ Qwen Image 2.1 Base; model hiện tại không phải Base hoặc Turbo."
             }
             if (targetsTurbo || targetsBase) {
                 return DitLoraCompatibilityStatus.EXPERIMENTAL to
