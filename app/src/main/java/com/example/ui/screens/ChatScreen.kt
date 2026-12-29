@@ -9,14 +9,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -120,7 +116,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -357,6 +352,7 @@ fun ChatScreen(
         }
     }
 
+    val ledPhase = generationPhase(isGenerating)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -395,7 +391,9 @@ fun ChatScreen(
                     }
                     MyAiBrandWordmark(
                         modifier = Modifier.size(width = 60.dp, height = 28.dp)
-                            .testTag("myai_in_app_header_logo"),
+                            .testTag("myai_in_app_header_logo")
+                            .generationWordmark(ledPhase, MaterialTheme.colorScheme.surface.luminance() < 0.5f),
+                        illuminated = isGenerating,
                         fontSize = 16.sp,
                         onMyTap = onBrandWordmarkTap
                     )
@@ -406,7 +404,7 @@ fun ChatScreen(
                         loadedModelId = loadedSession?.modelId,
                         loadingModelId = loadingModelId,
                         language = language,
-                        isGenerating = isGenerating,
+                        ledPhase = ledPhase,
                         enabled = !isGenerating && !switchingModel,
                         compact = true,
                         onSelect = viewModel::selectActiveModel,
@@ -615,6 +613,7 @@ fun ChatScreen(
                     if (isGenerating) {
                         item {
                             ActiveGenerationProgressCard(
+                                ledPhase = ledPhase,
                                 progress = generationProgress,
                                 modelName = activeSpec.displayName,
                                 language = language,
@@ -818,8 +817,8 @@ fun ChatScreen(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = myAiInputContainerColor(),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
+                    border = if (isGenerating) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth().generationBorder(ledPhase, 24.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1148,7 +1147,7 @@ private fun InstalledModelPicker(
     loadedModelId: String?,
     loadingModelId: String?,
     language: String,
-    isGenerating: Boolean,
+    ledPhase: androidx.compose.runtime.State<Float>?,
     enabled: Boolean,
     compact: Boolean,
     onSelect: (String) -> Unit,
@@ -1180,70 +1179,6 @@ private fun InstalledModelPicker(
         else MaterialTheme.colorScheme.onSurfaceVariant
     val selectorBorder = if (hasActiveLoaded) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.outline
-    val context = LocalContext.current
-    val rgbAnimationEnabled = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) > 0f
-        }.getOrDefault(true)
-    }
-    val rgbMotion = remember { Animatable(0f) }
-    LaunchedEffect(isGenerating, rgbAnimationEnabled) {
-        if (!isGenerating || !rgbAnimationEnabled) {
-            rgbMotion.snapTo(0f)
-        } else {
-            while (true) {
-                rgbMotion.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 1700, easing = LinearEasing)
-                )
-                rgbMotion.snapTo(0f)
-            }
-        }
-    }
-    val rgbPalette = listOf(
-        Color(0xFFFF1744),
-        Color(0xFFFF6D00),
-        Color(0xFFFFEA00),
-        Color(0xFF76FF03),
-        Color(0xFF00E676),
-        Color(0xFF00E5FF),
-        Color(0xFF2979FF),
-        Color(0xFF651FFF),
-        Color(0xFFD500F9),
-        Color(0xFFFF1744)
-    )
-    // Shift the actual hue positions through the sweep gradient. Modulating
-    // alpha alone only makes a stationary rainbow pulse; it does not travel
-    // around the capsule. Sampling a cyclic palette at a moving phase produces
-    // a continuous 360-degree RGB chase without rotating the pill itself.
-    val rgbPhase = if (rgbAnimationEnabled) rgbMotion.value.coerceIn(0f, 1f) else 0f
-    val rgbColorStops = remember(rgbPhase) {
-        Array(73) { step ->
-            val position = step / 72f
-            val shiftedPosition = (position + rgbPhase) % 1f
-            val palettePosition = shiftedPosition * (rgbPalette.size - 1)
-            val colorIndex = kotlin.math.floor(palettePosition)
-                .toInt()
-                .coerceIn(0, rgbPalette.lastIndex - 1)
-            val blend = (palettePosition - colorIndex).coerceIn(0f, 1f)
-            val from = rgbPalette[colorIndex]
-            val to = rgbPalette[colorIndex + 1]
-            val shiftedColor = Color(
-                red = from.red + (to.red - from.red) * blend,
-                green = from.green + (to.green - from.green) * blend,
-                blue = from.blue + (to.blue - from.blue) * blend,
-                alpha = from.alpha + (to.alpha - from.alpha) * blend
-            )
-            position to shiftedColor
-        }
-    }
-    val rgbBorderBrush = if (isGenerating) {
-        Brush.sweepGradient(colorStops = rgbColorStops)
-    } else null
     val dropdownBackground = MaterialTheme.colorScheme.surface
     val dropdownBorder = MaterialTheme.colorScheme.outline
     val dropdownText = MaterialTheme.colorScheme.onSurface
@@ -1255,17 +1190,14 @@ private fun InstalledModelPicker(
         Surface(
             modifier = (if (compact) Modifier.widthIn(max = 140.dp) else Modifier)
                 .testTag("installed_model_selector")
+                .generationBorder(ledPhase, 999.dp, 2.5.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .clickable(enabled = enabled) {
                     if (models.isEmpty()) onManage() else expanded = true
                 },
             color = selectorBackground,
             shape = RoundedCornerShape(999.dp),
-            border = if (isGenerating && rgbBorderBrush != null) {
-                BorderStroke(2.5.dp, rgbBorderBrush)
-            } else {
-                BorderStroke(1.4.dp, selectorBorder)
-            }
+            border = if (ledPhase == null) BorderStroke(1.4.dp, selectorBorder) else null
         ) {
             Row(
                 modifier = Modifier.padding(
@@ -1908,6 +1840,7 @@ private fun ChatMessageCard(
 
 @Composable
 private fun ActiveGenerationProgressCard(
+    ledPhase: androidx.compose.runtime.State<Float>?,
     progress: GenerationProgress?,
     modelName: String,
     language: String,
@@ -1941,10 +1874,10 @@ private fun ActiveGenerationProgressCard(
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, myAiAccentColor()),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .generationBorder(ledPhase, 18.dp)
             .testTag("active_generation_progress_card")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

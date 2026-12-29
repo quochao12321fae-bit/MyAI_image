@@ -71,8 +71,7 @@ import com.example.ui.theme.MyAiWarningTint
 /**
  * Brand wordmark with NO bitmap background.
  * The MY letters are white in dark mode, charcoal in light mode.
- * MY and AI always share one monochrome color. Uses the application's chosen theme, not just
- * the phone's system dark-mode toggle.
+ * The chat header can tint the glyphs and their halo during generation.
  */
 @Composable
 fun MyAiBrandWordmark(
@@ -80,9 +79,17 @@ fun MyAiBrandWordmark(
     description: String = "My AI",
     fontSize: TextUnit = 18.sp,
     color: Color? = null,
+    illuminated: Boolean = false,
     onMyTap: (() -> Unit)? = null
 ) {
     val myColor = color ?: MaterialTheme.colorScheme.primary
+    val base = androidx.compose.material3.LocalTextStyle.current
+    val lettering = if (illuminated) base.copy(
+        shadow = androidx.compose.ui.graphics.Shadow(
+            color = Color.Black.copy(alpha = 0.48f),
+            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 3.dp.toPx() }
+        )
+    ) else base
     Row(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
@@ -94,6 +101,7 @@ fun MyAiBrandWordmark(
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             color = myColor,
+            style = lettering,
             maxLines = 1,
             modifier = if (onMyTap != null) Modifier.clickable { onMyTap() } else Modifier
         )
@@ -104,6 +112,7 @@ fun MyAiBrandWordmark(
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
             color = myColor,
+            style = lettering,
             maxLines = 1
         )
     }
