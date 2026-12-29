@@ -715,8 +715,11 @@ fun DitLoraManagerCard(
     val resolvedModelDir = remember(modelId, modelsRootDir, modelDirectory) {
         modelDirectory ?: File(modelsRootDir, modelId)
     }
-    val repository = remember(modelId, resolvedModelDir, modelsRootDir) {
-        DitLoraRepository(resolvedModelDir)
+    val sharedLoraDir = remember(modelsRootDir) {
+        File(modelsRootDir, "shared_dit_loras/adapters")
+    }
+    val repository = remember(modelId, resolvedModelDir, sharedLoraDir) {
+        DitLoraRepository(resolvedModelDir, sharedLoraDir)
     }
     var latestNativeReport by remember(modelId, resolvedModelDir) { mutableStateOf<JSONObject?>(null) }
 
@@ -1608,9 +1611,9 @@ fun DitLoraManagerCard(
                                     scope.launch {
                                         busy = true
                                         try {
-                                            withContext(Dispatchers.IO) { repository.delete(adapter.fileName) }
+                                            withContext(Dispatchers.IO) { repository.removeFromModel(adapter.fileName) }
                                             adapters = withContext(Dispatchers.IO) { repository.list() }
-                                            status = "Đã xóa " + adapter.fileName
+                                            status = "Đã gỡ " + adapter.fileName + " khỏi " + modelName + ". Tệp chung vẫn còn cho các model khác."
                                         } catch (error: Exception) {
                                             status = error.message ?: "Không xóa được LoRA."
                                         } finally {
@@ -1620,7 +1623,7 @@ fun DitLoraManagerCard(
                                 },
                                 enabled = !busy && !isRuntimeBusy
                             ) {
-                                Text("Xóa")
+                                Text("Gỡ khỏi model")
                             }
                         }
 
