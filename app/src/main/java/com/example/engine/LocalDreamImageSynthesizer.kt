@@ -1262,7 +1262,10 @@ class LocalDreamImageSynthesizer(
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width
         val height = request.height
-        val repository = if (isDit) DitLoraRepository(session.modelDir) else null
+        val repository = if (isDit) DitLoraRepository(
+            session.modelDir,
+            File(session.modelDir.parentFile ?: session.modelDir, "shared_dit_loras/adapters")
+        ) else null
         val skippedBeforeSend = linkedMapOf<String, String>()
         var masterSelected = false
         fun preflightFailed(stage: String, error: Exception, selected: List<ManagedDitLora>): Nothing {
