@@ -141,7 +141,7 @@ class DitLoraRepository(
             // FLUX.2 and SDXL adapters remain hidden from the FLUX.3 library.
             "flux3_image_klein" ->
                 isFlux3Curated || metadataSaysFlux3 ||
-                    (!qwenIdentity && !metadataSaysFlux2 &&
+                    ((!qwenIdentity || metadataSaysQwen) && !metadataSaysFlux2 &&
                         !metadataSaysKlein && !metadataSaysSdxl &&
                         !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein"))
             "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
@@ -154,7 +154,7 @@ class DitLoraRepository(
                 !isHerbstPhotoV4 && !isFlux3Curated && !metadataSaysFlux3 &&
                     identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
                     !identity.startsWith("flux_klein") && !metadataSaysKlein &&
-                    (!metadataSaysSdxl && (!metadataSaysQwen || qwenIdentity || metadataSaysQwen))
+                    !metadataSaysSdxl
             else -> !isHerbstPhotoV4 && !isFlux3Curated && !metadataSaysFlux3 &&
                 !qwenIdentity && identity !in kleinFiles && !identity.startsWith("flux2_klein") &&
                 !identity.startsWith("flux_klein") && !metadataSaysSdxl
