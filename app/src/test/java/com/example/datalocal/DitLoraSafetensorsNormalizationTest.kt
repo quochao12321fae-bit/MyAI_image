@@ -22,6 +22,108 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun catalogWithoutMetadataDoesNotRecommendCrossFamilyAdapters() {
+        val root = Files.createTempDirectory("matrix").toFile()
+        try {
+            val shared = File(root, "adapters")
+            val repo = DitLoraRepository(File(root, "qwen_image_2_1"), shared)
+            val files = DitLoraIdentity.curatedFiles + DitLoraIdentity.F23G_FILE
+            for (name in files) {
+                adapter(File(shared, name))
+                val results = repo.analyzeModelTargets(name)
+                assertEquals(9, results.size)
+                val allowed = results.filter { it.status != DitLoraCompatibilityStatus.INCOMPATIBLE }
+                val families = allowed.map { it.modelId.substringBefore('_') }.distinct()
+                assertTrue("$name: $families", families.size <= 1)
+                if (name == DitLoraIdentity.OMNI_V01_BASE) {
+                    assertEquals(listOf("qwen_image_2_1"), allowed.map { it.modelId })
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun ggufMatrixDimensionsAreConvertedToOutputInputOrder() {
+        val root = Files.createTempDirectory("gguf-index").toFile()
+        try {
+            val name = "blocks.0.attn.wq.weight".toByteArray()
+            val data = ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN)
+                .put("GGUF".toByteArray()).putInt(3).putLong(1).putLong(0)
+                .putLong(name.size.toLong()).put(name).putInt(2).putLong(4).putLong(6)
+                .putInt(0).putLong(0)
+            File(root, "dit.gguf").writeBytes(data.array())
+            assertEquals(6L to 4L, DitCheckpoint(root).matrices()["blocks.0.attn.wq"])
+            File(root, "dit-convrot.safetensors").writeBytes(ByteArray(8))
+            val selected = DitCheckpoint(root) { "dit.gguf" }
+            assertEquals(6L to 4L, selected.matrices()["blocks.0.attn.wq"])
+            assertTrue(runCatching { DitCheckpoint(root) { null }.matrices() }.isFailure)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun directTargetsRequireCheckpointDimensionsAndReopenWithoutChangingWeights() {
+        val root = Files.createTempDirectory("direct-mapper").toFile()
+        try {
+            for ((id, target) in mapOf(
+                "flux2_klein_4b" to "double_blocks.0.img_attn.qkv",
+                "z_image_turbo" to "layers.0.attention.out",
+                "krea_2_turbo" to "blocks.0.attn.wq"
+            )) {
+                val dir = File(root, id)
+                val repo = DitLoraRepository(dir)
+                writeSafetensors(File(dir, "dit.safetensors"), listOf(TensorSpec("$target.weight", intArrayOf(6, 4))))
+                val file = File(dir, "test.safetensors")
+                for (width in listOf(5, 4)) {
+                    val payload = writeSafetensors(file, listOf(
+                        TensorSpec("transformer.$target.lora_A.weight", intArrayOf(2, width)),
+                        TensorSpec("transformer.$target.lora_B.weight", intArrayOf(6, 2))
+                    ))
+                    if (width == 5) {
+                        assertTrue(runCatching { repo.validateSafetensorsLoraHeader(file) }.exceptionOrNull() is java.io.IOException)
+                    } else {
+                        repeat(2) { repo.validateSafetensorsLoraHeader(file) }
+                        val (header, bytes) = readSafetensors(file)
+                        assertTrue(header.has("lora.model.diffusion_model.$target.weight.lora_down"))
+                        assertArrayEquals(payload, bytes)
+                    }
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectUnknownFlux3TargetsAndMissingQwenLayers() {
+        val root = Files.createTempDirectory("invalid-mapper").toFile()
+        try {
+            for ((id, target) in listOf(
+                "flux3_image_klein" to "mode_blocks.image.1.invalid",
+                "flux3_image_klein" to "invalid.root",
+                "flux3_image_klein" to "lora_unet_mode_blocks_image_1_invalid",
+                "qwen_image_2_1" to "transformer_blocks.255.attn.to_q",
+                "qwen_image_2_1" to "transformer_blocks.1.attn.to_q"
+            )) {
+                val dir = File(root, id)
+                writeSafetensors(File(dir, "dit.safetensors"), listOf(
+                    TensorSpec("transformer_blocks.0.attn.to_q.weight", intArrayOf(6, 4))
+                ))
+                val file = File(dir, "test.safetensors")
+                val kohya = target.startsWith("lora_unet_")
+                writeSafetensors(file, listOf(
+                    TensorSpec(target + if (kohya) ".lora_down.weight" else ".lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec(target + if (kohya) ".lora_up.weight" else ".lora_B.weight", intArrayOf(6, 2))
+                ))
+                assertTrue(target, runCatching {
+                    DitLoraRepository(dir).validateSafetensorsLoraHeader(file)
+                }.exceptionOrNull() is java.io.IOException)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun flux2DottedAndUnderscoreFactorsKeepQkvIndicesAndAlphaOnReopen() {
         val root = Files.createTempDirectory("split-qkv").toFile()
         try {
@@ -1244,7 +1346,7 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
-    fun independentModelDirectoriesAndDeletesSurviveReload() {
+    fun sharedFilesKeepIndependentSettingsAndDeletionRemovesAllCopies() {
         val root = Files.createTempDirectory("private-loras").toFile()
         try {
             val base = File(root, "qwen_image_2_1")
@@ -1260,10 +1362,12 @@ class DitLoraSafetensorsNormalizationTest {
             b.save(b.list().map { it.copy(enabled = true, strength = 0.6f) })
             b.setUseLoraEnabled(true)
             assertFalse(a.isUseLoraEnabled())
+            assertEquals(0.6f, DitLoraRepository(turbo).loadActive().single().strength, 0.001f)
+            assertFalse(a.list().single().enabled)
             a.delete(name)
             assertTrue(a.list().isEmpty())
-            assertEquals(0.6f, DitLoraRepository(turbo).loadActive().single().strength, 0.001f)
-            assertTrue(File(turbo, "loras/$name").isFile)
+            assertTrue(DitLoraRepository(turbo).loadActive().isEmpty())
+            assertFalse(File(turbo, "loras/$name").exists())
         } finally { root.deleteRecursively() }
     }
 
@@ -1282,15 +1386,17 @@ class DitLoraSafetensorsNormalizationTest {
                     .put("other.safetensors", JSONObject().put("enabled", false)).toString())
             }
             val turbo = DitLoraRepository(b)
-            assertTrue(turbo.quickList().isEmpty())
+            assertEquals(2, turbo.quickList().size)
+            assertTrue(turbo.quickList().none { it.enabled })
             val base = DitLoraRepository(a)
-            assertEquals("style.safetensors", base.quickList().single().fileName)
-            assertEquals(listOf("other.safetensors"), turbo.legacyCandidates())
-            turbo.claimLegacy("other.safetensors")
-            assertFalse(turbo.quickList().single().enabled)
+            assertEquals("style.safetensors", base.quickList().single { it.enabled }.fileName)
+            assertTrue(turbo.legacyCandidates().isEmpty())
             base.delete("style.safetensors")
-            assertTrue(DitLoraRepository(a).quickList().isEmpty())
-            assertTrue(base.legacyCandidates().isEmpty())
+            for (model in listOf(a, b)) {
+                val remaining = DitLoraRepository(model).quickList().single()
+                assertEquals("other.safetensors", remaining.fileName)
+                assertFalse(remaining.enabled)
+            }
         } finally { root.deleteRecursively() }
     }
 
@@ -1316,20 +1422,20 @@ class DitLoraSafetensorsNormalizationTest {
             repo.save(state)
             repo.setUseLoraEnabled(true)
             assertEquals(names.take(8).toSet(), repo.loadActive().map { it.fileName }.toSet())
-            File(model, "loras/c.safetensors").writeBytes(ByteArray(512))
+            File(root, "shared_dit_loras/adapters/c.safetensors").writeBytes(ByteArray(512))
             val skipped = mutableListOf<String>()
             assertEquals(7, repo.loadActive { file, _ -> skipped.add(file) }.size)
             assertEquals(listOf("c.safetensors"), skipped)
             assertFalse(repo.quickList().any { it.fileName == "c.safetensors" })
-            adapter(File(model, "loras/c.safetensors"))
+            adapter(File(root, "shared_dit_loras/adapters/c.safetensors"))
             assertEquals(8, repo.list().count { it.enabled })
         } finally { root.deleteRecursively() }
     }
 
     @Test
     fun progressUsesOnlyRealStepsAndTurboMaskPreservesTheReferenceRoute() {
-        val p = com.example.engine.SamplingProgress()
-        assertTrue(p.accept(0, 8))
+        val p = com.example.engine.SamplingProgress(expectedTotalSteps = 4)
+        assertFalse(p.accept(0, 8))
         assertTrue(p.accept(1, 4))
         assertEquals(0.25f, p.fraction, 0f)
         assertFalse(p.accept(0, 4))

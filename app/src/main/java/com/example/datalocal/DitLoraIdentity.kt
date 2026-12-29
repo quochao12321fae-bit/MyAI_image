@@ -69,7 +69,7 @@ internal object DitLoraIdentity {
      * Names used by model compatibility, dependency, mutual-exclusion and
      * sampling rules. Keep this registry in sync with the Qwen LoRA catalog.
      */
-    private val curatedFiles = setOf(
+    internal val curatedFiles = setOf(
         OMNI_V01_BASE,
         OMNI_V01_TURBO_8,
         OMNI_V01_TURBO_4,

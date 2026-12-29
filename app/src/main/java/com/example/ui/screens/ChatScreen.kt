@@ -2822,7 +2822,7 @@ private fun AdvancedParametersSheetContent(
         )
         if (activeSpec.id in setOf(
             "qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni",
-            "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b", "flux3_image_klein"
+            "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo"
         )) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
@@ -3544,7 +3544,7 @@ private fun DitLoraQuickControlsCard(
                                     adapter.compatibilityMessage,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when (adapter.compatibilityStatus) {
-                                        DitLoraCompatibilityStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                        DitLoraCompatibilityStatus.SOURCE_MATCH -> MaterialTheme.colorScheme.primary
                                         DitLoraCompatibilityStatus.EXPERIMENTAL -> MaterialTheme.colorScheme.tertiary
                                         DitLoraCompatibilityStatus.INCOMPATIBLE -> MaterialTheme.colorScheme.error
                                         DitLoraCompatibilityStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant

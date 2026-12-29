@@ -94,6 +94,9 @@ fun UpscaleModelManagerScreen(
             "qwen_image_2_1_omni" to "Qwen Omni",
             "qwen_image_2_1_uncensored_gguf" to "Qwen GGUF",
             "flux2_klein_9b" to "FLUX.2 Klein 9B",
+            "flux2_klein_4b" to "FLUX.2 Klein 4B",
+            "z_image_turbo" to "Z-Image Turbo",
+            "krea_2_turbo" to "Krea 2 Turbo",
             "flux3_image_klein" to "FLUX.3 Klein"
         )
     }

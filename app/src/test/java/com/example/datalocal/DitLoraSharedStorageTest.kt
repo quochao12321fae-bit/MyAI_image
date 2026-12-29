@@ -119,7 +119,7 @@ class DitLoraSharedStorageTest {
 
             val baseItem = base.list().single()
             val turboItem = turbo.list().single()
-            assertEquals(DitLoraCompatibilityStatus.VERIFIED, baseItem.compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.SOURCE_MATCH, baseItem.compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turboItem.compatibilityStatus)
 
             base.save(listOf(baseItem.copy(enabled = true, strength = 0.8f)))
@@ -167,7 +167,7 @@ class DitLoraSharedStorageTest {
                 shared
             )
 
-            assertEquals(DitLoraCompatibilityStatus.VERIFIED,
+            assertEquals(DitLoraCompatibilityStatus.SOURCE_MATCH,
                 repository.list().single().compatibilityStatus)
             assertFalse(repository.list().single().enabled)
             assertFalse(repository.isUseLoraEnabled())
@@ -197,7 +197,7 @@ class DitLoraSharedStorageTest {
             )
 
             assertEquals(
-                DitLoraCompatibilityStatus.VERIFIED,
+                DitLoraCompatibilityStatus.SOURCE_MATCH,
                 base.list().single().compatibilityStatus
             )
             assertEquals(
@@ -320,7 +320,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `f23gg NSFW adapter is Base-only and stays opt in`() {
+    fun `f23gg stays experimental and opt in on Base and Turbo`() {
         val root = createTempDir(prefix = "myai-f23gg-nsfw-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -339,7 +339,7 @@ class DitLoraSharedStorageTest {
             val baseItem = base.list().single()
             val turboItem = turbo.list().single()
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, baseItem.compatibilityStatus)
-            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE, turboItem.compatibilityStatus)
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL, turboItem.compatibilityStatus)
             assertFalse(baseItem.enabled)
             assertFalse(turboItem.enabled)
             assertFalse(base.isUseLoraEnabled())
@@ -351,7 +351,7 @@ class DitLoraSharedStorageTest {
 
             turbo.save(listOf(turboItem.copy(enabled = true, strength = 0.8f)))
             turbo.setUseLoraEnabled(true)
-            assertTrue("F23G must never reach the Turbo runtime", turbo.loadActive().isEmpty())
+            assertEquals(turboItem.fileName, turbo.loadActive().single().fileName)
 
             val keys = readSafetensorsKeys(file)
             assertTrue(keys.contains(
@@ -422,7 +422,7 @@ class DitLoraSharedStorageTest {
             )
 
             assertEquals(
-                DitLoraCompatibilityStatus.VERIFIED,
+                DitLoraCompatibilityStatus.SOURCE_MATCH,
                 base.list().single().compatibilityStatus
             )
             val turboAdapter = turbo.list().single()
@@ -458,11 +458,11 @@ class DitLoraSharedStorageTest {
             val turboItems = turbo.list().associateBy { it.fileName }
 
             assertEquals(
-                DitLoraCompatibilityStatus.VERIFIED,
+                DitLoraCompatibilityStatus.SOURCE_MATCH,
                 baseItems.getValue("Genitalia-Anatomy-2.1-v1.safetensors").compatibilityStatus
             )
             assertEquals(
-                DitLoraCompatibilityStatus.VERIFIED,
+                DitLoraCompatibilityStatus.SOURCE_MATCH,
                 baseItems.getValue("qwen21_fullbody_pass2_fp16.safetensors").compatibilityStatus
             )
             for (name in listOf(

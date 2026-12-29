@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class DitLoraCompatibilityStatus { VERIFIED, EXPERIMENTAL, UNKNOWN, INCOMPATIBLE }
+enum class DitLoraCompatibilityStatus { SOURCE_MATCH, EXPERIMENTAL, UNKNOWN, INCOMPATIBLE }
 
 data class ManagedDitLora(
     val fileName: String,
@@ -210,7 +210,12 @@ class DitLoraRepository internal constructor(
             ?.lowercase().orEmpty()
     }.getOrDefault("")
 
-    private fun isAdapterVisibleForModel(file: File, metadataText: String): Boolean {
+    private val checkpoint = DitCheckpoint(modelDir)
+    private val directModels = setOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo")
+
+    private fun isAdapterVisibleForModel(
+        file: File, metadataText: String, target: String = modelDir.name
+    ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
         val kleinFiles = setOf(
             "sexgod_improvednudity_klein9b_v4.safetensors",
@@ -254,7 +259,17 @@ class DitLoraRepository internal constructor(
             metadataText.contains("stable-diffusion-xl") ||
             metadataText.contains("stable_diffusion_xl")
         val isFlux3Curated = identity in flux3Files
-        return when (modelDir.name) {
+        val declared = when {
+            metadataText.contains("klein") && metadataText.contains("4b") && !metadataText.contains("9b") && !metadataSaysFlux3 -> "flux2_klein_4b"
+            Regex("z[-_ ]?image").containsMatchIn(metadataText) -> "z_image_turbo"
+            Regex("krea[-_ ]?2").containsMatchIn(metadataText) -> "krea_2_turbo"
+            else -> null
+        }
+        if (declared != null && declared != target) return false
+        return when (target) {
+            in directModels -> !qwenIdentity && !isFlux3Curated && identity !in kleinFiles &&
+                !isHerbstPhotoV4 && !metadataSaysSdxl && !metadataSaysFlux3 && !metadataSaysKlein &&
+                (!metadataSaysFlux2 || target == "flux2_klein_4b") && (!metadataSaysQwen || declared == target)
             "flux3_image_klein" -> isFlux3Curated ||
                 (!qwenIdentity && (!metadataSaysQwen || metadataSaysFlux3) && identity !in kleinFiles &&
                     !metadataSaysFlux2 && !metadataSaysSdxl && !identity.startsWith("flux2_klein") &&
@@ -690,7 +705,7 @@ class DitLoraRepository internal constructor(
         if (!loraDir.exists() && !loraDir.mkdirs()) throw IOException("Không tạo được thư mục LoRA của model.")
         val pickedName = queryDisplayName(context, uri)
         if (!pickedName.endsWith(".safetensors", ignoreCase = true)) {
-            throw IOException("LoRA Qwen Image hiện chỉ nhận tệp .safetensors. Hãy chọn đúng tệp adapter, không chọn .ckpt/.bin/.zip.")
+            throw IOException("LoRA DiT hiện chỉ nhận tệp .safetensors. Hãy chọn đúng tệp adapter, không chọn .ckpt/.bin/.zip.")
         }
         val destination = uniqueDestination(sanitizeFileName(pickedName))
         val part = File(loraDir, destination.name + ".part")
@@ -713,7 +728,7 @@ class DitLoraRepository internal constructor(
                 }
             }
             if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
-            validateSafetensorsForStorage(part, destination.name)
+            validateSafetensorsForStorage(part)
             checkOwnerBeforePublish(part, destination)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
             published = true
@@ -902,7 +917,7 @@ class DitLoraRepository internal constructor(
                 }
             }
 
-            validateSafetensorsForStorage(part, destination.name)
+            validateSafetensorsForStorage(part)
             checkOwnerBeforePublish(part, destination)
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
@@ -998,37 +1013,22 @@ class DitLoraRepository internal constructor(
     ): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
         val identityForCompatibility = DitLoraIdentity.canonicalFileName(file.name)
-        val flux3Identity = identityForCompatibility in setOf(
-            DitLoraIdentity.FLUX3_RADIANCE_CHROME_FILE,
-            DitLoraIdentity.FLUX3_MORE_REAL_F3K_FILE,
-            DitLoraIdentity.FLUX3_BIG_BODY_FILE,
-            DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
-            DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
-            DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
-            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
-            DitLoraIdentity.FLUX3_IDENTITY_FILE
-        )
-        val metadataSaysFlux3 = compatibilityMetadataText.contains("flux3") || compatibilityMetadataText.contains("flux.3") ||
-            compatibilityMetadataText.contains("flux-3") ||
-            compatibilityMetadataText.contains("flux 3")
-        if (modelId in setOf(
-                "qwen_image_2_1", "qwen_image_2_1_turbo",
-                "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
-                "flux2_klein_9b"
-            ) && (flux3Identity || metadataSaysFlux3)) {
-            return DitLoraCompatibilityStatus.INCOMPATIBLE to
-                "Đây là LoRA FLUX.3 Klein; không thể ánh xạ sang kiến trúc Qwen hoặc FLUX.2."
+        if (!isAdapterVisibleForModel(file, compatibilityMetadataText, modelId)) {
+            return DitLoraCompatibilityStatus.INCOMPATIBLE to "Adapter không thuộc kiến trúc $modelId."
         }
-        if (modelId in setOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo")) {
-            val explanation = when (modelId) {
-                "flux2_klein_4b" ->
-                    "MyAI chưa có mapper FLUX.2 Klein 4B đã được kiểm thử riêng. Mapper 9B không được dùng thay vì khác hidden size và cấu trúc."
-                "z_image_turbo" ->
-                    "MyAI chưa có mapper tensor Z-Image Turbo riêng. Không dùng mapper Qwen hoặc FLUX cho kiến trúc này."
-                else ->
-                    "MyAI chưa có mapper tensor Krea 2 Turbo riêng. Không dùng mapper Qwen hoặc FLUX cho kiến trúc này."
+        if (modelId in directModels) {
+            val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
+            val owner = if (dir == modelDir) this else DitLoraRepository(dir, loraDir)
+            if (file.isFile) {
+                try {
+                    owner.validateSafetensorsLoraHeader(file, writeNormalized = false)
+                } catch (e: Exception) {
+                    return DitLoraCompatibilityStatus.INCOMPATIBLE to
+                        (e.message ?: "Không thể đối chiếu LoRA với $modelId.")
+                }
             }
-            return DitLoraCompatibilityStatus.INCOMPATIBLE to explanation
+            return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                "Chỉ hỗ trợ ma trận Linear khớp trực tiếp với $modelId. Kiểm tra tên và kích thước trước khi chạy."
         }
         // FLUX.3 has its own three-stream native target graph. Explicitly
         // identified adapters from another architecture are incompatible, but
@@ -1060,7 +1060,7 @@ class DitLoraRepository internal constructor(
                     "$sourceHint LoRA không được phép chạy trên FLUX.3 Klein; chọn đúng kiến trúc gốc."
             }
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
-                "$sourceHint Mapper FLUX.3 giữ target riêng theo image/image_cond/text streams; chỉ xác nhận VERIFIED sau native applied/skipped report và A/B fixed-seed."
+                "$sourceHint Mapper FLUX.3 giữ target riêng theo image/image_cond/text streams; cần báo cáo tensor và so sánh cùng seed."
         }
         // FLUX.2 Klein 9B adapters are deliberately isolated from the Qwen registry.
         // Matching the published base family is only experimental compatibility;
@@ -1103,7 +1103,7 @@ class DitLoraRepository internal constructor(
                         "Đã có ánh xạ Kohya QKV/MLP vào native Klein; chưa có recipe công khai đủ tin cậy để tự ép strength hoặc số bước."
                 }
                 return DitLoraCompatibilityStatus.EXPERIMENTAL to
-                    recommendation + " Chỉ nâng lên VERIFIED khi log native báo đủ tensor, không có tensor bị bỏ qua và A/B fixed-seed cho thấy LoRA có tác động."
+                    recommendation + " Cần kiểm tra log tensor và so sánh cùng seed để xác nhận hiệu quả."
             }
             val headerText = compatibilityMetadataText
             return if (headerText.contains("flux") && headerText.contains("klein") && headerText.contains("9b")) {
@@ -1142,7 +1142,7 @@ class DitLoraRepository internal constructor(
                     "Adapter này được công bố cho Qwen Image 2.1 Base/Turbo, không phải model hiện tại."
             }
             "femalenudityhelper_-_qwen_2.1.safetensors" -> return when (modelId) {
-                "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.SOURCE_MATCH to
                     "Danrom công bố FemaleNudityHelper cho Qwen 2.1 T2I và image editing. Xác minh nguồn/model đích chưa phải xác minh hiệu quả ảnh trên MyAI."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
                     "Danrom yêu cầu sigma preset Turbo 8 bước chính thức. MyAI truyền Euler, CFG 1.0 và đủ 9 sigma boundary qua native ABI; vẫn cần kiểm tra tensor matching và A/B trên thiết bị."
@@ -1150,7 +1150,7 @@ class DitLoraRepository internal constructor(
                     "FemaleNudityHelper chỉ dành cho họ Qwen Image 2.1."
             }
             "genitalia-anatomy-2.1-v1.safetensors" -> return when (modelId) {
-                "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.SOURCE_MATCH to
                     "Nguồn tác giả xác nhận Qwen Image 2.1 Base, T2I và image-conditioned editing. Đây là xác minh model đích từ model card, chưa phải xác minh hiệu quả ảnh trên MyAI."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
                     "Được huấn luyện cho Qwen Image 2.1 Base. Turbo dùng cùng họ native Qwen nhưng tác giả chưa công bố kiểm thử riêng; chỉ bật để A/B test có kiểm soát."
@@ -1161,7 +1161,7 @@ class DitLoraRepository internal constructor(
             "fullbody_pass2_fp16.safetensors",
             "qwen21_fullbody.safetensors",
             "qwen21_fullbody_pass2.safetensors" -> return when (modelId) {
-                "qwen_image_2_1" -> DitLoraCompatibilityStatus.VERIFIED to
+                "qwen_image_2_1" -> DitLoraCompatibilityStatus.SOURCE_MATCH to
                     "Model card xác nhận adapter được huấn luyện cho Qwen Image 2.1, rank 16/alpha 16. Đây là xác minh nguồn/model đích; MyAI vẫn cần xác minh native tensor matching và hiệu quả bằng ảnh A/B."
                 "qwen_image_2_1_turbo" -> DitLoraCompatibilityStatus.EXPERIMENTAL to
                     "Chưa có xác nhận Turbo từ tác giả. Cho phép thử riêng trên Turbo để đo tensor matching và so sánh ảnh A/B; không coi là tương thích đã xác minh."
@@ -1172,7 +1172,7 @@ class DitLoraRepository internal constructor(
         val curated = when (DitLoraIdentity.canonicalFileName(file.name)) {
             "q2.1_quality_lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" ->
-                    Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
+                    Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.SOURCE_MATCH,
                         "Adapter Quality được công bố/huấn luyện cho Qwen Image 2.1 Base.")
                 "qwen_image_2_1_turbo" ->
                     Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
@@ -1181,12 +1181,12 @@ class DitLoraRepository internal constructor(
                     "Adapter chỉ dành cho Qwen Image 2.1 Base hoặc thử nghiệm trên Turbo.")
             }
             "q2.1_id_lora.safetensors" ->
-                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.VERIFIED,
+                Triple(setOf("qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.SOURCE_MATCH,
                     "Được huấn luyện cho Qwen Image 2.1 Turbo. Quy trình tác giả dùng kèm Quality LoRA ở strength 1.0; MyAI yêu cầu cấu hình đó để tránh kết quả sai khác.")
             "qwen-image-2.1-uncensored-lora.safetensors" -> when (modelId) {
                 "qwen_image_2_1" -> Triple(
                     setOf("qwen_image_2_1"),
-                    DitLoraCompatibilityStatus.VERIFIED,
+                    DitLoraCompatibilityStatus.SOURCE_MATCH,
                     "abenzerps/JoyFusion mirror declares Qwen Image 2.1 7B single-stream DiT PEFT LoRA: rank 16, 256 BF16 attention tensors. Source/format verification is not proof of native application or visual quality; check tensor apply counters and A/B."
                 )
                 "qwen_image_2_1_turbo" -> Triple(
@@ -1254,7 +1254,7 @@ class DitLoraRepository internal constructor(
             }
             "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
             "fusal-qwen-image-2.1-v3-exact-r80.safetensors" ->
-                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.SOURCE_MATCH,
                     "LoRA được công bố cho Qwen Image 2.1 Base.")
             "fusal-qwen-image-2.1-v4-preview-r80.safetensors" ->
                 Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.EXPERIMENTAL,
@@ -1265,7 +1265,7 @@ class DitLoraRepository internal constructor(
                     "LoRA dành cho Qwen Image 2.1 Turbo; cần dùng đúng strength được tác giả khuyến nghị.")
             "filmstills_qwen21.safetensors",
             "nicegirls_v2_qwen21.safetensors" ->
-                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.VERIFIED,
+                Triple(setOf("qwen_image_2_1"), DitLoraCompatibilityStatus.SOURCE_MATCH,
                     "LoRA được công bố cho Qwen Image 2.1 Base.")
             "2anime-qwenimage2.1.safetensors",
             "genshintcg_style_st4000.safetensors",
@@ -1417,17 +1417,10 @@ class DitLoraRepository internal constructor(
         validateTensorDescriptors(header, file.length() - 8L - headerLength)
     }
 
-    /**
-     * Curated ChatR Labs v0.2 files have a published, exact Qwen target layout.
-     * Validate/normalize these at import and download time. Other adapter files
-     * remain importable after generic container validation for explicit testing.
-     */
-    private fun validateSafetensorsForStorage(
-        file: File,
-        intendedFileName: String = file.name
-    ) {
-        if (DitLoraIdentity.isOmniV02(intendedFileName)) {
-            validateSafetensorsLoraHeader(file, strictReleaseLayout = false)
+    // Inspect without rewriting shared files or changing the download hash.
+    private fun validateSafetensorsForStorage(file: File) {
+        if (modelDir.name in directModels || modelDir.name == "flux3_image_klein" || isQwenImage21Model()) {
+            validateSafetensorsLoraHeader(file, strictReleaseLayout = false, writeNormalized = false)
         } else {
             validateSafetensorsContainer(file)
         }
@@ -1460,7 +1453,11 @@ class DitLoraRepository internal constructor(
         return if (module.endsWith(".weight")) module else "$module.weight"
     }
 
-    internal fun validateSafetensorsLoraHeader(file: File, strictReleaseLayout: Boolean = true) {
+    @Synchronized
+    internal fun validateSafetensorsLoraHeader(
+        file: File, strictReleaseLayout: Boolean = true, writeNormalized: Boolean = true
+    ) {
+        if (modelDir.name in directModels) prepareDirectTargets()
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
@@ -1600,7 +1597,7 @@ class DitLoraRepository internal constructor(
                     "qwen_image_2_1", "qwen_image_2_1_turbo",
                     "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
                     "flux2_klein_9b", "flux3_image_klein"
-                )) {
+                ) && modelDir.name !in directModels) {
                 throw IOException("LoRA Diffusers/PEFT chưa có bộ ánh xạ cho model đang chọn.")
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
@@ -1740,6 +1737,7 @@ class DitLoraRepository internal constructor(
                 modelDir.name == "flux2_klein_9b" ->
                     flux2AlphaTarget!!.module
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
+                modelDir.name in directModels -> directModule(rawAlphaBase)
                 rawAlphaBase.startsWith("lora_unet_") ->
                     normalizeKohyaStemForCurrentModel(rawAlphaBase)
                 else -> rawAlphaBase
@@ -1806,7 +1804,7 @@ class DitLoraRepository internal constructor(
             ?.optString("myai_peft_alpha_fallback_suppressed")
             ?.trim()
             ?.lowercase() in setOf("true", "1", "yes", "on")
-        if (modelDir.name in setOf("flux2_klein_9b", "flux3_image_klein") &&
+        if ((modelDir.name in directModels || modelDir.name in setOf("flux2_klein_9b", "flux3_image_klein")) &&
             metadata != null && !bakedScale && !peftAlphaFallbackSuppressed) {
             // Kohya and PEFT exports may store one file-wide network alpha instead
             // of per-module scalar tensors. The pinned native runtime consumes
@@ -1848,7 +1846,7 @@ class DitLoraRepository internal constructor(
             if (originalPayloadBytes < 0L) {
                 throw IOException("Payload Safetensors không hợp lệ khi thêm metadata alpha.")
             }
-            downNames.forEach { downName ->
+            downNames.sorted().forEach { downName ->
                 val stem = downName.removeSuffix(".lora_down")
                 val upName = "$stem.lora_up"
                 if (!normalized.has(upName)) {
@@ -1884,6 +1882,7 @@ class DitLoraRepository internal constructor(
         // Native prefers .scale and would leave a coexisting .alpha unused,
         // producing a misleading partial tensor receipt and an ambiguous scale.
         validateNoAlphaScaleConflicts(normalized)
+        validateCheckpointTargets(normalized)
         // A different release layout is diagnostic. Container bounds, shapes,
         // complete factor pairs and conflicting scales are checked independently.
         try {
@@ -1892,7 +1891,7 @@ class DitLoraRepository internal constructor(
             if (strictReleaseLayout) throw error
             com.example.engine.EngineDiagnosticLogger.warn("LoRALayout", "${modelDir.name}/${file.name}: ${error.message}")
         }
-        if (!hasSameTensorKeys(header, normalized)) {
+        if (writeNormalized && !hasSameTensorKeys(header, normalized)) {
             rewriteSafetensorsHeader(file, oldHeaderLength, normalized, appendedAlphaPayload)
         }
     }
@@ -2050,6 +2049,66 @@ class DitLoraRepository internal constructor(
         "qwen_image_2_1_uncensored_gguf"
     )
 
+    // Only full projections. A split Q/K/V factor must never be aliased to a fused matrix.
+    private val directPattern = when (modelDir.name) {
+        "flux2_klein_4b" -> Regex("""(double_blocks\.\d+\.(img|txt)_(attn\.(qkv|proj)|mlp\.(0|2))|single_blocks\.\d+\.linear[12])""")
+        "z_image_turbo" -> Regex("""(layers|noise_refiner|context_refiner)\.\d+\.(attention\.(qkv|out)|feed_forward\.w[123])""")
+        "krea_2_turbo" -> Regex("""blocks\.\d+\.(attn\.(wq|wk|wv|wo|gate)|mlp\.(gate|up|down))""")
+        else -> null
+    }
+
+    private var directMatrices = emptyMap<String, Pair<Long, Long>>()
+    private var flatNames = emptyMap<String, String?>()
+
+    private fun prepareDirectTargets() {
+        val current = checkpoint.matrices()
+        if (current === directMatrices) return
+        flatNames = current.keys.groupBy { it.replace('.', '_') }.mapValues { it.value.singleOrNull() }
+        directMatrices = current
+    }
+
+    private fun directModule(raw: String): String {
+        val matrices = directMatrices
+        if (matrices.isEmpty()) throw unsupportedLoraMapper()
+        val stem = raw.removePrefix("base_model.model.").removePrefix("model.diffusion_model.")
+            .removePrefix("diffusion_model.").removePrefix("transformer.").removeSuffix(".weight")
+        val name = if (stem.startsWith("lora_unet_")) {
+            val flat = stem.removePrefix("lora_unet_")
+            flatNames[flat]
+        } else stem
+        if (name == null || directPattern?.matches(name) != true || name !in matrices) {
+            throw IOException("Không tìm thấy module Linear tương thích trong ${modelDir.name}: $raw")
+        }
+        return "model.diffusion_model.$name"
+    }
+
+    private fun validateCheckpointTargets(header: JSONObject) {
+        val direct = modelDir.name in directModels
+        if (!direct && !isQwenImage21Model()) return
+        val shapes = if (direct) directMatrices else checkpoint.matrices()
+        val blocks = if (direct) emptySet() else shapes.keys.filter { it.startsWith("transformer_blocks.") }
+            .map { it.qwenBlockIndex() }.toSet()
+        for (key in header.keys()) {
+            if (!key.endsWith(".lora_down")) continue
+            val stem = key.removeSuffix(".lora_down")
+            val name = stem.removePrefix("lora.model.diffusion_model.").removeSuffix(".weight")
+            if (direct) {
+                val shape = shapes[name] ?: throw IOException("Không có trọng số $name trong checkpoint.")
+                val down = header.getJSONObject(key).getJSONArray("shape")
+                val up = header.getJSONObject("$stem.lora_up").getJSONArray("shape")
+                if (down.length() != 2 || up.length() != 2 ||
+                    down.getLong(1) != shape.second || up.getLong(0) != shape.first) {
+                    throw IOException("Sai kích thước LoRA $name, cần ${shape.first} × ${shape.second}.")
+                }
+            } else if (blocks.isNotEmpty() && name.startsWith("transformer_blocks.") &&
+                name.qwenBlockIndex() !in blocks) {
+                throw IOException("Block Qwen không có trong checkpoint: $name")
+            }
+        }
+    }
+
+    private fun String.qwenBlockIndex() = substringAfter("transformer_blocks.").substringBefore('.')
+
     private fun unsupportedLoraMapper(): IOException = IOException(
         "MyAI chưa có bộ ánh xạ tensor LoRA đã xác minh cho kiến trúc " +
             modelDir.name + ". Không chuyển adapter qua mapper Qwen/FLUX khác."
@@ -2059,6 +2118,7 @@ class DitLoraRepository internal constructor(
         isQwenImage21Model() -> normalizeQwenPeftModule(original)
         modelDir.name == "flux3_image_klein" -> normalizeFlux3PeftModule(original)
         modelDir.name == "flux2_klein_9b" -> normalizeFlux2PeftModule(original)
+        modelDir.name in directModels -> directModule(original)
         else -> throw unsupportedLoraMapper()
     }
 
@@ -2066,6 +2126,7 @@ class DitLoraRepository internal constructor(
         isQwenImage21Model() -> normalizeQwenKohyaStem(original)
         modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
         modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        modelDir.name in directModels -> directModule(original)
         else -> throw unsupportedLoraMapper()
     }
 
@@ -2073,6 +2134,7 @@ class DitLoraRepository internal constructor(
         qwenModel && isQwenImage21Model() -> normalizeQwenNativeLoraStem(original)
         modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
         modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        modelDir.name in directModels -> directModule(original)
         else -> throw unsupportedLoraMapper()
     }
 
@@ -2195,11 +2257,7 @@ class DitLoraRepository internal constructor(
                     "single_stream_modulations.image_cond.linear" to "single_stream_modulations.image_cond.lin",
                     "single_stream_modulations.txt.linear" to "single_stream_modulations.txt.lin"
                 )
-                // Preserve unknown PEFT target names as explicit, non-matching
-                // native candidates. This lets a user trial cross-architecture or
-                // future modules; stable-diffusion.cpp will report them as skipped
-                // rather than silently aliasing them to a different FLUX.3 weight.
-                roots[module] ?: module
+                roots[module] ?: throw IOException("Module FLUX.3 không hợp lệ: $original")
             }
         }
         return "model.diffusion_model." + nativeModule
@@ -2215,8 +2273,8 @@ class DitLoraRepository internal constructor(
             "ff.linear_out", "mlp_out" -> "mlp_out"
             "norm.query_norm", "norm.query_norm.scale" -> "norm.query_norm.scale"
             "norm.key_norm", "norm.key_norm.scale" -> "norm.key_norm.scale"
-            // Keep custom/future modules visible to native matching diagnostics.
-            else -> original
+            "qkv" -> "qkv"
+            else -> throw IOException("Module block FLUX.3 không hợp lệ: $fullName")
         }
     }
 
@@ -2242,9 +2300,7 @@ class DitLoraRepository internal constructor(
                 normalizeFlux3KohyaSuffix(textMode.groupValues[2], original)
             singleMode != null -> "single_transformer_blocks." + singleMode.groupValues[1] + "." +
                 normalizeFlux3KohyaSuffix(singleMode.groupValues[2], original)
-            // Unknown Kohya module stems remain isolated and will be
-            // counted as unmatched by the native model graph.
-            else -> return "model.diffusion_model." + module
+            else -> throw IOException("Module Kohya FLUX.3 không hợp lệ: $original")
         }
         return normalizeFlux3PeftModule(dotted)
     }
@@ -2259,8 +2315,8 @@ class DitLoraRepository internal constructor(
             "ff_linear_out" -> "ff.linear_out"
             "norm_query_norm" -> "norm.query_norm"
             "norm_key_norm" -> "norm.key_norm"
-            "q_proj", "k_proj", "v_proj", "attn_out", "mlp_in", "mlp_out" -> original
-            else -> original
+            "q_proj", "k_proj", "v_proj", "qkv", "attn_out", "mlp_in", "mlp_out" -> original
+            else -> throw IOException("Module Kohya FLUX.3 không hợp lệ: $fullName")
         }
     }
 
@@ -2693,7 +2749,9 @@ class DitLoraRepository internal constructor(
             ?: throw IOException("Đường dẫn tensor không đúng cấu trúc block Qwen: " + original)
         val blockIndex = blockMatch.groupValues[1].toLongOrNull()
             ?: throw IOException("Chỉ số block Qwen không hợp lệ: " + original)
-        if (blockIndex < 0L || blockIndex > 255L) {
+        if (blockIndex !in 0L..31L && checkpoint.matrices().keys.none {
+                it.startsWith("transformer_blocks.$blockIndex.")
+            }) {
             throw IOException("Chỉ số block Qwen vượt giới hạn an toàn: " + original)
         }
 

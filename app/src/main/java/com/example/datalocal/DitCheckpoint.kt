@@ -1,0 +1,101 @@
+package com.example.datalocal
+
+import java.io.DataInputStream
+import java.io.File
+import java.io.IOException
+import org.json.JSONObject
+
+/** Read tensor descriptors only. Never load the diffusion weights into the JVM. */
+internal class DitCheckpoint(
+    private val directory: File,
+    private val selectVariant: (String) -> String? = { id ->
+        com.example.modelcatalog.ModelCatalogRegistry.findById(id)?.requiredWeightFiles
+            ?.singleOrNull { it.fileName in variants }?.fileName
+    }
+) {
+    private companion object {
+        val variants = setOf("dit.safetensors", "dit-convrot.safetensors", "dit.gguf")
+    }
+
+    private var stamp: Triple<String, Long, Long>? = null
+    private var shapes = emptyMap<String, Pair<Long, Long>>()
+
+    @Synchronized
+    fun matrices(): Map<String, Pair<Long, Long>> {
+        val files = variants.map { File(directory, it) }.filter { it.isFile }
+        if (files.isEmpty()) return emptyMap()
+        val file = files.singleOrNull() ?: run {
+            val selected = selectVariant(directory.name)
+            files.singleOrNull { it.name == selected }
+                ?: throw IOException("Không xác định được checkpoint DiT đang dùng.")
+        }
+        val key = Triple(file.name, file.length(), file.lastModified())
+        if (stamp != key) {
+            shapes = DataInputStream(file.inputStream().buffered()).use {
+                if (file.extension == "gguf") readGguf(it) else readSafe(it)
+            }
+            stamp = key
+        }
+        return shapes
+    }
+
+    private fun DataInputStream.intLE() = Integer.reverseBytes(readInt())
+    private fun DataInputStream.longLE() = java.lang.Long.reverseBytes(readLong())
+    private fun Long.bound(max: Int): Int {
+        if (this !in 0L..max.toLong()) throw IOException("Kích thước header DiT không hợp lệ.")
+        return toInt()
+    }
+
+    private fun String.key() = removePrefix("model.diffusion_model.").removePrefix("diffusion_model.")
+        .removePrefix("transformer.").removeSuffix(".weight")
+
+    private fun readSafe(input: DataInputStream) = buildMap {
+        val bytes = ByteArray(input.longLE().bound(32 * 1024 * 1024))
+        input.readFully(bytes)
+        val header = JSONObject(String(bytes, Charsets.UTF_8))
+        for (name in header.keys()) {
+            if (!name.endsWith(".weight")) continue
+            val dims = header.optJSONObject(name)?.optJSONArray("shape") ?: continue
+            if (dims.length() == 2) put(name.key(), dims.getLong(0) to dims.getLong(1))
+        }
+    }
+
+    private fun DataInputStream.skipExact(count: Int) {
+        if (skipBytes(count) != count) throw IOException("Header GGUF bị cắt.")
+    }
+
+    private fun DataInputStream.skipValue(type: Int, array: Boolean = false) {
+        when (type) {
+            0, 1, 7 -> skipExact(1)
+            2, 3 -> skipExact(2)
+            4, 5, 6 -> skipExact(4)
+            10, 11, 12 -> skipExact(8)
+            8 -> skipExact(longLE().bound(32 * 1024 * 1024))
+            9 -> {
+                if (array) throw IOException("GGUF có mảng lồng nhau.")
+                val item = intLE()
+                repeat(longLE().bound(1_000_000)) { skipValue(item, true) }
+            }
+            else -> throw IOException("Kiểu GGUF không hợp lệ.")
+        }
+    }
+
+    private fun readGguf(input: DataInputStream) = with(input) {
+        if (readInt() != 0x47475546 || intLE() !in 2..3) throw IOException("GGUF không được hỗ trợ.")
+        val tensors = longLE().bound(100_000)
+        repeat(longLE().bound(100_000)) {
+            skipValue(8)
+            skipValue(intLE())
+        }
+        buildMap {
+            repeat(tensors) {
+                val bytes = ByteArray(longLE().bound(1024))
+                readFully(bytes)
+                val name = String(bytes, Charsets.UTF_8)
+                val dims = LongArray(intLE().toLong().bound(4)) { longLE() }
+                skipExact(12) // type and data offset
+                if (dims.size == 2 && name.endsWith(".weight")) put(name.key(), dims[1] to dims[0])
+            }
+        }
+    }
+}

@@ -1260,14 +1260,14 @@ fun DitLoraManagerCard(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 assessment.modelLabel + " · " + when (assessment.status) {
-                                    com.example.datalocal.DitLoraCompatibilityStatus.VERIFIED -> "Đã xác minh nguồn/model đích"
+                                    com.example.datalocal.DitLoraCompatibilityStatus.SOURCE_MATCH -> "Khớp danh mục · chưa xác nhận trên máy"
                                     com.example.datalocal.DitLoraCompatibilityStatus.EXPERIMENTAL -> "Có thể thử nghiệm có kiểm soát"
                                     com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE -> "Không tương thích"
                                     com.example.datalocal.DitLoraCompatibilityStatus.UNKNOWN -> "Chưa đủ dữ liệu"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = when (assessment.status) {
-                                    com.example.datalocal.DitLoraCompatibilityStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                    com.example.datalocal.DitLoraCompatibilityStatus.SOURCE_MATCH -> MaterialTheme.colorScheme.primary
                                     com.example.datalocal.DitLoraCompatibilityStatus.EXPERIMENTAL -> MaterialTheme.colorScheme.tertiary
                                     com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE -> MaterialTheme.colorScheme.error
                                     com.example.datalocal.DitLoraCompatibilityStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1599,7 +1599,7 @@ fun DitLoraManagerCard(
                                     adapter.compatibilityMessage,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when (adapter.compatibilityStatus) {
-                                        com.example.datalocal.DitLoraCompatibilityStatus.VERIFIED -> MaterialTheme.colorScheme.primary
+                                        com.example.datalocal.DitLoraCompatibilityStatus.SOURCE_MATCH -> MaterialTheme.colorScheme.primary
                                         com.example.datalocal.DitLoraCompatibilityStatus.EXPERIMENTAL -> MaterialTheme.colorScheme.tertiary
                                         com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE -> MaterialTheme.colorScheme.error
                                         com.example.datalocal.DitLoraCompatibilityStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
