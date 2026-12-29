@@ -37,9 +37,7 @@ internal fun resolveDitSamplingRecipe(
         !(hasOmniV01Turbo8 && hasOmniV01Turbo4)) {
         "Chỉ chọn một Turbo LoRA: 8 bước hoặc 4 bước."
     }
-    require(!hasF23gLora || modelId == "qwen_image_2_1") {
-        "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác."
-    }
+    // F23G can be tested on both Qwen checkpoints; its published Base recipe stays Base-only.
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
     val isMergedOmniCheckpoint = modelId == "qwen_image_2_1_omni"
@@ -97,7 +95,7 @@ internal fun resolveDitSamplingRecipe(
 
     // F23G's published Base recipe is 25+ steps, CFG 1, ER-SDE + Beta.
     // Keep the user's higher step count; raise only requests below the minimum.
-    if (hasF23gLora && !usesV01 && !usesV02) {
+    if (hasF23gLora && modelId == "qwen_image_2_1" && !usesV01 && !usesV02) {
         return DitSamplingRecipe(
             steps = requestedSteps.coerceIn(25, 50),
             cfg = 1.0f,
