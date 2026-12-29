@@ -92,7 +92,7 @@ internal class SamplingProgress {
         private set
     var total = 0
         private set
-    val fraction get() = (step.toFloat() / total.coerceAtLeast(1)).coerceAtMost(0.99f)
+    val fraction get() = (step.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
 
     fun accept(current: Int, count: Int): Boolean {
         if (count <= 0 || current !in 0..count) return false
