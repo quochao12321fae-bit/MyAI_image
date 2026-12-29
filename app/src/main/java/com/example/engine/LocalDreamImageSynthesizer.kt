@@ -1697,9 +1697,10 @@ class LocalDreamImageSynthesizer(
                             val step = event.optInt("step", -1)
                             val total = event.optInt("total_steps", expectedSamplingSteps)
                             if (!samplingProgress.accept(step, total)) {
-                                if (step > 0 && total != expectedSamplingSteps) {
-                                    val mismatch = "Ignoring non-matching progress event $step/$total; " +
-                                        "expected sampler schedule is $expectedSamplingSteps steps for ${request.model.id}."
+                                val invalidInitialStep = samplingProgress.step == 0 && step > 1
+                                if (step > 0 && (total != expectedSamplingSteps || invalidInitialStep)) {
+                                    val mismatch = "Ignoring non-sampling progress event $step/$total; " +
+                                        "expected first step=1 and sampler schedule=$expectedSamplingSteps for ${request.model.id}."
                                     EngineDiagnosticLogger.warn("LocalDreamHTTP", mismatch)
                                 }
                                 continue
