@@ -18,7 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -119,16 +125,25 @@ internal fun ModelActivityStrip(phase: State<Float>, description: String) {
     Spacer(
         Modifier.fillMaxWidth().height(3.5.dp)
             .semantics { contentDescription = description }
+            .clipToBounds()
             .drawWithCache {
-                val period = size.width.coerceAtLeast(1f)
-                val stripe = LinearGradient(0f, 0f, period, 0f, spectrum, null, Shader.TileMode.REPEAT)
-                val matrix = Matrix()
-                val paint = Paint().apply { shader = stripe }
+                val width = minOf(size.width * 0.18f, 88.dp.toPx())
+                val segment = Size(width, size.height)
+                val radius = CornerRadius(size.height / 2f)
+                val colors = spectrum.map { Color(it) }
                 onDrawBehind {
-                    // Two complete passes per LED cycle keep the wrap seamless.
-                    matrix.setTranslate(phase.value * 2f * period, 0f)
-                    stripe.setLocalMatrix(matrix)
-                    drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
+                    // Three left-to-right passes per 4.2 s color cycle.
+                    val turn = phase.value
+                    val travel = (turn * 3f) % 1f
+                    val left = travel * (size.width + width) - width
+                    val position = turn * colors.lastIndex
+                    val index = position.toInt().coerceAtMost(colors.lastIndex - 1)
+                    drawRoundRect(
+                        color = lerp(colors[index], colors[index + 1], position - index),
+                        topLeft = Offset(left, 0f),
+                        size = segment,
+                        cornerRadius = radius
+                    )
                 }
             }
     )
