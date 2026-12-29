@@ -2683,6 +2683,8 @@ private fun AdvancedParametersSheetContent(
     val stepsHint = when (activeSpec.id) {
         "flux2_klein_9b" ->
             "Klein 9B distilled mặc định 4 bước, CFG 1 và Euler. Kiểm tra từng LoRA với cùng seed nếu thấy nhiễu."
+        "z_image_turbo" ->
+            "Z-Image Turbo mặc định 8 bước, Euler và CFG 1. Ảnh đầu vào được mã hóa qua VAE. LoRA áp dụng trên DiT."
         "flux3_image_klein" ->
             "FLUX.3 Klein mặc định 16 bước, Euler và CFG 1.0. Dùng tối đa 10 ảnh tham chiếu. Chế độ ghép vùng tô cần một ảnh."
         "qwen_image_2_1" ->

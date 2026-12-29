@@ -112,6 +112,105 @@ internal data class DitLoraCatalogEntry(
  */
 internal val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
+        category = "Chân thật và chi tiết",
+        title = "Realistic Snapshot",
+        fileName = "zimage-realistic-snapshot.safetensors",
+        fileInfo = "Civitai #2268008 · kiểm tra phiên bản trước khi tải",
+        description = "Ảnh chụp điện thoại với ánh sáng tự nhiên.",
+        downloadUrl = "https://civitai.com/api/v1/models/2268008",
+        infoUrl = "https://civitai.com/models/2268008",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · Chân thật và chi tiết · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật và chi tiết",
+        title = "Radiant Realism Pro",
+        fileName = "zimage-radiant-realism-pro.safetensors",
+        fileInfo = "Civitai #2395852 · kiểm tra phiên bản trước khi tải",
+        description = "Phong cách ảnh chụp chân thực.",
+        downloadUrl = "https://civitai.com/api/v1/models/2395852",
+        infoUrl = "https://civitai.com/models/2395852",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · Chân thật và chi tiết · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật và chi tiết",
+        title = "GrainScape UltraReal",
+        fileName = "grainscape_zimage.safetensors",
+        fileInfo = "Hugging Face · 85 MB · SHA-256",
+        description = "Tông phim và hạt ảnh.",
+        downloadUrl = "https://huggingface.co/Danrisi/GrainScape_UltraReal_ZImage/resolve/main/grainscape_zimage.safetensors",
+        infoUrl = "https://huggingface.co/Danrisi/GrainScape_UltraReal_ZImage",
+        sha256 = "cd581ff44fbdac43515807e08cdb78e05eb8f9cafe0f25a96800467a77ed268b",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · Chân thật và chi tiết · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "Chân thật và chi tiết",
+        title = "Z-Image Turbo Realism",
+        fileName = "zimage-turbo-realism.safetensors",
+        fileInfo = "Hugging Face · 85 MB · SHA-256",
+        description = "Tăng độ chân thực cho ảnh.",
+        downloadUrl = "https://huggingface.co/suayptalha/Z-Image-Turbo-Realism-LoRA/resolve/main/pytorch_lora_weights.safetensors",
+        infoUrl = "https://huggingface.co/suayptalha/Z-Image-Turbo-Realism-LoRA",
+        sha256 = "b38b074964f1f6564c22fee42125accd7a218a916966b5d0f0b2f63d4939c2f7",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · Chân thật và chi tiết · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "18+ · NSFW",
+        title = "NSFW MASTER Z-Image Turbo V2",
+        fileName = "zimage-master-v2.safetensors",
+        fileInfo = "Civitai #667086 · kiểm tra phiên bản trước khi tải",
+        description = "Chỉ dùng bản V2 cho Z-Image Turbo.",
+        downloadUrl = "https://civitai.com/api/v1/models/667086",
+        infoUrl = "https://civitai.com/models/667086",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "18+ · NSFW",
+        title = "Z-IMAGE Beauty Girl",
+        fileName = "zimage-beauty-girl.safetensors",
+        fileInfo = "Civitai #2198417 · kiểm tra phiên bản trước khi tải",
+        description = "LoRA phong cách nhân vật.",
+        downloadUrl = "https://civitai.com/api/v1/models/2198417",
+        infoUrl = "https://civitai.com/models/2198417",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "18+ · NSFW",
+        title = "Ahegao",
+        fileName = "zimage-ahegao.safetensors",
+        fileInfo = "Civitai #2177862 · kiểm tra phiên bản trước khi tải",
+        description = "LoRA biểu cảm.",
+        downloadUrl = "https://civitai.com/api/v1/models/2177862",
+        infoUrl = "https://civitai.com/models/2177862",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
+        category = "18+ · NSFW",
+        title = "Miu Z-Image Turbo",
+        fileName = "zit-miu_000003000.safetensors",
+        fileInfo = "Hugging Face · 85 MB · SHA-256",
+        description = "LoRA nhận diện người thật. Chỉ sử dụng khi có sự đồng ý.",
+        downloadUrl = "https://huggingface.co/rachel-luxangel-ai/miu-z-image-turbo-lora/resolve/main/zit-miu_000003000.safetensors",
+        infoUrl = "https://huggingface.co/rachel-luxangel-ai/miu-z-image-turbo-lora",
+        sha256 = "147b24063cf17236786a2072cad4c20e7f63152010e4656e88d47edd2a86dd75",
+        initialStrength = 0.8f,
+        modelIds = setOf("z_image_turbo"),
+        moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
+    ),
+    DitLoraCatalogEntry(
         category = "Thử nghiệm",
         title = "NSFW Qwen LoRA — BF16",
         fileName = "NSFW Qwen Lora.safetensors",
@@ -1325,7 +1424,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b", "flux3_image_klein")) {
+            if (DIT_LORA_CATALOG.any { modelId in it.modelIds }) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
                 val categories = catalogForModel.flatMap { listOf(it.category) + it.collections }.distinct()

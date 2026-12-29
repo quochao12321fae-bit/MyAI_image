@@ -53,10 +53,21 @@ internal class DitCheckpoint(
         val bytes = ByteArray(input.longLE().bound(32 * 1024 * 1024))
         input.readFully(bytes)
         val header = JSONObject(String(bytes, Charsets.UTF_8))
+        // The native W4 Linear runner exposes two logical input columns per I8 byte.
+        // Only unpack layers explicitly marked W4, leaving ordinary I8 and BF16 alone.
+        val quantization = header.optJSONObject("__metadata__")?.optString("_quantization_metadata")
+        val packedLayers = if (directory.name == "z_image_turbo" && !quantization.isNullOrBlank()) {
+            JSONObject(quantization).optJSONObject("layers")
+        } else null
         for (name in header.keys()) {
             if (!name.endsWith(".weight")) continue
-            val dims = header.optJSONObject(name)?.optJSONArray("shape") ?: continue
-            if (dims.length() == 2) put(name.key(), dims.getLong(0) to dims.getLong(1))
+            val tensor = header.optJSONObject(name) ?: continue
+            val dims = tensor.optJSONArray("shape") ?: continue
+            if (dims.length() != 2) continue
+            val key = name.key()
+            val w4 = tensor.optString("dtype") == "I8" &&
+                packedLayers?.optJSONObject(key)?.optString("format") == "convrot_w4a4"
+            put(key, dims.getLong(0) to (dims.getLong(1) * if (w4) 2L else 1L))
         }
     }
 

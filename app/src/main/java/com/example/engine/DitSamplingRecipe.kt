@@ -83,6 +83,9 @@ internal fun resolveDitSamplingRecipe(
         "Checkpoint Omni đã chứa Omni v0.2; không nạp adapter Base lần hai."
     }
 
+    if (modelId == "z_image_turbo") {
+        return DitSamplingRecipe(requestedSteps.coerceIn(1, 20), requestedCfg.coerceIn(1f, 5f), "euler", null)
+    }
     if (modelId == "flux3_image_klein") {
         return DitSamplingRecipe(requestedSteps.coerceIn(1, 50), 1f, "euler", "discrete")
     }
@@ -175,7 +178,7 @@ internal fun samplingForAdapters(
         hasOmniV01Turbo4 = DitLoraIdentity.OMNI_V01_TURBO_4 in names,
         hasFlux2UnlockedLora = "flux2_klein_unlocked_v2.safetensors" in names
     )
-    if (modelId == "qwen_image_2_1_turbo" || names.any(DitLoraIdentity::fixedStrength) ||
+    if (modelId == "z_image_turbo" || modelId == "qwen_image_2_1_turbo" || names.any(DitLoraIdentity::fixedStrength) ||
         modelId == "flux2_klein_9b" && "flux2_klein_unlocked_v2.safetensors" in names) return recipe
     val steps = (turboCounts + names.mapNotNull(DitLoraIdentity::turboSteps))
         .filter { it in 1..50 }.distinct().singleOrNull()

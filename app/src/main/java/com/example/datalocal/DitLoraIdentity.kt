@@ -69,6 +69,17 @@ internal object DitLoraIdentity {
      * Names used by model compatibility, dependency, mutual-exclusion and
      * sampling rules. Keep this registry in sync with the Qwen LoRA catalog.
      */
+    val zImageFiles = setOf(
+        "zimage-realistic-snapshot.safetensors",
+        "zimage-radiant-realism-pro.safetensors",
+        "grainscape_zimage.safetensors",
+        "zimage-turbo-realism.safetensors",
+        "zimage-master-v2.safetensors",
+        "zimage-beauty-girl.safetensors",
+        "zimage-ahegao.safetensors",
+        "zit-miu_000003000.safetensors",
+    )
+
     internal val curatedFiles = setOf(
         OMNI_V01_BASE,
         OMNI_V01_TURBO_8,
@@ -119,7 +130,7 @@ internal object DitLoraIdentity {
         FLUX3_MODEL_MOMMY_FILE,
         FLUX3_ASIAN_MIX_FILE,
         FLUX3_IDENTITY_FILE
-    )
+    ) + zImageFiles
 
     fun isCurated(fileName: String): Boolean = canonicalFileName(fileName) in curatedFiles || isF23g(fileName)
 

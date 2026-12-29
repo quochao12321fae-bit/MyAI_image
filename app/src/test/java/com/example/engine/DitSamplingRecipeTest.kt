@@ -6,6 +6,12 @@ import org.junit.Test
 
 class DitSamplingRecipeTest {
     @Test
+    fun zImageStyleAdaptersKeepTheSelectedDenoisingSteps() {
+        assertEquals(DitSamplingRecipe(8, 1f, "euler", null),
+            samplingForAdapters("z_image_turbo", 8, 1f, "dpm", listOf("zimage-turbo-realism.safetensors"), listOf(4)))
+    }
+
+    @Test
     fun flux3UsesFlowMapWithAndWithoutStyleAdapters() {
         for (files in listOf(emptyList(), listOf("RadianceChromeVoluptuous_Flux3Klein_v1.0.safetensors"))) {
             assertEquals(DitSamplingRecipe(16, 1f, "euler", "discrete"),

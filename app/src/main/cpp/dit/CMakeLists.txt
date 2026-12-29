@@ -48,6 +48,8 @@ apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-name-conversion.patch" "${S
 # Stream Qwen 2.1 (Base and Turbo) and FLUX.3 weights one transformer block at a time.
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/dit-graph-cuts.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-streaming.patch" "${SDCPP_DIR}")
+# The join depends on both refiners and cannot be grouped with their inputs.
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/z-image-join.patch" "${SDCPP_DIR}")
 
 file(READ "${SDCPP_DIR}/src/name_conversion.cpp" _flux3_name_conversion_source)
 file(READ "${SDCPP_DIR}/src/model_loader.cpp" _flux3_model_loader_source)

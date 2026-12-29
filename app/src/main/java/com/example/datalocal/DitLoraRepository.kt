@@ -242,6 +242,7 @@ class DitLoraRepository internal constructor(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
             DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE
         ) || file.name.contains("HerbstPhoto_v4", ignoreCase = true)
+        if (identity in DitLoraIdentity.zImageFiles) return target == "z_image_turbo"
         val qwenIdentity = (DitLoraIdentity.isCurated(identity) && identity !in kleinFiles && identity !in flux3Files) ||
             identity.startsWith("chatrlabs-") ||
             identity.startsWith("q2.1_") ||
@@ -750,12 +751,71 @@ class DitLoraRepository internal constructor(
         }
     }
 
-    /** Accept HTTPS weights from Hugging Face and numeric version endpoints on CivitAI. */
+    // A Civitai model ID is not a version ID. Only resolve the catalog's five
+    // metadata endpoints. Never follow download links supplied by the JSON.
+    private val zImageSources = setOf(2268008, 2395852, 667086, 2198417, 2177862)
+
+    private fun metadataId(url: URL): Int? = url.path.removePrefix("/api/v1/models/")
+        .toIntOrNull()?.takeIf { it in zImageSources && url.path == "/api/v1/models/$it" }
+
+    internal fun resolveZImageVersion(id: Int, model: JSONObject): Pair<URL, String> {
+        if (id !in zImageSources || model.optInt("id") != id || !model.optString("type").equals("LORA", true)) {
+            throw IOException("Nguồn Civitai không khớp LoRA đã chọn.")
+        }
+        val versions = model.optJSONArray("modelVersions") ?: JSONArray()
+        for (index in 0 until versions.length()) {
+            val version = versions.getJSONObject(index)
+            val versionId = version.optLong("id")
+            val base = version.optString("baseModel").lowercase().filter { it.isLetterOrDigit() }
+            if (versionId <= 0 || base != "zimageturbo") continue
+            if (id == 667086 && !Regex("""(?i)\bv?2(?:\.0)?\b""").containsMatchIn(version.optString("name"))) continue
+            val files = version.optJSONArray("files") ?: continue
+            for (i in 0 until files.length()) {
+                val file = files.getJSONObject(i)
+                if (file.optString("type") != "Model" || !file.optBoolean("primary") ||
+                    !file.optString("name").endsWith(".safetensors", true)) continue
+                val sha = file.optJSONObject("hashes")?.optString("SHA256") ?: continue
+                if (sha.matches(Regex("[a-fA-F0-9]{64}"))) {
+                    return URL("https://civitai.com/api/download/models/$versionId?type=Model&format=SafeTensor") to sha
+                }
+            }
+        }
+        throw IOException("Không xác minh được bản Z-Image Turbo. Mở trang nguồn và nhập tệp .safetensors.")
+    }
+
+    private fun fetchZImageVersion(url: URL, id: Int): Pair<URL, String> {
+        if (modelDir.name != "z_image_turbo") throw IOException("Hãy chọn Z-Image Turbo.")
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 20_000
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Accept", "application/json")
+            val status = connection.responseCode
+            if (status != 200) throw IOException("Civitai HTTP $status. Mở trang nguồn, đăng nhập và nhập tệp .safetensors.")
+            val body = connection.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                buildString {
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        if (length + count > 4_194_304) throw IOException("Metadata Civitai quá lớn.")
+                        append(buffer, 0, count)
+                    }
+                }
+            }
+            return resolveZImageVersion(id, JSONObject(body))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+
     internal fun isSupportedDownload(url: URL): Boolean =
         url.protocol.equals("https", true) && url.userInfo == null && url.port in setOf(-1, 443) &&
             (url.host.equals("huggingface.co", true) ||
                 (url.host.equals("civitai.com", true) &&
-                    url.path.matches(Regex("/api/download/models/[1-9][0-9]*"))))
+                    (metadataId(url) != null || url.path.matches(Regex("/api/download/models/[1-9][0-9]*")))))
 
 
     @Synchronized
@@ -766,9 +826,9 @@ class DitLoraRepository internal constructor(
         expectedSha256: String? = null,
         onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): String {
-        val parsed = runCatching { URL(downloadUrl) }
+        val source = runCatching { URL(downloadUrl) }
             .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
-        if (!isSupportedDownload(parsed)) {
+        if (!isSupportedDownload(source)) {
             throw IOException("Chỉ hỗ trợ HTTPS từ Hugging Face hoặc đường dẫn tải theo phiên bản CivitAI.")
         }
         if (!suggestedFileName.endsWith(".safetensors", ignoreCase = true)) {
@@ -780,7 +840,11 @@ class DitLoraRepository internal constructor(
         }
 
         val safeName = sanitizeFileName(suggestedFileName)
-        val expectedHash = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }
+        val resolved = if (source.host.equals("civitai.com", true)) {
+            metadataId(source)?.let { fetchZImageVersion(source, it) }
+        } else null
+        val parsed = resolved?.first ?: source
+        val expectedHash = (resolved?.second ?: expectedSha256)?.trim()?.takeIf { it.isNotEmpty() }
         if (expectedHash != null && !expectedHash.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
             throw IOException("SHA-256 khai báo cho LoRA không hợp lệ.")
         }
@@ -1025,6 +1089,8 @@ class DitLoraRepository internal constructor(
                         (e.message ?: "Không thể đối chiếu LoRA với $modelId.")
                 }
             }
+            if (modelId == "z_image_turbo") return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                "Đã kiểm tra tên và kích thước các cặp tensor với checkpoint Z-Image Turbo. Xem báo cáo native sau khi tạo ảnh."
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
                 "Chỉ hỗ trợ ma trận Linear khớp trực tiếp với $modelId. Kiểm tra tên và kích thước trước khi chạy."
         }
@@ -2047,10 +2113,10 @@ class DitLoraRepository internal constructor(
         "qwen_image_2_1_uncensored_gguf"
     )
 
-    // Only full projections. A split Q/K/V factor must never be aliased to a fused matrix.
+    // Split Z-Image projections are validated as complete groups below.
     private val directPattern = when (modelDir.name) {
         "flux2_klein_4b" -> Regex("""(double_blocks\.\d+\.(img|txt)_(attn\.(qkv|proj)|mlp\.(0|2))|single_blocks\.\d+\.linear[12])""")
-        "z_image_turbo" -> Regex("""(layers|noise_refiner|context_refiner)\.\d+\.(attention\.(qkv|out)|feed_forward\.w[123])""")
+        "z_image_turbo" -> Regex("""(layers|noise_refiner|context_refiner)\.\d+\.(attention\.(qkv|out)|feed_forward\.w[123]|adaLN_modulation\.0)""")
         "krea_2_turbo" -> Regex("""blocks\.\d+\.(attn\.(wq|wk|wv|wo|gate)|mlp\.(gate|up|down))""")
         else -> null
     }
@@ -2061,7 +2127,16 @@ class DitLoraRepository internal constructor(
     private fun prepareDirectTargets() {
         val current = checkpoint.matrices()
         if (current === directMatrices) return
-        flatNames = current.keys.groupBy { it.replace('.', '_') }.mapValues { it.value.singleOrNull() }
+        val names = current.keys.toMutableSet()
+        if (modelDir.name == "z_image_turbo") {
+            for (key in current.keys) {
+                if (key.endsWith(".attention.qkv")) {
+                    for (axis in "qkv") names += key.removeSuffix("qkv") + "to_$axis"
+                }
+                if (key.endsWith(".attention.out")) names += key.removeSuffix("out") + "to_out.0"
+            }
+        }
+        flatNames = names.groupBy { it.replace('.', '_') }.mapValues { it.value.singleOrNull() }
         directMatrices = current
     }
 
@@ -2070,17 +2145,59 @@ class DitLoraRepository internal constructor(
         if (matrices.isEmpty()) throw unsupportedLoraMapper()
         val stem = raw.removePrefix("base_model.model.").removePrefix("model.diffusion_model.")
             .removePrefix("diffusion_model.").removePrefix("transformer.").removeSuffix(".weight")
-        val name = if (stem.startsWith("lora_unet_")) {
+        var name = if (stem.startsWith("lora_unet_")) {
             val flat = stem.removePrefix("lora_unet_")
             flatNames[flat]
         } else stem
+        if (modelDir.name == "z_image_turbo" && name != null) {
+            name = name.replace(".attention.to_out.0", ".attention.out")
+                .replace(".attention.qkv.weight.1", ".attention.to_k")
+                .replace(".attention.qkv.weight.2", ".attention.to_v")
+            val split = zProjection.matchEntire(name)
+            if (split != null && split.groupValues[1] + "qkv" in matrices) {
+                return "model.diffusion_model.$name"
+            }
+        }
         if (name == null || directPattern?.matches(name) != true || name !in matrices) {
             throw IOException("Không tìm thấy module Linear tương thích trong ${modelDir.name}: $raw")
         }
         return "model.diffusion_model.$name"
     }
 
+    private val zProjection = Regex("""((?:layers|noise_refiner|context_refiner)\.\d+\.attention\.)to_([qkv])""")
+
+    // Native get_out_diff concatenates the three low-rank products in slot order.
+    // Rewrite descriptors only, preserving the byte offsets and per-axis alpha/scale.
+    private fun packZImageProjections(header: JSONObject) {
+        val prefix = "lora.model.diffusion_model."
+        val roots = header.keys().asSequence().filter { it.endsWith(".lora_down") }
+            .mapNotNull { zProjection.matchEntire(it.removePrefix(prefix).removeSuffix(".weight.lora_down")) }
+            .map { it.groupValues[1] }.toSet()
+        for (root in roots) {
+            val fused = "$prefix${root}qkv.weight"
+            val (rows, columns) = directMatrices.getValue(root + "qkv")
+            if (rows != 3L * columns) throw IOException("Kích thước QKV Z-Image không hỗ trợ tại $root")
+            for ((slot, axis) in "qkv".withIndex()) {
+                var from = "$prefix${root}to_$axis.weight"
+                val to = if (slot == 0) fused else "$fused.$slot"
+                // On reopening, the first projection already occupies the unnumbered slot.
+                if (slot == 0 && !header.has("$from.lora_down")) from = fused
+                if (!header.has("$from.lora_down") || !header.has("$from.lora_up")) {
+                    throw IOException("Thiếu thành phần $axis trong nhóm QKV tại $root")
+                }
+                if (from == to) continue
+                for (suffix in listOf("lora_down", "lora_up", "alpha", "scale")) {
+                    if (!header.has("$from.$suffix")) continue
+                    if (header.has("$to.$suffix")) throw IOException("Trùng tensor QKV tại $to")
+                    header.put("$to.$suffix", header.remove("$from.$suffix"))
+                }
+            }
+        }
+    }
+
     private fun validateCheckpointTargets(header: JSONObject) {
+        val zImage = modelDir.name == "z_image_turbo"
+        if (zImage) packZImageProjections(header)
         val direct = modelDir.name in directModels
         val flux3 = modelDir.name == "flux3_image_klein"
         if (!direct && !flux3 && !isQwenImage21Model()) return
@@ -2096,14 +2213,17 @@ class DitLoraRepository internal constructor(
         for (key in header.keys()) {
             if (!key.endsWith(".lora_down")) continue
             val stem = key.removeSuffix(".lora_down")
-            val name = stem.removePrefix("lora.model.diffusion_model.").removeSuffix(".weight")
+            val base = if (zImage) stem.removeSuffix(".1").removeSuffix(".2") else stem
+            val name = base.removePrefix("lora.model.diffusion_model.").removeSuffix(".weight")
             if (direct || flux3) {
                 val shape = shapes[name] ?: throw IOException("Không có trọng số $name trong checkpoint.")
                 val down = header.getJSONObject(key).getJSONArray("shape")
                 val up = header.getJSONObject("$stem.lora_up").getJSONArray("shape")
+                val split = zImage && name.endsWith(".attention.qkv") && header.has("$base.1.lora_down")
+                val rows = if (split) shape.first / 3 else shape.first
                 if (down.length() != 2 || up.length() != 2 ||
-                    down.getLong(1) != shape.second || up.getLong(0) != shape.first) {
-                    throw IOException("Sai kích thước LoRA $name, cần ${shape.first} × ${shape.second}.")
+                    down.getLong(1) != shape.second || up.getLong(0) != rows) {
+                    throw IOException("Sai kích thước LoRA $name, cần $rows × ${shape.second}.")
                 }
             } else if (blocks.isNotEmpty() && name.startsWith("transformer_blocks.") &&
                 name.qwenBlockIndex() !in blocks) {

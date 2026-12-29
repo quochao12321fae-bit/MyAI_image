@@ -22,6 +22,86 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun zImageOrdersSplitProjectionsPreservesBytesAndRejectsIncompleteGroups() {
+        val root = Files.createTempDirectory("zimage-split").toFile()
+        try {
+            val dir = File(root, "z_image_turbo").apply { mkdirs() }
+            val repo = DitLoraRepository(dir)
+            val block = "layers.0"
+            val prefix = "lora.model.diffusion_model.$block"
+            writeSafetensors(File(dir, "dit.safetensors"), listOf(
+                TensorSpec("$block.attention.qkv.weight", intArrayOf(12, 4)),
+                TensorSpec("$block.attention.out.weight", intArrayOf(4, 4)),
+                TensorSpec("$block.adaLN_modulation.0.weight", intArrayOf(16, 2))
+            ))
+            val file = File(dir, "split.safetensors")
+            fun pair(name: String, rows: Int = 4, cols: Int = 4) = listOf(
+                TensorSpec("diffusion_model.$block.$name.lora_A.weight", intArrayOf(2, cols)),
+                TensorSpec("diffusion_model.$block.$name.lora_B.weight", intArrayOf(rows, 2))
+            )
+            val qk = pair("attention.to_k") + pair("attention.to_q")
+            for (bad in listOf(qk, qk + pair("attention.to_v", 5), qk + pair("attention.to_v", 4, 3))) {
+                writeSafetensors(file, bad)
+                assertTrue(runCatching { repo.validateSafetensorsLoraHeader(file) }.exceptionOrNull() is java.io.IOException)
+            }
+            val payload = writeSafetensors(file, qk + pair("attention.to_v") + pair("attention.to_out.0") +
+                pair("adaLN_modulation.0", 16, 2) + TensorSpec("diffusion_model.layers.0.attention.to_k.alpha", intArrayOf(1)))
+            val original = readSafetensors(file).first
+            repeat(2) { repo.validateSafetensorsLoraHeader(file) }
+            val (header, bytes) = readSafetensors(file)
+            assertArrayEquals(payload, bytes)
+            for ((index, axis) in "qkv".withIndex()) {
+                val suffix = if (index == 0) "" else ".$index"
+                val src = "diffusion_model.layers.0.attention.to_$axis.lora_B.weight"
+                val dst = "$prefix.attention.qkv.weight$suffix.lora_up"
+                assertEquals(original.getJSONObject(src).getJSONArray("data_offsets").toString(),
+                    header.getJSONObject(dst).getJSONArray("data_offsets").toString())
+            }
+            assertTrue(header.has("$prefix.attention.qkv.weight.1.alpha"))
+            assertTrue(header.has("$prefix.attention.out.weight.lora_up"))
+            assertTrue(header.has("$prefix.adaLN_modulation.0.weight.lora_down"))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun zImageConvRotOnlyUnpacksTaggedMatrices() {
+        val root = Files.createTempDirectory("zimage-packed").toFile()
+        try {
+            val dir = File(root, "z_image_turbo").apply { mkdirs() }
+            val layer = "layers.0.attention.qkv"
+            val descriptor = JSONObject().put("dtype", "I8").put("shape", JSONArray("[12,2]"))
+            val quant = JSONObject().put("layers", JSONObject().put(layer, JSONObject().put("format", "convrot_w4a4")))
+            val json = JSONObject().put("__metadata__", JSONObject().put("_quantization_metadata", quant.toString()))
+                .put("$layer.weight", descriptor).put("untagged.weight", descriptor).toString().toByteArray()
+            File(dir, "dit-convrot.safetensors").writeBytes(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+                .putLong(json.size.toLong()).array() + json)
+            val shapes = DitCheckpoint(dir).matrices()
+            assertEquals(12L to 4L, shapes[layer])
+            assertEquals(12L to 2L, shapes["untagged"])
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun zImageCatalogResolvesOnlyMatchingHashedVersions() {
+        val repo = DitLoraRepository(File("z_image_turbo"))
+        val sha = "A".repeat(64)
+        val model = JSONObject("""{"id":667086,"type":"LORA","modelVersions":[
+            {"id":1,"name":"v2","baseModel":"SDXL"},
+            {"id":2,"name":"v1","baseModel":"ZImageTurbo"},
+            {"id":3,"name":"Z-Image Turbo V2","baseModel":"Z-Image Turbo","files":[
+              {"primary":true,"type":"Model","name":"weights.safetensors","hashes":{"SHA256":"$sha"}}]}]}""")
+        val (url, hash) = repo.resolveZImageVersion(667086, model)
+        assertEquals("/api/download/models/3", url.path)
+        assertEquals(sha, hash)
+        model.getJSONArray("modelVersions").getJSONObject(2).put("baseModel", "Z-Image Base")
+        assertTrue(runCatching { repo.resolveZImageVersion(667086, model) }.isFailure)
+        val catalog = com.example.ui.screens.DIT_LORA_CATALOG.filter { "z_image_turbo" in it.modelIds }
+        assertEquals(8, catalog.size)
+        assertEquals(DitLoraIdentity.zImageFiles, catalog.map { it.fileName }.toSet())
+        assertTrue(catalog.all { it.modelIds == setOf("z_image_turbo") })
+    }
+
+    @Test
     fun catalogWithoutMetadataDoesNotRecommendCrossFamilyAdapters() {
         val root = Files.createTempDirectory("matrix").toFile()
         try {
