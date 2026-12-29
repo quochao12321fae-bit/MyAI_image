@@ -12,6 +12,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
@@ -19,6 +22,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -106,4 +111,25 @@ internal fun Modifier.generationWordmark(phase: State<Float>?, dark: Boolean): M
             drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
         }
     }
+}
+
+/** Continuous activity signal. Only the generation card reports sampling progress. */
+@Composable
+internal fun ModelActivityStrip(phase: State<Float>, description: String) {
+    Spacer(
+        Modifier.fillMaxWidth().height(3.5.dp)
+            .semantics { contentDescription = description }
+            .drawWithCache {
+                val period = size.width.coerceAtLeast(1f)
+                val stripe = LinearGradient(0f, 0f, period, 0f, spectrum, null, Shader.TileMode.REPEAT)
+                val matrix = Matrix()
+                val paint = Paint().apply { shader = stripe }
+                onDrawBehind {
+                    // Two complete passes per LED cycle keep the wrap seamless.
+                    matrix.setTranslate(phase.value * 2f * period, 0f)
+                    stripe.setLocalMatrix(matrix)
+                    drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
+                }
+            }
+    )
 }

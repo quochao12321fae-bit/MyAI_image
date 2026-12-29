@@ -415,14 +415,10 @@ fun ChatScreen(
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
             }
         }
-        if (isGenerating) {
-            MyAiRgbProgressIndicator(
-                // No fill during input preparation; the bar advances only from accepted native sampling steps.
-                progress = generationProgress?.progressFraction?.coerceIn(0f, 1f) ?: 0f,
-                height = 3.5.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.5.dp)
+        if (ledPhase != null) {
+            ModelActivityStrip(
+                phase = ledPhase,
+                description = label("Mô hình đang hoạt động", "Model active", "模型运行中")
             )
         }
 
