@@ -56,15 +56,19 @@ internal class DitCheckpoint(
         // The native W4 Linear runner exposes two logical input columns per I8 byte.
         // Only unpack layers explicitly marked W4, leaving ordinary I8 and BF16 alone.
         val quantization = header.optJSONObject("__metadata__")?.optString("_quantization_metadata")
-        val packedLayers = if (directory.name in setOf("z_image_turbo", KreaLoras.MODEL) && !quantization.isNullOrBlank()) {
+        val qwen = directory.name == "qwen_image_2_1" || directory.name == "qwen_image_2_1_turbo"
+        val packedLayers = if ((qwen || directory.name in setOf("z_image_turbo", KreaLoras.MODEL)) &&
+            !quantization.isNullOrBlank()) {
             JSONObject(quantization).optJSONObject("layers")
         } else null
         for (name in header.keys()) {
-            if (!name.endsWith(".weight")) continue
+            // Unsloth FP8 exposes the logical matrix as _weight_qdata.
+            val fp8 = qwen && name.endsWith("._weight_qdata")
+            if (!fp8 && !name.endsWith(".weight")) continue
             val tensor = header.optJSONObject(name) ?: continue
             val dims = tensor.optJSONArray("shape") ?: continue
             if (dims.length() != 2) continue
-            val key = name.key()
+            val key = name.removeSuffix("._weight_qdata").key()
             val w4 = tensor.optString("dtype") == "I8" &&
                 packedLayers?.optJSONObject(key)?.optString("format") == "convrot_w4a4"
             put(key, dims.getLong(0) to (dims.getLong(1) * if (w4) 2L else 1L))

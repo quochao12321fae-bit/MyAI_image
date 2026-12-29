@@ -242,6 +242,7 @@ class DitLoraRepository internal constructor(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
             DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE
         ) || file.name.contains("HerbstPhoto_v4", ignoreCase = true)
+        Qwen21Adapters.byFile[identity]?.let { return target in it.targets }
         if (identity in KreaLoras.files) return target == KreaLoras.MODEL
         if (identity in DitLoraIdentity.zImageFiles) return target == "z_image_turbo"
         val qwenIdentity = (DitLoraIdentity.isCurated(identity) && identity !in kleinFiles && identity !in flux3Files) ||
@@ -375,6 +376,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in Qwen21Adapters.byFile -> {
+                            val default = Qwen21Adapters.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         isChatRlabsOmni -> 1.0f
                         // A suggested starting value must not overwrite a user's slider.
                         isFlux2UnlockedV2 -> (settings?.optDouble("strength", 0.7) ?: 0.7)
@@ -1058,6 +1063,10 @@ class DitLoraRepository internal constructor(
         val identityForCompatibility = DitLoraIdentity.canonicalFileName(file.name)
         if (!isAdapterVisibleForModel(file, compatibilityMetadataText, modelId)) {
             return DitLoraCompatibilityStatus.INCOMPATIBLE to "Adapter không thuộc kiến trúc $modelId."
+        }
+        Qwen21Adapters.byFile[identityForCompatibility]?.let { adapter ->
+            return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                "${adapter.note}. MyAI kiểm tra tensor trước khi nạp, chưa xác nhận chất lượng trên thiết bị."
         }
         if (modelId in directModels) {
             val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
@@ -1978,7 +1987,8 @@ class DitLoraRepository internal constructor(
             normalized.put("$base.bias.diff", delta)
         }
         validateNoAlphaScaleConflicts(normalized)
-        validateCheckpointTargets(normalized)
+        val catalogName = DitLoraIdentity.canonicalFileName(file.name.removeSuffix(".part"))
+        validateCheckpointTargets(normalized, catalogName in Qwen21Adapters.byFile)
         // A different release layout is diagnostic. Container bounds, shapes,
         // complete factor pairs and conflicting scales are checked independently.
         try {
@@ -2228,7 +2238,27 @@ class DitLoraRepository internal constructor(
         }
     }
 
-    private fun validateCheckpointTargets(header: JSONObject) {
+    // Mirror qwen-lora-fused-mlp.patch without allocating full expanded matrices.
+    private fun qwenMatrix(name: String, shapes: Map<String, Pair<Long, Long>>): Pair<Long, Long>? {
+        shapes[name]?.let { return it }
+        val root = name.substringBeforeLast('.') + "."
+        if (!root.endsWith(".img_mlp.")) return null
+        return when (name.substringAfterLast('.')) {
+            "gate_up" -> {
+                val gate = shapes[root + "gate_layer"] ?: return null
+                if (gate != shapes[root + "proj"]) return null
+                Math.multiplyExact(gate.first, 2L) to gate.second
+            }
+            "gate_layer", "proj" -> {
+                val fused = shapes[root + "gate_up"] ?: return null
+                if (fused.first % 2L != 0L) return null
+                fused.first / 2L to fused.second
+            }
+            else -> null
+        }
+    }
+
+    private fun validateCheckpointTargets(header: JSONObject, catalogQwen: Boolean) {
         val zImage = modelDir.name == "z_image_turbo"
         if (zImage) packZImageProjections(header)
         val direct = modelDir.name in directModels
@@ -2248,8 +2278,9 @@ class DitLoraRepository internal constructor(
             val stem = key.removeSuffix(".lora_down")
             val base = if (zImage) stem.removeSuffix(".1").removeSuffix(".2") else stem
             val name = base.removePrefix("lora.model.diffusion_model.").removeSuffix(".weight")
-            if (direct || flux3) {
-                val shape = shapes[name] ?: throw IOException("Không có trọng số $name trong checkpoint.")
+            if (direct || flux3 || (catalogQwen && shapes.isNotEmpty())) {
+                val shape = (if (catalogQwen) qwenMatrix(name, shapes) else shapes[name])
+                    ?: throw IOException("Không có trọng số $name trong checkpoint.")
                 val down = header.getJSONObject(key).getJSONArray("shape")
                 val up = header.getJSONObject("$stem.lora_up").getJSONArray("shape")
                 val split = zImage && name.endsWith(".attention.qkv") && header.has("$base.1.lora_down")

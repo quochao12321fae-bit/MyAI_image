@@ -47,6 +47,7 @@ import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.KreaLoras
+import com.example.datalocal.Qwen21Adapters
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -811,6 +812,21 @@ internal val DIT_LORA_CATALOG = listOf(
         modelIds = setOf(KreaLoras.MODEL),
         sha256 = weight.sha256,
         moderationLabel = if (weight.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
+    )
+} + Qwen21Adapters.entries.map { adapter ->
+    DitLoraCatalogEntry(
+        category = if (adapter.adult) "NSFW · 18+" else "Chân thật",
+        title = adapter.title,
+        fileName = adapter.file,
+        fileInfo = "${adapter.sizeMiB} MiB · Civitai ${adapter.version} · SHA-256",
+        description = "${adapter.note} · ${adapter.original}",
+        downloadUrl = adapter.mirror ?: adapter.url,
+        fallbackDownloadUrls = if (adapter.mirror == null) emptyList() else listOf(adapter.url),
+        infoUrl = "https://civitai.com/models/${adapter.model}?modelVersionId=${adapter.version}",
+        initialStrength = adapter.strength,
+        modelIds = adapter.targets,
+        sha256 = adapter.hash,
+        moderationLabel = "Thử nghiệm · kiểm tra báo cáo tensor sau khi chạy"
     )
 }
 
@@ -1671,7 +1687,7 @@ fun DitLoraManagerCard(
                                             )
                                         }
                                     }
-                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || entry.downloadUrl == null ||
+                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
                                             entry.downloadUrl.startsWith("https://civitai.com/"))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },

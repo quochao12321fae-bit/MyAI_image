@@ -145,6 +145,15 @@ internal object DitLoraIdentity {
         put("nsfw_master_zit_000017532.safetensors", "zimage-master-v2.safetensors")
         put("xss_000003000.safetensors", "zimage-beauty-girl.safetensors")
         put("ahegao-v1.0.safetensors", "zimage-ahegao.safetensors")
+        for (entry in Qwen21Adapters.entries) {
+            put(entry.file, entry.file)
+            val original = entry.original.lowercase(java.util.Locale.ROOT)
+            // Generic names such as High quality are ambiguous outside the catalog.
+            if ("qwen" in original) {
+                put(original, entry.file)
+                put(original.replace(Regex("[^a-z0-9._-]"), "_"), entry.file)
+            }
+        }
         for (alias in f23gAliases) put(alias, F23G_FILE)
     }
     private val duplicateSuffix = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")

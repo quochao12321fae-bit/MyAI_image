@@ -1669,6 +1669,64 @@ class DitLoraSafetensorsNormalizationTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test
+    fun qwenCatalogSeparatesTurboOnlyAndPreservesStrengthAcrossModels() {
+        val root = Files.createTempDirectory("qwen-adapters").toFile()
+        try {
+            val entries = Qwen21Adapters.entries
+            assertEquals(8, entries.count { it.adult })
+            assertEquals(4, entries.count { !it.adult })
+            assertEquals(12, entries.map { it.hash }.distinct().size)
+            val shared = File(root, "shared")
+            for (entry in entries) {
+                assertTrue(entry.hash.matches(Regex("[a-f0-9]{64}")))
+                val stem = "transformer_blocks.0.attn.to_q"
+                writeSafetensors(File(shared, entry.file), listOf(
+                    TensorSpec("$stem.lora_A.weight", intArrayOf(2, 4)),
+                    TensorSpec("$stem.lora_B.weight", intArrayOf(6, 2))
+                ))
+            }
+            val base = DitLoraRepository(File(root, "qwen_image_2_1"), shared)
+            val turbo = DitLoraRepository(File(root, "qwen_image_2_1_turbo"), shared)
+            assertEquals(9, base.list().size)
+            assertEquals(12, turbo.list().size)
+            assertTrue(turbo.list().none { it.enabled })
+            assertTrue(DitLoraRepository(File(root, "krea_2_turbo"), shared).list().isEmpty())
+            val name = entries.first().file
+            base.save(base.list().map { if (it.fileName == name) it.copy(strength = 0.35f) else it })
+            assertEquals(0.35f, base.list().single { it.fileName == name }.strength, 0.001f)
+            assertEquals(entries.first().strength, turbo.list().single { it.fileName == name }.strength, 0.001f)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun qwenCatalogChecksBothAxesForFusedAndSplitMlp() {
+        val root = Files.createTempDirectory("qwen-shapes").toFile()
+        try {
+            for (fused in listOf(true, false)) {
+                val dir = File(root, if (fused) "qwen_image_2_1" else "qwen_image_2_1_turbo")
+                val repo = DitLoraRepository(dir)
+                val mlp = "transformer_blocks.0.img_mlp"
+                val names = if (fused) listOf("gate_up") else listOf("gate_layer", "proj")
+                writeSafetensors(File(dir, "dit.safetensors"), names.map {
+                    TensorSpec("$mlp.$it._weight_qdata", intArrayOf(if (fused) 12 else 6, 4))
+                })
+                val file = File(dir, Qwen21Adapters.entries.first().file)
+                val module = if (fused) "$mlp.gate_layer" else "$mlp.gate_up"
+                val rows = if (fused) 6 else 12
+                for ((outSize, inSize) in listOf(rows to 5, (rows + 1) to 4, rows to 4)) {
+                    writeSafetensors(file, listOf(
+                        TensorSpec("$module.lora_A.default.weight", intArrayOf(2, inSize)),
+                        TensorSpec("$module.lora_B.default.weight", intArrayOf(outSize, 2))
+                    ))
+                    val error = runCatching { repo.validateSafetensorsLoraHeader(file) }.exceptionOrNull()
+                    if (outSize == rows && inSize == 4) assertEquals(null, error)
+                    else assertTrue(error is java.io.IOException)
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     private data class TensorSpec(val name: String, val shape: IntArray)
 
     private fun writeSafetensors(
