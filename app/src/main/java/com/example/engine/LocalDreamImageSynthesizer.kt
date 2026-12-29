@@ -110,6 +110,9 @@ internal class SamplingProgress(private val expectedTotalSteps: Int) {
         // The callback must report the exact sampling schedule for this request.
         // A 99/100 preparation heartbeat cannot advance a 20-step model.
         if (count != expectedTotalSteps || current !in 1..expectedTotalSteps) return false
+        // Each run must begin at step 1. A stale/preparation callback that first
+        // reports 99/100 is not evidence that any denoise step has executed.
+        if (step == 0 && current != 1) return false
         if (current <= step) return false
         step = current
         return true
