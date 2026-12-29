@@ -22,6 +22,60 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun catalogNamesRemainVisibleAfterStorageAndDirectSourcesPassTheDownloader() {
+        val root = Files.createTempDirectory("catalog-test").toFile()
+        try {
+            val shared = File(root, "shared").apply { mkdirs() }
+            val library = DitLoraRepository(File(root, "qwen_image_2_1"), shared)
+            val entries = com.example.ui.screens.DIT_LORA_CATALOG
+            entries.forEach { entry ->
+                assertTrue(entry.title, entry.modelIds.isNotEmpty())
+                if (entry.downloadUrl == null) assertFalse(entry.title, entry.infoUrl.isNullOrBlank())
+                for (url in listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls) {
+                    assertTrue(url, library.isSupportedDownload(java.net.URL(url)))
+                    assertTrue(entry.title, entry.fileName.isNotBlank())
+                }
+                if (entry.fileName.isNotBlank()) {
+                    val name = library.sanitizeFileName(entry.fileName)
+                    assertTrue(name, DitLoraIdentity.isInstalled(entry.fileName, listOf(name)))
+                    writeSafetensors(File(shared, name), listOf(TensorSpec("dummy", intArrayOf(128))))
+                }
+            }
+            for (id in entries.flatMap { it.modelIds }.toSet()) {
+                val installed = DitLoraRepository(File(root, id), shared).list().map { it.fileName }
+                entries.filter { id in it.modelIds && it.fileName.isNotBlank() }.forEach {
+                    assertTrue("$id missing ${it.fileName}", DitLoraIdentity.isInstalled(it.fileName, installed))
+                }
+            }
+            for (url in listOf("http://civitai.com/api/download/models/1", "https://civitai.com/models/1",
+                "https://civitai.com/api/download/models/no", "https://civitai.com.example.org/api/download/models/1")) {
+                assertFalse(url, library.isSupportedDownload(java.net.URL(url)))
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun quickAndFullSelectionResolveAliasesAndOnlyReplaceConflictingAdapters() {
+        fun item(name: String, on: Boolean = false) = ManagedDitLora(name, on, 1f, 1024L)
+        val quality = item("Q2.1_Quality_lora_1.safetensors")
+        val id = item("Q2.1_id_lora.safetensors")
+        val style = item("custom.safetensors", true)
+        val turbo = "qwen_image_2_1_turbo"
+        val pair = DitLoraIdentity.selection(turbo, listOf(quality, id, style), id, true)
+        assertTrue(pair.all { it.enabled })
+        assertEquals(1f, pair.first().strength, 0f)
+        assertEquals(listOf(style), DitLoraIdentity.selection(turbo, pair, pair.first(), false).filter { it.enabled })
+        val base = item(DitLoraIdentity.OMNI_V01_BASE)
+        val four = item(DitLoraIdentity.OMNI_V01_TURBO_4)
+        val eight = item(DitLoraIdentity.OMNI_V01_TURBO_8, true)
+        val six = (1..6).map { item("style$it.safetensors", true) }
+        val result = DitLoraIdentity.selection("qwen_image_2_1", six + listOf(base, four, eight), four, true)
+        assertEquals(8, result.count { it.enabled })
+        assertTrue(result.take(8).all { it.enabled })
+        assertFalse(result.last().enabled)
+    }
+
+    @Test
     fun `normalizes single and duplicated weight suffixes in Omni PEFT alpha keys`() {
         val root = Files.createTempDirectory("myai-omni-alpha-").toFile()
         try {
@@ -778,7 +832,8 @@ class DitLoraSafetensorsNormalizationTest {
                 DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
                 DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
                 DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
-                DitLoraIdentity.FLUX3_ASIAN_MIX_FILE
+                DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
+                DitLoraIdentity.FLUX3_IDENTITY_FILE
             )
             files.forEachIndexed { index, name ->
                 writeSafetensors(

@@ -86,7 +86,7 @@ private data class DitLoraDownloadProgress(
         ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100) else null
 }
 
-private data class DitLoraCatalogEntry(
+internal data class DitLoraCatalogEntry(
     val category: String,
     val title: String,
     val fileName: String,
@@ -110,7 +110,7 @@ private data class DitLoraCatalogEntry(
  * Catalog entries are curated per model architecture. Entries without a
  * public direct weight URL are source/manual-import only and are never downloaded as weights.
  */
-private val DIT_LORA_CATALOG = listOf(
+internal val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "Thử nghiệm",
         title = "NSFW Qwen LoRA — BF16",
@@ -672,7 +672,7 @@ private val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = "FLUX.3 Klein · Thử nghiệm",
         title = "FLUX.3 Klein Identity v1 — giữ danh tính từ 2 ảnh tham chiếu",
-        fileName = "flux3_klein_identity_v1.safetensors",
+        fileName = DitLoraIdentity.FLUX3_IDENTITY_FILE,
         fileInfo = "80.4 MB · rank 16 · FLUX.3 Klein Base-trained · distilled thử nghiệm",
         description = "LoRA nhận diện danh tính từ hai ảnh tham chiếu của cùng một người và tạo cảnh mới. Tác giả huấn luyện trên FLUX.3 Klein Base, hướng dẫn gốc 50 bước / guidance 3.5 và scale 1.0; tác giả chưa kiểm thử trên Klein Distilled. MyAI cho tải và bật thử trên FLUX.3 Distilled với strength khởi điểm 0.7. Dùng ít nhất hai ảnh tham chiếu cùng người và kiểm tra native applied/skipped tensor report; đây là thử nghiệm, không phải bảo đảm giữ mặt.",
         downloadUrl = "https://huggingface.co/AnWoj/flux3-klein-identity-v1/resolve/main/flux3_klein_identity_v1.safetensors",
@@ -1529,7 +1529,8 @@ fun DitLoraManagerCard(
                                             )
                                         }
                                     }
-                                    if (entry.downloadUrl == null && entry.infoUrl != null) {
+                                    if (entry.infoUrl != null && (entry.downloadUrl == null ||
+                                            entry.downloadUrl.startsWith("https://civitai.com/"))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
                                             enabled = !busy,
@@ -1587,7 +1588,7 @@ fun DitLoraManagerCard(
 
             if (adapters.isEmpty()) {
                 Text(
-                    "Chưa có LoRA. Chọn tệp .safetensors dành cho kiến trúc Qwen Image 2.1.",
+                    "Chưa có LoRA. Chọn tệp .safetensors dành cho $modelName.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1598,39 +1599,6 @@ fun DitLoraManagerCard(
                     val isOmniV01Adapter = DitLoraIdentity.isOmniV01(adapterIdentity)
                     val isOmniV02Adapter = DitLoraIdentity.isOmniV02(adapterIdentity)
                     val isChatRlabsOmniAdapter = isOmniV01Adapter || isOmniV02Adapter
-                    val requiredOmniBaseForAdapter = DitLoraIdentity.omniBaseForTurbo(adapterIdentity)
-                    val isOmniBaseAdapter = adapterIdentity == DitLoraIdentity.OMNI_V01_BASE ||
-                        adapterIdentity == DitLoraIdentity.OMNI_V02_BASE
-                    val isOmniTurboAdapter = requiredOmniBaseForAdapter != null
-                    val versionBaseIdentity = requiredOmniBaseForAdapter ?: when (adapterIdentity) {
-                        DitLoraIdentity.OMNI_V01_BASE -> DitLoraIdentity.OMNI_V01_BASE
-                        DitLoraIdentity.OMNI_V02_BASE -> DitLoraIdentity.OMNI_V02_BASE
-                        else -> null
-                    }
-                    val sameVersionTurboIdentities = when (versionBaseIdentity) {
-                        DitLoraIdentity.OMNI_V01_BASE -> DitLoraIdentity.omniV01TurboFiles
-                        DitLoraIdentity.OMNI_V02_BASE -> DitLoraIdentity.omniV02TurboFiles
-                        else -> emptySet()
-                    }
-                    val otherVersionIdentities = when (versionBaseIdentity) {
-                        DitLoraIdentity.OMNI_V01_BASE ->
-                            setOf(DitLoraIdentity.OMNI_V02_BASE) + DitLoraIdentity.omniV02TurboFiles
-                        DitLoraIdentity.OMNI_V02_BASE ->
-                            setOf(DitLoraIdentity.OMNI_V01_BASE) + DitLoraIdentity.omniV01TurboFiles
-                        else -> emptySet()
-                    }
-                    val requiresOmniBaseOnThisCheckpoint = when (requiredOmniBaseForAdapter) {
-                        DitLoraIdentity.OMNI_V01_BASE -> modelId == "qwen_image_2_1"
-                        DitLoraIdentity.OMNI_V02_BASE -> modelId in setOf(
-                            "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
-                        )
-                        else -> false
-                    }
-                    val matchingOmniBaseAdapter = requiredOmniBaseForAdapter?.let { baseIdentity ->
-                        adapters.firstOrNull {
-                            DitLoraIdentity.canonicalFileName(it.fileName) == baseIdentity
-                        }
-                    }
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1640,86 +1608,9 @@ fun DitLoraManagerCard(
                                 checked = adapter.enabled,
                                 enabled = !busy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
                                 onCheckedChange = { enabled ->
-                                    if (adapter.compatibilityStatus == com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE) {
-                                        status = adapter.compatibilityMessage
-                                    } else {
-                                        val qualityName = "Q2.1_Quality_lora.safetensors"
-                                        val idName = "Q2.1_id_lora.safetensors"
-                                        val enablingIdNeedsQuality = modelId == "qwen_image_2_1_turbo" &&
-                                            adapter.fileName.equals(idName, ignoreCase = true) && enabled &&
-                                            adapters.none { it.fileName.equals(qualityName, ignoreCase = true) }
-                                        val baseIsUsable = matchingOmniBaseAdapter != null &&
-                                            matchingOmniBaseAdapter.compatibilityStatus !=
-                                            com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE
-                                        val omniBaseMissing = enabled && isOmniTurboAdapter &&
-                                            requiresOmniBaseOnThisCheckpoint && !baseIsUsable
-                                        val omniBaseAlreadyEnabled = matchingOmniBaseAdapter?.enabled == true
-                                        val extraOmniSlots = if (
-                                            enabled && isOmniTurboAdapter &&
-                                            requiresOmniBaseOnThisCheckpoint && !omniBaseAlreadyEnabled
-                                        ) 1 else 0
-                                        val qualityExtraSlots = if (
-                                            modelId == "qwen_image_2_1_turbo" &&
-                                            adapter.fileName.equals(idName, true) && enabled &&
-                                            adapters.none { it.fileName.equals(qualityName, true) && it.enabled }
-                                        ) 2 else 1
-                                        val extraSlots = qualityExtraSlots + extraOmniSlots
-                                        if (omniBaseMissing) {
-                                            status = "Cần tải Omni Base cùng phiên bản (" +
-                                                requiredOmniBaseForAdapter + ") trước khi bật Turbo."
-                                        } else if (enablingIdNeedsQuality) {
-                                            status = "Cần tải Q2.1_Quality_lora.safetensors trước khi bật Mayradai ID."
-                                        } else if (enabled && !adapter.enabled && selectedCount + extraSlots > 8) {
-                                            status = "Đã đạt giới hạn 8 LoRA cho mỗi lần tạo ảnh."
-                                        } else {
-                                            val fusalFamily = setOf(
-                                                "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
-                                                "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
-                                                "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
-                                                "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
-                                            )
-                                            val updated = adapters.map { candidate ->
-                                                val candidateIdentity = DitLoraIdentity.canonicalFileName(candidate.fileName)
-                                                when {
-                                                    enabled && DitLoraIdentity.isF23g(adapter.fileName) &&
-                                                        DitLoraIdentity.isF23g(candidate.fileName) &&
-                                                        candidate.fileName != adapter.fileName ->
-                                                        candidate.copy(enabled = false)
-                                                    adapter.fileName in fusalFamily && candidate.fileName in fusalFamily ->
-                                                        candidate.copy(enabled = enabled && candidate.fileName == adapter.fileName)
-                                                    isChatRlabsOmniAdapter && enabled &&
-                                                        candidateIdentity in otherVersionIdentities ->
-                                                        candidate.copy(enabled = false, strength = 1.0f)
-                                                    isOmniTurboAdapter && enabled &&
-                                                        candidateIdentity in sameVersionTurboIdentities &&
-                                                        candidateIdentity != adapterIdentity ->
-                                                        candidate.copy(enabled = false, strength = 1.0f)
-                                                    isOmniTurboAdapter && enabled &&
-                                                        requiresOmniBaseOnThisCheckpoint &&
-                                                        candidateIdentity == requiredOmniBaseForAdapter ->
-                                                        candidate.copy(enabled = true, strength = 1.0f)
-                                                    !enabled && isOmniBaseAdapter &&
-                                                        candidateIdentity in sameVersionTurboIdentities ->
-                                                        candidate.copy(enabled = false, strength = 1.0f)
-                                                    candidate.fileName == adapter.fileName ->
-                                                        candidate.copy(
-                                                            enabled = enabled,
-                                                            strength = if (isChatRlabsOmniAdapter) 1.0f else candidate.strength
-                                                        )
-                                                    modelId == "qwen_image_2_1_turbo" &&
-                                                        adapter.fileName.equals(idName, true) && enabled &&
-                                                        candidate.fileName.equals(qualityName, true) ->
-                                                        candidate.copy(enabled = true, strength = 1.0f)
-                                                    modelId == "qwen_image_2_1_turbo" &&
-                                                        adapter.fileName.equals(qualityName, true) && !enabled &&
-                                                        candidate.fileName.equals(idName, true) ->
-                                                        candidate.copy(enabled = false)
-                                                    else -> candidate
-                                                }
-                                            }
-                                            persistAdapters(updated)
-                                        }
-                                    }
+                                    runCatching { DitLoraIdentity.selection(modelId, adapters, adapter, enabled) }
+                                        .onSuccess { persistAdapters(it) }
+                                        .onFailure { status = it.message }
                                 }
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

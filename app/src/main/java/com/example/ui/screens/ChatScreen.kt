@@ -2798,7 +2798,13 @@ private fun AdvancedParametersSheetContent(
                 modelName = activeSpec.displayName,
                 modelsRootDir = modelsRootDir
             )
-            if (activeSpec.id in setOf("flux2_klein_9b", "flux3_image_klein")) {
+            var showManager by rememberSaveable(activeSpec.id) {
+                mutableStateOf(activeSpec.id in setOf("flux2_klein_9b", "flux3_image_klein"))
+            }
+            androidx.compose.material3.TextButton(onClick = { showManager = !showManager }) {
+                Text(if (showManager) "Thu gọn quản lý LoRA" else "Tải và quản lý LoRA")
+            }
+            if (showManager) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "TẢI VÀ QUẢN LÝ LoRA CHO ${activeSpec.displayName.uppercase()}",
@@ -3439,72 +3445,9 @@ private fun DitLoraQuickControlsCard(
     }
 
     fun toggleAdapter(adapter: ManagedDitLora, enabled: Boolean) {
-        if (adapter.compatibilityStatus == DitLoraCompatibilityStatus.INCOMPATIBLE) {
-            status = adapter.compatibilityMessage
-            return
-        }
-        val omniBaseFile = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
-        val omniTurboFiles = setOf(
-            "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-            "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-        )
-        val isRawQwenBase = modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")
-        val qualityFile = "Q2.1_Quality_lora.safetensors"
-        val idFile = "Q2.1_id_lora.safetensors"
-        val fusalFamily = setOf(
-            "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
-            "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
-            "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
-            "fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors"
-        )
-        val installedNames = adapters.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
-        val adapterIdentity = DitLoraIdentity.canonicalFileName(adapter.fileName)
-        val isOmniTurbo = adapterIdentity in omniTurboFiles
-        if (isOmniTurbo && enabled && isRawQwenBase &&
-            !installedNames.containsAll(setOf(omniBaseFile, adapterIdentity))) {
-            status = "Qwen Base gốc cần tải cả Omni v0.2 và Turbo adapter đã chọn trước khi bật."
-            return
-        }
-        if (adapterIdentity == idFile && enabled && qualityFile !in installedNames) {
-            status = "ID LoRA cần Quality LoRA đã tải trước."
-            return
-        }
-        val proposed = adapters.map { item ->
-            val itemIdentity = DitLoraIdentity.canonicalFileName(item.fileName)
-            when {
-                isOmniTurbo && itemIdentity in omniTurboFiles ->
-                    item.copy(enabled = enabled && itemIdentity == adapterIdentity, strength = 1.0f)
-                isOmniTurbo && isRawQwenBase && itemIdentity == omniBaseFile && enabled ->
-                    item.copy(enabled = true, strength = 1.0f)
-                isRawQwenBase && adapterIdentity == omniBaseFile &&
-                    !enabled && itemIdentity in omniTurboFiles ->
-                    item.copy(enabled = false)
-                adapterIdentity in fusalFamily && itemIdentity in fusalFamily ->
-                    item.copy(enabled = enabled && itemIdentity == adapterIdentity)
-                adapterIdentity == idFile && itemIdentity == qualityFile ->
-                    item.copy(enabled = enabled, strength = 1.0f)
-                adapterIdentity == idFile && itemIdentity == idFile ->
-                    item.copy(enabled = enabled, strength = 0.6f)
-                adapterIdentity == qualityFile && !enabled && itemIdentity == idFile ->
-                    item.copy(enabled = false)
-                enabled && DitLoraIdentity.isF23g(adapter.fileName) &&
-                    DitLoraIdentity.isF23g(item.fileName) &&
-                    item.fileName != adapter.fileName ->
-                    item.copy(enabled = false)
-                item.fileName == adapter.fileName ->
-                    item.copy(
-                        enabled = enabled,
-                        strength = if (adapterIdentity == omniBaseFile) 1.0f else item.strength
-                    )
-                else -> item
-            }
-        }
-        val resultingCount = proposed.count { it.enabled }
-        if (resultingCount > 8) {
-            status = "Đã đạt giới hạn 8 LoRA hoạt động."
-            return
-        }
-        persist(proposed)
+        runCatching { DitLoraIdentity.selection(modelId, adapters, adapter, enabled) }
+            .onSuccess { persist(it) }
+            .onFailure { status = it.message }
     }
 
     Card(
@@ -3590,11 +3533,7 @@ private fun DitLoraQuickControlsCard(
                             steps = 39,
                             enabled = !busy &&
                                 adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
-                                DitLoraIdentity.canonicalFileName(adapter.fileName) !in setOf(
-                                    "chatrlabs-omni-lora-v0.2-bf16.safetensors",
-                                    "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
-                                    "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
-                                )
+                                !DitLoraIdentity.fixedStrength(adapter.fileName)
                         )
                     }
                 }

@@ -27,6 +27,9 @@ internal object DitLoraIdentity {
         "Flux3 image klein Natural facial skin texture_000005000.safetensors"
     const val FLUX3_HIRES_SKIN_FILE = "restoreskin_v1.safetensors"
     const val FLUX3_MODEL_MOMMY_FILE = "flux3ByModelMommy_v1.safetensors"
+    const val FLUX3_IDENTITY_FILE = "flux3_klein_identity_v1.safetensors"
+    const val QUALITY = "q2.1_quality_lora.safetensors"
+    const val ID = "q2.1_id_lora.safetensors"
     const val FLUX3_ASIAN_MIX_FILE = "hina_FluxKlein_asianMix_v1.0-lora.safetensors"
 
     const val OMNI_V01_BASE = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
@@ -73,8 +76,8 @@ internal object DitLoraIdentity {
         OMNI_V02_BASE,
         OMNI_V02_TURBO_8,
         OMNI_V02_TURBO_4,
-        "q2.1_quality_lora.safetensors",
-        "q2.1_id_lora.safetensors",
+        QUALITY,
+        ID,
         "fusal-qwen-image-2.1-style-hires-exact-r56.safetensors",
         "fusal-qwen-image-2.1-v3-exact-r80.safetensors",
         "fusal-qwen-image-2.1-v4-preview-r80.safetensors",
@@ -114,29 +117,31 @@ internal object DitLoraIdentity {
         FLUX3_NATURAL_FACIAL_SKIN_FILE,
         FLUX3_HIRES_SKIN_FILE,
         FLUX3_MODEL_MOMMY_FILE,
-        FLUX3_ASIAN_MIX_FILE
+        FLUX3_ASIAN_MIX_FILE,
+        FLUX3_IDENTITY_FILE
     )
 
+    private val identities = buildMap<String, String> {
+        for (name in curatedFiles) {
+            val key = name.lowercase(java.util.Locale.ROOT)
+            put(key, name)
+            put(key.replace(Regex("[^a-z0-9._-]"), "_"), name)
+        }
+        for (alias in f23gAliases) put(alias, F23G_FILE)
+    }
+    private val duplicateSuffix = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
+
     /**
-     * Returns a lower-case stable identity for curated names (including
+     * Returns a stable identity for curated names (including
      * duplicate imports such as name_1.safetensors). Unrecognized names are
      * returned as lower-case leaves and are not assigned a curated identity.
      */
     fun canonicalFileName(fileName: String): String {
         val leaf = fileName.substringAfterLast('/').substringAfterLast('\\')
             .lowercase(java.util.Locale.ROOT)
-        if (leaf in f23gAliases) return F23G_FILE
-        // Preserve canonical spelling for curated names; FLUX.3 entries include mixed case.
-        curatedFiles.firstOrNull { it.equals(leaf, ignoreCase = true) }?.let { return it }
-
-        val duplicateBase = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")
-            .matchEntire(leaf)?.groupValues?.get(1)?.plus(".safetensors")
-        return when {
-            duplicateBase != null && duplicateBase in f23gAliases -> F23G_FILE
-            duplicateBase != null ->
-                curatedFiles.firstOrNull { it.equals(duplicateBase, ignoreCase = true) } ?: leaf
-            else -> leaf
-        }
+        identities[leaf]?.let { return it }
+        val base = duplicateSuffix.matchEntire(leaf)?.groupValues?.get(1) ?: return leaf
+        return identities[base + ".safetensors"] ?: leaf
     }
 
     /** Case-insensitive, duplicate-suffix-aware membership check for UI/catalog state. */
@@ -150,4 +155,59 @@ internal object DitLoraIdentity {
 
     fun isF23g(fileName: String): Boolean =
         canonicalF23gFileName(fileName) != null
+
+    private val fusal = curatedFiles.filter { it.startsWith("fusal-qwen-") }.toSet()
+
+    fun fixedStrength(fileName: String) = isOmniV01(fileName) || isOmniV02(fileName)
+
+    /** Shared by the full manager and the quick panel. Select only one physical copy per identity. */
+    fun selection(
+        modelId: String, items: List<ManagedDitLora>, target: ManagedDitLora, enable: Boolean
+    ): List<ManagedDitLora> {
+        require(!enable || target.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE) {
+            target.compatibilityMessage
+        }
+        val key = canonicalFileName(target.fileName)
+        val turboBase = omniBaseForTurbo(key)
+        val raw = modelId == "qwen_image_2_1" || modelId == "qwen_image_2_1_uncensored_gguf"
+        val mayradai = modelId == "qwen_image_2_1_turbo"
+        val companionKey = when {
+            !enable -> null
+            raw && turboBase != null -> turboBase
+            mayradai && key == ID -> QUALITY
+            else -> null
+        }
+        val companionFile = companionKey?.let { required ->
+            val matches = items.filter {
+                canonicalFileName(it.fileName) == required &&
+                    it.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
+            }
+            (matches.firstOrNull { it.enabled } ?: matches.firstOrNull())?.fileName
+                ?: throw IllegalArgumentException("Cần tải $required trước khi bật LoRA này.")
+        }
+        val updated = items.map { item ->
+            val name = canonicalFileName(item.fileName)
+            when {
+                item.fileName == target.fileName -> item.copy(enabled = enable, strength = when {
+                    fixedStrength(key) -> 1f
+                    enable && mayradai && key == ID && !item.enabled && item.strength == 1f -> 0.6f
+                    else -> item.strength
+                })
+                enable && name == key -> item.copy(enabled = false)
+                name == companionKey -> item.copy(enabled = item.fileName == companionFile, strength = 1f)
+                !enable && key == omniBaseForTurbo(name) -> item.copy(enabled = false)
+                !enable && mayradai && key == QUALITY && name == ID -> item.copy(enabled = false)
+                enable && key in fusal && name in fusal -> item.copy(enabled = false)
+                enable && turboBase != null && omniBaseForTurbo(name) != null -> item.copy(enabled = false)
+                enable && ((isOmniV01(key) && isOmniV02(name)) || (isOmniV02(key) && isOmniV01(name)) ||
+                    (key == F23G_FILE && fixedStrength(name)) || (fixedStrength(key) && name == F23G_FILE)) ->
+                    item.copy(enabled = false)
+                else -> item
+            }
+        }
+        require(!enable || updated.count { it.enabled && it.strength > 0f } <= 8) {
+            "Đã đạt giới hạn 8 LoRA hoạt động."
+        }
+        return updated
+    }
 }

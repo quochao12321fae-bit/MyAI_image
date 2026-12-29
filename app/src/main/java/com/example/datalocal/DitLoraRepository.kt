@@ -90,7 +90,12 @@ class DitLoraRepository(
      * model screen must expose only adapters belonging to that architecture.
      * Never infer FLUX compatibility from a generic .safetensors extension.
      */
-    private fun isAdapterVisibleForModel(file: File): Boolean {
+    private fun metadataTextFor(file: File): String = runCatching {
+        readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
+            ?.lowercase().orEmpty()
+    }.getOrDefault("")
+
+    private fun isAdapterVisibleForModel(file: File, metadataText: String): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
         val kleinFiles = setOf(
             "sexgod_improvednudity_klein9b_v4.safetensors",
@@ -109,7 +114,8 @@ class DitLoraRepository(
             DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
             DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
             DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
-            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE
+            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
+            DitLoraIdentity.FLUX3_IDENTITY_FILE
         )
         // Author filenames begin with "Flux2-klein-9b-base_", not "HerbstPhoto_v4".
         val isHerbstPhotoV4 = identity in setOf(
@@ -121,16 +127,12 @@ class DitLoraRepository(
             identity.startsWith("fusal-qwen-") ||
             identity.contains("qwen") ||
             identity == DitLoraIdentity.F23G_FILE
-        val metadataText = runCatching {
-            readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
-                ?.lowercase().orEmpty()
-        }.getOrDefault("")
         val metadataSaysKlein = metadataText.contains("flux") &&
             metadataText.contains("klein") && metadataText.contains("9b")
         val metadataSaysQwen = metadataText.contains("qwen")
-        val metadataSaysFlux3 = metadataText.contains("flux3") ||
+        val metadataSaysFlux3 = metadataText.contains("flux3") || metadataText.contains("flux.3") ||
             metadataText.contains("flux-3") || metadataText.contains("flux 3")
-        val metadataSaysFlux2 = metadataText.contains("flux2") ||
+        val metadataSaysFlux2 = metadataText.contains("flux2") || metadataText.contains("flux.2") ||
             (metadataText.contains("flux") && metadataText.contains("klein") && !metadataSaysFlux3)
         val metadataSaysSdxl = metadataText.contains("sdxl") ||
             metadataText.contains("stable-diffusion-xl") ||
@@ -141,7 +143,7 @@ class DitLoraRepository(
             // FLUX.2 and SDXL adapters remain hidden from the FLUX.3 library.
             "flux3_image_klein" ->
                 isFlux3Curated || metadataSaysFlux3 ||
-                    ((!qwenIdentity || metadataSaysQwen) && !metadataSaysFlux2 &&
+                    ((!qwenIdentity || metadataSaysQwen) && identity !in kleinFiles && !metadataSaysFlux2 &&
                         !metadataSaysKlein && !metadataSaysSdxl &&
                         !identity.startsWith("flux2_klein") && !identity.startsWith("flux_klein"))
             "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
@@ -169,19 +171,20 @@ class DitLoraRepository(
             .asSequence()
             .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
             .filter { isInsideLoraDirectory(it) && it.length() >= MIN_FILE_BYTES }
-            .filter { isAdapterVisibleForModel(it) }
             .sortedBy { it.name.lowercase() }
             .toList()
+        val installedNames = files.map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
+        val selectedNames = files.filter { saved.optJSONObject(it.name)?.optBoolean("enabled", false) == true }
+            .map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
         // F23G has several source/import filename aliases for the same curated adapter.
         // Older configs may have enabled more than one alias; expose only the first
         // eligible physical copy as selected until the user chooses a different file.
         var f23gAliasAlreadySelected = false
-        return files.map { file ->
+        return files.mapNotNull { file ->
+                val metadata = metadataTextFor(file)
+                if (!isAdapterVisibleForModel(file, metadata)) return@mapNotNull null
                 val settings = saved.optJSONObject(file.name)
-                val compatibility = compatibilityFor(file)
-                val installedNames = loraDir.listFiles().orEmpty()
-                    .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-                    .map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
+                val compatibility = compatibilityFor(file, modelDir.name, metadata)
                 val fileIdentity = DitLoraIdentity.canonicalFileName(file.name)
                 val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(fileIdentity)
                 val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
@@ -200,13 +203,7 @@ class DitLoraRepository(
                 // identity is canonical. Resolve the selected same-version companion
                 // so duplicate-safe names (_1, _2, …) remain valid.
                 val omniBaseSelected = requiredOmniBase != null &&
-                    loraDir.listFiles().orEmpty().any { candidate ->
-                        candidate.isFile &&
-                            isInsideLoraDirectory(candidate) &&
-                            candidate.extension.equals("safetensors", ignoreCase = true) &&
-                            DitLoraIdentity.canonicalFileName(candidate.name) == requiredOmniBase &&
-                            saved.optJSONObject(candidate.name)?.optBoolean("enabled", false) == true
-                    }
+                    requiredOmniBase in selectedNames
                 val hasUnselectedOmniCompanion = requiresBaseCompanion &&
                     requiredOmniBase != null && requiredOmniBase in installedNames &&
                     !omniBaseSelected
@@ -630,12 +627,14 @@ class DitLoraRepository(
         }
     }
 
-    /**
-     * Downloads a catalog LoRA from Hugging Face into this model's private loras/ folder.
-     * Only HTTPS links hosted at huggingface.co are accepted; redirected CDN downloads
-     * are followed by HttpURLConnection. The same Safetensors/architecture validation
-     * as manual imports is always applied before the file becomes visible to the engine.
-     */
+    /** Accept HTTPS weights from Hugging Face and numeric version endpoints on CivitAI. */
+    internal fun isSupportedDownload(url: URL): Boolean =
+        url.protocol.equals("https", true) && url.userInfo == null && url.port in setOf(-1, 443) &&
+            (url.host.equals("huggingface.co", true) ||
+                (url.host.equals("civitai.com", true) &&
+                    url.path.matches(Regex("/api/download/models/[1-9][0-9]*"))))
+
+
     @Synchronized
     fun downloadFromUrl(
         downloadUrl: String,
@@ -646,10 +645,8 @@ class DitLoraRepository(
     ): String {
         val parsed = runCatching { URL(downloadUrl) }
             .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
-        if (!parsed.protocol.equals("https", ignoreCase = true) ||
-            !parsed.host.equals("huggingface.co", ignoreCase = true) ||
-            parsed.userInfo != null) {
-            throw IOException("Chỉ chấp nhận liên kết HTTPS trực tiếp từ Hugging Face.")
+        if (!isSupportedDownload(parsed)) {
+            throw IOException("Chỉ hỗ trợ HTTPS từ Hugging Face hoặc đường dẫn tải theo phiên bản CivitAI.")
         }
         if (!suggestedFileName.endsWith(".safetensors", ignoreCase = true)) {
             throw IOException("Thư viện chỉ cho phép tải LoRA .safetensors.")
@@ -731,7 +728,9 @@ class DitLoraRepository(
 
             val response = connection.responseCode
             if (response !in 200..299) {
-                throw IOException("Máy chủ Hugging Face trả về HTTP " + response + ".")
+                val hint = if (response == 401 || response == 403)
+                    " Nguồn yêu cầu quyền truy cập. Mở trang nguồn, đăng nhập rồi nhập tệp .safetensors." else ""
+                throw IOException("${parsed.host} trả về HTTP $response.$hint")
             }
             val contentType = connection.contentType.orEmpty().lowercase()
             if (contentType.contains("text/html")) {
@@ -940,6 +939,7 @@ class DitLoraRepository(
             throw IOException("Không tìm thấy LoRA để phân tích.")
         }
         validateSafetensorsContainer(file)
+        val metadata = metadataTextFor(file)
         return listOf(
             "flux3_image_klein" to "FLUX.3 Image Klein",
             "qwen_image_2_1" to "Qwen Image 2.1 Base",
@@ -951,7 +951,7 @@ class DitLoraRepository(
             "z_image_turbo" to "Z-Image Turbo",
             "krea_2_turbo" to "Krea 2 Turbo"
         ).map { (targetId, label) ->
-            val (status, explanation) = compatibilityFor(file, targetId)
+            val (status, explanation) = compatibilityFor(file, targetId, metadata)
             DitLoraModelAssessment(targetId, label, status, explanation)
         }
     }
@@ -962,7 +962,9 @@ class DitLoraRepository(
      * Unknown adapters stay marked UNKNOWN rather than being called compatible
      * merely because the file passed structural validation.
      */
-    private fun compatibilityFor(file: File, targetModelId: String = modelDir.name): Pair<DitLoraCompatibilityStatus, String> {
+    private fun compatibilityFor(
+        file: File, targetModelId: String, compatibilityMetadataText: String
+    ): Pair<DitLoraCompatibilityStatus, String> {
         val modelId = targetModelId
         val identityForCompatibility = DitLoraIdentity.canonicalFileName(file.name)
         val flux3Identity = identityForCompatibility in setOf(
@@ -972,13 +974,10 @@ class DitLoraRepository(
             DitLoraIdentity.FLUX3_NATURAL_FACIAL_SKIN_FILE,
             DitLoraIdentity.FLUX3_HIRES_SKIN_FILE,
             DitLoraIdentity.FLUX3_MODEL_MOMMY_FILE,
-            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE
+            DitLoraIdentity.FLUX3_ASIAN_MIX_FILE,
+            DitLoraIdentity.FLUX3_IDENTITY_FILE
         )
-        val compatibilityMetadataText = runCatching {
-            readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
-                ?.lowercase().orEmpty()
-        }.getOrDefault("")
-        val metadataSaysFlux3 = compatibilityMetadataText.contains("flux3") ||
+        val metadataSaysFlux3 = compatibilityMetadataText.contains("flux3") || compatibilityMetadataText.contains("flux.3") ||
             compatibilityMetadataText.contains("flux-3") ||
             compatibilityMetadataText.contains("flux 3")
         if (modelId in setOf(
@@ -1009,14 +1008,11 @@ class DitLoraRepository(
                 return DitLoraCompatibilityStatus.INCOMPATIBLE to
                     "Hires Skin Texture chỉ được huấn luyện cho high-pass layer: phải tách low-pass/high-pass, chạy LoRA trên high-pass rồi ghép với low-pass gốc. MyAI hiện chưa có pipeline tách/ghép chuyên biệt; không bật như LoRA I2I toàn ảnh. Có thể tải và lưu, nhưng nút bật bị khóa để tránh áp sai quy trình."
             }
-            val metadataText = runCatching {
-                readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
-                    ?.lowercase().orEmpty()
-            }.getOrDefault("")
-            val isFlux3 = metadataText.contains("flux3") ||
+            val metadataText = compatibilityMetadataText
+            val isFlux3 = metadataText.contains("flux3") || metadataText.contains("flux.3") ||
                 metadataText.contains("flux-3") || metadataText.contains("flux 3")
             val isQwen = metadataText.contains("qwen")
-            val isFlux2 = metadataText.contains("flux2") ||
+            val isFlux2 = metadataText.contains("flux2") || metadataText.contains("flux.2") ||
                 (metadataText.contains("flux") && metadataText.contains("klein") && !isFlux3)
             val isSdxl = metadataText.contains("sdxl") ||
                 metadataText.contains("stable-diffusion-xl") ||
@@ -1082,10 +1078,7 @@ class DitLoraRepository(
                 return DitLoraCompatibilityStatus.EXPERIMENTAL to
                     recommendation + " Chỉ nâng lên VERIFIED khi log native báo đủ tensor, không có tensor bị bỏ qua và A/B fixed-seed cho thấy LoRA có tác động."
             }
-            val headerMetadata = runCatching {
-                readSafetensorsHeader(file).second.optJSONObject("__metadata__")
-            }.getOrNull()
-            val headerText = headerMetadata?.toString()?.lowercase().orEmpty()
+            val headerText = compatibilityMetadataText
             return if (headerText.contains("flux") && headerText.contains("klein") && headerText.contains("9b")) {
                 DitLoraCompatibilityStatus.EXPERIMENTAL to
                     "Metadata cho biết FLUX.2 Klein 9B; adapter chưa có mapping/coverage được xác minh trong MyAI."
@@ -1265,18 +1258,7 @@ class DitLoraRepository(
             return curated.second to curated.third
         }
 
-        val metadata = runCatching { readSafetensorsHeader(file).second.optJSONObject("__metadata__") }
-            .getOrNull()
-        val metadataText = metadata?.let { meta ->
-            buildString {
-                val keys = meta.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    append(key.lowercase()).append('=')
-                    append(meta.optString(key).lowercase()).append(';')
-                }
-            }
-        }.orEmpty()
+        val metadataText = compatibilityMetadataText
         if (metadataText.isNotBlank()) {
             val wrongArchitecture = listOf("flux", "sdxl", "stable-diffusion", "stable_diffusion", "sd3", "anima")
                 .firstOrNull { metadataText.contains(it) }
@@ -1327,7 +1309,7 @@ class DitLoraRepository(
             } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "import.safetensors"
     }
 
-    private fun sanitizeFileName(original: String): String {
+    internal fun sanitizeFileName(original: String): String {
         val leaf = original.substringAfterLast('/').substringAfterLast('\\')
         val withoutExtension = leaf.substringBeforeLast('.', leaf)
         val cleaned = withoutExtension.replace(Regex("[^A-Za-z0-9._-]"), "_")
