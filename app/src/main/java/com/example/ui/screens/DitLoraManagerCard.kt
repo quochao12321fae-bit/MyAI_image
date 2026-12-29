@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.DitLoraIdentity
+import com.example.datalocal.KreaLoras
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -797,7 +798,21 @@ internal val DIT_LORA_CATALOG = listOf(
         initialStrength = 0.7f,
         modelIds = setOf("flux2_klein_9b")
     )
-)
+) + KreaLoras.entries.map { weight ->
+    DitLoraCatalogEntry(
+        category = if (weight.adult) "NSFW · 18+" else "Chân thật và chi tiết",
+        title = weight.title,
+        fileName = weight.file,
+        fileInfo = "${weight.sizeMiB} MiB · Safetensors · SHA-256",
+        description = "Nguồn: ${weight.sourceModel}. Kiểm tra tensor với checkpoint đã cài trước khi bật.",
+        downloadUrl = weight.mirror ?: weight.url,
+        fallbackDownloadUrls = if (weight.mirror == null) emptyList() else listOf(weight.url),
+        infoUrl = weight.page,
+        modelIds = setOf(KreaLoras.MODEL),
+        sha256 = weight.sha256,
+        moderationLabel = if (weight.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
+    )
+}
 
 internal fun loraReportLabel(outcome: String): String = when (outcome) {
     "success" -> "Tạo ảnh thành công"
@@ -849,6 +864,7 @@ fun DitLoraManagerCard(
     }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
     // Credentials stay in this composition and never enter saved state or download URLs.
+    var huggingFaceKey by remember(modelId) { mutableStateOf("") }
     var civitaiKey by remember(modelId) { mutableStateOf("") }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
@@ -1007,11 +1023,6 @@ fun DitLoraManagerCard(
                         failures += "${entry.title} cần $requiredBase. Tệp này chưa tải thành công."
                         continue
                     }
-                    if (modelId == "z_image_turbo" && civitaiKey.isBlank() &&
-                        entry.downloadUrl?.startsWith("https://civitai.com/") == true) {
-                        failures += "${entry.title} cần khóa API để tải hàng loạt. Có thể tải riêng bằng trình duyệt."
-                        continue
-                    }
                     val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
                     var lastFailure: Exception? = null
                     var savedFileName: String? = null
@@ -1025,7 +1036,8 @@ fun DitLoraManagerCard(
                                     entry.fileName,
                                     entry.initialStrength,
                                     expectedSha256 = entry.sha256,
-                                    civitaiToken = civitaiKey
+                                    civitaiToken = civitaiKey,
+                                    huggingFaceToken = huggingFaceKey
                                 ) { bytes, total ->
                                     progressFlow.value = DitLoraDownloadProgress(entry.fileName, bytes, total)
                                 }
@@ -1151,7 +1163,8 @@ fun DitLoraManagerCard(
                                     selected.fileName,
                                     selected.initialStrength,
                                     expectedSha256 = selected.sha256,
-                                    civitaiToken = civitaiKey
+                                    civitaiToken = civitaiKey,
+                                    huggingFaceToken = huggingFaceKey
                                 ) { bytes, total ->
                                     progressFlow.value = DitLoraDownloadProgress(selected.fileName, bytes, total)
                                 }
@@ -1457,7 +1470,27 @@ fun DitLoraManagerCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (catalogForModel.any { it.downloadUrl?.startsWith("https://civitai.com/") == true }) {
+                    if (catalogForModel.any { entry ->
+                            (listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls).any { it.startsWith("https://huggingface.co/") }
+                        }) {
+                        OutlinedTextField(
+                            value = huggingFaceKey,
+                            onValueChange = { huggingFaceKey = it.trim() },
+                            enabled = !busy,
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+                            ),
+                            label = { Text("Token đọc Hugging Face · tùy chọn, không lưu") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(onClick = { uriHandler.openUri("https://huggingface.co/settings/tokens") }) {
+                            Text("Quản lý token Hugging Face")
+                        }
+                    }
+                    if (catalogForModel.any { it.downloadUrl == null || it.downloadUrl.startsWith("https://civitai.com/") ||
+                            it.fallbackDownloadUrls.any { url -> url.startsWith("https://civitai.com/") } }) {
                         Text("Một số LoRA Civitai yêu cầu đăng nhập. Nhập khóa API để tải trong ứng dụng hoặc mở trang nguồn rồi nhập tệp .safetensors.",
                             style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(
@@ -1612,15 +1645,8 @@ fun DitLoraManagerCard(
                                         color = if (entry.moderationLabel.startsWith("Không có bộ lọc")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     if (entry.downloadUrl != null) {
-                                        val browserDownload = modelId == "z_image_turbo" && civitaiKey.isBlank() &&
-                                            entry.downloadUrl.startsWith("https://civitai.com/")
                                         OutlinedButton(
-                                            onClick = {
-                                                if (browserDownload) {
-                                                    runCatching { uriHandler.openUri(entry.infoUrl ?: entry.downloadUrl) }
-                                                        .onFailure { status = "Không mở được Civitai. Kiểm tra trình duyệt trên thiết bị." }
-                                                } else downloadOneCatalogEntry(entry)
-                                            },
+                                            onClick = { downloadOneCatalogEntry(entry) },
                                             enabled = canDownloadOrRepair,
                                             modifier = Modifier.align(Alignment.End)
                                         ) {
@@ -1629,7 +1655,6 @@ fun DitLoraManagerCard(
                                                     needsOmniBaseRecovery -> "Tải thành phần còn thiếu"
                                                     !isAlreadyInstalled && requiredOmniBase == DitLoraIdentity.QUALITY -> "Tải ID và Quality"
                                                     isAlreadyInstalled -> "Đã tải"
-                                                    browserDownload -> "Tải trên Civitai"
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
                                                     entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
@@ -1646,21 +1671,44 @@ fun DitLoraManagerCard(
                                             )
                                         }
                                     }
-                                    if (entry.infoUrl != null && (entry.downloadUrl == null ||
-                                            (entry.downloadUrl.startsWith("https://civitai.com/") &&
-                                                (modelId != "z_image_turbo" || civitaiKey.isNotBlank())))) {
+                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || entry.downloadUrl == null ||
+                                            entry.downloadUrl.startsWith("https://civitai.com/"))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
                                             enabled = !busy,
                                             modifier = Modifier.align(Alignment.End)
                                         ) { Text(entry.sourceActionLabel) }
                                     }
-                                    if (entry.downloadUrl?.startsWith("https://civitai.com/") == true && !isAlreadyInstalled) {
+                                    if (entry.downloadUrl == null && entry.fileName.isNotBlank() && !isAlreadyInstalled) {
+                                        var source by remember(modelId, entry.fileName) { mutableStateOf("") }
+                                        OutlinedTextField(
+                                            value = source,
+                                            onValueChange = { source = it.trim() },
+                                            label = { Text("Link tệp Hugging Face hoặc API Civitai") },
+                                            singleLine = true,
+                                            enabled = !busy,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                val url = runCatching { java.net.URL(source) }.getOrNull()
+                                                if (url != null && repository.isSupportedDownload(url) &&
+                                                    (repository.isCivitaiWeight(url) || "/resolve/" in url.path)) {
+                                                    downloadOneCatalogEntry(entry.copy(downloadUrl = source))
+                                                } else {
+                                                    status = "Cần link HTTPS trực tiếp /resolve/ hoặc /api/download/models/ theo phiên bản."
+                                                }
+                                            },
+                                            enabled = source.isNotBlank() && !busy,
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) { Text("Tải từ liên kết của bạn") }
+                                    }
+                                    if ((entry.downloadUrl == null || entry.downloadUrl.startsWith("https://civitai.com/")) && !isAlreadyInstalled) {
                                         OutlinedButton(
                                             onClick = { picker.launch(arrayOf("*/*")) },
                                             enabled = !busy,
                                             modifier = Modifier.align(Alignment.End)
-                                        ) { Text("Nhập tệp đã tải từ Civitai") }
+                                        ) { Text("Nhập tệp đã tải") }
                                     }
                                     if (entry.supportingAssetUrl != null) {
                                         OutlinedButton(

@@ -242,6 +242,7 @@ class DitLoraRepository internal constructor(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
             DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE
         ) || file.name.contains("HerbstPhoto_v4", ignoreCase = true)
+        if (identity in KreaLoras.files) return target == KreaLoras.MODEL
         if (identity in DitLoraIdentity.zImageFiles) return target == "z_image_turbo"
         val qwenIdentity = (DitLoraIdentity.isCurated(identity) && identity !in kleinFiles && identity !in flux3Files) ||
             identity.startsWith("chatrlabs-") ||
@@ -759,8 +760,16 @@ class DitLoraRepository internal constructor(
         url.protocol == "https" && url.userInfo == null && url.port in setOf(-1, 443) &&
             url.host.equals("civitai.com", true) && url.path.matches(Regex("/api/download/models/[1-9][0-9]*"))
 
+    internal fun downloadToken(url: URL, hop: Int, civitai: String, huggingFace: String): String? {
+        if (hop != 0 || !isSupportedDownload(url)) return null
+        val token = if (isCivitaiWeight(url)) civitai else huggingFace
+        if (token.isBlank()) return null
+        if (token.any { it.code !in 33..126 }) throw IOException("Khóa API không hợp lệ.")
+        return token
+    }
+
     // The first hop may need authentication. Never forward a bearer token to a CDN.
-    private fun openWeightConnection(source: URL, civitaiToken: String): HttpURLConnection {
+    private fun openWeightConnection(source: URL, civitaiToken: String, huggingFaceToken: String): HttpURLConnection {
         var url = source
         repeat(6) { hop ->
             if (url.protocol != "https" || url.userInfo != null || url.port !in setOf(-1, 443)) {
@@ -773,9 +782,8 @@ class DitLoraRepository internal constructor(
                 connection.readTimeout = 60_000
                 connection.setRequestProperty("User-Agent", "MyAI-Android/1.0 LoRA-Downloader")
                 connection.setRequestProperty("Accept-Encoding", "identity")
-                if (hop == 0 && isCivitaiWeight(url) && civitaiToken.isNotBlank()) {
-                    if (civitaiToken.any { it.code !in 33..126 }) throw IOException("Khóa API Civitai không hợp lệ.")
-                    connection.setRequestProperty("Authorization", "Bearer $civitaiToken")
+                downloadToken(url, hop, civitaiToken, huggingFaceToken)?.let { token ->
+                    connection.setRequestProperty("Authorization", "Bearer $token")
                 }
                 if (connection.responseCode !in setOf(301, 302, 303, 307, 308)) return connection
                 val location = connection.getHeaderField("Location") ?: throw IOException("Thiếu URL tải LoRA.")
@@ -796,6 +804,7 @@ class DitLoraRepository internal constructor(
         initialStrength: Float = 1.0f,
         expectedSha256: String? = null,
         civitaiToken: String = "",
+        huggingFaceToken: String = "",
         onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): String {
         val parsed = runCatching { URL(downloadUrl) }
@@ -875,13 +884,13 @@ class DitLoraRepository internal constructor(
         var published = false
         var connection: HttpURLConnection? = null
         try {
-            connection = openWeightConnection(parsed, civitaiToken)
+            connection = openWeightConnection(parsed, civitaiToken, huggingFaceToken)
             val response = connection.responseCode
             if (response !in 200..299) {
                 val hint = if (response in setOf(401, 403) && isCivitaiWeight(parsed))
                     " Cần khóa API Civitai hợp lệ hoặc đăng nhập trên trang nguồn để tải và nhập tệp."
                 else if (response == 401 || response == 403)
-                    " Nguồn yêu cầu quyền truy cập. Mở trang nguồn, đăng nhập rồi nhập tệp .safetensors." else ""
+                    " Kiểm tra quyền đọc của token Hugging Face và chấp nhận điều khoản trên trang model." else ""
                 throw IOException("${parsed.host} trả về HTTP $response.$hint")
             }
             val contentType = connection.contentType.orEmpty().lowercase()
@@ -947,7 +956,8 @@ class DitLoraRepository internal constructor(
 
             // A verified catalog download may precede model installation. Activation
             // still requires a complete comparison against the installed checkpoint.
-            if (modelDir.name == "z_image_turbo" && requestedIdentity in DitLoraIdentity.zImageFiles &&
+            if (((modelDir.name == "z_image_turbo" && requestedIdentity in DitLoraIdentity.zImageFiles) ||
+                    (modelDir.name == KreaLoras.MODEL && requestedIdentity in KreaLoras.files)) &&
                 expectedHash != null && checkpoint.matrices().isEmpty()) {
                 validateSafetensorsContainer(part)
             } else {
@@ -1053,6 +1063,9 @@ class DitLoraRepository internal constructor(
             val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
             val owner = if (dir == modelDir) this else DitLoraRepository(dir, loraDir)
             if (file.isFile) {
+                if (modelId == KreaLoras.MODEL && !listOf("dit.gguf", "dit-convrot.safetensors", "dit.safetensors").any { File(dir, it).isFile }) {
+                    return DitLoraCompatibilityStatus.INCOMPATIBLE to "Cài Krea 2 Turbo để đối chiếu tensor trước khi bật."
+                }
                 if (modelId == "z_image_turbo" && identityForCompatibility in DitLoraIdentity.zImageFiles &&
                     !listOf("dit.safetensors", "dit-convrot.safetensors", "dit.gguf").any { File(dir, it).isFile }) {
                     return DitLoraCompatibilityStatus.INCOMPATIBLE to "Đã lưu LoRA. Cài Z-Image Turbo để đối chiếu tensor trước khi bật."
@@ -1504,6 +1517,8 @@ class DitLoraRepository internal constructor(
         val peftB = linkedMapOf<String, JSONObject>()
         val peftAlpha = linkedMapOf<String, JSONObject>()
         val peftAdapterNames = linkedMapOf<String, String>()
+        val lokr = linkedMapOf<String, JSONObject>()
+        val biasDeltas = linkedMapOf<String, JSONObject>()
         val nativeDown = linkedMapOf<String, JSONObject>()
         val nativeUp = linkedMapOf<String, JSONObject>()
         val auxiliary = linkedMapOf<String, JSONObject>()
@@ -1566,6 +1581,24 @@ class DitLoraRepository internal constructor(
             // Normalize these to the same native namespace used by PEFT/Kohya.
             val nativeKey = key.removePrefix("lora.")
             when {
+                modelDir.name == KreaLoras.MODEL &&
+                    (nativeKey.endsWith(".lokr_w1") || nativeKey.endsWith(".lokr_w2")) -> {
+                    validateFloatingAdapterTensor(key, tensor)
+                    val base = nativeWeightName(nativeKey.substringBeforeLast('.'))
+                    putUnique(lokr, base + "." + nativeKey.substringAfterLast('.'), tensor)
+                }
+                modelDir.name == KreaLoras.MODEL &&
+                    (nativeKey.endsWith(".diff_b") || nativeKey.endsWith(".bias.diff")) -> {
+                    val base = directModule(nativeKey.removeSuffix(".diff_b").removeSuffix(".bias.diff"))
+                    val module = base.removePrefix("model.diffusion_model.")
+                    val shape = tensor.getJSONArray("shape")
+                    validateFloatingAdapterTensor(key, tensor)
+                    if (module !in kreaBiasModules || shape.length() != 1 ||
+                        shape.getLong(0) != directMatrices.getValue(module).first) {
+                        throw IOException("Sai lớp hoặc kích thước bias Krea 2: $key")
+                    }
+                    putUnique(biasDeltas, "lora.$base", tensor)
+                }
                 nativeKey.endsWith(".lora.down.weight") -> {
                     val rawModule = nativeKey.removeSuffix(".lora.down.weight")
                     val target = nativeWeightName(rawModule)
@@ -1710,11 +1743,31 @@ class DitLoraRepository internal constructor(
             }
         }
 
+        // SNOFS uses two full Kronecker factors. Keep them factored for the
+        // runtime's ggml_ext_lokr_forward, never expand a dense 12B delta.
+        for (base in lokr.keys.map { it.substringBeforeLast('.') }.toSet()) {
+            val w1 = lokr["$base.lokr_w1"] ?: throw IOException("Thiếu lokr_w1: $base")
+            val w2 = lokr["$base.lokr_w2"] ?: throw IOException("Thiếu lokr_w2: $base")
+            val a = w1.getJSONArray("shape")
+            val b = w2.getJSONArray("shape")
+            val target = base.removePrefix("model.diffusion_model.").removeSuffix(".weight")
+            val (rows, cols) = directMatrices.getValue(target)
+            if (a.length() != 2 || b.length() != 2 ||
+                Math.multiplyExact(a.getLong(0), b.getLong(0)) != rows ||
+                Math.multiplyExact(a.getLong(1), b.getLong(1)) != cols ||
+                base in nativeDown || normalized.has("lora.$base.lora_down")) {
+                throw IOException("LoKr sai kích thước hoặc trùng đích LoRA: $base")
+            }
+            normalized.put("lora.$base.lokr_w1", w1)
+            normalized.put("lora.$base.lokr_w2", w2)
+        }
+
         // Hybrid Safetensors may mix PEFT down/up factors with native/Kohya
         // .scale or .alpha metadata. Resolve against BOTH the source-native maps
         // and PEFT factors already emitted into the normalized header.
         fun hasNormalizedPair(base: String): Boolean {
             if (base in nativeDown && base in nativeUp) return true
+            if ("$base.lokr_w1" in lokr) return true
             val prefix = "lora." + base + "."
             return normalized.has(prefix + "lora_down") && normalized.has(prefix + "lora_up")
         }
@@ -1920,6 +1973,10 @@ class DitLoraRepository internal constructor(
         // PEFT alpha and native/Kohya scale are alternative scale encodings.
         // Native prefers .scale and would leave a coexisting .alpha unused,
         // producing a misleading partial tensor receipt and an ambiguous scale.
+        for ((base, delta) in biasDeltas) {
+            if (!normalized.has("$base.weight.lora_down")) throw IOException("Bias Krea 2 thiếu cặp LoRA: $base")
+            normalized.put("$base.bias.diff", delta)
+        }
         validateNoAlphaScaleConflicts(normalized)
         validateCheckpointTargets(normalized)
         // A different release layout is diagnostic. Container bounds, shapes,
@@ -2089,10 +2146,11 @@ class DitLoraRepository internal constructor(
     )
 
     // Split Z-Image projections are validated as complete groups below.
+    private val kreaBiasModules = setOf("first", "last.linear", "tmlp.0", "tmlp.2", "txtmlp.1", "txtmlp.3", "tproj.1")
     private val directPattern = when (modelDir.name) {
         "flux2_klein_4b" -> Regex("""(double_blocks\.\d+\.(img|txt)_(attn\.(qkv|proj)|mlp\.(0|2))|single_blocks\.\d+\.linear[12])""")
         "z_image_turbo" -> Regex("""(layers|noise_refiner|context_refiner)\.\d+\.(attention\.(qkv|out)|feed_forward\.w[123]|adaLN_modulation\.0)""")
-        "krea_2_turbo" -> Regex("""blocks\.\d+\.(attn\.(wq|wk|wv|wo|gate)|mlp\.(gate|up|down))""")
+        KreaLoras.MODEL -> Regex("""first|last\.linear|tmlp\.[02]|txtmlp\.[13]|tproj\.1|txtfusion\.projector|(?:txtfusion\.(?:layerwise|refiner)_)?blocks\.\d+\.(attn\.(wq|wk|wv|wo|gate)|mlp\.(gate|up|down))""")
         else -> null
     }
 

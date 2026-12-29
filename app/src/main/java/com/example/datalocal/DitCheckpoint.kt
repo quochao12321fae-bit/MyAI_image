@@ -56,7 +56,7 @@ internal class DitCheckpoint(
         // The native W4 Linear runner exposes two logical input columns per I8 byte.
         // Only unpack layers explicitly marked W4, leaving ordinary I8 and BF16 alone.
         val quantization = header.optJSONObject("__metadata__")?.optString("_quantization_metadata")
-        val packedLayers = if (directory.name == "z_image_turbo" && !quantization.isNullOrBlank()) {
+        val packedLayers = if (directory.name in setOf("z_image_turbo", KreaLoras.MODEL) && !quantization.isNullOrBlank()) {
             JSONObject(quantization).optJSONObject("layers")
         } else null
         for (name in header.keys()) {
@@ -105,6 +105,11 @@ internal class DitCheckpoint(
                 val name = String(bytes, Charsets.UTF_8)
                 val dims = LongArray(intLE().toLong().bound(4)) { longLE() }
                 skipExact(12) // type and data offset
+                // GGUF squeezes the single output of Krea's text projection.
+                if (directory.name == KreaLoras.MODEL && dims.size == 1 &&
+                    name.endsWith(".weight") && name.key() == "txtfusion.projector") {
+                    put(name.key(), 1L to dims[0])
+                }
                 if (dims.size == 2 && name.endsWith(".weight")) put(name.key(), dims[1] to dims[0])
             }
         }

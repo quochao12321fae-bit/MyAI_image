@@ -1611,6 +1611,64 @@ class DitLoraSafetensorsNormalizationTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test
+    fun kreaCatalogAndCredentialsAreScopedToTheirSource() {
+        val repo = DitLoraRepository(File(KreaLoras.MODEL))
+        assertEquals(12, KreaLoras.entries.count { it.adult })
+        assertEquals(3, KreaLoras.entries.count { !it.adult })
+        assertEquals(15, KreaLoras.files.size)
+        for (item in KreaLoras.entries) {
+            assertTrue(item.sha256.matches(Regex("[a-f0-9]{64}")))
+            assertTrue(DitLoraIdentity.isInstalled(item.file, listOf(item.file.replace(".safetensors", "_1.safetensors"))))
+            for (source in listOfNotNull(item.url, item.mirror)) {
+                val url = java.net.URL(source)
+                val expected = if (url.host == "huggingface.co") "hf" else "civ"
+                assertEquals(expected, repo.downloadToken(url, 0, "civ", "hf"))
+                assertEquals(null, repo.downloadToken(url, 1, "civ", "hf"))
+            }
+        }
+        assertEquals(null, repo.downloadToken(java.net.URL("https://huggingface.co.example.org"), 0, "civ", "hf"))
+    }
+
+    @Test
+    fun kreaTextFusionBiasAndKroneckerFactorsRoundTrip() {
+        val root = Files.createTempDirectory("krea").toFile()
+        try {
+            val dir = File(root, KreaLoras.MODEL)
+            val repo = DitLoraRepository(dir)
+            val refiner = "txtfusion.refiner_blocks.0.attn.wq"
+            val layer = "txtfusion.layerwise_blocks.1.mlp.gate"
+            writeSafetensors(File(dir, "dit.safetensors"), listOf("first", refiner, layer).map {
+                TensorSpec("$it.weight", intArrayOf(6, 4))
+            })
+            val file = File(dir, "adapter.safetensors")
+            val tensors = listOf(
+                TensorSpec("diffusion_model.first.lora_down.weight", intArrayOf(2, 4)),
+                TensorSpec("diffusion_model.first.lora_up.weight", intArrayOf(6, 2)),
+                TensorSpec("diffusion_model.first.diff_b", intArrayOf(6)),
+                TensorSpec("lora_unet_${refiner.replace('.', '_')}.lora_down.weight", intArrayOf(2, 4)),
+                TensorSpec("lora_unet_${refiner.replace('.', '_')}.lora_up.weight", intArrayOf(6, 2)),
+                TensorSpec("diffusion_model.$layer.alpha", intArrayOf()),
+                TensorSpec("diffusion_model.$layer.lokr_w1", intArrayOf(2, 2)),
+                TensorSpec("diffusion_model.$layer.lokr_w2", intArrayOf(3, 2))
+            )
+            val payload = writeSafetensors(file, tensors)
+            repeat(2) { repo.validateSafetensorsLoraHeader(file) }
+            val (header, bytes) = readSafetensors(file)
+            assertArrayEquals(payload, bytes)
+            assertTrue(header.has("lora.model.diffusion_model.first.bias.diff"))
+            assertTrue(header.has("lora.model.diffusion_model.$layer.weight.lokr_w2"))
+            assertTrue(header.has("lora.model.diffusion_model.$refiner.weight.lora_down"))
+            for (invalid in listOf(tensors.dropLast(1), tensors.dropLast(1) +
+                tensors.last().copy(shape = intArrayOf(4, 2)), tensors.map {
+                    if (it.name.endsWith(".diff_b")) it.copy(shape = intArrayOf(5)) else it
+                })) {
+                writeSafetensors(file, invalid)
+                assertTrue(runCatching { repo.validateSafetensorsLoraHeader(file) }.exceptionOrNull() is java.io.IOException)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     private data class TensorSpec(val name: String, val shape: IntArray)
 
     private fun writeSafetensors(

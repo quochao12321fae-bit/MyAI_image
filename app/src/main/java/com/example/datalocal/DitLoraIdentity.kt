@@ -135,7 +135,7 @@ internal object DitLoraIdentity {
     fun isCurated(fileName: String): Boolean = canonicalFileName(fileName) in curatedFiles || isF23g(fileName)
 
     private val identities = buildMap<String, String> {
-        for (name in curatedFiles) {
+        for (name in curatedFiles + KreaLoras.files) {
             val key = name.lowercase(java.util.Locale.ROOT)
             put(key, name)
             put(key.replace(Regex("[^a-z0-9._-]"), "_"), name)
