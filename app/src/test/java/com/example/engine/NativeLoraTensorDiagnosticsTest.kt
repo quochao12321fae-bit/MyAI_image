@@ -366,6 +366,12 @@ class NativeLoraTensorDiagnosticsTest {
         assertEquals(20, progress.total)
         assertEquals(0f, progress.fraction, 0.0001f)
 
+        // Even a matching 100-step denominator cannot make a new run jump to 99.
+        val matchingButOutOfSequence = SamplingProgress(expectedTotalSteps = 100)
+        assertFalse(matchingButOutOfSequence.accept(current = 99, count = 100))
+        assertEquals(0, matchingButOutOfSequence.step)
+        assertTrue(matchingButOutOfSequence.accept(current = 1, count = 100))
+
         assertFalse(progress.accept(current = 0, count = 20))
         assertTrue(progress.accept(current = 1, count = 20))
         assertEquals(1, progress.step)
