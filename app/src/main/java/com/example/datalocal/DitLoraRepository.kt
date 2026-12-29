@@ -68,7 +68,6 @@ class DitLoraRepository internal constructor(
 
     private fun sameFileContents(left: File, right: File): Boolean {
         if (!left.isFile || !right.isFile || left.length() != right.length()) return false
-        val digest = MessageDigest.getInstance("SHA-256")
         fun hash(file: File): ByteArray {
             val localDigest = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
@@ -81,7 +80,7 @@ class DitLoraRepository internal constructor(
             }
             return localDigest.digest()
         }
-        return digest.digest(left.readBytes()).contentEquals(digest.digest(right.readBytes()))
+        return hash(left).contentEquals(hash(right))
     }
 
     /**
