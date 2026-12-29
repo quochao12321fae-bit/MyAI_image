@@ -256,10 +256,8 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
   sd_params.flash_attn = params->flash_attn;
   sd_params.diffusion_flash_attn = params->flash_attn;
   sd_params.vae_conv_direct = params->vae_conv_direct;
-  // Keep the upstream segment prefetch enabled: it overlaps loading/repacking
-  // the next graph segment with HTP execution. Component-level residency is
-  // controlled separately by params_backend=all=disk.
-  sd_params.disable_prefetch = false;
+  // Avoid holding two FLUX.3 blocks alongside runtime adapters in the HTP mapping window.
+  sd_params.disable_prefetch = params->kind == DIT_MODEL_FLUX3_KLEIN;
   if (params->backend && params->backend[0]) sd_params.backend = params->backend;
   if (params->params_backend && params->params_backend[0])
     sd_params.params_backend = params->params_backend;

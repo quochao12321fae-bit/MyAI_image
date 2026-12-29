@@ -1342,7 +1342,7 @@ object ModelCatalogRegistry {
                 qualityRating = 5,
                 speedRating = 4,
                 description = "FLUX.3 Image Klein FP8 với Qwen3-VL-4B, chạy bằng FLUX.3 native runner riêng; hỗ trợ T2I và ảnh tham chiếu.",
-                technicalNotes = "Backend --type flux3klein dùng Flux3Runner riêng trong stable-diffusion.cpp; không đi qua Flux2Runner. CMake áp dụng converter FLUX.3 riêng cho Diffusers keys, giữ nguyên flow shift mặc định 6.93 và clean-reference path tối đa 10 ảnh. LoRA PEFT/Kohya được chuẩn hóa vào đúng namespace FLUX.3 và áp dụng runtime qua stable-diffusion.cpp; xem native applied/skipped counters cho từng adapter.",
+                technicalNotes = "Backend --type flux3klein dùng Flux3Runner riêng trong stable-diffusion.cpp; không đi qua Flux2Runner. CMake áp dụng converter FLUX.3 riêng cho Diffusers keys, dùng Euler với flow shift 16 theo lịch lấy mẫu BFL và clean-reference path tối đa 10 ảnh. LoRA PEFT/Kohya được chuẩn hóa vào đúng namespace FLUX.3 và áp dụng runtime qua stable-diffusion.cpp; xem native applied/skipped counters cho từng adapter.",
                 officialSourceUrl = "https://huggingface.co/unsloth/flux-3-image-klein",
                 downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/unsloth/flux-3-image-klein/resolve/main/variants/fp8r/model.safetensors",
                 isZipArchive = false,

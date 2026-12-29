@@ -47,6 +47,7 @@ apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/qwen-v02-flow-shift.patch" "${SDC
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-name-conversion.patch" "${SDCPP_DIR}")
 # Stream Qwen 2.1 (Base and Turbo) and FLUX.3 weights one transformer block at a time.
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/dit-graph-cuts.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-streaming.patch" "${SDCPP_DIR}")
 
 file(READ "${SDCPP_DIR}/src/name_conversion.cpp" _flux3_name_conversion_source)
 file(READ "${SDCPP_DIR}/src/model_loader.cpp" _flux3_model_loader_source)

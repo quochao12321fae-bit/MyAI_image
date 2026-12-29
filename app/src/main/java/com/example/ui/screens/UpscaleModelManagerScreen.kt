@@ -91,8 +91,6 @@ fun UpscaleModelManagerScreen(
         linkedMapOf(
             "qwen_image_2_1" to "Qwen Base",
             "qwen_image_2_1_turbo" to "Qwen Turbo",
-            "qwen_image_2_1_omni" to "Qwen Omni",
-            "qwen_image_2_1_uncensored_gguf" to "Qwen GGUF",
             "flux2_klein_9b" to "FLUX.2 Klein 9B",
             "flux2_klein_4b" to "FLUX.2 Klein 4B",
             "z_image_turbo" to "Z-Image Turbo",
@@ -101,9 +99,10 @@ fun UpscaleModelManagerScreen(
         )
     }
     var showLoraManager by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var loraTargetModelId by androidx.compose.runtime.saveable.rememberSaveable(initialLoraModelId) {
+    var savedTargetId by androidx.compose.runtime.saveable.rememberSaveable(initialLoraModelId) {
         mutableStateOf(initialLoraModelId?.takeIf { it in targets } ?: targets.keys.first())
     }
+    val loraTargetModelId = savedTargetId.takeIf { it in targets } ?: targets.keys.first()
     val loraTargetModelName = targets.getValue(loraTargetModelId)
 
     LaunchedEffect(refreshKey, catalog) {
@@ -491,7 +490,7 @@ fun UpscaleModelManagerScreen(
                             pair.forEach { (id, label) ->
                                 val selected = id == loraTargetModelId
                                 OutlinedButton(
-                                    onClick = { loraTargetModelId = id },
+                                    onClick = { savedTargetId = id },
                                     border = BorderStroke(if (selected) 2.dp else 1.dp,
                                         if (selected) myAiAccentColor() else MaterialTheme.colorScheme.outline),
                                     modifier = Modifier.weight(1f).testTag("select_lora_model_$id")

@@ -6,6 +6,14 @@ import org.junit.Test
 
 class DitSamplingRecipeTest {
     @Test
+    fun flux3UsesFlowMapWithAndWithoutStyleAdapters() {
+        for (files in listOf(emptyList(), listOf("RadianceChromeVoluptuous_Flux3Klein_v1.0.safetensors"))) {
+            assertEquals(DitSamplingRecipe(16, 1f, "euler", "discrete"),
+                samplingForAdapters("flux3_image_klein", 16, 7f, "dpm", files))
+        }
+    }
+
+    @Test
     fun `FLUX2 Klein Unlocked adapter uses distilled four step Euler recipe`() {
         val recipe = resolveDitSamplingRecipe(
             modelId = "flux2_klein_9b",

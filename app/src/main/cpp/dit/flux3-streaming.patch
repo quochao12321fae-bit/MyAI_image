@@ -1,0 +1,45 @@
+--- a/src/model/diffusion/flux3.hpp
++++ b/src/model/diffusion/flux3.hpp
+@@ -168,4 +168,6 @@
+                 clean_vec     = ggml_add(gc, clean_vec, ref_vec);
+             }
++            sd::ggml_graph_cut::mark_graph_cut(image_vec, "flux3.time", "image");
++            sd::ggml_graph_cut::mark_graph_cut(clean_vec, "flux3.time", "clean");
+             std::vector<std::string> modes{"image"};
+             std::vector<ggml_tensor*> inputs{DiT::patchify(gc, image, 1, 1)};
+@@ -185,4 +187,18 @@
+                 auto early       = std::dynamic_pointer_cast<Flux::Modulation>(blocks["early_stream_modulations." + mode])->forward(ctx, vec)[0];
+                 single_mods.push_back(std::dynamic_pointer_cast<Flux::Modulation>(blocks["single_stream_modulations." + mode])->forward(ctx, vec)[0]);
++                // Cache small contiguous modulation vectors instead of reloading the
++                // same projection weights with every block and its runtime LoRAs.
++                auto cache_mod = [&](Flux::ModulationOut& mod, const std::string& stage) {
++                    const auto group = "flux3." + stage + "." + mode;
++                    auto save = [&](ggml_tensor*& value, const char* name) {
++                        value = ggml_cont(gc, value);
++                        sd::ggml_graph_cut::mark_graph_cut(value, group, name);
++                    };
++                    save(mod.shift, "shift");
++                    save(mod.scale, "scale");
++                    save(mod.gate, "gate");
++                };
++                cache_mod(early, "early_mod");
++                cache_mod(single_mods.back(), "single_mod");
+                 lengths.push_back(inputs[m]->ne[1]);
+                 auto h                 = std::dynamic_pointer_cast<Linear>(blocks[mode == "txt" ? "txt_in" : "emb_in." + mode])->forward(ctx, inputs[m]);
+@@ -267,5 +283,15 @@
+                 return gf;
+             };
+-            return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), params.x->dim());
++            auto velocity = GGMLRunner::compute(get_graph, n_threads, false);
++            if (!velocity) return {};
++            for (float value : velocity->values()) {
++                if (!std::isfinite(value)) {
++                    LOG_ERROR("FLUX.3 non-finite velocity at sigma=%g, target=%g, adapter=%d",
++                              params.timesteps->data()[0], config.flow_map ? extra->target_timestep->data()[0] : 0.f,
++                              get_context().weight_adapter != nullptr);
++                    return {};
++                }
++            }
++            return restore_trailing_singleton_dims(std::move(velocity), params.x->dim());
+         }
+     };

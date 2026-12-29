@@ -3446,6 +3446,10 @@ private fun DitLoraQuickControlsCard(
                 }
                 Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
             }
+            if (!useLoras && selectedCount > 0) {
+                Text("LoRA đang tắt. Các lựa chọn đã lưu sẽ không áp dụng khi tạo ảnh.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+            }
             if (modelId == "flux2_klein_9b" && useLoras && selectedCount > 1) {
                 Text(
                     "Đang ghép $selectedCount LoRA. Nếu ảnh bị nhiễu, thử giảm từng trọng số và so sánh với cùng seed.",

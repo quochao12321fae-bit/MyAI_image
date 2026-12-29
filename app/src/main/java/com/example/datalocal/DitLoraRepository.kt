@@ -973,7 +973,7 @@ class DitLoraRepository internal constructor(
 
 
     /**
-     * Analyze one imported adapter against every Qwen checkpoint currently supported
+     * Analyze one imported adapter against every DiT checkpoint currently supported
      * by this manager. This is a metadata/curated-source assessment, not proof that
      * the adapter has a visible effect; UNKNOWN and EXPERIMENTAL remain opt-in only.
      */
@@ -990,8 +990,6 @@ class DitLoraRepository internal constructor(
             "flux3_image_klein" to "FLUX.3 Image Klein",
             "qwen_image_2_1" to "Qwen Image 2.1 Base",
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",
-            "qwen_image_2_1_omni" to "Qwen Image 2.1 Uncensored Omni",
-            "qwen_image_2_1_uncensored_gguf" to "Qwen Image 2.1 Uncensored GGUF",
             "flux2_klein_9b" to "FLUX.2 Klein 9B",
             "flux2_klein_4b" to "FLUX.2 Klein 4B",
             "z_image_turbo" to "Z-Image Turbo",
@@ -2084,15 +2082,22 @@ class DitLoraRepository internal constructor(
 
     private fun validateCheckpointTargets(header: JSONObject) {
         val direct = modelDir.name in directModels
-        if (!direct && !isQwenImage21Model()) return
+        val flux3 = modelDir.name == "flux3_image_klein"
+        if (!direct && !flux3 && !isQwenImage21Model()) return
         val shapes = if (direct) directMatrices else checkpoint.matrices()
-        val blocks = if (direct) emptySet() else shapes.keys.filter { it.startsWith("transformer_blocks.") }
+        // Only unpacked split-projection checkpoints expose the original matrix dimensions.
+        // Leave fused QKV and packed ConvRot layouts to the native loader.
+        if (flux3) {
+            val query = shapes["single_blocks.0.q_proj"] ?: return
+            if (query.first != query.second) return
+        }
+        val blocks = if (direct || flux3) emptySet() else shapes.keys.filter { it.startsWith("transformer_blocks.") }
             .map { it.qwenBlockIndex() }.toSet()
         for (key in header.keys()) {
             if (!key.endsWith(".lora_down")) continue
             val stem = key.removeSuffix(".lora_down")
             val name = stem.removePrefix("lora.model.diffusion_model.").removeSuffix(".weight")
-            if (direct) {
+            if (direct || flux3) {
                 val shape = shapes[name] ?: throw IOException("Không có trọng số $name trong checkpoint.")
                 val down = header.getJSONObject(key).getJSONArray("shape")
                 val up = header.getJSONObject("$stem.lora_up").getJSONArray("shape")

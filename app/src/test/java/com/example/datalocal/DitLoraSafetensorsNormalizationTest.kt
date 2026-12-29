@@ -31,7 +31,8 @@ class DitLoraSafetensorsNormalizationTest {
             for (name in files) {
                 adapter(File(shared, name))
                 val results = repo.analyzeModelTargets(name)
-                assertEquals(9, results.size)
+                assertEquals(7, results.size)
+                assertFalse(results.any { it.modelId in setOf("qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf") })
                 val allowed = results.filter { it.status != DitLoraCompatibilityStatus.INCOMPATIBLE }
                 val families = allowed.map { it.modelId.substringBefore('_') }.distinct()
                 assertTrue("$name: $families", families.size <= 1)
@@ -91,6 +92,27 @@ class DitLoraSafetensorsNormalizationTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun flux3ChecksBothAxesAgainstInstalledSplitProjection() {
+        val root = Files.createTempDirectory("flux3-checkpoint").toFile()
+        try {
+            val dir = File(root, "flux3_image_klein").apply { mkdirs() }
+            val target = "single_blocks.0.q_proj"
+            writeSafetensors(File(dir, "dit.safetensors"), listOf(TensorSpec("$target.weight", intArrayOf(4, 4))))
+            val repo = DitLoraRepository(dir)
+            for ((input, output) in listOf(4 to 4, 4 to 6, 6 to 4)) {
+                val file = File(dir, "test.safetensors")
+                writeSafetensors(file, listOf(
+                    TensorSpec("$target.lora_A.weight", intArrayOf(2, input)),
+                    TensorSpec("$target.lora_B.weight", intArrayOf(output, 2))
+                ))
+                val error = runCatching { repo.validateSafetensorsLoraHeader(file) }.exceptionOrNull()
+                if (input == 4 && output == 4) assertEquals(null, error)
+                else assertTrue(error is java.io.IOException && error.message.orEmpty().contains(target))
+            }
+        } finally { root.deleteRecursively() }
     }
 
     @Test

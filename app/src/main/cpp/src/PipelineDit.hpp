@@ -468,7 +468,9 @@ class PipelineDit : public Pipeline {
     }
 
     dit_gen_params params{};
-    params.flow_shift = std::numeric_limits<float>::infinity();
+    // BFL flow-map sampling uses alpha=16 for both current and target sigma.
+    const bool flux3 = kind_ == DIT_MODEL_FLUX3_KLEIN;
+    params.flow_shift = flux3 ? 16.0f : std::numeric_limits<float>::infinity();
     const bool useOmniV02Shift =
         model_dir_name_ == "qwen_image_2_1_omni" ||
         hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4;
@@ -504,7 +506,7 @@ class PipelineDit : public Pipeline {
     const float effective_cfg = hasAnyOmniTurbo ? 1.0f :
                                 (hasOmniBase || hasOmniV01Base) ? 5.0f : req.cfg;
     params.steps = qwen_turbo_ ? 8 : effective_steps;
-    params.cfg_scale = qwen_turbo_ ? 1.0f : effective_cfg;
+    params.cfg_scale = (qwen_turbo_ || flux3) ? 1.0f : effective_cfg;
     // FLUX.2 Klein 9B Distilled is guidance-distilled with a fixed
     // embedded guidance value of 1.0. The generic 3.5 value belongs to the
     // other guidance-distilled DiT path and can degrade Klein output quality.
@@ -537,11 +539,12 @@ class PipelineDit : public Pipeline {
       }
       effectiveSampleMethod = req.scheduler_type;
     }
-    params.sample_method = effectiveSampleMethod.c_str();
+    params.sample_method = flux3 ? "euler" : effectiveSampleMethod.c_str();
     // Turbo adapters require the v0.2 Simple schedule regardless of
     // stale UI/API scheduler fields. Standard Omni/Base recipes continue to
     // use the scheduler resolved by Kotlin.
     const char *effective_noise_scheduler =
+        flux3 ? "discrete" :
         hasOmniV02Recipe ? "simple" :
         (req.noise_scheduler.empty() ? nullptr : req.noise_scheduler.c_str());
     params.scheduler = effective_noise_scheduler;

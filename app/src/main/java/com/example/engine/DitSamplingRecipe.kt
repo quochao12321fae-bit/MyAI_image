@@ -83,6 +83,10 @@ internal fun resolveDitSamplingRecipe(
         "Checkpoint Omni đã chứa Omni v0.2; không nạp adapter Base lần hai."
     }
 
+    if (modelId == "flux3_image_klein") {
+        return DitSamplingRecipe(requestedSteps.coerceIn(1, 50), 1f, "euler", "discrete")
+    }
+
     // The FLUX.2 Klein 9B package in MyAI is a distilled 4-step Q4_0
     // checkpoint. The community Unlocked v2 adapter has no validated 16/20-step
     // recipe for this quantized checkpoint; keep its runtime on the model's
