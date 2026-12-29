@@ -269,10 +269,7 @@ class PipelineDit : public Pipeline {
           return is_f23g_qwen_lora(selection.file_name);
         });
     if (hasF23gLora) {
-      if (model_dir_name_ != "qwen_image_2_1") {
-        throw std::invalid_argument(
-            "F23G is supported only on Qwen Image 2.1 Base");
-      }
+      // Base-trained F23G is also allowed as an explicit Turbo tensor-mapping trial.
       // The Android recipe resolver owns step selection. In a stack the
       // accelerator takes precedence over F23G's standalone 25-step recipe.
     }
@@ -521,7 +518,7 @@ class PipelineDit : public Pipeline {
     // the requested recipe with Euler: that changes the published schedule.
     // The stock Qwen Image 2.1 Turbo checkpoint remains on its separate Euler sigma table.
     std::string effectiveSampleMethod = "euler";
-    if (hasF23gLora && !hasAnyOmniV01 && !hasAnyOmniV02) {
+    if (hasF23gLora && model_dir_name_ == "qwen_image_2_1" && !hasAnyOmniV01 && !hasAnyOmniV02) {
       // F23G without Omni uses the standalone ER-SDE recipe.
       // Do not let the generic Qwen Base Euler default overwrite ER-SDE.
       effectiveSampleMethod = "er_sde";
