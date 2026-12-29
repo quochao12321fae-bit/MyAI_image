@@ -2262,29 +2262,40 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /** Delete only the selected owner's physical file and saved selection. */
+    /** Delete one file from the shared DiT library and clear every installed model selection. */
     suspend fun deleteLoraFromAppStorage(modelId: String, fileName: String): Result<Long> {
         if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
             activeGenerationJob?.isActive == true) {
             return Result.failure(IllegalStateException("Không thể xóa LoRA khi model đang nạp, tạo ảnh hoặc upscale."))
         }
         return try {
-            require(ModelCatalogRegistry.allModels.any { it.id == modelId }) { "Không xác định được model của LoRA." }
+            require(modelId == "shared_dit_loras") { "LoRA hiện được quản lý trong thư viện DiT dùng chung." }
             val bytesFreed = withContext(Dispatchers.IO) {
-                val dir = downloadManager.getModelDir(modelId)
-                val file = File(File(dir, "loras"), fileName)
+                val sharedDir = File(downloadManager.modelsRootDir, "shared_dit_loras/adapters")
+                val file = File(sharedDir, fileName)
                 val size = file.length()
-                DitLoraRepository(dir).delete(fileName)
+                val ditTypes = setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
+                ModelCatalogRegistry.allModels
+                    .filter { it.localDreamBackendType in ditTypes }
+                    .map { File(downloadManager.modelsRootDir, it.id) }
+                    .filter { it.isDirectory }
+                    .forEach { modelDir ->
+                        DitLoraRepository(modelDir, sharedDir).removeFromModel(fileName)
+                    }
+                if (file.exists() && !file.delete()) {
+                    throw java.io.IOException("Không xóa được $fileName khỏi thư viện LoRA dùng chung.")
+                }
                 size
             }
             _catalogVersionTick.update { it + 1 }
             EngineDiagnosticLogger.info(
                 "StorageManager",
-                "Đã xóa $fileName của $modelId · $bytesFreed bytes."
+                "Đã xóa $fileName khỏi thư viện LoRA dùng chung · $bytesFreed bytes."
             )
             refreshDiagnosticLogs()
             Result.success(bytesFreed)
         } catch (error: Exception) {
-            EngineDiagnosticLogger.error("StorageManager", "Không xóa được LoRA $modelId/$fileName: ${error.message}")
+            EngineDiagnosticLogger.error("StorageManager", "Không xóa được LoRA $fileName: ${error.message}")
             Result.failure(error)
         }
     }
