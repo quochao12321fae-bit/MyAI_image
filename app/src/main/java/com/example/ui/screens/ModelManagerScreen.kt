@@ -1352,11 +1352,30 @@ private fun ModelDetailDialog(
                     }
                 }
 
-                if (spec.id in setOf("qwen_image_2_1", "qwen_image_2_1_turbo",
-                    "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
-                    "flux2_klein_9b", "flux3_image_klein")) {
-                    Text("Tải, nhập và xem báo cáo LoRA ở Mô hình → Upscale. Chọn ${spec.displayName} để quản lý.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isInstalled && (
+                    (spec.localDreamBackendType == "qwen21" && spec.id in setOf(
+                        "qwen_image_2_1", "qwen_image_2_1_turbo",
+                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
+                    )) ||
+                    spec.id in setOf("flux2_klein_9b", "flux3_image_klein")
+                )) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        "LoRA cho model này",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Nhập LoRA .safetensors, chọn adapter đã cài, chỉnh strength và xem báo cáo tensor native ngay tại chi tiết model.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    DitLoraManagerCard(
+                        modelId = spec.id,
+                        modelName = spec.displayName,
+                        modelsRootDir = modelsRootDir,
+                        isRuntimeBusy = isRuntimeBusy
+                    )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text("Nguồn tải: ${spec.downloadPackageUrl}", style = MaterialTheme.typography.labelSmall)
