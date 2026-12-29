@@ -128,7 +128,7 @@ class DitLoraRepository internal constructor(
                 if (!destination.exists()) {
                     source.copyTo(destination, overwrite = false)
                 }
-                if (destination.name != source.name && saved.has(source.name)) {
+                if (destination.name != source.name) {
                     remappedNames[source.name] = destination.name
                 }
                 migratedSources += source
