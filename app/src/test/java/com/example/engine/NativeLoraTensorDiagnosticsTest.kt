@@ -357,4 +357,40 @@ class NativeLoraTensorDiagnosticsTest {
         )
     }
 
+    @Test
+    fun `sampling progress ignores unrelated 99 of 100 callback until model steps arrive`() {
+        val progress = SamplingProgress(expectedTotalSteps = 20)
+
+        assertFalse(progress.accept(current = 99, count = 100))
+        assertEquals(0, progress.step)
+        assertEquals(20, progress.total)
+        assertEquals(0f, progress.fraction, 0.0001f)
+
+        assertFalse(progress.accept(current = 0, count = 20))
+        assertTrue(progress.accept(current = 1, count = 20))
+        assertEquals(1, progress.step)
+        assertEquals(5, (progress.fraction * 100).toInt())
+
+        assertFalse(progress.accept(current = 99, count = 100))
+        assertTrue(progress.accept(current = 2, count = 20))
+        assertFalse(progress.accept(current = 2, count = 20))
+        assertEquals(2, progress.step)
+
+        assertTrue(progress.accept(current = 20, count = 20))
+        assertEquals(0.99f, progress.fraction, 0.0001f)
+    }
+
+    @Test
+    fun `sampling total matches shortened img2img denoise schedule`() {
+        assertEquals(20, expectedNativeSamplingStepCount(20, null))
+        assertEquals(20, expectedNativeSamplingStepCount(20, 1.0f))
+        assertEquals(11, expectedNativeSamplingStepCount(20, 0.5f))
+        assertEquals(1, expectedNativeSamplingStepCount(20, 0.01f))
+
+        val progress = SamplingProgress(expectedNativeSamplingStepCount(20, 0.5f))
+        assertFalse(progress.accept(current = 1, count = 20))
+        assertTrue(progress.accept(current = 1, count = 11))
+        assertEquals(11, progress.total)
+    }
+
 }
