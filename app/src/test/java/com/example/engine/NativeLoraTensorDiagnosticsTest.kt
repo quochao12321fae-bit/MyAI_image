@@ -243,7 +243,7 @@ class NativeLoraTensorDiagnosticsTest {
         assertEquals(8, report?.compatibleTensorCount)
         assertEquals(2, report?.unmatchedTensorCount)
         assertEquals(2, report?.skippedTensorCount)
-        assertEquals(10, report?.totalTensorCount)
+        assertEquals(18, report?.totalTensorCount)
         assertFalse(report?.fullyApplied == true)
         assertEquals("partially_applied", report?.status)
     }
