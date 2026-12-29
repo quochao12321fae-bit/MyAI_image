@@ -85,21 +85,33 @@ internal fun usesOutputMaskOnly(
 ): Boolean = editMode == ModelTaskCapability.INPAINT_MASK &&
     (backendType == "flux3klein" || (backendType == "qwen21" && omniTurbo))
 
-// The engine owns the total, including shortened img2img schedules. Only the
-// validated saved image can report 100%. Discard duplicate VAE heartbeats.
-internal class SamplingProgress {
+// Progress is a sampling-step counter, never a generic backend percentage.
+// The expected total is fixed from the exact request recipe (including shortened
+// img2img schedules). Ignore unrelated 0..100/model-preparation callbacks.
+internal fun expectedNativeSamplingStepCount(requestedSteps: Int, denoiseStrength: Float?): Int {
+    require(requestedSteps > 0) { "Số bước sampling phải lớn hơn 0." }
+    val strength = denoiseStrength?.takeIf { it.isFinite() } ?: 1.0f
+    if (strength >= 1.0f) return requestedSteps
+    // Matches stable-diffusion.cpp: t_enc = int(steps * strength), then t_enc + 1.
+    return ((requestedSteps * strength).toInt() + 1).coerceIn(1, requestedSteps)
+}
+
+internal class SamplingProgress(private val expectedTotalSteps: Int) {
     var step = 0
         private set
-    var total = 0
-        private set
-    val fraction get() = (step.toFloat() / total.coerceAtLeast(1)).coerceAtMost(0.99f)
+    val total = expectedTotalSteps
+    val fraction get() = (step.toFloat() / expectedTotalSteps.coerceAtLeast(1)).coerceAtMost(0.99f)
+
+    init {
+        require(expectedTotalSteps > 0) { "Số bước sampling dự kiến phải lớn hơn 0." }
+    }
 
     fun accept(current: Int, count: Int): Boolean {
-        if (count <= 0 || current !in 0..count) return false
-        if (step > 0 && (current <= step || count != total)) return false
-        if (step == current && total == count) return false
+        // The callback must report the exact sampling schedule for this request.
+        // A 99/100 preparation heartbeat cannot advance a 20-step model.
+        if (count != expectedTotalSteps || current !in 1..expectedTotalSteps) return false
+        if (current <= step) return false
         step = current
-        total = count
         return true
     }
 }
@@ -1540,11 +1552,19 @@ class LocalDreamImageSynthesizer(
                 "Model=${request.model.id} (--type ${session.backendTypeFlag}) | Res=${width}x${height} | Steps=$totalSteps | CFG=$cfgScale | Seed=${request.seed}"
         )
 
+        val expectedSamplingSteps = expectedNativeSamplingStepCount(
+            requestedSteps = totalSteps,
+            denoiseStrength = denoiseStrengthForPayload?.toFloat()
+        )
+        EngineDiagnosticLogger.info(
+            "LocalDreamHTTP",
+            "Sampling counter configured: $expectedSamplingSteps steps (recipe=$totalSteps, denoise=$denoiseStrengthForPayload)."
+        )
         onProgress(
             GenerationProgress(
                 stageName = "Đang chuẩn bị dữ liệu đầu vào",
                 currentStep = 0,
-                totalSteps = totalSteps,
+                totalSteps = expectedSamplingSteps,
                 progressFraction = 0f,
                 activeBackend = session.activeBackend,
                 elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
@@ -1622,8 +1642,8 @@ class LocalDreamImageSynthesizer(
 
             var finalBitmap: Bitmap? = null
             var finalSeed: Long = request.seed
-            var finalStepsExecuted = totalSteps
-            val samplingProgress = SamplingProgress()
+            var finalStepsExecuted = expectedSamplingSteps
+            val samplingProgress = SamplingProgress(expectedSamplingSteps)
             var sseLinesRead = 0
             var sseDataEventsRead = 0
             var sseLastLineElapsedMs = 0L
@@ -1672,8 +1692,15 @@ class LocalDreamImageSynthesizer(
                     when (event.optString("type")) {
                         "progress" -> {
                             val step = event.optInt("step", -1)
-                            val total = event.optInt("total_steps", totalSteps)
-                            if (!samplingProgress.accept(step, total)) continue
+                            val total = event.optInt("total_steps", expectedSamplingSteps)
+                            if (!samplingProgress.accept(step, total)) {
+                                if (step > 0 && total != expectedSamplingSteps) {
+                                    val mismatch = "Ignoring non-matching progress event $step/$total; " +
+                                        "expected sampler schedule is $expectedSamplingSteps steps for ${request.model.id}."
+                                    EngineDiagnosticLogger.warn("LocalDreamHTTP", mismatch)
+                                }
+                                continue
+                            }
                             lastSseEvent = "progress:$step/$total"
                             if (step > 0) finalStepsExecuted = total
                             if (step == 1 || step == total || step % 5 == 0) {
@@ -1686,8 +1713,8 @@ class LocalDreamImageSynthesizer(
                                         total -> "Đang giải mã và lưu ảnh"
                                         else -> "Đang lấy mẫu"
                                     },
-                                    currentStep = step,
-                                    totalSteps = total,
+                                    currentStep = samplingProgress.step,
+                                    totalSteps = expectedSamplingSteps,
                                     progressFraction = samplingProgress.fraction,
                                     activeBackend = session.activeBackend,
                                     elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
