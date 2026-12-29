@@ -99,8 +99,13 @@ class DitLoraRepository internal constructor(
         if (!legacyLoraDir.isDirectory) return@synchronized
 
         val legacyConfig = File(legacyLoraDir, CONFIG_FILE_NAME)
+        val sharedLegacyConfig = File(loraDir, CONFIG_FILE_NAME)
         if (!configFile.exists() && legacyConfig.isFile) {
             legacyConfig.copyTo(configFile, overwrite = false)
+        } else if (!configFile.exists() && sharedLegacyConfig.isFile) {
+            // Older shared-store releases could leave a single fallback config in the adapter folder.
+            // Preserve it and seed this model-local config exactly as the previous reader did.
+            sharedLegacyConfig.copyTo(configFile, overwrite = false)
         }
         val saved = if (configFile.isFile) {
             try {
@@ -928,7 +933,13 @@ class DitLoraRepository internal constructor(
     fun removeFromModel(fileName: String) {
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         val settings = readSavedSettings()
+        val removedIdentity = DitLoraIdentity.canonicalFileName(fileName)
         settings.remove(fileName)
+        // Disable dependent Turbo/Omni adapters if their required companion is removed from this model.
+        val dependents = settings.keys().asSequence().filter { candidate ->
+            DitLoraIdentity.requiredCompanion(modelDir.name, candidate) == removedIdentity
+        }.toList()
+        dependents.forEach(settings::remove)
         writeSettingsAtomically(settings)
     }
 
@@ -1318,8 +1329,10 @@ class DitLoraRepository internal constructor(
     }
 
     private fun readSavedSettings(): JSONObject = synchronized(storageLock) {
-        val old = File(legacyLoraDir, CONFIG_FILE_NAME)
-        if (!configFile.exists() && old.isFile) old.copyTo(configFile, overwrite = false)
+        val oldPrivate = File(legacyLoraDir, CONFIG_FILE_NAME)
+        val oldShared = File(loraDir, CONFIG_FILE_NAME)
+        if (!configFile.exists() && oldPrivate.isFile) oldPrivate.copyTo(configFile, overwrite = false)
+        else if (!configFile.exists() && oldShared.isFile) oldShared.copyTo(configFile, overwrite = false)
         if (!configFile.isFile) return@synchronized JSONObject()
         try {
             JSONObject(configFile.readText(StandardCharsets.UTF_8))
