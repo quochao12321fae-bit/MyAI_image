@@ -48,7 +48,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `Base and Turbo use separate files and independent settings`() {
+    fun `Base and Turbo share adapter files and keep independent settings`() {
         val root = createTempDir(prefix = "myai-shared-lora-")
         try {
             val shared = File(root, "shared_dit_loras/adapters")
@@ -56,11 +56,13 @@ class DitLoraSharedStorageTest {
             val turboDir = File(root, "qwen_image_2_1_turbo").apply { mkdirs() }
             val privateDir = File(baseDir, "loras").apply { mkdirs() }
             writeMinimalPeftAdapter(File(privateDir, "sample-qwen.safetensors"))
-            val base = DitLoraRepository(baseDir)
-            val turbo = DitLoraRepository(turboDir)
+            val base = DitLoraRepository(baseDir, shared)
+            val turbo = DitLoraRepository(turboDir, shared)
 
             assertEquals(listOf("sample-qwen.safetensors"), base.list().map { it.fileName })
-            assertTrue(turbo.list().isEmpty())
+            assertEquals(listOf("sample-qwen.safetensors"), turbo.list().map { it.fileName })
+            assertTrue(File(shared, "sample-qwen.safetensors").isFile)
+            assertFalse(File(privateDir, "sample-qwen.safetensors").exists())
 
             base.setUseLoraEnabled(true)
             turbo.setUseLoraEnabled(false)
@@ -70,35 +72,35 @@ class DitLoraSharedStorageTest {
             assertTrue(File(baseDir, "myai_lora_selection.json").isFile)
             assertTrue(File(turboDir, "myai_lora_selection.json").isFile)
             assertFalse(File(shared, "myai_lora_selection.json").exists())
-            assertFalse(shared.exists())
+            assertEquals(1, shared.listFiles().orEmpty().count { it.extension == "safetensors" })
         } finally {
             root.deleteRecursively()
         }
     }
 
     @Test
-    fun `LoRA deletion removes only the selected owner and keeps sibling settings`() {
-        val root = createTempDir(prefix = "myai-lora-global-delete-")
+    fun `Removing a shared LoRA from Base keeps the file and Turbo selection`() {
+        val root = createTempDir(prefix = "myai-lora-model-removal-")
         try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val fileName = "shared-cleanup-test.safetensors"
+            writeMinimalPeftAdapter(File(shared, fileName))
             val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
             val turboDir = File(root, "qwen_image_2_1_turbo").apply { mkdirs() }
-            val fileName = "shared-cleanup-test.safetensors"
-            val first = File(File(baseDir, "loras").apply { mkdirs() }, fileName)
-            val second = File(File(turboDir, "loras").apply { mkdirs() }, fileName)
-            writeMinimalPeftAdapter(first)
-            writeMinimalPeftAdapter(second)
-            val base = DitLoraRepository(baseDir)
-            val turbo = DitLoraRepository(turboDir)
+            val base = DitLoraRepository(baseDir, shared)
+            val turbo = DitLoraRepository(turboDir, shared)
+
             base.save(base.list().map { it.copy(enabled = true) })
             turbo.save(turbo.list().map { it.copy(enabled = true) })
             base.setUseLoraEnabled(true)
             turbo.setUseLoraEnabled(true)
 
-            base.delete(fileName)
-            assertFalse(first.exists())
-            assertTrue(second.isFile)
-            assertTrue(base.list().isEmpty())
+            base.removeFromModel(fileName)
+            assertTrue(File(shared, fileName).isFile)
+            assertFalse(base.list().single().enabled)
             assertTrue(turbo.list().single().enabled)
+            assertTrue(base.loadActive().isEmpty())
+            assertEquals(1, turbo.loadActive().size)
             assertFalse(JSONObject(File(baseDir, "myai_lora_selection.json").readText()).has(fileName))
             assertTrue(JSONObject(File(turboDir, "myai_lora_selection.json").readText()).has(fileName))
         } finally {
@@ -512,7 +514,7 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `F23G is Base-only while Tumblr NudeShot is experimental on Base and Turbo`() {
+    fun `F23G can be tested on Base and Turbo while Tumblr remains experimental`() {
         val root = createTempDir(prefix = "myai-nsfw-qwen21-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
@@ -520,12 +522,10 @@ class DitLoraSharedStorageTest {
             writeMinimalPeftAdapter(File(shared, "tumblr_2.1_v3.safetensors"))
 
             val base = DitLoraRepository(
-                File(root, "qwen_image_2_1").apply { mkdirs() },
-                shared
+                File(root, "qwen_image_2_1").apply { mkdirs() }, shared
             )
             val turbo = DitLoraRepository(
-                File(root, "qwen_image_2_1_turbo").apply { mkdirs() },
-                shared
+                File(root, "qwen_image_2_1_turbo").apply { mkdirs() }, shared
             )
 
             val baseItems = base.list().associateBy { it.fileName }
@@ -533,23 +533,25 @@ class DitLoraSharedStorageTest {
 
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 baseItems.getValue("nsfw_qwen_21.safetensors").compatibilityStatus)
-            assertEquals(DitLoraCompatibilityStatus.INCOMPATIBLE,
+            assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 turboItems.getValue("nsfw_qwen_21.safetensors").compatibilityStatus)
-
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 baseItems.getValue("tumblr_2.1_v3.safetensors").compatibilityStatus)
             assertEquals(DitLoraCompatibilityStatus.EXPERIMENTAL,
                 turboItems.getValue("tumblr_2.1_v3.safetensors").compatibilityStatus)
 
+            turbo.save(listOf(turboItems.getValue("nsfw_qwen_21.safetensors").copy(enabled = true)))
+            turbo.setUseLoraEnabled(true)
+            assertEquals("F23G Base adapter can be explicitly tested on Turbo",
+                1, turbo.loadActive().size)
             assertTrue(baseItems.values.all { !it.enabled })
-            assertTrue(turboItems.values.all { !it.enabled })
         } finally {
             root.deleteRecursively()
         }
     }
 
     @Test
-    fun `legacy private adapters remain private without a second copy`() {
+    fun `legacy private adapters migrate into the shared library`() {
         val root = createTempDir(prefix = "myai-lora-migration-")
         try {
             val modelDir = File(root, "qwen_image_2_1").apply { mkdirs() }
@@ -558,9 +560,9 @@ class DitLoraSharedStorageTest {
             writeMinimalPeftAdapter(legacyAdapter)
             val shared = File(root, "shared_dit_loras/adapters")
 
-            assertEquals(legacyAdapter.name, DitLoraRepository(modelDir).quickList().single().fileName)
-            assertFalse(File(shared, "legacy.safetensors").exists())
-            assertTrue(legacyAdapter.isFile)
+            assertEquals(legacyAdapter.name, DitLoraRepository(modelDir, shared).quickList().single().fileName)
+            assertTrue(File(shared, "legacy.safetensors").isFile)
+            assertFalse(legacyAdapter.exists())
         } finally {
             root.deleteRecursively()
         }
@@ -972,28 +974,29 @@ class DitLoraSharedStorageTest {
     }
 
     @Test
-    fun `private deletion never changes unreadable sibling config or legacy pool`() {
+    fun `removing model selection never deletes shared files or touches a broken sibling config`() {
         val root = createTempDir(prefix = "myai-corrupt-sibling-config-")
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val fileName = "shared-delete-protection.safetensors"
-            val sharedFile = File(shared, fileName).apply { writeBytes(ByteArray(512) { 4 }) }
+            val sharedFile = File(shared, fileName)
+            writeMinimalPeftAdapter(sharedFile)
             val baseDir = File(root, "qwen_image_2_1").apply { mkdirs() }
             val turboDir = File(root, "qwen_image_2_1_turbo").apply { mkdirs() }
             File(turboDir, "myai_lora_selection.json").writeText("{broken-json")
 
-            val local = File(File(baseDir, "loras").apply { mkdirs() }, fileName)
-            writeMinimalPeftAdapter(local)
-            val repository = DitLoraRepository(baseDir)
-            repository.delete(fileName)
-            assertFalse(local.exists())
+            val base = DitLoraRepository(baseDir, shared)
+            base.save(base.list().map { it.copy(enabled = true) })
+            base.removeFromModel(fileName)
+
             assertTrue(sharedFile.isFile)
+            assertTrue(base.list().single().fileName == fileName)
+            assertFalse(base.list().single().enabled)
             assertEquals("{broken-json", File(turboDir, "myai_lora_selection.json").readText())
         } finally {
             root.deleteRecursively()
         }
     }
-
 
     @Test
     fun `ChatR Labs style PEFT adapter normalizes A B alpha tensors across 32 Qwen blocks`() {
