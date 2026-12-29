@@ -2261,7 +2261,6 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
-    /** Delete only the selected owner's physical file and saved selection. */
     /** Delete one file from the shared DiT library and clear every installed model selection. */
     suspend fun deleteLoraFromAppStorage(modelId: String, fileName: String): Result<Long> {
         if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
