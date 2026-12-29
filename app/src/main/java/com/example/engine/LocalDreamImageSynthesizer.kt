@@ -617,8 +617,8 @@ class LocalDreamImageSynthesizer(
                         "Hãy kiểm tra tiến trình đang sử dụng cổng trước khi thử lại."
                 ))
             }
-            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
-            val requiresQnn = selectedBackend == ComputeBackend.QNN_HTP_NPU || requiresDit
+            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu")
+            val requiresQnn = selectedBackend == ComputeBackend.QNN_HTP_NPU || (requiresDit && model.localDreamBackendType != "customcpu")
             val libDir = if (appContext != null) {
                 try {
                     LocalDreamRuntimeInstaller.prepare(appContext, requiresQnn, requiresDit)
@@ -636,7 +636,7 @@ class LocalDreamImageSynthesizer(
                     it.fileName in setOf("dit.safetensors", "dit-convrot.safetensors", "dit.gguf")
                 }
             } else null
-            if (requiresDit && ditTransformerSpec == null) {
+            if (requiresDit && !model.localDreamBackendType.startsWith("custom") && ditTransformerSpec == null) {
                 val reason = "Catalog không khai báo duy nhất transformer DiT cho ${model.displayName}."
                 EngineDiagnosticLogger.error("LocalDreamBackend", reason)
                 return@withContext Result.failure(IllegalStateException(reason))
@@ -655,7 +655,8 @@ class LocalDreamImageSynthesizer(
             )
             // Match upstream BackendService's separate DiT and QNN search paths.
             if (requiresDit) {
-                cmd += listOf("--lib_dir", nativeLibDirPath, "--qnn_lib_dir", libDir.absolutePath)
+                cmd += listOf("--lib_dir", nativeLibDirPath)
+                if (requiresQnn) cmd += listOf("--qnn_lib_dir", libDir.absolutePath)
             } else if (model.localDreamBackendType !in setOf("sd15cpu", "sdxlmnn")) {
                 cmd += listOf("--lib_dir", libDir.absolutePath)
             }
@@ -1282,7 +1283,7 @@ class LocalDreamImageSynthesizer(
         val startWallClockMs = SystemClock.elapsedRealtime()
         val generationStartedAt = System.currentTimeMillis()
         val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
-        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
+        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu")
         val resolutionError = GenerationResolutionPolicy.validate(request.model, request.width, request.height)
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width

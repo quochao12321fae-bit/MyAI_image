@@ -4,6 +4,7 @@ enum class ComputeBackend(val displayName: String, val shortTag: String, val sho
     QNN_HTP_NPU("Qualcomm QNN HTP (Hexagon NPU)", "NPU • QNN", "NPU"),
     MNN_OPENCL_GPU("MNN OpenCL / Vulkan (GPU)", "GPU • MNN", "GPU"),
     MNN_ARM_CPU("MNN ARM64 NEON (CPU)", "CPU • MNN", "CPU"),
+    GGML_CPU("GGML ARM64 (CPU)", "CPU • GGML", "CPU"),
     LOCAL_DREAM_HTTP("Local Dream Backend Server (HTTP 8081)", "LocalDream • 8081", "Server 8081"),
     NONE("Chưa có Runtime thực thi", "Thiếu Runtime", "Không hỗ trợ")
 }
@@ -224,6 +225,7 @@ enum class ModelRuntimeFamily(val label: String) {
     ALL("Tất cả"),
     MNN_CPU_GPU("MNN (CPU/GPU)"),
     QNN_NPU("QNN (Snapdragon NPU)"),
+    CUSTOM("Custom • GGML"),
     DIT_NPU("DiT Engine (SM8750+)")
 }
 
@@ -231,6 +233,7 @@ enum class ModelArchitectureFamily(val label: String) {
     ALL("Tất cả"),
     SD15("SD 1.5"),
     SDXL("SDXL"),
+    AUTO("Tự nhận diện"),
     FLUX_DIT("FLUX / DiT")
 }
 

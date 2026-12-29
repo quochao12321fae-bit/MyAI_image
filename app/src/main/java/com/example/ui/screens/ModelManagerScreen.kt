@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.modelcatalog.OpenModelProfile
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.HuggingFaceArchitecture
@@ -186,12 +187,6 @@ fun ModelManagerScreen(
                 }
             }
         }
-    }
-
-    val autoCustomModelLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) viewModel.importAutoDetectedCustomDitModel(uris)
     }
 
     var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
@@ -307,7 +302,7 @@ fun ModelManagerScreen(
                     }
                 }
 
-                if (selectedTab != ModelManagerTab.UPSCALERS && selectedTab != ModelManagerTab.STORAGE) {
+                if (selectedTab != ModelManagerTab.CUSTOM_MODELS && selectedTab != ModelManagerTab.UPSCALERS && selectedTab != ModelManagerTab.STORAGE) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -358,55 +353,37 @@ fun ModelManagerScreen(
                         )
                     }
                 }
-                if (selectedTab == ModelManagerTab.CUSTOM_MODELS) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     OutlinedButton(
-                        onClick = { autoCustomModelLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                            .height(46.dp).testTag("local_model_import_open_button"),
+                        onClick = { showLocalImportDialog = true },
+                        modifier = Modifier.weight(1f).height(46.dp).testTag("local_model_import_open_button"),
                         border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Tệp trên máy · tự nhận diện model", maxLines = 1)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Tệp trên máy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
-                    Text(
-                        "Chọn các tệp model. MyAI sẽ đối chiếu cấu trúc gói DiT được hỗ trợ; không cần manifest hoặc chọn pipeline trước.",
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    OutlinedButton(
+                        onClick = { huggingFacePlan = null; huggingFaceError = null; showHuggingFaceDialog = true },
+                        modifier = Modifier.weight(1f).height(46.dp).testTag("huggingface_import_open_button"),
+                        border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
-                        OutlinedButton(
-                            onClick = { showLocalImportDialog = true },
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("local_model_import_open_button"),
-                            border = BorderStroke(1.dp, myAiAccentColor())
-                        ) {
-                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Tệp trên máy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                        }
-                        OutlinedButton(
-                            onClick = { huggingFacePlan = null; huggingFaceError = null; showHuggingFaceDialog = true },
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("huggingface_import_open_button"),
-                            border = BorderStroke(1.dp, myAiAccentColor())
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                        }
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
-                    Text(
-                        "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
+                Text(
+                    "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Row(
                     modifier = Modifier
@@ -444,7 +421,10 @@ fun ModelManagerScreen(
             }
         }
 
-        if (selectedTab == ModelManagerTab.UPSCALERS) {
+        if (selectedTab == ModelManagerTab.CUSTOM_MODELS) {
+            OpenModelScreen(viewModel, allEvaluatedModels.map { it.spec }.filter { it.id.startsWith("custom_") },
+                isGenerating || isUpscaling || loadingModelId != null, Modifier.weight(1f))
+        } else if (selectedTab == ModelManagerTab.UPSCALERS) {
             UpscaleModelManagerScreen(
                 hardwareProfile = hardwareProfile,
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
@@ -643,7 +623,7 @@ fun ModelManagerScreen(
     if (showLocalImportDialog) {
         val importableSpecs = allEvaluatedModels
             .map { it.spec }
-            .filter { it.requiredWeightFiles.isNotEmpty() }
+            .filter { it.version != OpenModelProfile.FORMAT && it.requiredWeightFiles.isNotEmpty() }
         AlertDialog(
             onDismissRequest = { showLocalImportDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -1343,7 +1323,7 @@ private fun ModelDetailDialog(
                         val canReplaceKleinTransformer =
                             spec.id == ModelCatalogRegistry.ID_FLUX2_KLEIN_9B &&
                                 rf.fileName == "dit.gguf"
-                        if (spec.id.startsWith("custom_") || canReplaceKleinTransformer) {
+                        if ((spec.id.startsWith("custom_") && spec.version != OpenModelProfile.FORMAT) || canReplaceKleinTransformer) {
                             TextButton(
                                 onClick = { onImportLocalFile(rf.fileName) },
                                 modifier = Modifier.testTag("replace_component_${rf.fileName}")

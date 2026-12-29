@@ -56,6 +56,8 @@ import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.modelcatalog.HuggingFaceModelImporter
 import com.example.modelcatalog.HuggingFaceModelImportPlan
 import com.example.modelcatalog.HuggingFaceArchitecture
+import com.example.modelcatalog.OpenSlot
+import com.example.datalocal.OpenModelStore
 import com.example.modelcatalog.CustomDitModelImporter
 import com.example.modelcatalog.CustomDitImportPlan
 import com.example.modelcatalog.LocalDreamModelConfig
@@ -737,7 +739,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     /** The quick picker only loads installed models. A failed switch never advertises success. */
     fun selectActiveModel(modelId: String) {
         val spec = ModelCatalogRegistry.findById(modelId) ?: return
-        if (_isUpscaling.value || _isGenerating.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
+        if (_isUpscaling.value || _isGenerating.value || _editingCustom.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
             _statusBannerMessage.value = "Đang có tác vụ khác. Hãy thử chuyển model khi tác vụ kết thúc."
             return
         }
@@ -785,6 +787,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 }.onFailure { error ->
                     // Engine may have released the old session before the new one failed.
                     _loadedSession.value = engineOrchestrator.getLoadedSession()
+                    if (modelId.startsWith("custom_")) EngineDiagnosticLogger.error("CustomModel", "$modelId: ${error.message}")
                     _statusBannerMessage.value = "Chuyển model không thành công: ${error.message}"
                 }
                 refreshDiagnosticLogs()
@@ -1308,7 +1311,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
      * This form is explicit and does not invent unseen objects or alter the prompt.
      */
     suspend fun requestPromptPreflight(): Boolean {
-        if (_isGenerating.value || _isUpscaling.value || _isUpscalerPreparing.value || _loadingModelId.value != null) {
+        if (_isGenerating.value || _isUpscaling.value || _isUpscalerPreparing.value || _editingCustom.value || _loadingModelId.value != null) {
             _statusBannerMessage.value = when {
                 _isUpscaling.value -> "AI Upscale đang sử dụng bộ xử lý cục bộ. Hãy đợi hoàn tất trước khi gửi yêu cầu tạo ảnh."
                 _isUpscalerPreparing.value -> "Đang khởi tạo model Upscale đã chọn; hãy đợi hoàn tất trước khi nạp model tạo ảnh."
@@ -2204,7 +2207,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteInstalledModel(spec: AiModelSpec) {
-        if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value || activeGenerationJob?.isActive == true) {
+        if (_editingCustom.value || _loadingModelId.value != null || _isGenerating.value || _isUpscaling.value || activeGenerationJob?.isActive == true) {
             _statusBannerMessage.value = "Không thể xóa model khi đang nạp, tạo ảnh hoặc upscale."
             return
         }
@@ -2263,7 +2266,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Delete one file from the shared DiT library and clear every installed model selection. */
     suspend fun deleteLoraFromAppStorage(modelId: String, fileName: String): Result<Long> {
-        if (_loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
+        if (_editingCustom.value || _loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
             activeGenerationJob?.isActive == true) {
             return Result.failure(IllegalStateException("Không thể xóa LoRA khi model đang nạp, tạo ảnh hoặc upscale."))
         }
@@ -2348,29 +2351,46 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Detect a complete supported DiT package from the selected files, then import it as Custom. */
-    fun importAutoDetectedCustomDitModel(uris: List<Uri>) {
+    private val _editingCustom = MutableStateFlow(false)
+    val editingCustom = _editingCustom.asStateFlow()
+
+    fun importAutoDetectedCustomDitModel(uris: List<Uri>) = editCustom(null) {
+        install(uris)
+    }
+
+    fun changeCustom(id: String, slot: OpenSlot? = null, uri: Uri? = null, htp: Boolean? = null) =
+        editCustom(id) { change(id, slot, uri, htp) to emptyList() }
+
+    private fun editCustom(id: String?, edit: OpenModelStore.() -> Pair<com.example.modelcatalog.OpenModelProfile, List<String>>) {
+        if (_editingCustom.value || _loadingModelId.value != null || _isGenerating.value || _isUpscaling.value ||
+            activeGenerationJob?.isActive == true) return
+        _editingCustom.value = true
         viewModelScope.launch {
             try {
-                require(uris.isNotEmpty()) { "Chưa chọn tệp model." }
-                val names = withContext(Dispatchers.IO) {
-                    uris.map { uri ->
-                        context.contentResolver.query(
-                            uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')
-                            ?: throw IllegalArgumentException("Không đọc được tên tệp đã chọn.")
-                    }
+                if (id != null && (_loadedSession.value?.modelId == id || engineOrchestrator.getLoadedSession()?.modelId == id)) {
+                    engineOrchestrator.unloadAllModels().getOrThrow()
+                    _loadedSession.value = null
                 }
-                val plan = CustomDitModelImporter.analyzeSelectedFiles(names).getOrThrow()
-                importCustomDitModel(plan, uris)
+                val (profile, skipped) = withContext(Dispatchers.IO) {
+                    OpenModelStore(context, downloadManager).edit()
+                }
+                val spec = profile.spec()
+                ModelCatalogRegistry.registerDynamicModel(spec).getOrThrow()
+                _catalogVersionTick.update { it + 1 }
+                downloadManager.auditAndPurgeInvalidInstallations(spec)
+                _statusBannerMessage.value = "Đã lưu ${profile.name} • ${profile.parts.size} tệp." +
+                    if (skipped.isEmpty()) "" else " Chưa gán ${skipped.size} tệp. Chọn Thêm để gán thủ công."
+                if (skipped.isNotEmpty()) EngineDiagnosticLogger.warn("CustomModel", "Chưa gán: ${skipped.joinToString()}")
             } catch (error: Exception) {
-                EngineDiagnosticLogger.error("CustomModelDetect", "Tự nhận diện Custom DiT thất bại: ${error.message}")
-                _statusBannerMessage.value = error.message ?: "Không nhận diện được model đã chọn."
+                EngineDiagnosticLogger.error("CustomModel", "Không cập nhật được ${id.orEmpty()}: ${error.message}")
+                _statusBannerMessage.value = error.message ?: "Không lưu được model."
+            } finally {
+                _editingCustom.value = false
+                refreshDiagnosticLogs()
             }
         }
     }
+
     fun analyzeCustomDitManifest(manifestText: String): Result<CustomDitImportPlan> =
         CustomDitModelImporter.analyze(manifestText)
 
@@ -2518,7 +2538,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun releaseMemoryResources() {
-        if (_isUpscaling.value || _isUpscalerPreparing.value || _loadingModelId.value != null ||
+        if (_isUpscaling.value || _isUpscalerPreparing.value || _editingCustom.value || _loadingModelId.value != null ||
             _isGenerating.value || activeGenerationJob?.isActive == true
         ) {
             _statusBannerMessage.value = "Hãy đợi tác vụ nạp/tạo ảnh/khởi tạo hoặc upscale kết thúc trước khi giải phóng bộ nhớ."
@@ -2573,7 +2593,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     fun prepareUpscalerModel(modelId: String) {
         localDreamUpscalerManager.selectModel(modelId)
         if (_isUpscaling.value || _isGenerating.value ||
-            _loadingModelId.value != null || activeGenerationJob?.isActive == true
+            _editingCustom.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true
         ) return
 
         val activeSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
@@ -2642,7 +2662,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             _statusBannerMessage.value = "AI Upscale đang chạy. Hãy đợi tác vụ hiện tại hoàn tất."
             return
         }
-        if (_isGenerating.value || activeGenerationJob?.isActive == true || _loadingModelId.value != null) {
+        if (_isGenerating.value || activeGenerationJob?.isActive == true || _editingCustom.value || _loadingModelId.value != null) {
             _statusBannerMessage.value = "Hãy đợi tác vụ tạo ảnh hoặc nạp model kết thúc trước khi upscale."
             return
         }
@@ -3017,7 +3037,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setBackendSelectionMode(mode: BackendSelectionMode) {
-        if (_isUpscaling.value || _isGenerating.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
+        if (_isUpscaling.value || _isGenerating.value || _editingCustom.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
             _statusBannerMessage.value = "Đợi tác vụ hiện tại kết thúc trước khi đổi bộ xử lý."
             return
         }

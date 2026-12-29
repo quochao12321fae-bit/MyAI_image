@@ -34,6 +34,7 @@ typedef enum {
   DIT_MODEL_QWEN_IMAGE_2_1 = 2,
   DIT_MODEL_KREA_2_TURBO = 4,
   DIT_MODEL_FLUX3_KLEIN = 5,
+  DIT_MODEL_CUSTOM = 6,
 } dit_model_kind;
 
 typedef struct {

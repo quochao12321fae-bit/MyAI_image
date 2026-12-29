@@ -242,26 +242,26 @@ class ModelDownloadManager(
      * `flux_2_klein_ondevice_tensor_v1`, `ondevice_localdream_patcher_v1`) and ensures Room DB
      * only marks a model INSTALLED if all required Local Dream files pass strict verification.
      */
-    suspend fun auditAndPurgeInvalidInstallations(): Int = withContext(Dispatchers.IO) {
+    suspend fun auditAndPurgeInvalidInstallations(onlyModel: AiModelSpec? = null): Int = withContext(Dispatchers.IO) {
         val legacyFakeIds = listOf(
             "ondevice_tiny_diffusion_tensor_v1",
             "flux_2_klein_ondevice_tensor_v1",
             "ondevice_localdream_patcher_v1"
         )
-        for (fakeId in legacyFakeIds) {
+        for (fakeId in if (onlyModel == null) legacyFakeIds else emptyList()) {
             val fakeDir = File(modelsRootDir, fakeId)
             if (fakeDir.exists()) fakeDir.deleteRecursively()
             dao.deleteInstalledModel(fakeId)
         }
 
         var detectedValidCount = 0
-        for (spec in ModelCatalogRegistry.allModels) {
+        for (spec in onlyModel?.let { listOf(it) } ?: ModelCatalogRegistry.allModels) {
             val report = verifyModelInstallationOnDisk(spec)
             val existingDb = dao.getInstalledModelById(spec.id)
             if (report.isValid) {
                 detectedValidCount++
                 val modelDir = getModelDir(spec.id)
-                if (existingDb == null || existingDb.installState != ModelInstallState.INSTALLED.name) {
+                if (onlyModel != null || existingDb == null || existingDb.installState != ModelInstallState.INSTALLED.name) {
                     dao.upsertInstalledModel(
                         InstalledModelEntity(
                             modelId = spec.id,

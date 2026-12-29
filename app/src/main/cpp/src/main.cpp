@@ -60,6 +60,7 @@ struct ServerOptions {
     kSdxl,
     kSdxlMnn,
     kAnima,
+    kCustom,
     kZImage,
     kFlux2Klein,
     kFlux3Klein,
@@ -105,7 +106,7 @@ struct ServerOptions {
   bool isMnn() const { return type == ModelType::kSd15Cpu || type == ModelType::kSdxlMnn; }
   // DiT formats served by libdit_engine.so: no fixed canvas, no QNN contexts.
   bool isDit() const {
-    return type == ModelType::kZImage || type == ModelType::kFlux2Klein ||
+    return type == ModelType::kCustom || type == ModelType::kZImage || type == ModelType::kFlux2Klein ||
            type == ModelType::kFlux3Klein || type == ModelType::kQwenImage21 ||
            type == ModelType::kKrea2Turbo;
   }
@@ -296,7 +297,10 @@ static ServerOptions processCommandLine(int argc, char **argv) {
     opts.type = ServerOptions::ModelType::kSd15Npu;
   else if (typeStr == "anima")
     opts.type = ServerOptions::ModelType::kAnima;
-  else if (typeStr == "zimage")
+  else if (typeStr == "custom" || typeStr == "customcpu") {
+    opts.type = ServerOptions::ModelType::kCustom;
+    if (typeStr == "customcpu") opts.dit_backend = "all=CPU";
+  } else if (typeStr == "zimage")
     opts.type = ServerOptions::ModelType::kZImage;
   else if (typeStr == "klein")
     opts.type = ServerOptions::ModelType::kFlux2Klein;
@@ -366,6 +370,15 @@ static std::unique_ptr<Pipeline> createPipeline(const ServerOptions &opts,
   // engine .so ships in the APK's native library directory. Its FastRPC skels
   // are copied from assets into the shared runtime directory at app startup.
   if (opts.isDit()) {
+    if (opts.type == ServerOptions::ModelType::kCustom) {
+      const auto primary = std::filesystem::exists(dir / "dit.safetensors")
+          ? dir / "dit.safetensors" : dir / "checkpoint.safetensors";
+      return std::make_unique<PipelineDit>(
+          text_encoder, opts.model_dir,
+          (std::filesystem::path(opts.lib_dir) / "libdit_engine.so").string(),
+          primary.string(), "", "", "", DIT_MODEL_CUSTOM, opts.dit_backend,
+          opts.dit_params_backend, opts.dit_threads, opts.dit_vae_tile_size, !opts.no_img2img);
+    }
     std::string dit_path =
         (dir / (opts.dit_convrot ? "dit-convrot.safetensors" : "dit.safetensors"))
             .string();
@@ -1016,7 +1029,9 @@ int main(int argc, char **argv) {
     text_encoder = std::make_unique<TextEncoder>(opts.isSdxl(), opts.isAnima(), max_chunks, fixed_chunks);
     try {
       const std::filesystem::path mdir(opts.model_dir);
-      text_encoder->loadTokenizer((mdir / "tokenizer.json").string());
+      if (opts.type != ServerOptions::ModelType::kCustom ||
+          std::filesystem::exists(mdir / "tokenizer.json"))
+        text_encoder->loadTokenizer((mdir / "tokenizer.json").string());
       // Anima's LLM adapter is fed by a second (T5) tokenizer.
       if (opts.isAnima())
         text_encoder->loadT5Tokenizer((mdir / "tokenizer_t5.json").string());
@@ -1110,7 +1125,13 @@ int main(int argc, char **argv) {
 
   if (pipeline) registerGenerateEndpoint(svr, pipeline.get());
   registerUpscaleEndpoint(svr);
-  if (text_encoder) registerTokenizeEndpoint(svr, text_encoder.get());
+  if (opts.type == ServerOptions::ModelType::kCustom &&
+      !std::filesystem::exists(std::filesystem::path(opts.model_dir) / "tokenizer.json")) {
+    // The engine owns tokenization. Keep the readiness probe available.
+    svr.Post("/tokenize", [](const httplib::Request &, httplib::Response &res) {
+      res.set_content(R"({"count":null,"max_length":0,"available":false})", "application/json");
+    });
+  } else if (text_encoder) registerTokenizeEndpoint(svr, text_encoder.get());
 
   std::cout << "Server listening on " << opts.listen_address << ":" << opts.port
             << std::endl;

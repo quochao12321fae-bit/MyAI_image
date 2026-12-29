@@ -31,7 +31,7 @@ object LocalDreamRuntimeInstaller {
                     if (!File(context.applicationInfo.nativeLibraryDir, "libdit_engine.so").isFile) {
                         throw IOException("Model DiT cần libdit_engine.so; phải build Hexagon SDK riêng.")
                     }
-                    if (ditFiles.isEmpty()) throw IOException("Model DiT cần các skel trong assets/ditlibs.")
+                    if (requiresQnn && ditFiles.isEmpty()) throw IOException("Model DiT cần các skel trong assets/ditlibs.")
                 }
                 outputDir.setReadable(true, true)
                 outputDir.setExecutable(true, true)

@@ -183,7 +183,11 @@ object CustomDitModelImporter {
         analyze(manifest).getOrThrow()
     }
     fun restore(manifestText: String): Result<AiModelSpec> =
-        analyze(manifestText).map { it.spec }
+        runCatching {
+            val json = JSONObject(manifestText)
+            if (json.optString("format") == OpenModelProfile.FORMAT) OpenModelProfile.read(json).spec()
+            else analyze(manifestText).getOrThrow().spec
+        }
 
     private fun isSafeFileName(value: String): Boolean =
         value.isNotBlank() && value.length <= 180 &&
@@ -193,5 +197,5 @@ object CustomDitModelImporter {
             !value.contains("..") &&
             value.none { it.isISOControl() }
 
-    private val SUPPORTED_DIT_BACKENDS = setOf("klein", "zimage", "qwen21", "krea2turbo")
+    private val SUPPORTED_DIT_BACKENDS = setOf("klein", "flux3klein", "zimage", "qwen21", "krea2turbo")
 }

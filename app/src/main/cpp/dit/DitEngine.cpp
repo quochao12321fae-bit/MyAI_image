@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <list>
 #include <limits>
 #include <mutex>
 #include <string>
@@ -242,6 +243,31 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
   sd_params.flash_attn = params->flash_attn;
   sd_params.diffusion_flash_attn = params->flash_attn;
   sd_params.vae_conv_direct = params->vae_conv_direct;
+  std::list<std::string> paths;
+  if (params->kind == DIT_MODEL_CUSTOM) {
+    const auto root = std::filesystem::path(params->diffusion_model_path).parent_path();
+    auto component = [&](const char *name) -> const char * {
+      auto path = root / name;
+      if (!std::filesystem::is_regular_file(path)) return nullptr;
+      paths.push_back(path.string());
+      return paths.back().c_str();
+    };
+    sd_params.model_path = component("checkpoint.safetensors");
+    sd_params.diffusion_model_path = component("dit.safetensors");
+    sd_params.vae_path = component("vae.safetensors");
+    sd_params.clip_l_path = component("clip_l.safetensors");
+    sd_params.clip_g_path = component("clip_g.safetensors");
+    sd_params.clip_vision_path = component("clip_vision.safetensors");
+    sd_params.t5xxl_path = component("t5xxl.safetensors");
+    sd_params.llm_path = component("llm.gguf");
+    sd_params.llm_vision_path = component("llm_vision.gguf");
+    if (!sd_params.model_path && !sd_params.diffusion_model_path) {
+      g_create_error = "Custom model needs a checkpoint or DiT / UNet";
+      return nullptr;
+    }
+    if (params->backend && std::string(params->backend) == "all=CPU")
+      sd_params.vae_conv_direct = false;
+  }
   // Avoid holding two FLUX.3 blocks alongside runtime adapters in the HTP mapping window.
   sd_params.disable_prefetch = params->kind == DIT_MODEL_FLUX3_KLEIN;
   if (params->backend && params->backend[0]) sd_params.backend = params->backend;
@@ -252,7 +278,8 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
   // budget. If the DiT plus inference activations cannot fit, stream all model
   // components from disk; this policy is isolated to the native DiT runtime.
   HtpAutoBudget auto_budget;
-  if (htp_auto_budget(params, &auto_budget)) {
+  if (!(params->kind == DIT_MODEL_CUSTOM && params->backend && std::string(params->backend) == "all=CPU") &&
+      htp_auto_budget(params, &auto_budget)) {
     sd_params.max_vram = auto_budget.max_vram.c_str();
     if (auto_budget.params_disk) sd_params.params_backend = "all=disk";
   }

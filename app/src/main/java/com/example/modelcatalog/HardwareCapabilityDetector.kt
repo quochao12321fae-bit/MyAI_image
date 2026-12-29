@@ -211,6 +211,19 @@ class HardwareCapabilityDetector(private val context: Context) {
         hardware: HardwareProfile,
         hasVerifiedWeightsOnDisk: Boolean = false
     ): ModelEvaluationResult {
+        if (model.version == OpenModelProfile.FORMAT) {
+            val backend = model.supportedBackends.single()
+            val ready = hardware.isArm64Supported && hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
+            return ModelEvaluationResult(
+                spec = model,
+                compatibilityStatus = if (ready) ModelCompatibilityStatus.EXPERIMENTAL else ModelCompatibilityStatus.MISSING_RUNTIME,
+                activeOrRecommendedBackend = if (ready) backend else ComputeBackend.NONE,
+                compatibilityReason = if (ready) "Engine sẽ kiểm tra trọng số khi nạp trên ${backend.shortLabel}."
+                    else "Thiếu core ARM64 hoặc thư viện dit_engine.",
+                readinessMatrix = ModelReadinessMatrix(false, true, ready && hasVerifiedWeightsOnDisk,
+                    ready && backend == ComputeBackend.GGML_CPU, ready && backend == ComputeBackend.QNN_HTP_NPU)
+            )
+        }
         val fallbackId = ModelCatalogRegistry.ID_ABSOLUTE_REALITY_CPU
         val fallbackReason = "Gợi ý model MNN CPU/GPU ('Absolute Reality (CPU/GPU)') không yêu cầu NPU Qualcomm."
 
