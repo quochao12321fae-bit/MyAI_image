@@ -209,7 +209,7 @@ fun StorageManagerScreen(
         val loraRows = snapshot?.loras.orEmpty()
         if (!isScanning && loraRows.isEmpty()) {
             item {
-                Text("Chưa có LoRA đã gán. Quản lý tệp cũ tại mục Upscale.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Chưa có file LoRA trong thư viện DiT dùng chung.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         items(loraRows, key = { "stored-lora-${it.modelId}/${it.fileName}" }) { row ->
