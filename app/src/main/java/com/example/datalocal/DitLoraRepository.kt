@@ -939,7 +939,7 @@ class DitLoraRepository internal constructor(
         val dependents = settings.keys().asSequence().filter { candidate ->
             DitLoraIdentity.requiredCompanion(modelDir.name, candidate) == removedIdentity
         }.toList()
-        dependents.forEach(settings::remove)
+        dependents.forEach { settings.remove(it) }
         writeSettingsAtomically(settings)
     }
 
