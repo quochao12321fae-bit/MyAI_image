@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.modelcatalog.AiModelSpec
+import com.example.datalocal.DitLoraRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -199,7 +200,7 @@ fun StorageManagerScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("LoRA đã lưu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Mỗi tệp thuộc một model. Xóa tệp chỉ thay đổi model ghi trên dòng đó.",
+                    "LoRA được lưu một lần trong thư viện DiT dùng chung; lựa chọn bật/tắt và strength vẫn riêng theo từng model.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -296,7 +297,7 @@ fun StorageManagerScreen(
             title = { Text("Xóa LoRA khỏi bộ nhớ?") },
             text = {
                 Text(
-                    "Xóa ${row.fileName} của ${row.modelName}? Các model khác giữ nguyên tệp của mình."
+                    "Xóa ${row.fileName} khỏi thư viện LoRA dùng chung? Qwen Base, Turbo và các model DiT khác sẽ không còn tệp này."
                 )
             },
             confirmButton = {
@@ -364,12 +365,19 @@ private fun scanAppStorage(modelsRootDir: File, modelSpecs: List<AiModelSpec>): 
         if (bytes <= 0L) null else StoredModelRow(spec, bytes)
     }.sortedByDescending { it.sizeBytes }
 
-    val loraRows = modelSpecs.distinctBy { it.id }.flatMap { spec ->
-        val dir = File(modelsRootDir, "${spec.id}/loras")
-        dir.listFiles().orEmpty()
-            .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-            .map { StoredLoraRow(it.name, it.length(), spec.id, spec.displayName) }
-    }.sortedByDescending { it.sizeBytes }
+    val ditBackendTypes = setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
+    val sharedLoraDir = File(modelsRootDir, "shared_dit_loras/adapters")
+    // Trigger safe per-model -> shared-library migration before counting the library.
+    modelSpecs.distinctBy { it.id }
+        .filter { it.localDreamBackendType in ditBackendTypes }
+        .forEach { spec ->
+            val modelDir = File(modelsRootDir, spec.id)
+            if (modelDir.isDirectory) runCatching { DitLoraRepository(modelDir, sharedLoraDir).list() }
+        }
+    val loraRows = sharedLoraDir.listFiles().orEmpty()
+        .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
+        .map { StoredLoraRow(it.name, it.length(), "shared_dit_loras", "Thư viện LoRA dùng chung (DiT)") }
+        .sortedByDescending { it.sizeBytes }
 
     val total = sizeOf(modelsRootDir)
     val modelBytes = modelRows.sumOf { it.sizeBytes }
