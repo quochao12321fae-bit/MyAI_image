@@ -22,6 +22,80 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun flux2DottedAndUnderscoreFactorsKeepQkvIndicesAndAlphaOnReopen() {
+        val root = Files.createTempDirectory("split-qkv").toFile()
+        try {
+            val model = File(root, "flux2_klein_9b").apply { mkdirs() }
+            val repo = DitLoraRepository(model)
+            for (separator in listOf(".", "_")) {
+                val file = File(root, "weights${separator}test.safetensors")
+                val specs = mutableListOf<TensorSpec>()
+                for (projection in listOf("q", "k", "v")) {
+                    val stem = "transformer.transformer_blocks.0.attn.to_$projection"
+                    specs += TensorSpec("$stem.lora${separator}down.weight", intArrayOf(2, 4096))
+                    specs += TensorSpec("$stem.lora${separator}up.weight", intArrayOf(4096, 2))
+                    specs += TensorSpec("$stem.alpha", intArrayOf())
+                }
+                writeSafetensors(file, specs)
+                val base = "lora.model.diffusion_model.double_blocks.0.img_attn.qkv.weight"
+                val expected = listOf("", ".1", ".2").flatMap { slot ->
+                    listOf("lora_down", "lora_up", "alpha").map { "$base$slot.$it" }
+                }.toSet()
+                repeat(2) {
+                    repo.validateSafetensorsLoraHeader(file)
+                    assertEquals(expected, tensorKeys(readSafetensors(file).first))
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun flux3NativeKohyaStreamsRetainConditioningAndTextNamespaces() {
+        val root = Files.createTempDirectory("flux3-names").toFile()
+        try {
+            val repo = DitLoraRepository(File(root, "flux3_image_klein").apply { mkdirs() })
+            val file = File(root, "streams.safetensors")
+            val mapping = mapOf(
+                "content_mode_blocks_image_0_q_proj" to "content_mode_blocks.image.0.q_proj",
+                "content_mode_blocks_image_cond_0_k_proj" to "content_mode_blocks.image_cond.0.k_proj",
+                "txt_mode_blocks_0_v_proj" to "txt_mode_blocks.0.v_proj"
+            )
+            writeSafetensors(file, mapping.keys.flatMap {
+                listOf(TensorSpec("lora_unet_$it.lora_down.weight", intArrayOf(2, 32)),
+                    TensorSpec("lora_unet_$it.lora_up.weight", intArrayOf(32, 2)))
+            })
+            repeat(2) {
+                repo.validateSafetensorsLoraHeader(file)
+                assertEquals(mapping.values.flatMap { name ->
+                    listOf("down", "up").map { "lora.model.diffusion_model.$name.weight.lora_$it" }
+                }.toSet(), tensorKeys(readSafetensors(file).first))
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun partialTensorCoverageIsNotAGenerationFailure() {
+        val label = com.example.ui.screens.loraReportLabel("success_with_lora_warning")
+        assertTrue(label.contains("Đã tạo ảnh"))
+        assertTrue(label.contains("LoRA"))
+        assertFalse(label == com.example.ui.screens.loraReportLabel("failed"))
+    }
+
+    @Test
+    fun editingCapabilitiesAndMaskRoutingStayConsistent() {
+        val mask = com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK
+        for ((id, limit) in mapOf("qwen_image_2_1" to 3, "qwen_image_2_1_turbo" to 3,
+            "flux2_klein_9b" to 3, "flux3_image_klein" to 10)) {
+            val model = requireNotNull(com.example.modelcatalog.ModelCatalogRegistry.findById(id))
+            assertTrue(id, mask in model.capabilities)
+            assertTrue(id, com.example.modelcatalog.ModelTaskCapability.IMAGE_TO_IMAGE in model.capabilities)
+            assertTrue(id, com.example.modelcatalog.ModelTaskCapability.MULTI_REFERENCE in model.capabilities)
+            assertEquals(limit, model.parameterSpec.maxReferenceImages)
+            assertEquals(id == "flux3_image_klein", com.example.engine.usesOutputMaskOnly(model.localDreamBackendType, mask))
+        }
+    }
+
+    @Test
     fun catalogNamesRemainVisibleAfterStorageAndDirectSourcesPassTheDownloader() {
         val root = Files.createTempDirectory("catalog-test").toFile()
         try {
@@ -63,6 +137,9 @@ class DitLoraSafetensorsNormalizationTest {
         val turbo = "qwen_image_2_1_turbo"
         val pair = DitLoraIdentity.selection(turbo, listOf(quality, id, style), id, true)
         assertTrue(pair.all { it.enabled })
+        assertTrue(DitLoraIdentity.requiresUnitStrength(turbo, quality.fileName, pair))
+        assertEquals(DitLoraIdentity.QUALITY, DitLoraIdentity.requiredCompanion(turbo, id.fileName))
+        assertEquals(null, DitLoraIdentity.requiredCompanion("qwen_image_2_1_omni", DitLoraIdentity.OMNI_V02_TURBO_4))
         assertEquals(1f, pair.first().strength, 0f)
         assertEquals(listOf(style), DitLoraIdentity.selection(turbo, pair, pair.first(), false).filter { it.enabled })
         val base = item(DitLoraIdentity.OMNI_V01_BASE)

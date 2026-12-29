@@ -160,6 +160,20 @@ internal object DitLoraIdentity {
 
     fun fixedStrength(fileName: String) = isOmniV01(fileName) || isOmniV02(fileName)
 
+    fun requiredCompanion(modelId: String, fileName: String): String? {
+        val key = canonicalFileName(fileName)
+        return when (modelId) {
+            "qwen_image_2_1" -> omniBaseForTurbo(key)
+            "qwen_image_2_1_uncensored_gguf" -> omniBaseForTurbo(key)?.takeIf { it == OMNI_V02_BASE }
+            "qwen_image_2_1_turbo" -> if (key == ID) QUALITY else null
+            else -> null
+        }
+    }
+
+    fun requiresUnitStrength(modelId: String, fileName: String, items: List<ManagedDitLora>): Boolean =
+        fixedStrength(fileName) || (modelId == "qwen_image_2_1_turbo" && canonicalFileName(fileName) == QUALITY &&
+            items.any { it.enabled && canonicalFileName(it.fileName) == ID })
+
     /** Shared by the full manager and the quick panel. Select only one physical copy per identity. */
     fun selection(
         modelId: String, items: List<ManagedDitLora>, target: ManagedDitLora, enable: Boolean
@@ -169,14 +183,8 @@ internal object DitLoraIdentity {
         }
         val key = canonicalFileName(target.fileName)
         val turboBase = omniBaseForTurbo(key)
-        val raw = modelId == "qwen_image_2_1" || modelId == "qwen_image_2_1_uncensored_gguf"
         val mayradai = modelId == "qwen_image_2_1_turbo"
-        val companionKey = when {
-            !enable -> null
-            raw && turboBase != null -> turboBase
-            mayradai && key == ID -> QUALITY
-            else -> null
-        }
+        val companionKey = if (enable) requiredCompanion(modelId, key) else null
         val companionFile = companionKey?.let { required ->
             val matches = items.filter {
                 canonicalFileName(it.fileName) == required &&
@@ -190,7 +198,6 @@ internal object DitLoraIdentity {
             when {
                 item.fileName == target.fileName -> item.copy(enabled = enable, strength = when {
                     fixedStrength(key) -> 1f
-                    enable && mayradai && key == ID && !item.enabled && item.strength == 1f -> 0.6f
                     else -> item.strength
                 })
                 enable && name == key -> item.copy(enabled = false)

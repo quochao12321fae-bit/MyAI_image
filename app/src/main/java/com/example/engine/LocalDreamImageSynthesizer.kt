@@ -81,6 +81,9 @@ internal fun isOmniTurboAdapterUnsupportedForMask(fileName: String): Boolean {
     )
 }
 
+internal fun usesOutputMaskOnly(backendType: String, editMode: ModelTaskCapability): Boolean =
+    backendType == "flux3klein" && editMode == ModelTaskCapability.INPAINT_MASK
+
 /**
  * Select the native clean-reference input contract by model and task.
  * Qwen Image 2.1 ordinary editing uses clean reference pixels for Qwen3-VL
@@ -359,7 +362,7 @@ private fun persistNativeLoraRuntimeReport(
     adapters: List<ManagedDitLora>,
     reports: Map<String, NativeLoraTensorStats?>
 ) {
-    if (adapters.isEmpty()) return
+    if (adapters.isEmpty() && outcome != "success_with_lora_warning") return
     val report = JSONObject().apply {
         put("schema_version", 1)
         put("timestamp_ms", System.currentTimeMillis())
@@ -1444,20 +1447,21 @@ class LocalDreamImageSynthesizer(
                     isDit && request.model.localDreamBackendType in setOf("klein", "flux3klein", "qwen21")
                 val nativeDitMaskModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "qwen21")
-                if (hasMask && isDit && !nativeDitMaskModel) {
+                val outputMaskOnly = usesOutputMaskOnly(request.model.localDreamBackendType, editRequest.editMode)
+                if (hasMask && isDit && !nativeDitMaskModel && !outputMaskOnly) {
                     throw IllegalArgumentException(
                         "Mask Inpaint chưa được xác nhận cho DiT model ${request.model.displayName}; không gửi yêu cầu chỉnh sửa thiếu mask."
                     )
                 }
                 val useNativeReferenceConditioning = nativeDitReferenceModel &&
-                    shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode)
+                    (outputMaskOnly || shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode))
                 val sendInitImageAlongsideReferences = useNativeReferenceConditioning &&
                     shouldSendInitImageAlongsideNativeReferences(request.model.localDreamBackendType, editRequest.editMode)
                 EngineDiagnosticLogger.info(
                     "ImageEditRouting",
                     "model=${request.model.id}; mode=${editRequest.editMode}; " +
                         "contract=${if (useNativeReferenceConditioning) "native_reference" else "init_image"}; " +
-                        "references=${refs.size}; mask=$hasMask; strokes=${editRequest.inpaintMaskStrokes.size}; " +
+                        "references=${refs.size}; mask=$hasMask; outputMaskOnly=$outputMaskOnly; strokes=${editRequest.inpaintMaskStrokes.size}; " +
                         "init_image=${!useNativeReferenceConditioning || sendInitImageAlongsideReferences}; " +
                         "strength=${if (!useNativeReferenceConditioning || sendInitImageAlongsideReferences) editRequest.editStrength.coerceIn(0.05f, 0.99f) else "n/a"}"
                 )
@@ -1467,7 +1471,7 @@ class LocalDreamImageSynthesizer(
                     // MULTI_REFERENCE must not be duplicated as legacy init_image;
                     // only Qwen INPAINT_MASK needs init_image alongside its mask.
                     if (editRequest.editMode == ModelTaskCapability.IMAGE_TO_IMAGE && refs.size != 1) {
-                        throw IllegalArgumentException("Qwen Img2Img cần đúng một ảnh gốc; dùng Kết hợp đa ảnh cho nhiều ảnh tham chiếu.")
+                        throw IllegalArgumentException("${request.model.displayName} Img2Img cần đúng một ảnh gốc; dùng Kết hợp đa ảnh cho nhiều ảnh tham chiếu.")
                     }
                     if (sendInitImageAlongsideReferences && refs.size != 1) {
                         throw IllegalArgumentException("Qwen Inpaint Mask cần đúng một ảnh gốc.")
@@ -1948,7 +1952,7 @@ class LocalDreamImageSynthesizer(
             // native counter is an adapter warning, not an image-generation failure.
             // Keep the original PNG and thumbnail; report the exact adapter evidence
             // so the user can distinguish full, partial, and unknown application.
-            val loraWarning = adaptersWithoutRuntimeApplication
+            val coverageWarning = adaptersWithoutRuntimeApplication
                 .takeIf { it.isNotEmpty() }
                 ?.joinToString { adapter ->
                     val stats = nativeLoraReports[adapter.fileName]
@@ -1959,6 +1963,11 @@ class LocalDreamImageSynthesizer(
                             "unmatched=${stats.unmatchedTensorCount}, skipped=${stats.skippedTensorCount})"
                     }
                 }
+            val omittedWarning = omittedIncompatibleTurboLoras.takeIf { it.isNotEmpty() }?.let { omitted ->
+                "Mask tạm bỏ qua " + omitted.joinToString { it.fileName }
+            }
+            val loraWarning = listOfNotNull(omittedWarning, coverageWarning).takeIf { it.isNotEmpty() }
+                ?.joinToString(" · ")
             if (loraWarning != null) {
                 EngineDiagnosticLogger.warn(
                     "DitLoRA",

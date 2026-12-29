@@ -736,12 +736,13 @@ fun ChatScreen(
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
-                    // Qwen and FLUX.2 Klein ordinary edits use native reference
-                    // conditioning, not generic SDEdit strength. Show denoise strength
-                    // only for their explicit mask/inpaint path.
-                    showEditStrength =
-                        activeSpec.localDreamBackendType !in setOf("qwen21", "klein") ||
-                            generationConfig.editMode == ModelTaskCapability.INPAINT_MASK,
+                    outputMaskOnly = activeSpec.localDreamBackendType == "flux3klein",
+                    showEditStrength = when (activeSpec.localDreamBackendType) {
+                        "flux3klein" -> false
+                        "klein", "qwen21" -> generationConfig.editMode == ModelTaskCapability.INPAINT_MASK &&
+                            activeSpec.id != "qwen_image_2_1_turbo"
+                        else -> true
+                    },
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
                     inpaintMaskStrokes = generationConfig.inpaintMaskStrokes,
                     canUndoMask = canUndoMask,
@@ -2087,6 +2088,7 @@ private fun ReferenceAttachmentsStrip(
     selectedEditMode: ModelTaskCapability,
     editStrength: Float,
     showEditStrength: Boolean = true,
+    outputMaskOnly: Boolean = false,
     inpaintMaskRect: android.graphics.RectF,
     inpaintMaskStrokes: List<InpaintMaskStroke>,
     canUndoMask: Boolean = false,
@@ -2194,7 +2196,10 @@ private fun ReferenceAttachmentsStrip(
                             onClick = { onSelectEditMode(mode) },
                             colors = myAiFilterChipColors(),
                             border = myAiFilterChipBorder(selected = selected),
-                            label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                            label = {
+                                Text(if (outputMaskOnly && mode == ModelTaskCapability.INPAINT_MASK)
+                                    "Ghép vùng tô" else mode.label, style = MaterialTheme.typography.labelSmall)
+                            }
                         )
                     }
                 }
@@ -2225,7 +2230,8 @@ private fun ReferenceAttachmentsStrip(
 
                 if (selectedEditMode == ModelTaskCapability.INPAINT_MASK) {
                     Text(
-                        "Bôi trực tiếp lên ảnh: vùng đỏ sẽ được tạo lại, vùng không tô sẽ được giữ nguyên.",
+                        if (outputMaskOnly) "FLUX.3 chỉnh cả ảnh theo tham chiếu. MyAI chỉ ghép vùng tô đỏ vào ảnh gốc sau khi tạo. Mask không điều khiển quá trình lấy mẫu."
+                        else "Bôi trực tiếp lên ảnh: vùng đỏ sẽ được tạo lại, vùng không tô sẽ được giữ nguyên.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2727,6 +2733,10 @@ private fun AdvancedParametersSheetContent(
     val stepsHint = when (activeSpec.id) {
         "flux2_klein_9b" ->
             "Klein 9B trong MyAI là checkpoint distilled: giữ 4 bước làm mốc, CFG 1.0 và Euler. Bật LoRA không tự động cần tăng bước; chỉ A/B 6 hoặc 8 bước sau khi xác nhận tensor đã ánh xạ đúng. Recipe 20/50 bước thuộc Klein Base, không áp mặc định cho bản distilled."
+        "flux3_image_klein" ->
+            "FLUX.3 Klein mặc định 16 bước, Euler và CFG 1.0. Dùng tối đa 10 ảnh tham chiếu. Chế độ ghép vùng tô cần một ảnh."
+        "qwen_image_2_1" ->
+            "Qwen Base mặc định 20 bước. Omni Base dùng 35 bước, Turbo đi kèm dùng 4 hoặc 8 bước. Khi tô mask, MyAI tạm bỏ qua Omni Turbo."
         "qwen_image_2_1_turbo" ->
             "Qwen Image Turbo sử dụng recipe Turbo 8 bước cố định."
         else ->
@@ -2979,6 +2989,7 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
+            enabled = p.maxSteps > p.minSteps,
             value = stepsDraft,
             onValueChange = { stepsDraft = it },
             onValueChangeFinished = { onStepsChange(stepsDraft.toInt()) },
@@ -2995,6 +3006,7 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.labelLarge
         )
         Slider(
+            enabled = p.maxGuidanceScale > p.minGuidanceScale,
             value = cfgDraft,
             onValueChange = { cfgDraft = it },
             onValueChangeFinished = { onCfgChange(cfgDraft) },
@@ -3395,7 +3407,7 @@ private fun DitLoraQuickControlsCard(
     var status by remember(modelId) { mutableStateOf<String?>(null) }
     var refreshTick by remember(modelId) { mutableIntStateOf(0) }
     val libraryRevision by repository.libraryRevision.collectAsState()
-    val selectedCount = adapters.count { it.enabled }
+    val selectedCount = adapters.count { it.enabled && it.strength > 0f }
 
     LaunchedEffect(status) {
         val message = status
@@ -3481,7 +3493,7 @@ private fun DitLoraQuickControlsCard(
             }
             if (adapters.isEmpty()) {
                 Text(
-                    "Chưa có LoRA trên thiết bị. Tải adapter trong Cài đặt → Quản lý LoRA.",
+                    "Chưa có LoRA trên thiết bị. Mở mục Tải và quản lý LoRA bên dưới.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3533,7 +3545,7 @@ private fun DitLoraQuickControlsCard(
                             steps = 39,
                             enabled = !busy &&
                                 adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
-                                !DitLoraIdentity.fixedStrength(adapter.fileName)
+                                !DitLoraIdentity.requiresUnitStrength(modelId, adapter.fileName, adapters)
                         )
                     }
                 }

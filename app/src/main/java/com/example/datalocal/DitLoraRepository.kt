@@ -566,6 +566,8 @@ class DitLoraRepository(
     internal fun suggestedStrengthForImport(fileName: String): Float = when (
         DitLoraIdentity.canonicalFileName(fileName)
     ) {
+        DitLoraIdentity.ID -> 0.6f
+        DitLoraIdentity.FLUX3_IDENTITY_FILE -> 0.7f
         DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE -> 0.8f
         DitLoraIdentity.FLUX2_KLEIN_9B_REALISTIC_ENHANCED_FILE -> 0.5f
         DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
@@ -1390,6 +1392,18 @@ class DitLoraRepository(
         }
     }
 
+    // The native runtime concatenates split FLUX.2 factors in numeric order.
+    // Keep the slot for dotted, underscore and already-normalized exports alike.
+    private fun nativeWeightName(raw: String): String {
+        if (modelDir.name == "flux2_klein_9b") {
+            val target = normalizeFlux2PeftTarget(raw)
+            val suffix = target.factorIndex?.takeIf { it > 0 }?.let { ".$it" }.orEmpty()
+            return target.module + ".weight" + suffix
+        }
+        val module = normalizeNativeLoraStemForCurrentModel(raw, isQwenImage21Model())
+        return if (module.endsWith(".weight")) module else "$module.weight"
+    }
+
     internal fun validateSafetensorsLoraHeader(file: File) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
@@ -1429,7 +1443,7 @@ class DitLoraRepository(
 
             // Capture the PEFT adapter name instead of discarding it. Two named
             // adapters for one module must never be paired or overwritten silently.
-            val peftMatch = Regex("""^(.*)\.(lora_A|lora_B)(?:\.([A-Za-z0-9_-]+))?\.weight$""")
+            val peftMatch = PEFT_PAIR_PATTERN
                 .matchEntire(key)
             if (peftMatch != null) {
                 val base = peftMatch.groupValues[1]
@@ -1462,23 +1476,19 @@ class DitLoraRepository(
             when {
                 nativeKey.endsWith(".lora.down.weight") -> {
                     val rawModule = nativeKey.removeSuffix(".lora.down.weight")
-                    val module = normalizePeftModuleForCurrentModel(rawModule)
-                    val target = if (module.endsWith(".weight")) module else module + ".weight"
+                    val target = nativeWeightName(rawModule)
                     putUnique(nativeDown, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora.up.weight") -> {
                     val rawModule = nativeKey.removeSuffix(".lora.up.weight")
-                    val module = normalizePeftModuleForCurrentModel(rawModule)
-                    val target = if (module.endsWith(".weight")) module else module + ".weight"
+                    val target = nativeWeightName(rawModule)
                     putUnique(nativeUp, target, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
                 nativeKey.endsWith(".lora_down.weight") -> {
                     val rawStem = nativeKey.removeSuffix(".lora_down.weight")
-                    val stem = normalizeKohyaStemForCurrentModel(rawStem)
-                    val name = if (modelDir.name == "flux2_klein_9b" && !stem.endsWith(".weight"))
-                        "$stem.weight" else stem + ".weight"
+                    val name = nativeWeightName(rawStem)
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1488,9 +1498,7 @@ class DitLoraRepository(
                 }
                 nativeKey.endsWith(".lora_up.weight") -> {
                     val rawStem = nativeKey.removeSuffix(".lora_up.weight")
-                    val stem = normalizeKohyaStemForCurrentModel(rawStem)
-                    val name = if (modelDir.name == "flux2_klein_9b" && !stem.endsWith(".weight"))
-                        "$stem.weight" else stem + ".weight"
+                    val name = nativeWeightName(rawStem)
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1500,24 +1508,7 @@ class DitLoraRepository(
                 }
                 nativeKey.endsWith(".lora_down") -> {
                     val rawStem = nativeKey.removeSuffix(".lora_down")
-                    val qwenModel = modelDir.name in setOf(
-                        "qwen_image_2_1", "qwen_image_2_1_turbo",
-                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                    )
-                    val name = if (modelDir.name == "flux2_klein_9b") {
-                        val target = normalizeFlux2PeftTarget(rawStem)
-                        val factorSuffix = target.factorIndex
-                            ?.takeIf { it > 0 }
-                            ?.let { ".$it" }
-                            .orEmpty()
-                        target.module + ".weight" + factorSuffix
-                    } else {
-                        val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
-                        if ((qwenModel || modelDir.name == "flux3_image_klein") &&
-                            !mappedStem.endsWith(".weight")) {
-                            "$mappedStem.weight"
-                        } else mappedStem
-                    }
+                    val name = nativeWeightName(rawStem)
                     putUnique(nativeDown, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -1527,24 +1518,7 @@ class DitLoraRepository(
                 }
                 nativeKey.endsWith(".lora_up") -> {
                     val rawStem = nativeKey.removeSuffix(".lora_up")
-                    val qwenModel = modelDir.name in setOf(
-                        "qwen_image_2_1", "qwen_image_2_1_turbo",
-                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                    )
-                    val name = if (modelDir.name == "flux2_klein_9b") {
-                        val target = normalizeFlux2PeftTarget(rawStem)
-                        val factorSuffix = target.factorIndex
-                            ?.takeIf { it > 0 }
-                            ?.let { ".$it" }
-                            .orEmpty()
-                        target.module + ".weight" + factorSuffix
-                    } else {
-                        val mappedStem = normalizeNativeLoraStemForCurrentModel(rawStem, qwenModel)
-                        if ((qwenModel || modelDir.name == "flux3_image_klein") &&
-                            !mappedStem.endsWith(".weight")) {
-                            "$mappedStem.weight"
-                        } else mappedStem
-                    }
+                    val name = nativeWeightName(rawStem)
                     putUnique(nativeUp, name, tensor)
                     validateFloatingAdapterTensor(key, tensor)
                 }
@@ -2102,11 +2076,11 @@ class DitLoraRepository(
             throw IOException("Tên module PEFT FLUX.3 không hợp lệ: " + original)
         }
 
-        val imageMode = Regex("""^(?:content_)?mode_blocks\.(image|image_cond)\.(\d+)\.(.+)$""")
+        val imageMode = FLUX3_IMAGE_PATTERN
             .matchEntire(module)
-        val textMode = Regex("""^(?:(?:content_)?mode_blocks\.txt|txt_mode_blocks)\.(\d+)\.(.+)$""")
+        val textMode = FLUX3_TEXT_PATTERN
             .matchEntire(module)
-        val singleMode = Regex("""^(?:single_transformer_blocks|single_blocks)\.(\d+)\.(.+)$""")
+        val singleMode = FLUX3_SINGLE_PATTERN
             .matchEntire(module)
 
         val nativeModule = when {
@@ -2193,10 +2167,10 @@ class DitLoraRepository(
             return normalizeFlux3PeftModule(original)
         }
         val module = stripKohyaTerminalWeightSuffixes(original.removePrefix("lora_unet_"))
-        val imageMode = Regex("""^mode_blocks_(image|image_cond)_(\d+)_(.+)$""")
+        val imageMode = FLUX3_KOHYA_IMAGE_PATTERN
             .matchEntire(module)
-        val textMode = Regex("""^mode_blocks_txt_(\d+)_(.+)$""").matchEntire(module)
-        val singleMode = Regex("""^(?:single_transformer_blocks|single_blocks)_(\d+)_(.+)$""")
+        val textMode = FLUX3_KOHYA_TEXT_PATTERN.matchEntire(module)
+        val singleMode = FLUX3_KOHYA_SINGLE_PATTERN
             .matchEntire(module)
         val dotted = when {
             imageMode != null -> "mode_blocks." + imageMode.groupValues[1] + "." +
@@ -2269,7 +2243,7 @@ class DitLoraRepository(
         }
         // Re-opened normalized files encode extra fused factors as
         // <native-weight>.1/.2/.3. Recover that index before stripping ".weight".
-        val indexedWeight = Regex("""^(.*)\.weight\.(\d+)$""").matchEntire(module)
+        val indexedWeight = INDEXED_WEIGHT_PATTERN.matchEntire(module)
         val explicitFactorIndex = indexedWeight?.groupValues?.get(2)?.toIntOrNull()
         if (indexedWeight != null && explicitFactorIndex == null) {
             throw IOException("FLUX.2 native factor index không hợp lệ: " + original)
@@ -2282,7 +2256,7 @@ class DitLoraRepository(
             throw IOException("Tên module PEFT FLUX.2 không hợp lệ: " + original)
         }
 
-        val double = Regex("""^transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        val double = TRANSFORMER_BLOCK_PATTERN.matchEntire(module)
         if (double != null) {
             val block = double.groupValues[1].toIntOrNull()
                 ?: throw IOException("Chỉ số FLUX.2 double-block không hợp lệ: " + original)
@@ -2312,7 +2286,7 @@ class DitLoraRepository(
             )
         }
 
-        val single = Regex("""^single_transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        val single = SINGLE_TRANSFORMER_BLOCK_PATTERN.matchEntire(module)
         if (single != null) {
             val block = single.groupValues[1].toIntOrNull()
                 ?: throw IOException("Chỉ số FLUX.2 single-block không hợp lệ: " + original)
@@ -2336,7 +2310,7 @@ class DitLoraRepository(
             )
         }
 
-        val doubleNative = Regex("""^double_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        val doubleNative = FLUX2_DOUBLE_PATTERN.matchEntire(module)
         if (doubleNative != null) {
             val block = doubleNative.groupValues[1].toIntOrNull()
                 ?: throw IOException("Chỉ số FLUX.2 double-block không hợp lệ: " + original)
@@ -2355,7 +2329,7 @@ class DitLoraRepository(
             return Flux2PeftTarget("model.diffusion_model." + module, explicitFactorIndex)
         }
 
-        val singleNative = Regex("""^single_blocks\.(\d+)\.(linear1|linear2)$""").matchEntire(module)
+        val singleNative = FLUX2_SINGLE_PATTERN.matchEntire(module)
         if (singleNative != null) {
             val block = singleNative.groupValues[1].toIntOrNull()
                 ?: throw IOException("Chỉ số FLUX.2 single-block không hợp lệ: " + original)
@@ -2404,9 +2378,9 @@ class DitLoraRepository(
         if (target.factorIndex != null) return target
         val module = target.module.removePrefix("model.diffusion_model.")
         val outputWidth = upTensor.optJSONArray("shape")?.optLong(0, -1L) ?: -1L
-        val isSplitQkv = Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.qkv$""")
+        val isSplitQkv = FLUX2_QKV_PATTERN
             .matches(module)
-        val isSplitSingleQ = Regex("""^single_blocks\.\d+\.linear1$""")
+        val isSplitSingleQ = FLUX2_LINEAR1_PATTERN
             .matches(module)
         return when {
             isSplitQkv && outputWidth == 4096L -> target.copy(factorIndex = 0)
@@ -2464,21 +2438,21 @@ class DitLoraRepository(
     ) {
         val module = target.module.removePrefix("model.diffusion_model.")
         val expected = when {
-            Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.qkv$""").matches(module) ->
+            FLUX2_QKV_PATTERN.matches(module) ->
                 if (target.factorIndex == null) 4096 to 12288 else 4096 to 4096
-            Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.proj$""").matches(module) ->
+            FLUX2_PROJ_PATTERN.matches(module) ->
                 4096 to 4096
-            Regex("""^double_blocks\.\d+\.(img_mlp|txt_mlp)\.0$""").matches(module) ->
+            FLUX2_MLP_INPUT_PATTERN.matches(module) ->
                 4096 to 24576
-            Regex("""^double_blocks\.\d+\.(img_mlp|txt_mlp)\.2$""").matches(module) ->
+            FLUX2_MLP_OUTPUT_PATTERN.matches(module) ->
                 12288 to 4096
-            Regex("""^single_blocks\.\d+\.linear1$""").matches(module) ->
+            FLUX2_LINEAR1_PATTERN.matches(module) ->
                 when (target.factorIndex) {
                     0, 1, 2 -> 4096 to 4096
                     3 -> 4096 to 24576
                     else -> 4096 to 36864
                 }
-            Regex("""^single_blocks\.\d+\.linear2$""").matches(module) ->
+            FLUX2_LINEAR2_PATTERN.matches(module) ->
                 16384 to 4096
             else -> null
         } ?: return
@@ -2506,7 +2480,7 @@ class DitLoraRepository(
             return normalizeFlux2PeftModule(original)
         }
         val module = stripKohyaTerminalWeightSuffixes(original.removePrefix("lora_unet_"))
-        val double = Regex("""^double_blocks_(\d+)_(.+)$""").matchEntire(module)
+        val double = FLUX2_KOHYA_DOUBLE_PATTERN.matchEntire(module)
         if (double != null) {
             val index = double.groupValues[1]
             val mapped = when (double.groupValues[2]) {
@@ -2525,7 +2499,7 @@ class DitLoraRepository(
             return "model.diffusion_model.double_blocks." + index + "." + mapped
         }
 
-        val single = Regex("""^single_blocks_(\d+)_(linear1|linear2)$""").matchEntire(module)
+        val single = FLUX2_KOHYA_SINGLE_PATTERN.matchEntire(module)
         if (single != null) {
             return "model.diffusion_model.single_blocks." +
                 single.groupValues[1] + "." + single.groupValues[2]
@@ -2563,7 +2537,7 @@ class DitLoraRepository(
         )
         rootModules[module]?.let { return normalizeQwenPeftModule(it) }
 
-        val match = Regex("""^transformer_blocks_(\d+)_(.+)$""")
+        val match = QWEN_KOHYA_BLOCK_PATTERN
             .matchEntire(module)
             ?: throw IOException(
                 "Namespace Kohya không thuộc Qwen Image 2.1 hoặc chưa được ánh xạ: " + original
@@ -2652,7 +2626,7 @@ class DitLoraRepository(
         }
 
         module = module.substring(index)
-        val blockMatch = Regex("""^transformer_blocks\.(\d+)\.(.+)$""").matchEntire(module)
+        val blockMatch = TRANSFORMER_BLOCK_PATTERN.matchEntire(module)
             ?: throw IOException("Đường dẫn tensor không đúng cấu trúc block Qwen: " + original)
         val blockIndex = blockMatch.groupValues[1].toLongOrNull()
             ?: throw IOException("Chỉ số block Qwen không hợp lệ: " + original)
@@ -2899,6 +2873,29 @@ class DitLoraRepository(
             }
             return payload.optJSONObject(MANAGER_SETTINGS_KEY)?.optBoolean("enabled", false) ?: false
         }
+
+        // Immutable patterns are shared across adapters and generation requests.
+        private val PEFT_PAIR_PATTERN = Regex("""^(.*)\.(lora_A|lora_B)(?:\.([A-Za-z0-9_-]+))?\.weight$""")
+        private val FLUX3_IMAGE_PATTERN = Regex("""^(?:content_)?mode_blocks\.(image|image_cond)\.(\d+)\.(.+)$""")
+        private val FLUX3_TEXT_PATTERN = Regex("""^(?:(?:content_)?mode_blocks\.txt|txt_mode_blocks)\.(\d+)\.(.+)$""")
+        private val FLUX3_SINGLE_PATTERN = Regex("""^(?:single_transformer_blocks|single_blocks)\.(\d+)\.(.+)$""")
+        private val FLUX3_KOHYA_IMAGE_PATTERN = Regex("""^(?:content_)?mode_blocks_(image|image_cond)_(\d+)_(.+)$""")
+        private val FLUX3_KOHYA_TEXT_PATTERN = Regex("""^(?:mode_blocks_txt|txt_mode_blocks)_(\d+)_(.+)$""")
+        private val FLUX3_KOHYA_SINGLE_PATTERN = Regex("""^(?:single_transformer_blocks|single_blocks)_(\d+)_(.+)$""")
+        private val INDEXED_WEIGHT_PATTERN = Regex("""^(.*)\.weight\.(\d+)$""")
+        private val TRANSFORMER_BLOCK_PATTERN = Regex("""^transformer_blocks\.(\d+)\.(.+)$""")
+        private val SINGLE_TRANSFORMER_BLOCK_PATTERN = Regex("""^single_transformer_blocks\.(\d+)\.(.+)$""")
+        private val FLUX2_DOUBLE_PATTERN = Regex("""^double_blocks\.(\d+)\.(.+)$""")
+        private val FLUX2_SINGLE_PATTERN = Regex("""^single_blocks\.(\d+)\.(linear1|linear2)$""")
+        private val FLUX2_QKV_PATTERN = Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.qkv$""")
+        private val FLUX2_LINEAR1_PATTERN = Regex("""^single_blocks\.\d+\.linear1$""")
+        private val FLUX2_PROJ_PATTERN = Regex("""^double_blocks\.\d+\.(img_attn|txt_attn)\.proj$""")
+        private val FLUX2_MLP_INPUT_PATTERN = Regex("""^double_blocks\.\d+\.(img_mlp|txt_mlp)\.0$""")
+        private val FLUX2_MLP_OUTPUT_PATTERN = Regex("""^double_blocks\.\d+\.(img_mlp|txt_mlp)\.2$""")
+        private val FLUX2_LINEAR2_PATTERN = Regex("""^single_blocks\.\d+\.linear2$""")
+        private val FLUX2_KOHYA_DOUBLE_PATTERN = Regex("""^double_blocks_(\d+)_(.+)$""")
+        private val FLUX2_KOHYA_SINGLE_PATTERN = Regex("""^single_blocks_(\d+)_(linear1|linear2)$""")
+        private val QWEN_KOHYA_BLOCK_PATTERN = Regex("""^transformer_blocks_(\d+)_(.+)$""")
 
         private val sharedLibraryRevision = MutableStateFlow(0L)
         private const val CONFIG_FILE_NAME = "myai_lora_selection.json"

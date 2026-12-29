@@ -1269,6 +1269,7 @@ object ModelCatalogRegistry {
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
+                    ModelTaskCapability.INPAINT_MASK,
                     ModelTaskCapability.MULTI_REFERENCE,
                 ),
                 expectedLatencyLabel = "Experimental on 16 GB devices",
@@ -1333,6 +1334,8 @@ object ModelCatalogRegistry {
                 capabilities = setOf(
                     ModelTaskCapability.TEXT_TO_IMAGE,
                     ModelTaskCapability.IMAGE_TO_IMAGE,
+                    // Clean reference generation followed by an explicit output mask.
+                    ModelTaskCapability.INPAINT_MASK,
                     ModelTaskCapability.MULTI_REFERENCE,
                 ),
                 expectedLatencyLabel = "FLUX.3 native • 16 bước mặc định; phụ thuộc độ phân giải",
