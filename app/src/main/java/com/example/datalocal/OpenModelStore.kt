@@ -17,7 +17,7 @@ class OpenModelStore(private val context: Context, private val manager: ModelDow
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "model"
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "model"
         val input = resolver.openInputStream(uri) ?: error("Không mở được $name")
         input.use { src -> dest.outputStream().use { src.copyTo(it, 256 * 1024) } }
         require(dest.length() > 0) { "Tệp $name trống." }
@@ -31,14 +31,16 @@ class OpenModelStore(private val context: Context, private val manager: ModelDow
         check(temp.renameTo(file)) { "Không lưu được cấu hình Custom." }
     }
 
-    fun install(uris: List<Uri>): Pair<OpenModelProfile, List<String>> = staged { stage ->
+    fun install(uris: List<Uri>, full: Boolean = false): Pair<OpenModelProfile, List<String>> = staged { stage ->
+        require(!full || uris.size == 1)
         val inputs = mutableListOf<Pair<String, File>>()
         uris.forEachIndexed { index, uri ->
             val part = File(stage, "part_$index")
             val name = copy(uri, part)
-            if (name.endsWith(".zip", true)) {
+            if (!full && name.endsWith(".zip", true)) {
                 val dir = File(stage, "archive_$index").apply { mkdirs() }
-                manager.unzipPackageArchive(part, dir, dir.usableSpace)
+                manager.unzipPackageArchive(part, dir, dir.usableSpace, flatten = false)
+                part.delete()
                 dir.walkTopDown().filter { it.isFile && it.length() > 0 }.forEach {
                     inputs.add(it.relativeTo(dir).path to it)
                 }
@@ -47,13 +49,13 @@ class OpenModelStore(private val context: Context, private val manager: ModelDow
         val selected = linkedMapOf<OpenSlot, Pair<String, File>>()
         val pending = mutableListOf<Pair<String, File>>()
         for (input in inputs) {
-            val slot = OpenSlot.detect(input.first, OpenSlot.inspect(input.second))
+            val slot = if (full) OpenSlot.FULL else OpenSlot.detect(input.first, OpenSlot.inspect(input.second))
             if (slot != null && slot !in selected) selected[slot] = input else pending.add(input)
         }
         // Unlabelled weights are still tried by the engine's own architecture detector.
         if (OpenSlot.FULL !in selected && OpenSlot.DIT !in selected && pending.isNotEmpty()) {
             val primary = pending.maxBy { it.second.length() }
-            selected[if (selected.keys.any { it != OpenSlot.TOKENIZER }) OpenSlot.DIT else OpenSlot.FULL] = primary
+            selected[OpenSlot.FULL] = primary
             pending.remove(primary)
         }
         require(selected.isNotEmpty()) { "Gói không có tệp dữ liệu." }

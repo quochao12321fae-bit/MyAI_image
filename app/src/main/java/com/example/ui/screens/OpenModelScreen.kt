@@ -33,6 +33,9 @@ fun OpenModelScreen(viewModel: MyAiViewModel, models: List<AiModelSpec>, busy: B
     val add = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         if (it.isNotEmpty()) viewModel.importAutoDetectedCustomDitModel(it)
     }
+    val checkpoint = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importAutoDetectedCustomDitModel(listOf(uri), full = true)
+    }
     val replace = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && target.isNotEmpty()) viewModel.changeCustom(target, OpenSlot.valueOf(component), uri)
         target = ""
@@ -46,7 +49,10 @@ fun OpenModelScreen(viewModel: MyAiViewModel, models: List<AiModelSpec>, busy: B
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             Button({ add.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = enabled) {
-                Text(if (editing) "Đang cập nhật…" else "Thêm model từ thiết bị")
+                Text(if (editing) "Đang cập nhật…" else "Tự nhận diện tệp hoặc ZIP")
+            }
+            OutlinedButton({ checkpoint.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), enabled = enabled) {
+                Text("Nạp một checkpoint đầy đủ")
             }
             if (editing || loading != null) LinearProgressIndicator(Modifier.fillMaxWidth())
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }

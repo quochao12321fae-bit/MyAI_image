@@ -1,9 +1,56 @@
 package com.example.modelcatalog
 
+import android.content.Context
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import com.example.datalocal.ModelDownloadManager
+import com.example.datalocal.MyAiDatabase
+import com.example.datalocal.OpenModelStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.*
 import org.junit.Test
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class OpenModelProfileTest {
+    @Test fun archiveAndSwapKeepUnrelatedWeightsAndRejectEmptyReplacement() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ModelDownloadManager(context, MyAiDatabase.getInstance(context).myAiDao(),
+            CoroutineScope(Dispatchers.Unconfined))
+        val store = OpenModelStore(context, manager)
+        val archive = File(context.cacheDir, "components.zip")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            for (name in listOf("dit.safetensors", "vae.safetensors", "llm.gguf")) {
+                zip.putNextEntry(ZipEntry("weights/$name"))
+                zip.write(name.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        val (model, skipped) = store.install(listOf(Uri.fromFile(archive)))
+        assertTrue(skipped.isEmpty())
+        assertTrue(manager.verifyModelInstallationOnDisk(model.spec()).isValid)
+        val replacement = File(context.cacheDir, "external.bin").apply { writeText("new VAE") }
+        val uri = Uri.fromFile(replacement)
+        val changed = store.change(model.id, OpenSlot.VAE, uri, null)
+        assertTrue(manager.verifyModelInstallationOnDisk(changed.spec()).isValid)
+        replacement.writeText("")
+        assertTrue(runCatching { store.change(model.id, OpenSlot.VAE, uri, null) }.isFailure)
+        val root = manager.getModelDir(model.id)
+        assertEquals("new VAE", File(root, OpenSlot.VAE.path).readText())
+        assertEquals("dit.safetensors", File(root, OpenSlot.DIT.path).readText())
+        val removed = store.change(model.id, OpenSlot.VAE, null, null)
+        assertFalse(File(root, OpenSlot.VAE.path).exists())
+        assertTrue(manager.verifyModelInstallationOnDisk(removed.spec()).isValid)
+    }
+
     @Test fun arbitraryCheckpointSurvivesRestartWithoutCatalogMarker() {
         val profile = OpenModelProfile(name = "New model", parts = mapOf(
             OpenSlot.FULL to OpenPart("../../weights.bin", 9000000000L),

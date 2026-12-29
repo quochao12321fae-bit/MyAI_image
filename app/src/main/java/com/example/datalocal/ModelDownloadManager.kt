@@ -920,7 +920,8 @@ class ModelDownloadManager(
         zipFile: File,
         destDir: File,
         maxExtractedBytes: Long = 12L * 1024L * 1024L * 1024L, // 12 GB ceiling
-        maxEntries: Int = 512
+        maxEntries: Int = 512,
+        flatten: Boolean = true
     ) {
         val canonicalDestPath = destDir.canonicalPath
         var totalExtractedBytes = 0L
@@ -956,7 +957,7 @@ class ModelDownloadManager(
                         }
                     }
                     val flatFile = File(destDir, outFile.name)
-                    if (outFile.canonicalPath != flatFile.canonicalPath && !flatFile.exists()) {
+                    if (flatten && outFile.canonicalPath != flatFile.canonicalPath && !flatFile.exists()) {
                         outFile.copyTo(flatFile, overwrite = true)
                     }
                 }

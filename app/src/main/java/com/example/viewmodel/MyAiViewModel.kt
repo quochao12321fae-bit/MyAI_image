@@ -2354,8 +2354,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _editingCustom = MutableStateFlow(false)
     val editingCustom = _editingCustom.asStateFlow()
 
-    fun importAutoDetectedCustomDitModel(uris: List<Uri>) = editCustom(null) {
-        install(uris)
+    fun importAutoDetectedCustomDitModel(uris: List<Uri>, full: Boolean = false) = editCustom(null) {
+        install(uris, full)
     }
 
     fun changeCustom(id: String, slot: OpenSlot? = null, uri: Uri? = null, htp: Boolean? = null) =

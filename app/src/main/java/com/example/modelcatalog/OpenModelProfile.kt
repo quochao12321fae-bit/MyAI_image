@@ -26,6 +26,7 @@ enum class OpenSlot(val path: String, val title: String) {
                 file.endsWith("tokenizer.json") -> TOKENIZER
                 file.endsWith(".json") || file.endsWith(".txt") || file.endsWith(".md") -> null
                 has("first_stage_model.", "cond_stage_model.", "conditioner.embedders.") -> FULL
+                file.endsWith(".ckpt") || file.substringAfterLast('/').startsWith("checkpoint.") -> FULL
                 "clip_vision" in file -> CLIP_VISION
                 "mmproj" in file || "llm_vision" in file || has("visual.blocks.") -> VISION
                 "clip_g" in file || "text_encoder_2/" in file && has("text_model.") -> CLIP_G
@@ -36,7 +37,7 @@ enum class OpenSlot(val path: String, val title: String) {
                 "vae" in file || file.substringAfterLast('/') in listOf("ae.safetensors","ae.gguf") ||
                     has("decoder.up_blocks.", "decoder.conv_in.", "encoder.conv_in.") -> VAE
                 "llm" in file || "text_encoder" in file || has("token_embd.weight", "model.embed_tokens.", "qwen3.context_length") -> LLM
-                "dit." in file || "unet" in file || "transformer" in file || "diffusion" in file -> DIT
+                "dit-" in file || "dit_" in file || "dit." in file || "unet" in file || "transformer" in file || "diffusion" in file -> DIT
                 else -> null
             }
         }
