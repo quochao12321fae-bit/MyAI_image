@@ -39,7 +39,7 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
          // I really hate these hardcoded processes.
          if (model_tensor_names.find("cond_stage_model.1.transformer.text_model.encoder.layers.0.self_attn.in_proj.weight") != model_tensor_names.end()) {
              std::unordered_map<std::string, ggml_tensor*> new_lora_tensors;
-@@ -159,10 +169,86 @@
+@@ -159,10 +169,171 @@
                  }
  
                  new_lora_tensors[new_name] = tensor;
@@ -123,10 +123,95 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +            }
 +            lora_tensors = std::move(new_lora_tensors);
 +        }
++
++        // Flux3::Block chooses the QKV layout independently for each block.
++        // Adapt the factors to the loaded graph, preserving the source keys for stat().
++        if (sd_version_is_flux3(source_version)) {
++            std::set<std::string> blocks;
++            const std::string root = "lora.model.diffusion_model.";
++            for (const auto& entry : lora_tensors) {
++                const auto& name = entry.first;
++                if (!starts_with(name, root)) continue;
++                for (const std::string suffix : {".q_proj.weight.lora_up", ".qkv.weight.lora_up"}) {
++                    if (ends_with(name, suffix)) blocks.insert(name.substr(0, name.size() - suffix.size()));
++                }
++            }
++            const std::string projection[] = {".q_proj.weight", ".k_proj.weight", ".v_proj.weight"};
++            const std::string slot[] = {"", ".1", ".2"};
++            const std::string factors[] = {".lora_down", ".lora_up", ".alpha", ".scale"};
++            size_t packed_count = 0, split_count = 0;
++            for (const auto& block : blocks) {
++                const std::string native = block.substr(5);
++                const std::string fused = block + ".qkv.weight";
++                const bool target_fused = model_tensor_names.count(native + ".qkv.weight") != 0;
++                const bool source_fused = lora_tensors.count(fused + ".lora_up") != 0;
++                if (target_fused == source_fused) continue;
++                bool valid = true;
++                int64_t width = 0;
++                for (int i = 0; i < 3; ++i) {
++                    const std::string split = block + projection[i];
++                    const std::string src = source_fused ? fused : split;
++                    const std::string dst = source_fused ? split : fused + slot[i];
++                    if (!target_fused && !model_tensor_names.count(native + projection[i])) valid = false;
++                    for (const auto& suffix : factors) {
++                        if (lora_tensors.count(dst + suffix)) valid = false;
++                    }
++                    const auto down = lora_tensors.find(src + ".lora_down");
++                    const auto up = lora_tensors.find(src + ".lora_up");
++                    if (down == lora_tensors.end() || up == lora_tensors.end() ||
++                        lora_tensors.count(src + ".lora_mid")) {
++                        valid = false;
++                        break;
++                    }
++                    auto* a = down->second;
++                    auto* b = up->second;
++                    if (i == 0) width = a->ne[0];
++                    if (width <= 0 || a->ne[0] != width || a->ne[1] != b->ne[0] ||
++                        b->ne[1] != (source_fused ? 3 : 1) * width ||
++                        ggml_n_dims(a) != 2 || ggml_n_dims(b) != 2) valid = false;
++                }
++                if (!valid) {
++                    LOG_WARN("[MyAI-FLUX3] incomplete, colliding or invalid QKV factors for %s in %s",
++                             native.c_str(), file_path.c_str());
++                    continue;
++                }
++                for (const auto& suffix : factors) {
++                    const auto src = fused + suffix;
++                    if (source_fused && !lora_tensors.count(src)) continue;
++                    std::vector<std::string> aliases;
++                    for (int i = 0; i < 3; ++i) {
++                        const auto split = block + projection[i] + suffix;
++                        if (source_fused) {
++                            auto* t = lora_tensors.at(src);
++                            // The input factor and scale are shared. Only slice B's output axis.
++                            lora_tensors[split] = suffix == ".lora_up"
++                                ? ggml_view_2d(params_ctx, t, t->ne[0], width, t->nb[1], i * width * t->nb[1])
++                                : t;
++                            aliases.push_back(split);
++                        } else if (lora_tensors.count(split)) {
++                            const auto dst = fused + slot[i] + suffix;
++                            auto* t = lora_tensors.at(split);
++                            lora_tensors.emplace(dst, t);
++                            lora_tensors.erase(split);
++                            lora_source_tensor_aliases[split] = {dst};
++                        }
++                    }
++                    if (source_fused) {
++                        lora_source_tensor_aliases[src] = std::move(aliases);
++                        lora_tensors.erase(src);
++                    }
++                }
++                if (target_fused) ++packed_count;
++                else ++split_count;
++            }
++            if (packed_count || split_count) {
++                LOG_INFO("[MyAI-FLUX3] QKV blocks fused=%zu split=%zu in %s", packed_count, split_count, file_path.c_str());
++            }
++        }
      }
  
      ggml_tensor* get_lora_weight_diff(const std::string& model_tensor_name, ggml_context* ctx, ggml_backend_t backend) {
-@@ -954,27 +1040,45 @@
+@@ -954,27 +1125,45 @@
      }
  
      void stat(bool at_runntime = false) {

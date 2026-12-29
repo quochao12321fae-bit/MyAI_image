@@ -30,7 +30,8 @@ data class ManagedDitLora(
     val strength: Float,
     val sizeBytes: Long,
     val compatibilityStatus: DitLoraCompatibilityStatus = DitLoraCompatibilityStatus.UNKNOWN,
-    val compatibilityMessage: String = "Chưa xác minh model đích."
+    val compatibilityMessage: String = "Chưa xác minh model đích.",
+    val turboStepCount: Int? = DitLoraIdentity.turboSteps(fileName)
 )
 
 data class DitLoraModelAssessment(
@@ -73,17 +74,23 @@ class DitLoraRepository internal constructor(
             JSONObject(index.readText())
         } else {
             val snapshot = JSONObject()
+            var ambiguous = false
             val configs = modelDir.parentFile?.listFiles().orEmpty().filter { it.isDirectory }
                 .mapNotNull { dir ->
                     val cfg = File(dir, CONFIG_FILE_NAME)
-                    if (!cfg.isFile) null else dir.name to JSONObject(cfg.readText())
+                    if (!cfg.isFile) null else runCatching { dir.name to JSONObject(cfg.readText()) }
+                        .onFailure {
+                            ambiguous = true
+                            com.example.engine.EngineDiagnosticLogger.error("LoRAMigration",
+                                "Không đọc được cấu hình ${dir.name}. Giữ tệp cũ chờ gán thủ công. ${it.message}")
+                        }.getOrNull()
                 }
             pool.listFiles().orEmpty().filter { it.isFile && isSafeBaseName(it.name) }.forEach { file ->
                 val saved = configs.filter { it.second.has(file.name) }
                 val enabled = saved.filter { it.second.optJSONObject(file.name)?.optBoolean("enabled") == true }
                 val owner = enabled.ifEmpty { saved }.singleOrNull()?.first
                 val ownerDir = owner?.let { File(modelDir.parentFile, it) }
-                val unique = ownerDir != null && !File(ownerDir, "loras/${file.name}").exists() &&
+                val unique = !ambiguous && ownerDir != null && !File(ownerDir, "loras/${file.name}").exists() &&
                     DitLoraRepository(ownerDir).legacyMatches(file)
                 snapshot.put(file.name, if (unique) owner.orEmpty() else "")
             }
@@ -138,6 +145,41 @@ class DitLoraRepository internal constructor(
         moveLegacyFile(source)
     }
 
+    private data class StoredHeader(val size: Long, val modified: Long, val metadata: String, val failure: String?)
+
+    // Reuse only the small inspection result when toggling a switch or dragging
+    // a slider. The request still revalidates and normalizes every active file.
+    private val headerCache = mutableMapOf<String, StoredHeader>()
+    // Ignore ss_steps, rank and other training counters. The published Omni
+    // schedules take precedence over metadata on renamed or converted files.
+    private fun turboStepCount(name: String, metadata: String): Int? {
+        val named = DitLoraIdentity.turboSteps(name)
+        if (named != null || metadata.isBlank() || !name.contains("turbo", ignoreCase = true)) return named
+        val header = runCatching { JSONObject(metadata) }.getOrNull() ?: return null
+        return listOf("num_inference_steps", "inference_steps", "recommended_inference_steps")
+            .mapNotNull { header.optString(it).trim().toIntOrNull()?.takeIf { count -> count in 1..50 } }
+            .distinct().singleOrNull()
+    }
+
+    private fun inspectStoredFile(file: File): StoredHeader {
+        val size = file.length()
+        val modified = file.lastModified()
+        headerCache[file.name]?.let { if (it.size == size && it.modified == modified) return it }
+        val result = try {
+            val (bytes, header) = readSafetensorsHeader(file)
+            if (header.length() <= (if (header.has("__metadata__")) 1 else 0))
+                throw IOException("Tệp không có tensor.")
+            validateTensorDescriptors(header, size - 8L - bytes)
+            StoredHeader(size, modified, header.optJSONObject("__metadata__")?.toString()?.lowercase().orEmpty(), null)
+        } catch (e: Exception) {
+            val detail = "${file.name} · ${e.message ?: e.javaClass.simpleName}"
+            com.example.engine.EngineDiagnosticLogger.warn("LoRAFile", "${modelDir.name} · $detail")
+            StoredHeader(size, modified, "", detail)
+        }
+        if (modified > 0 && result.metadata.length <= 32768) headerCache[file.name] = result
+        return result
+    }
+
     private fun metadataTextFor(file: File): String = runCatching {
         readSafetensorsHeader(file).second.optJSONObject("__metadata__")?.toString()
             ?.lowercase().orEmpty()
@@ -170,7 +212,8 @@ class DitLoraRepository internal constructor(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
             DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE
         ) || file.name.contains("HerbstPhoto_v4", ignoreCase = true)
-        val qwenIdentity = identity.startsWith("chatrlabs-") ||
+        val qwenIdentity = (DitLoraIdentity.isCurated(identity) && identity !in kleinFiles && identity !in flux3Files) ||
+            identity.startsWith("chatrlabs-") ||
             identity.startsWith("q2.1_") ||
             identity.startsWith("fusal-qwen-") ||
             identity.contains("qwen") ||
@@ -188,12 +231,12 @@ class DitLoraRepository internal constructor(
         val isFlux3Curated = identity in flux3Files
         return when (modelDir.name) {
             "flux3_image_klein" -> isFlux3Curated ||
-                (!qwenIdentity && !metadataSaysQwen && identity !in kleinFiles &&
+                (!qwenIdentity && (!metadataSaysQwen || metadataSaysFlux3) && identity !in kleinFiles &&
                     !metadataSaysFlux2 && !metadataSaysSdxl && !identity.startsWith("flux2_klein") &&
                     !identity.startsWith("flux_klein"))
             "flux2_klein_9b" -> identity in kleinFiles || isHerbstPhotoV4 ||
                 (!isFlux3Curated && !metadataSaysFlux3 && !metadataSaysSdxl &&
-                    !qwenIdentity && !metadataSaysQwen &&
+                    !qwenIdentity && (!metadataSaysQwen || metadataSaysKlein) &&
                     !(metadataText.contains("klein") && metadataText.contains("4b")))
             "qwen_image_2_1", "qwen_image_2_1_turbo",
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf" ->
@@ -221,6 +264,7 @@ class DitLoraRepository internal constructor(
                 it.length() in MIN_FILE_BYTES..MAX_FILE_BYTES }
             .sortedBy { it.name.lowercase() }
             .toList()
+        headerCache.keys.retainAll(files.map { it.name }.toSet())
         val installedNames = files.map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
         val selectedNames = files.filter { saved.optJSONObject(it.name)?.optBoolean("enabled", false) == true }
             .map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
@@ -229,10 +273,13 @@ class DitLoraRepository internal constructor(
         // eligible physical copy as selected until the user chooses a different file.
         var f23gAliasAlreadySelected = false
         return files.mapNotNull { file ->
-                val metadata = metadataTextFor(file)
+                val header = inspectStoredFile(file)
+                val metadata = header.metadata
                 if (!isAdapterVisibleForModel(file, metadata)) return@mapNotNull null
                 val settings = saved.optJSONObject(file.name)
-                val compatibility = compatibilityFor(file, modelDir.name, metadata)
+                val compatibility: Pair<DitLoraCompatibilityStatus, String> = if (header.failure != null)
+                    DitLoraCompatibilityStatus.INCOMPATIBLE to header.failure
+                else compatibilityFor(file, modelDir.name, metadata)
                 val fileIdentity = DitLoraIdentity.canonicalFileName(file.name)
                 val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(fileIdentity)
                 val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
@@ -287,19 +334,18 @@ class DitLoraRepository internal constructor(
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
                         isChatRlabsOmni -> 1.0f
-                        // Unlocked v2 is an experimental community adapter with no
-                        // validated recipe on MyAI's distilled Q4_0 checkpoint.
-                        // Keep its runtime strength at the catalog's conservative 0.7 baseline.
+                        // A suggested starting value must not overwrite a user's slider.
                         isFlux2UnlockedV2 -> (settings?.optDouble("strength", 0.7) ?: 0.7)
-                            .toFloat().coerceIn(MIN_STRENGTH, 0.7f)
+                            .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
                         else -> (settings?.optDouble("strength", 1.0) ?: 1.0)
                             .toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
                     },
                     sizeBytes = file.length(),
                     compatibilityStatus = compatibility.first,
+                    turboStepCount = turboStepCount(file.name, metadata),
                     compatibilityMessage = when {
                         isFlux2UnlockedV2 ->
-                            compatibility.second + " MyAI giới hạn strength runtime tối đa 0.7 và dùng recipe Klein distilled 4 bước / CFG 1 / Euler; không áp dụng strength 1.0 hoặc recipe Base 20 bước."
+                            compatibility.second + " Trọng số khởi điểm 0.7, có thể chỉnh. Lịch mặc định 4 bước, CFG 1, Euler."
                         compatibility.first == DitLoraCompatibilityStatus.INCOMPATIBLE ->
                             compatibility.second
                         needsOmniCompanion ->
@@ -320,8 +366,7 @@ class DitLoraRepository internal constructor(
     }
 
     /**
-     * Master switch for this model. Defaults to OFF so importing an adapter
-     * never changes the model's generation behavior without user consent.
+     * Quick controls only contain locally complete adapters for this checkpoint.
      */
     @Synchronized
     fun quickList(): List<ManagedDitLora> = list().filter {
@@ -377,7 +422,7 @@ class DitLoraRepository internal constructor(
             try {
                 val file = File(loraDir, item.fileName)
                 if (!isInsideLoraDirectory(file) || !file.isFile) throw IOException("Tệp không hợp lệ.")
-                validateSafetensorsLoraHeader(file)
+                validateSafetensorsLoraHeader(file, strictReleaseLayout = false)
                 true
             } catch (error: Exception) {
                 if (onSkipped == null) throw IOException("LoRA ${item.fileName}: ${error.message}", error)
@@ -511,10 +556,8 @@ class DitLoraRepository internal constructor(
                         requiredOmniBase in selectedNames)
                 val isChatRlabsOmni = DitLoraIdentity.isOmniV01(itemIdentity) ||
                     DitLoraIdentity.isOmniV02(itemIdentity)
-                val isFlux2UnlockedV2 = itemIdentity == "flux2_klein_unlocked_v2.safetensors"
                 val persistedStrength = when {
                     isChatRlabsOmni -> 1.0f
-                    isFlux2UnlockedV2 -> item.strength.coerceIn(MIN_STRENGTH, 0.7f)
                     else -> item.strength.coerceIn(MIN_STRENGTH, MAX_STRENGTH)
                 }
                 payload.put(item.fileName, JSONObject()
@@ -702,7 +745,7 @@ class DitLoraRepository internal constructor(
             throw IOException("SHA-256 khai báo cho LoRA không hợp lệ.")
         }
 
-        // Make download idempotent across Settings/Chat repository instances.
+        // Avoid duplicate downloads within this checkpoint.
         // A curated filename with different casing or a duplicate suffix is the
         // same adapter identity; do not create name_1/name_2 copies on repeat taps.
         val requestedIdentity = DitLoraIdentity.canonicalFileName(safeName)
@@ -865,6 +908,7 @@ class DitLoraRepository internal constructor(
         if (!isSafeBaseName(fileName)) throw IllegalArgumentException("Tên LoRA không hợp lệ.")
         val target = File(loraDir, fileName)
         if (!isInsideLoraDirectory(target)) throw IllegalArgumentException("Đường dẫn LoRA không hợp lệ.")
+        headerCache.remove(fileName)
         val settings = readSavedSettings()
         settings.remove(fileName)
         if (target.exists() && !target.delete()) throw IOException("Không xóa được $fileName của ${modelDir.name}.")
@@ -957,7 +1001,7 @@ class DitLoraRepository internal constructor(
             val metadataText = compatibilityMetadataText
             val isFlux3 = metadataText.contains("flux3") || metadataText.contains("flux.3") ||
                 metadataText.contains("flux-3") || metadataText.contains("flux 3")
-            val isQwen = metadataText.contains("qwen")
+            val isQwen = !isFlux3 && metadataText.contains("qwen")
             val isFlux2 = metadataText.contains("flux2") || metadataText.contains("flux.2") ||
                 (metadataText.contains("flux") && metadataText.contains("klein") && !isFlux3)
             val isSdxl = metadataText.contains("sdxl") ||
@@ -1326,7 +1370,7 @@ class DitLoraRepository internal constructor(
         intendedFileName: String = file.name
     ) {
         if (DitLoraIdentity.isOmniV02(intendedFileName)) {
-            validateSafetensorsLoraHeader(file)
+            validateSafetensorsLoraHeader(file, strictReleaseLayout = false)
         } else {
             validateSafetensorsContainer(file)
         }
@@ -1359,7 +1403,7 @@ class DitLoraRepository internal constructor(
         return if (module.endsWith(".weight")) module else "$module.weight"
     }
 
-    internal fun validateSafetensorsLoraHeader(file: File) {
+    internal fun validateSafetensorsLoraHeader(file: File, strictReleaseLayout: Boolean = true) {
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
@@ -1788,6 +1832,7 @@ class DitLoraRepository internal constructor(
         try {
             validateChatRlabsOmniV02Layout(file.name, normalized)
         } catch (error: IOException) {
+            if (strictReleaseLayout) throw error
             com.example.engine.EngineDiagnosticLogger.warn("LoRALayout", "${modelDir.name}/${file.name}: ${error.message}")
         }
         if (!hasSameTensorKeys(header, normalized)) {

@@ -731,16 +731,35 @@ fun ChatScreen(
                 }
             }
             if (showEditOptions && !keyboardVisible) {
+                val isQwen = activeSpec.localDreamBackendType == "qwen21"
+                var omniMask by remember(activeSpec.id) { mutableStateOf(false) }
+                if (isQwen) {
+                    val repo = remember(activeSpec.id) {
+                        DitLoraRepository(viewModel.downloadManager.getModelDir(activeSpec.id))
+                    }
+                    val revision by repo.libraryRevision.collectAsState()
+                    LaunchedEffect(repo, revision) {
+                        omniMask = withContext(Dispatchers.IO) {
+                            runCatching {
+                                repo.isUseLoraEnabled() && repo.quickList().any {
+                                    it.enabled && it.strength > 0f && DitLoraIdentity.omniBaseForTurbo(it.fileName) != null
+                                }
+                            }.onFailure {
+                                com.example.engine.EngineDiagnosticLogger.warn("LoRAMask", "${activeSpec.id} · ${it.message}")
+                            }.getOrDefault(false)
+                        }
+                    }
+                }
                 ReferenceAttachmentsStrip(
                     attachments = generationConfig.referenceAttachments,
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
-                    outputMaskOnly = activeSpec.localDreamBackendType == "flux3klein",
+                    outputMaskOnly = activeSpec.localDreamBackendType == "flux3klein" || omniMask,
                     showEditStrength = when (activeSpec.localDreamBackendType) {
                         "flux3klein" -> false
                         "klein", "qwen21" -> generationConfig.editMode == ModelTaskCapability.INPAINT_MASK &&
-                            activeSpec.id != "qwen_image_2_1_turbo"
+                            activeSpec.id != "qwen_image_2_1_turbo" && !omniMask
                         else -> true
                     },
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
@@ -2230,7 +2249,7 @@ private fun ReferenceAttachmentsStrip(
 
                 if (selectedEditMode == ModelTaskCapability.INPAINT_MASK) {
                     Text(
-                        if (outputMaskOnly) "FLUX.3 chỉnh cả ảnh theo tham chiếu. MyAI chỉ ghép vùng tô đỏ vào ảnh gốc sau khi tạo. Mask không điều khiển quá trình lấy mẫu."
+                        if (outputMaskOnly) "Model chỉnh ảnh theo tham chiếu. MyAI ghép vùng tô đỏ từ kết quả vào ảnh gốc sau khi lấy mẫu."
                         else "Bôi trực tiếp lên ảnh: vùng đỏ sẽ được tạo lại, vùng không tô sẽ được giữ nguyên.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2748,13 +2767,14 @@ private fun AdvancedParametersSheetContent(
     var cfgDraft by remember(activeSpec.id, config.guidanceScale) {
         mutableStateOf(config.guidanceScale)
     }
-    var activeFiles by remember(activeSpec.id) { mutableStateOf(emptyList<String>()) }
+    var activeFiles by remember(activeSpec.id) { mutableStateOf(emptyList<ManagedDitLora>()) }
     val resolved = remember(activeSpec.id, activeFiles, config.steps, config.guidanceScale, config.sampler) {
         if (activeFiles.isEmpty() && activeSpec.id != "qwen_image_2_1_turbo" &&
             activeSpec.id != "qwen_image_2_1_omni") null
         else runCatching {
             com.example.engine.samplingForAdapters(activeSpec.id, config.steps,
-                config.guidanceScale, config.sampler, activeFiles)
+                config.guidanceScale, config.sampler, activeFiles.map { it.fileName },
+                activeFiles.mapNotNull { it.turboStepCount })
         }.onFailure {
             com.example.engine.EngineDiagnosticLogger.error("LoRAQuick", "${activeSpec.id} · ${it.message}")
         }.getOrNull()
@@ -3395,7 +3415,7 @@ private fun DitLoraQuickControlsCard(
     modelId: String,
     modelName: String,
     modelsRootDir: File,
-    onActiveFiles: (List<String>) -> Unit
+    onActiveFiles: (List<ManagedDitLora>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val repository = remember(modelId, modelsRootDir) {
@@ -3409,7 +3429,7 @@ private fun DitLoraQuickControlsCard(
     val libraryRevision by repository.libraryRevision.collectAsState()
     val selectedCount = adapters.count { it.enabled }
     LaunchedEffect(modelId, adapters, useLoras) {
-        onActiveFiles(if (useLoras) adapters.filter { it.enabled && it.strength > 0f }.map { it.fileName }
+        onActiveFiles(if (useLoras) adapters.filter { it.enabled && it.strength > 0f }
             else emptyList())
     }
 

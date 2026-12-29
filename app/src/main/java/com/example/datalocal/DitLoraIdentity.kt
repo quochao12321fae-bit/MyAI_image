@@ -121,6 +121,8 @@ internal object DitLoraIdentity {
         FLUX3_IDENTITY_FILE
     )
 
+    fun isCurated(fileName: String): Boolean = canonicalFileName(fileName) in curatedFiles || isF23g(fileName)
+
     private val identities = buildMap<String, String> {
         for (name in curatedFiles) {
             val key = name.lowercase(java.util.Locale.ROOT)
@@ -160,7 +162,7 @@ internal object DitLoraIdentity {
 
     // A style trained ON a Turbo checkpoint is not a step accelerator.
     // Only use an explicit inference step count, never version/rank/epoch numbers.
-    private val explicitSteps = Regex("""(?:^|[_. -])(4|8)[_. -]*steps?(?=[_. -]|$)""")
+    private val explicitSteps = Regex("""(?:^|[_. -]|turbo)([1-9]|[1-4][0-9]|50)[_. -]*steps?(?=[_. -]|$)""")
     fun turboSteps(fileName: String): Int? {
         val name = canonicalFileName(fileName).lowercase()
         if ("turbo" !in name) return null
@@ -215,6 +217,8 @@ internal object DitLoraIdentity {
                 !enable && key == omniBaseForTurbo(name) -> item.copy(enabled = false)
                 !enable && mayradai && key == QUALITY && name == ID -> item.copy(enabled = false)
                 enable && turboBase != null && omniBaseForTurbo(name) != null -> item.copy(enabled = false)
+                enable && target.turboStepCount != null && item.turboStepCount != null &&
+                    target.turboStepCount != item.turboStepCount -> item.copy(enabled = false)
                 enable && ((isOmniV01(key) && isOmniV02(name)) || (isOmniV02(key) && isOmniV01(name))) ->
                     item.copy(enabled = false)
                 else -> item

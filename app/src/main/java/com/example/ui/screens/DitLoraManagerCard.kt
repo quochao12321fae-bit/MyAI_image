@@ -916,6 +916,9 @@ fun DitLoraManagerCard(
                                 }
                             }
                         } catch (error: Exception) {
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            com.example.engine.EngineDiagnosticLogger.error("LoRADownload",
+                                "model=$modelId file=${entry.fileName} host=${url.substringAfter("://").substringBefore("/")} error=${error.message}")
                             lastFailure = error
                         }
                     }
@@ -1038,6 +1041,9 @@ fun DitLoraManagerCard(
                                 }
                             }
                         } catch (error: Exception) {
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            com.example.engine.EngineDiagnosticLogger.error("LoRADownload",
+                                "model=$modelId file=${selected.fileName} host=${url.substringAfter("://").substringBefore("/")} error=${error.message}")
                             lastFailure = error
                         }
                     }
@@ -1300,13 +1306,9 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")) {
+            if (modelId == "qwen_image_2_1_uncensored_gguf") {
                 Text(
-                    if (modelId == "qwen_image_2_1") {
-                        "Qwen Image 2.1 Base là checkpoint gốc. Để dùng ChatR Labs Turbo 8/4 bước, hãy bật Omni v0.2 ở strength 1.0 và đúng một Turbo adapter ở strength 1.0. MyAI sẽ khóa Turbo khi thiếu Omni."
-                    } else {
-                        "RaymondJ GGUF là trọng số Qwen gốc đã lượng tử hóa. Chỉ dùng hệ Omni v0.2: bật Omni v0.2 Base strength 1.0 và chọn đúng một Turbo v0.2 8/4 bước strength 1.0. Omni v0.1 không được công bố cho GGUF này."
-                    },
+                    "Với RaymondJ GGUF, hãy dùng Omni v0.2 Base cùng Turbo v0.2 nếu muốn chạy 4 hoặc 8 bước.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1314,7 +1316,7 @@ fun DitLoraManagerCard(
 
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
-                    "Qwen Image 2.1 Turbo đã có sẵn lịch 8 bước. Chỉ bật adapter được huấn luyện và xác minh riêng cho Turbo. LoRA Base không được xem là tương thích chỉ vì cùng tên kiến trúc. ChatRLabs Omni cần quy trình ghép Omni + Turbo riêng; không cài như một LoRA đơn. Photorealism và 3D đa dụng chỉ hiển thị khi có adapter Turbo đã xác minh.",
+                    "Qwen Image 2.1 Turbo đã có sẵn lịch 8 bước. Nếu dùng ID, MyAI sẽ chọn thêm Quality ở trọng số 1. Các LoRA khác giữ lựa chọn riêng.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1433,40 +1435,12 @@ fun DitLoraManagerCard(
                                             Checkbox(
                                                 checked = entry.fileName in selectedCatalogFileNames,
                                                 onCheckedChange = { checked ->
-                                                    val identity = DitLoraIdentity.canonicalFileName(entry.fileName)
-                                                    val isV01Base = identity == DitLoraIdentity.OMNI_V01_BASE
-                                                    val isV02Base = identity == DitLoraIdentity.OMNI_V02_BASE
-                                                    val isBaseFile = isV01Base || isV02Base
-                                                    val requiredBase = DitLoraIdentity.omniBaseForTurbo(identity)
-                                                    val versionBase = requiredBase ?: when {
-                                                        isV01Base -> DitLoraIdentity.OMNI_V01_BASE
-                                                        isV02Base -> DitLoraIdentity.OMNI_V02_BASE
-                                                        else -> null
-                                                    }
-                                                    val sameVersionTurbos = when (versionBase) {
-                                                        DitLoraIdentity.OMNI_V01_BASE -> DitLoraIdentity.omniV01TurboFiles
-                                                        DitLoraIdentity.OMNI_V02_BASE -> DitLoraIdentity.omniV02TurboFiles
-                                                        else -> emptySet()
-                                                    }
-                                                    val otherVersionFiles = when (versionBase) {
-                                                        DitLoraIdentity.OMNI_V01_BASE ->
-                                                            setOf(DitLoraIdentity.OMNI_V02_BASE) + DitLoraIdentity.omniV02TurboFiles
-                                                        DitLoraIdentity.OMNI_V02_BASE ->
-                                                            setOf(DitLoraIdentity.OMNI_V01_BASE) + DitLoraIdentity.omniV01TurboFiles
-                                                        else -> emptySet()
-                                                    }
-                                                    selectedCatalogFileNames = when {
-                                                        checked && requiredBase != null && DitLoraIdentity.requiredCompanion(modelId, identity) != null ->
-                                                            selectedCatalogFileNames - otherVersionFiles -
-                                                                (sameVersionTurbos - identity) + requiredBase + entry.fileName
-                                                        checked ->
-                                                            selectedCatalogFileNames - otherVersionFiles - (sameVersionTurbos - identity).filter { requiredBase != null } + entry.fileName
-                                                        !checked && isBaseFile ->
-                                                            selectedCatalogFileNames - (sameVersionTurbos + identity)
-                                                        !checked ->
-                                                            selectedCatalogFileNames - entry.fileName
-                                                        else -> selectedCatalogFileNames
-                                                    }
+                                                    // Storage is independent of runtime exclusivity.
+                                                    // Download both schedules if requested. Resolve only the
+                                                    // missing companions when the batch actually starts.
+                                                    selectedCatalogFileNames = if (checked)
+                                                        selectedCatalogFileNames + entry.fileName
+                                                    else selectedCatalogFileNames - entry.fileName
                                                 },
                                                 enabled = canDownloadOrRepair
                                             )

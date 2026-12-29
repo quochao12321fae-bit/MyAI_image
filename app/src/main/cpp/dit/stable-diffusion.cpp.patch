@@ -118,26 +118,71 @@ diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
 diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@ -1000,7 +1000,19 @@ public:
-     explicit MultiLoraAdapter(const std::vector<std::shared_ptr<LoraModel>>& lora_models)
-         : lora_models(lora_models) {
-     }
+@@ -993,13 +993,45 @@
+ protected:
+     std::vector<std::shared_ptr<LoraModel>> lora_models;
  
-+    bool has_weight(const std::string& weight_name) const override {
-+        const std::string target_prefix = "lora." + weight_name + ".";
-+        for (const auto& lora_model : lora_models) {
-+            for (const auto& entry : lora_model->lora_tensors) {
-+                if (starts_with(entry.first, target_prefix)) {
-+                    return true;
-+                }
-+            }
-+        }
-+        return false;
++    // Built once after the per-model key conversions. Preserve request order and
++    // retain the original shared_ptr owners for the lifetime of the lookup table.
++    std::unordered_map<std::string, std::vector<LoraModel*>> targets;
++    const std::vector<LoraModel*>& adapters_for(const std::string& name) const {
++        static const std::vector<LoraModel*> empty;
++        auto found = targets.find(name);
++        return found == targets.end() ? empty : found->second;
 +    }
 +
+ public:
+     explicit MultiLoraAdapter(const std::vector<std::shared_ptr<LoraModel>>& lora_models)
+         : lora_models(lora_models) {
++        for (const auto& model : lora_models) {
++            for (const auto& entry : model->lora_tensors) {
++                const auto& key = entry.first;
++                if (!starts_with(key, "lora.")) continue;
++                const size_t last = key.rfind('.');
++                if (last <= 5) continue;
++                std::string name = key.substr(5, last - 5);
++                auto index = [&](const std::string& target) {
++                    auto& list = targets[target];
++                    if (list.empty() || list.back() != model.get()) list.push_back(model.get());
++                };
++                index(name);
++                // Fused weights can have factors .1, .2, .3 after the weight name.
++                const size_t dot = name.rfind('.');
++                if (dot != std::string::npos && dot + 1 < name.size() &&
++                    name.find_first_not_of("0123456789", dot + 1) == std::string::npos)
++                    index(name.substr(0, dot));
++            }
++        }
++    }
++
++    bool has_weight(const std::string& weight_name) const override {
++        return !adapters_for(weight_name).empty();
+     }
+ 
      ggml_tensor* patch_weight(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* weight, const std::string& weight_name, bool with_lora_and_lokr) {
-         for (auto& lora_model : lora_models) {
+-        for (auto& lora_model : lora_models) {
++        for (auto* lora_model : adapters_for(weight_name)) {
              ggml_tensor* diff = lora_model->get_weight_diff(weight_name, backend, ctx, weight, with_lora_and_lokr);
+             if (diff == nullptr) {
+                 continue;
+@@ -1047,7 +1079,7 @@
+                                    forward_params.conv2d.circular_y,
+                                    forward_params.conv2d.scale);
+         }
+-        for (auto& lora_model : lora_models) {
++        for (auto* lora_model : adapters_for(prefix + "weight")) {
+             ggml_tensor* out_diff = lora_model->get_out_diff(ctx, backend, x, w, forward_params, prefix + "weight");
+             if (out_diff == nullptr) {
+                 continue;
+@@ -1064,7 +1096,7 @@
+                                     ggml_tensor* output,
+                                     const std::string& prefix,
+                                     WeightAdapter::ForwardParams forward_params) override {
+-        for (auto& lora_model : lora_models) {
++        for (auto* lora_model : adapters_for(prefix + "weight")) {
+             ggml_tensor* weight_diff = lora_model->get_weight_diff(prefix + "weight", backend, ctx, w, false);
+             if (weight_diff != nullptr) {
+                 GGML_ASSERT(forward_params.op_type == ForwardParams::op_type_t::OP_LINEAR);
 diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
 --- a/src/model/common/ggml_block.hpp
 +++ b/src/model/common/ggml_block.hpp

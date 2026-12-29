@@ -1320,6 +1320,8 @@ class DitLoraSafetensorsNormalizationTest {
             val skipped = mutableListOf<String>()
             assertEquals(7, repo.loadActive { file, _ -> skipped.add(file) }.size)
             assertEquals(listOf("c.safetensors"), skipped)
+            assertFalse(repo.quickList().any { it.fileName == "c.safetensors" })
+            adapter(File(model, "loras/c.safetensors"))
             assertEquals(8, repo.list().count { it.enabled })
         } finally { root.deleteRecursively() }
     }
@@ -1340,6 +1342,45 @@ class DitLoraSafetensorsNormalizationTest {
         assertFalse(com.example.engine.usesOutputMaskOnly("qwen21", mask, false))
         assertTrue(com.example.engine.usesOutputMaskOnly("flux3klein", mask))
         assertFalse(com.example.engine.usesOutputMaskOnly("klein", mask))
+    }
+
+    @Test
+    fun flux2KeepsSliderAndFlux3DoesNotBorrowItsFileOrCatalog() {
+        val root = Files.createTempDirectory("klein-settings").toFile()
+        try {
+            val dir = File(root, "flux2_klein_9b")
+            val name = "FLUX2_KLEIN_UNLOCKED_V2.safetensors"
+            val repo = DitLoraRepository(dir)
+            writeSafetensors(File(dir, "loras/$name"), listOf(
+                TensorSpec("diffusion_model.double_blocks.0.img_attn.proj.lora_A.weight", intArrayOf(2,4096)),
+                TensorSpec("diffusion_model.double_blocks.0.img_attn.proj.lora_B.weight", intArrayOf(4096,2))))
+            val item = repo.quickList().single()
+            assertEquals(0.7f, item.strength, 0.001f)
+            repo.save(listOf(item.copy(strength = 0.9f)))
+            assertEquals(0.9f, DitLoraRepository(dir).quickList().single().strength, 0.001f)
+            val flux3 = File(root, "flux3_image_klein")
+            val third = DitLoraRepository(flux3)
+            assertTrue(third.quickList().isEmpty())
+            adapter(File(flux3, "loras/$name"))
+            adapter(File(flux3, "loras/tiny-london-v3.safetensors"))
+            assertTrue(third.quickList().isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun explicitInferenceMetadataWinsOverTrainingCountersOnImportedTurbo() {
+        val root = Files.createTempDirectory("turbo-counts").toFile()
+        try {
+            val model = File(root, "flux3_image_klein")
+            val meta = JSONObject().put("ss_steps", "8000").put("num_inference_steps", "6")
+            writeSafetensors(File(model, "loras/import-turbo.safetensors"),
+                listOf(TensorSpec("dummy", intArrayOf(128))), meta)
+            val file = DitLoraRepository(model).quickList().single()
+            assertEquals(6, file.turboStepCount)
+            val recipe = com.example.engine.samplingForAdapters(model.name, 16, 1f, "euler",
+                listOf(file.fileName), listOfNotNull(file.turboStepCount))
+            assertEquals(6, recipe.steps)
+        } finally { root.deleteRecursively() }
     }
 
     private data class TensorSpec(val name: String, val shape: IntArray)

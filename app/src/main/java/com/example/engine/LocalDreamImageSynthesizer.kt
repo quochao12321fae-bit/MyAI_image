@@ -185,11 +185,13 @@ object EngineDiagnosticLogger {
             .filter { it.sequence > cursor }
             .toList()
 
+    @Synchronized
     fun clear() {
         logs.clear()
         nativeLoraEvidence.clear()
     }
 
+    @Synchronized
     private fun append(entry: DiagnosticLogEntry) {
         logs.add(0, entry)
         if (entry.tag == "sd_core" && isNativeLoraEvidence(entry.message)) {
@@ -1297,11 +1299,16 @@ class LocalDreamImageSynthesizer(
         val hasOmniV01BaseLora = DitLoraIdentity.OMNI_V01_BASE in activeDitLoraNames
         val recipe = try {
             samplingForAdapters(request.model.id, request.steps, request.guidanceScale,
-                request.sampler, activeDitLoraNames)
+                request.sampler, activeDitLoraNames, activeDitLoras.mapNotNull { it.turboStepCount })
         } catch (error: Exception) {
             preflightFailed("sampling_recipe", error, activeDitLoras)
         }
         val totalSteps = recipe.steps
+        for (item in activeDitLoras) {
+            val steps = item.turboStepCount ?: continue
+            if (steps != totalSteps) EngineDiagnosticLogger.warn("DitRecipe",
+                "model=${request.model.id} file=${item.fileName} requested_turbo=$steps checkpoint_schedule=$totalSteps")
+        }
         val cfgScale = recipe.cfg
         val sampleMethod = recipe.sampler
         val noiseScheduler = recipe.noiseScheduler

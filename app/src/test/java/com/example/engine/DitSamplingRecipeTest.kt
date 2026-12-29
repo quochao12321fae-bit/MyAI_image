@@ -201,6 +201,7 @@ class DitSamplingRecipeTest {
         fun steps(name: String) = samplingForAdapters("flux3_image_klein", 16, 1f, "euler", listOf(name)).steps
         assertEquals(4, steps("Klein-Turbo_4-steps.safetensors"))
         assertEquals(8, steps("Turbo_8step.safetensors"))
+        assertEquals(6, steps("Klein-Turbo6steps.safetensors"))
         assertEquals(16, steps("Turbo-e8-r128.safetensors"))
         assertEquals(16, steps("other-4step.safetensors"))
     }

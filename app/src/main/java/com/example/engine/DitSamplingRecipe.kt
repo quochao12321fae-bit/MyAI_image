@@ -155,7 +155,8 @@ internal fun resolveDitSamplingRecipe(
 // Quick controls and the generation request share the same adapter identities and schedule.
 internal fun samplingForAdapters(
     modelId: String, requestedSteps: Int, requestedCfg: Float, requestedSampler: String,
-    files: Collection<String>
+    files: Collection<String>,
+    turboCounts: Collection<Int> = emptyList()
 ): DitSamplingRecipe {
     val names = files.map(DitLoraIdentity::canonicalFileName).toSet()
     val recipe = resolveDitSamplingRecipe(
@@ -171,7 +172,8 @@ internal fun samplingForAdapters(
     )
     if (modelId == "qwen_image_2_1_turbo" || names.any(DitLoraIdentity::fixedStrength) ||
         modelId == "flux2_klein_9b" && "flux2_klein_unlocked_v2.safetensors" in names) return recipe
-    val steps = names.mapNotNull(DitLoraIdentity::turboSteps).distinct().singleOrNull()
+    val steps = (turboCounts + names.mapNotNull(DitLoraIdentity::turboSteps))
+        .filter { it in 1..50 }.distinct().singleOrNull()
         ?: return recipe
     return recipe.copy(steps = steps, cfg = 1f)
 }
