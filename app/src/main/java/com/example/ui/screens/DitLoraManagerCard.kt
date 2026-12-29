@@ -265,7 +265,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
+        modelIds = setOf("qwen_image_2_1"),
         sha256 = "5991a9845bc5251240febf944f653505a00966515b77073f2c639c4dfcba672a"
     ),
     DitLoraCatalogEntry(
