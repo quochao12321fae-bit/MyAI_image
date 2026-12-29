@@ -41,11 +41,16 @@ data class DitLoraModelAssessment(
     val explanation: String
 )
 
-/** Per-model private storage and validation for imported DiT LoRA adapters. */
+/** Shared physical DiT adapter library with model-local selection settings. */
 class DitLoraRepository internal constructor(
     private val modelDir: File,
-    private val loraDir: File = File(modelDir, "loras")
+    sharedLoraDir: File? = null
 ) {
+    // Model files are shared; each checkpoint keeps its own enabled/strength settings.
+    private val legacyLoraDir = File(modelDir, "loras")
+    private val loraDir = sharedLoraDir ?: File(
+        modelDir.parentFile ?: modelDir, "shared_dit_loras/adapters"
+    )
     private val configFile = File(modelDir, CONFIG_FILE_NAME)
 
     /** One PEFT factor routed into a fused FLUX.2 Klein native weight. */
@@ -61,88 +66,104 @@ class DitLoraRepository internal constructor(
         sharedLibraryRevision.update { it + 1L }
     }
 
-    // Snapshot legacy ownership before a model saves a filtered list. A disabled
-    // row alone is weak evidence because older screens wrote every visible file.
-    // Only a unique enabled owner or a unique saved owner may auto-migrate.
-    private val legacyPool get() = File(modelDir.parentFile, "shared_dit_loras/adapters")
-    private fun migrateLegacyStorage() = synchronized(storageLock) {
-        if (loraDir != File(modelDir, "loras")) return@synchronized
-        val pool = legacyPool
-        if (!pool.isDirectory) return@synchronized
-        val index = File(pool, "owners_v1.json")
-        val owners = if (index.isFile) {
-            JSONObject(index.readText())
-        } else {
-            val snapshot = JSONObject()
-            var ambiguous = false
-            val configs = modelDir.parentFile?.listFiles().orEmpty().filter { it.isDirectory }
-                .mapNotNull { dir ->
-                    val cfg = File(dir, CONFIG_FILE_NAME)
-                    if (!cfg.isFile) null else runCatching { dir.name to JSONObject(cfg.readText()) }
-                        .onFailure {
-                            ambiguous = true
-                            com.example.engine.EngineDiagnosticLogger.error("LoRAMigration",
-                                "Không đọc được cấu hình ${dir.name}. Giữ tệp cũ chờ gán thủ công. ${it.message}")
-                        }.getOrNull()
+    private fun sameFileContents(left: File, right: File): Boolean {
+        if (!left.isFile || !right.isFile || left.length() != right.length()) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        fun hash(file: File): ByteArray {
+            val localDigest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    localDigest.update(buffer, 0, count)
                 }
-            pool.listFiles().orEmpty().filter { it.isFile && isSafeBaseName(it.name) }.forEach { file ->
-                val saved = configs.filter { it.second.has(file.name) }
-                val enabled = saved.filter { it.second.optJSONObject(file.name)?.optBoolean("enabled") == true }
-                val owner = enabled.ifEmpty { saved }.singleOrNull()?.first
-                val ownerDir = owner?.let { File(modelDir.parentFile, it) }
-                val unique = !ambiguous && ownerDir != null && !File(ownerDir, "loras/${file.name}").exists() &&
-                    DitLoraRepository(ownerDir).legacyMatches(file)
-                snapshot.put(file.name, if (unique) owner.orEmpty() else "")
             }
-            val tmp = File(pool, "owners_v1.json.part")
-            tmp.writeText(snapshot.toString())
-            if (!tmp.renameTo(index)) throw IOException("Không lưu được danh sách LoRA cũ.")
-            snapshot
+            return localDigest.digest()
         }
-        for (name in owners.keys()) {
-            if (owners.optString(name) != modelDir.name || !isSafeBaseName(name)) continue
-            val source = File(pool, name)
-            if (!source.isFile || File(loraDir, name).exists() || !legacyMatches(source)) continue
-            moveLegacyFile(source)
+        return digest.digest(left.readBytes()).contentEquals(digest.digest(right.readBytes()))
+    }
+
+    /**
+     * Upgrade adapters downloaded by older app versions into the shared library.
+     * Files are copied before the old private copy is removed. If two model folders
+     * contain different bytes under the same filename, keep both using a safe
+     * duplicate suffix and re-key only the current model's saved selection.
+     */
+    private fun migrateLegacyStorage() = synchronized(storageLock) {
+        if (runCatching { loraDir.canonicalFile == legacyLoraDir.canonicalFile }.getOrDefault(false)) {
+            return@synchronized
         }
-    }
-
-    private fun legacyMatches(file: File): Boolean {
-        if (!file.isFile || file.canonicalFile.parentFile != legacyPool.canonicalFile ||
-            !isSafeBaseName(file.name) || file.length() !in MIN_FILE_BYTES..MAX_FILE_BYTES) return false
-        val metadata = metadataTextFor(file)
-        return isAdapterVisibleForModel(file, metadata) &&
-            (compatibilityFor(file, modelDir.name, metadata).first != DitLoraCompatibilityStatus.INCOMPATIBLE ||
-                modelDir.name == "flux3_image_klein" &&
-                DitLoraIdentity.canonicalFileName(file.name) == DitLoraIdentity.FLUX3_HIRES_SKIN_FILE)
-    }
-
-    // Ambiguous downloads stay in the legacy pool until the user claims them in Upscale.
-    internal fun legacyCandidates(): List<String> = synchronized(storageLock) {
-        val index = File(legacyPool, "owners_v1.json")
-        val owners = if (index.isFile) JSONObject(index.readText()) else JSONObject()
-        legacyPool.listFiles().orEmpty().filter { file ->
-            owners.optString(file.name).isBlank() && !File(loraDir, file.name).exists() && legacyMatches(file)
-        }.map { it.name }.sorted()
-    }
-
-    private fun moveLegacyFile(source: File) {
-        val target = File(loraDir, source.name)
-        if ((!loraDir.isDirectory && !loraDir.mkdirs()) || !isInsideLoraDirectory(target) ||
-            target.exists() || !source.renameTo(target)) {
-            throw IOException("Không thể chuyển ${source.name} sang ${modelDir.name}. Tệp cũ vẫn được giữ.")
+        if (!loraDir.exists() && !loraDir.mkdirs()) {
+            throw IOException("Không tạo được thư viện LoRA dùng chung.")
         }
-        notifyLibraryChanged()
+        if (!legacyLoraDir.isDirectory) return@synchronized
+
+        val legacyConfig = File(legacyLoraDir, CONFIG_FILE_NAME)
+        if (!configFile.exists() && legacyConfig.isFile) {
+            legacyConfig.copyTo(configFile, overwrite = false)
+        }
+        val saved = if (configFile.isFile) {
+            try {
+                JSONObject(configFile.readText(StandardCharsets.UTF_8))
+            } catch (error: Exception) {
+                throw IOException(
+                    "Không đọc được cấu hình LoRA của ${modelDir.name}; giữ nguyên thư viện cũ để tránh mất lựa chọn.",
+                    error
+                )
+            }
+        } else JSONObject()
+
+        val remappedNames = linkedMapOf<String, String>()
+        val migratedSources = mutableListOf<File>()
+        legacyLoraDir.listFiles().orEmpty()
+            .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) && isSafeBaseName(it.name) }
+            .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+            .forEach { source ->
+                val sameName = File(loraDir, source.name)
+                val destination = when {
+                    !sameName.exists() -> sameName
+                    sameFileContents(source, sameName) -> sameName
+                    else -> uniqueDestination(source.name)
+                }
+                if (!destination.exists()) {
+                    source.copyTo(destination, overwrite = false)
+                }
+                if (destination.name != source.name && saved.has(source.name)) {
+                    remappedNames[source.name] = destination.name
+                }
+                migratedSources += source
+            }
+
+        if (remappedNames.isNotEmpty()) {
+            remappedNames.forEach { (oldName, newName) ->
+                saved.optJSONObject(oldName)?.let { oldSelection ->
+                    saved.put(newName, JSONObject(oldSelection.toString()))
+                    saved.remove(oldName)
+                }
+            }
+            writeSettingsAtomically(saved)
+        }
+
+        // Delete only copies that were successfully published in the shared store.
+        migratedSources.forEach { source ->
+            val sharedTarget = remappedNames[source.name]?.let { File(loraDir, it) }
+                ?: File(loraDir, source.name)
+            if (sharedTarget.isFile && source.isFile) {
+                val identicalOrRemapped = sharedTarget.name != source.name || sameFileContents(source, sharedTarget)
+                if (identicalOrRemapped) source.delete()
+            }
+        }
+        if (legacyConfig.isFile && configFile.isFile) legacyConfig.delete()
+        if (legacyLoraDir.listFiles().isNullOrEmpty()) legacyLoraDir.delete()
+        if (migratedSources.isNotEmpty()) notifyLibraryChanged()
     }
 
-    internal fun claimLegacy(fileName: String) = synchronized(storageLock) {
-        require(isSafeBaseName(fileName) && fileName in legacyCandidates()) { "LoRA cũ chưa thể gán cho model này." }
-        val source = File(legacyPool, fileName)
-        validateSafetensorsContainer(source)
-        val payload = readSavedSettings()
-        payload.remove(fileName)
-        writeSettingsAtomically(payload)
-        moveLegacyFile(source)
+    /** The shared directory is now the active library, not an unassigned legacy pool. */
+    internal fun legacyCandidates(): List<String> = emptyList()
+
+    internal fun claimLegacy(fileName: String) {
+        throw IOException("Thư viện LoRA đã được chuyển về kho dùng chung; hãy tải hoặc nhập tệp trực tiếp.")
     }
 
     private data class StoredHeader(val size: Long, val modified: Long, val metadata: String, val failure: String?)
@@ -1274,7 +1295,7 @@ class DitLoraRepository internal constructor(
     }
 
     private fun readSavedSettings(): JSONObject = synchronized(storageLock) {
-        val old = File(loraDir, CONFIG_FILE_NAME)
+        val old = File(legacyLoraDir, CONFIG_FILE_NAME)
         if (!configFile.exists() && old.isFile) old.copyTo(configFile, overwrite = false)
         if (!configFile.isFile) return@synchronized JSONObject()
         try {
