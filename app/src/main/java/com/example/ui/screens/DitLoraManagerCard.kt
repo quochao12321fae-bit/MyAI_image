@@ -120,7 +120,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1/resolve/main/NSFW%20Qwen%20Lora.safetensors?download=true",
         infoUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
         sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
     ),
     DitLoraCatalogEntry(
@@ -154,7 +154,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/loras/fusal-qwen-image-2.1-style-hires-exact-r56.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -165,7 +165,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-v3-exact-r80.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
         initialStrength = 0.7f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -176,7 +176,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal/resolve/main/fusal-qwen-image-2.1-v4-preview-r80.safetensors?download=true",
         infoUrl = "https://huggingface.co/MicksHF/Qwen-Image-2.1-Anime-Fusal",
         initialStrength = 0.7f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -187,7 +187,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs/resolve/main/Qwen2.1_Anime_consistency.safetensors?download=true",
         infoUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs",
         initialStrength = 0.7f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -198,7 +198,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs/resolve/main/Qwen2.1_Anything2RealCharacters.safetensors?download=true",
         infoUrl = "https://huggingface.co/WarmBloodAban/Qwen-Image-2.1-LoRAs",
         initialStrength = 0.7f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -209,7 +209,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/Danrisi/filmstills_qwen2.1/resolve/29242138fcc2eea95970fe7b66e6e17c4bb373a8/filmstills_qwen21.safetensors?download=true",
         infoUrl = "https://huggingface.co/Danrisi/filmstills_qwen2.1",
         initialStrength = 0.7f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Chân thật",
@@ -220,7 +220,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/Danrisi/nicegirls2_qwen2.1/resolve/main/nicegirls_v2_qwen21.safetensors?download=true",
         infoUrl = "https://huggingface.co/Danrisi/nicegirls2_qwen2.1",
         initialStrength = 0.6f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -231,7 +231,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/NicknickAI/QwenImage2.1-2anime/resolve/main/2anime-QwenImage2.1.safetensors?download=true",
         infoUrl = "https://huggingface.co/NicknickAI/QwenImage2.1-2anime",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -242,7 +242,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-Genshin-2D-Lora/resolve/main/genshintcg_style_st4000.safetensors?download=true",
         infoUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-Genshin-2D-Lora",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -253,7 +253,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-ZenlessZoneZero-Lora/resolve/main/zzz_style_v1.7_4000.safetensors?download=true",
         infoUrl = "https://huggingface.co/wesjos/Qwen-Image2.1-ZenlessZoneZero-Lora",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Không kiểm duyệt",
@@ -265,7 +265,7 @@ internal val DIT_LORA_CATALOG = listOf(
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/chatrlabs-omni-lora-v0.1-bf16.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
         sha256 = "5991a9845bc5251240febf944f653505a00966515b77073f2c639c4dfcba672a"
     ),
     DitLoraCatalogEntry(
@@ -411,7 +411,7 @@ internal val DIT_LORA_CATALOG = listOf(
         ),
         infoUrl = "https://huggingface.co/f23gg/NSFW-LORA-Qwen-Image-2.1",
         initialStrength = 0.8f,
-        modelIds = setOf("qwen_image_2_1"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo"),
         sha256 = "c29f503f3515877882fd6b10f6849c78a4f2337c09021f4bd4b93d060c311aea"
     ),
     DitLoraCatalogEntry(
@@ -433,7 +433,7 @@ internal val DIT_LORA_CATALOG = listOf(
         fileInfo = "80 MB · chỉ mở trang nguồn, không tự nạp",
         description = "Adapter photorealistic được công bố cho Qwen Image 2.1 Base, chưa xác nhận Turbo và định dạng tensor chưa được kiểm chứng trong MyAI. Mình không bật cài tự động để tránh nhận nhầm file không tương thích.",
         infoUrl = "https://huggingface.co/RunningHubAI/rh-pipi-qwen2.1-photoreal10-lora",
-        modelIds = setOf("qwen_image_2_1")
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo")
     ),
     DitLoraCatalogEntry(
         category = "Anime",
@@ -1319,7 +1319,7 @@ fun DitLoraManagerCard(
 
             if (modelId == "qwen_image_2_1_turbo") {
                 Text(
-                    "Qwen Image 2.1 Turbo đã có sẵn lịch 8 bước. Nếu dùng ID, MyAI sẽ chọn thêm Quality ở trọng số 1. Các LoRA khác giữ lựa chọn riêng.",
+                    "Qwen Image 2.1 Turbo giữ lịch native 8 bước. Có thể bật thử LoRA được huấn luyện cho Base vì cùng kiến trúc; các LoRA đó vẫn đánh dấu EXPERIMENTAL và báo cáo tensor cho biết mức ánh xạ thực tế. Nếu dùng ID, MyAI yêu cầu Quality ở strength 1.0.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1340,7 +1340,7 @@ fun DitLoraManagerCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
                     Text(
-                    "Tệp tải xong chỉ thuộc $modelName. Bật LoRA tại đây hoặc trong cài đặt nhanh của model này.",
+                    "File LoRA nằm trong thư viện dùng chung giữa các model DiT; lựa chọn bật/tắt và strength vẫn được lưu riêng cho $modelName.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
