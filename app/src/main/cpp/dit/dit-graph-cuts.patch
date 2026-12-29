@@ -1,0 +1,31 @@
+diff --git a/src/model/diffusion/flux3.hpp b/src/model/diffusion/flux3.hpp
+index 7f6b33a..ac2aeeb 100644
+--- a/src/model/diffusion/flux3.hpp
++++ b/src/model/diffusion/flux3.hpp
+@@ -190,12 +190,14 @@ namespace Flux3 {
+                 const std::string base = mode == "txt" ? "txt_mode_blocks." : "content_mode_blocks." + mode + ".";
+                 for (int i = 0; i < config.depth; ++i) {
+                     h = std::dynamic_pointer_cast<Block>(blocks[base + std::to_string(i)])->forward(ctx, h, mode_pe, {early}, {lengths.back()});
++                    sd::ggml_graph_cut::mark_graph_cut(h, "flux3." + mode + "." + std::to_string(i), "h");
+                 }
+                 joint = joint ? ggml_concat(gc, joint, h, 1) : h;
+                 offset += lengths.back();
+             }
+             for (int i = 0; i < config.single_depth; ++i) {
+                 joint = std::dynamic_pointer_cast<Block>(blocks["single_blocks." + std::to_string(i)])->forward(ctx, joint, pe, single_mods, lengths);
++                sd::ggml_graph_cut::mark_graph_cut(joint, "flux3.single." + std::to_string(i), "joint");
+             }
+             auto out = std::dynamic_pointer_cast<Flux::LastLayer>(blocks["final_layer.image"])->forward(ctx, token_slice(gc, joint, 0, lengths[0]), image_vec);
+             return DiT::unpatchify(gc, out, height, width, 1, 1);
+diff --git a/src/model/diffusion/qwen_image_2_1.hpp b/src/model/diffusion/qwen_image_2_1.hpp
+index c331ac1..de7ab67 100644
+--- a/src/model/diffusion/qwen_image_2_1.hpp
++++ b/src/model/diffusion/qwen_image_2_1.hpp
+@@ -370,6 +370,7 @@ namespace Qwen {
+             for (int i = 0; i < config.num_layers; ++i) {
+                 auto block = std::dynamic_pointer_cast<QwenImage21TransformerBlock>(blocks["transformer_blocks." + std::to_string(i)]);
+                 joint      = block->forward(ctx, joint, mod, pe, token_indices, zero_shift, layout, masks);
++                sd::ggml_graph_cut::mark_graph_cut(joint, "qwen21.blocks." + std::to_string(i), "joint");
+             }
+             joint      = ggml_ext_slice(ctx->ggml_ctx, joint, 1, layout.prefix_length, joint->ne[1]);
+             auto scale = std::dynamic_pointer_cast<Linear>(blocks["norm_out.linear"])->forward(ctx, ggml_ext_chunk(ctx->ggml_ctx, time, 2, 1)[0]);
