@@ -34,8 +34,6 @@ struct ActiveGeneration {
   void *user_data = nullptr;
   dit_ctx *ctx = nullptr;
   bool cancelled = false;
-  bool sampling = false;
-  int sampling_steps = 0;
 };
 
 ActiveGeneration g_active;
@@ -181,17 +179,7 @@ bool htp_session_lost(const std::string &dev_name) {
 
 
 void forward_log(enum sd_log_level_t level, const char *text, void *) {
-  // stable-diffusion.cpp uses the same global progress callback for model
-  // loading, tiled VAE work and sampling. Its image pipeline emits these
-  // messages immediately around sd->sample(), so use them to preserve the
-  // stage across the otherwise phase-less callback ABI.
   if (g_active.ctx && text) {
-    if (std::strstr(text, "generating image:")) {
-      g_active.sampling = true;
-    } else if (std::strstr(text, "sampling completed") ||
-               std::strstr(text, "Diffusion model sampling failed")) {
-      g_active.sampling = false;
-    }
     // Keep the first failure (e.g. the HTP budget) through generic sampling errors.
     if (level == SD_LOG_ERROR && text[0] != '\0' && g_active.ctx->last_error.empty()) {
       g_active.ctx->last_error.assign(text, std::min<std::size_t>(
@@ -206,9 +194,7 @@ void forward_progress(int step, int steps, float time, void *) {
   // A zero total marks non-sampling work. Still forward it so a disconnected
   // client can cancel a long VAE encode/decode or lazy parameter load, but do
   // not let those unrelated counters drive the UI progress bar.
-  const int routed_steps =
-      g_active.sampling && steps == g_active.sampling_steps ? steps : 0;
-  if (!g_active.progress(step, routed_steps, time, g_active.user_data)) {
+  if (!g_active.progress(step, steps, time, g_active.user_data)) {
     // The callback asked to stop. sd_cancel_generation only takes effect at
     // the next step boundary, so record it for the generate() return path.
     g_active.cancelled = true;
@@ -478,14 +464,8 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
     gen.vae_tiling_params.target_overlap = params->vae_tile_overlap;
   }
 
-  int sampling_steps = std::max(1, params->steps);
-  if (gen.init_image.data && gen.strength < 1.0f) {
-    // stable-diffusion.cpp retains t_enc + 1 intervals after trimming.
-    const int t_enc = static_cast<int>(params->steps * gen.strength);
-    sampling_steps = std::clamp(t_enc + 1, 1, std::max(1, params->steps));
-  }
-  g_active = ActiveGeneration{progress, preview, user_data, ctx, false, false,
-                              sampling_steps};
+  // The sampler reports its actual sigma intervals, including truncated img2img.
+  g_active = ActiveGeneration{progress, preview, user_data, ctx, false};
   sd_set_progress_callback(progress ? forward_progress : nullptr, nullptr);
   if (preview && ctx->preview_interval > 0) {
     sd_set_preview_callback(forward_preview, PREVIEW_PROJ, ctx->preview_interval,

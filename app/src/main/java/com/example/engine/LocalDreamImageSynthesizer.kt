@@ -85,9 +85,7 @@ internal fun usesOutputMaskOnly(
 ): Boolean = editMode == ModelTaskCapability.INPAINT_MASK &&
     (backendType == "flux3klein" || (backendType == "qwen21" && omniTurbo))
 
-// Progress is a sampling-step counter, never a generic backend percentage.
-// The expected total is fixed from the exact request recipe (including shortened
-// img2img schedules). Ignore unrelated 0..100/model-preparation callbacks.
+// Estimate for the initial UI frame. The native sampler can shorten the schedule.
 internal fun expectedNativeSamplingStepCount(requestedSteps: Int, denoiseStrength: Float?): Int {
     require(requestedSteps > 0) { "Số bước sampling phải lớn hơn 0." }
     val strength = denoiseStrength?.takeIf { it.isFinite() } ?: 1.0f
@@ -96,28 +94,35 @@ internal fun expectedNativeSamplingStepCount(requestedSteps: Int, denoiseStrengt
     return ((requestedSteps * strength).toInt() + 1).coerceIn(1, requestedSteps)
 }
 
-internal class SamplingProgress(private val expectedTotalSteps: Int) {
+internal class SamplingProgress(expectedTotalSteps: Int) {
     var step = 0
         private set
-    val total = expectedTotalSteps
-    val fraction get() = (step.toFloat() / expectedTotalSteps.coerceAtLeast(1)).coerceAtMost(0.99f)
+    var total = expectedTotalSteps
+        private set
+    val fraction get() = (step.toFloat() / total).coerceAtMost(0.99f)
 
     init {
         require(expectedTotalSteps > 0) { "Số bước sampling dự kiến phải lớn hơn 0." }
     }
 
-    fun accept(current: Int, count: Int): Boolean {
-        // The callback must report the exact sampling schedule for this request.
-        // A 99/100 preparation heartbeat cannot advance a 20-step model.
-        if (count != expectedTotalSteps || current !in 1..expectedTotalSteps) return false
-        // Each run must begin at step 1. A stale/preparation callback that first
-        // reports 99/100 is not evidence that any denoise step has executed.
-        if (step == 0 && current != 1) return false
-        if (current <= step) return false
+    fun accept(current: Int, count: Int, fromSampler: Boolean = false): Boolean {
+        if (current !in 1..count || current <= step) return false
+        if (step == 0 && fromSampler) {
+            // Only a positive sampler event can replace the estimate. VAE
+            // and weight-loading heartbeats never carry a new positive step.
+            total = count
+        } else if (count != total || (step == 0 && current != 1)) return false
         step = current
         return true
     }
 }
+
+private val nativeAddressFrame = Regex("""^\s*\d+:\s*0x[0-9a-fA-F]+\s*$""")
+
+internal fun nativeFailureContext(messages: List<String>): String =
+    messages.filterNot { nativeAddressFrame.matches(it) }
+        .takeLast(8).joinToString(" || ") { it.replace('\n', ' ').take(400) }
+        .ifBlank { "no sd_core diagnostics captured" }
 
 /**
  * Select the native clean-reference input contract by model and task.
@@ -184,6 +189,10 @@ object EngineDiagnosticLogger {
         append(DiagnosticLogEntry(level = "ERROR", tag = tag, message = message))
         Log.e("MyAI-$tag", message.take(3000))
     }
+
+    fun nativeTailSince(timestampMs: Long): String = nativeFailureContext(
+        getRecentLogs(150).asReversed().filter { it.timestampMs >= timestampMs && it.tag == "sd_core" }.map { it.message }
+    )
 
     fun getRecentLogs(limit: Int = 60): List<DiagnosticLogEntry> = logs.take(limit)
 
@@ -1271,6 +1280,7 @@ class LocalDreamImageSynthesizer(
     ): GenerationOutput = withContext(Dispatchers.IO) {
         releaseCachedUpscalerFromGenerationSession(session)
         val startWallClockMs = SystemClock.elapsedRealtime()
+        val generationStartedAt = System.currentTimeMillis()
         val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
         val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo")
         val resolutionError = GenerationResolutionPolicy.validate(request.model, request.width, request.height)
@@ -1662,12 +1672,7 @@ class LocalDreamImageSynthesizer(
                         val exitCode = embeddedProcessExitCode()
                         val activeLoras = loraSnapshot.joinToString { it.fileName + "@" + it.strength }
                             .ifBlank { "none" }
-                        val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
-                            .asReversed()
-                            .filter { it.tag == "sd_core" }
-                            .takeLast(10)
-                            .joinToString(" || ") { it.message.replace('\n', ' ').take(180) }
-                            .ifBlank { "no sd_core lines captured for this process" }
+                        val nativeTail = EngineDiagnosticLogger.nativeTailSince(generationStartedAt)
                         val detail = "HTTP chunked/SSE stream ended unexpectedly while reading a line; " +
                             "http=${httpStatus}; model=${request.model.id}; stage=${generationStage}; " +
                             "last_event=${lastSseEvent}; lines=${sseLinesRead}; data_events=${sseDataEventsRead}; " +
@@ -1696,7 +1701,7 @@ class LocalDreamImageSynthesizer(
                         "progress" -> {
                             val step = event.optInt("step", -1)
                             val total = event.optInt("total_steps", expectedSamplingSteps)
-                            if (!samplingProgress.accept(step, total)) {
+                            if (!samplingProgress.accept(step, total, fromSampler = event.optBoolean("sampling"))) {
                                 val invalidInitialStep = samplingProgress.step == 0 && step > 1
                                 if (step > 0 && (total != expectedSamplingSteps || invalidInitialStep)) {
                                     val mismatch = "Ignoring non-sampling progress event $step/$total; " +
@@ -1718,7 +1723,7 @@ class LocalDreamImageSynthesizer(
                                         else -> "Đang lấy mẫu"
                                     },
                                     currentStep = samplingProgress.step,
-                                    totalSteps = expectedSamplingSteps,
+                                    totalSteps = samplingProgress.total,
                                     progressFraction = samplingProgress.fraction,
                                     activeBackend = session.activeBackend,
                                     elapsedMs = SystemClock.elapsedRealtime() - startWallClockMs
@@ -2117,12 +2122,7 @@ class LocalDreamImageSynthesizer(
             if (error is java.io.EOFException) {
                 val processAlive = embeddedProcess?.isAlive
                 val exitCode = embeddedProcessExitCode()
-                val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
-                    .asReversed()
-                    .filter { it.tag == "sd_core" }
-                    .takeLast(25)
-                    .joinToString(" || ") { it.message.replace('\n', ' ').take(240) }
-                    .ifBlank { "no sd_core stdout/stderr captured" }
+                val nativeTail = EngineDiagnosticLogger.nativeTailSince(generationStartedAt)
                 val activeLoras = loraSnapshot.joinToString { it.fileName + "@" + it.strength }
                     .ifBlank { "none" }
                 EngineDiagnosticLogger.error(
@@ -2170,12 +2170,7 @@ class LocalDreamImageSynthesizer(
                     }
                     val evidenceSummary = evidence.takeLast(12).joinToString(" || ") { it.message.take(280) }
                         .ifBlank { "no native LoRA tensor evidence" }
-                    val nativeTail = EngineDiagnosticLogger.getRecentLogs(150)
-                        .asReversed()
-                        .filter { it.tag == "sd_core" }
-                        .takeLast(35)
-                        .joinToString(" || ") { it.message.replace('\n', ' ').take(320) }
-                        .ifBlank { "no sd_core stdout/stderr captured" }
+                    val nativeTail = EngineDiagnosticLogger.nativeTailSince(generationStartedAt)
                     val failureReports = loraSnapshot.associate { lora ->
                         lora.fileName to parseNativeLoraTensorStats(evidence, lora.fileName)
                     }

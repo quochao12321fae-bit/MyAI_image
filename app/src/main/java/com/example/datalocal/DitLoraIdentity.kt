@@ -140,6 +140,11 @@ internal object DitLoraIdentity {
             put(key, name)
             put(key.replace(Regex("[^a-z0-9._-]"), "_"), name)
         }
+        put("realisticsnapshot-zimage-turbov5.safetensors", "zimage-realistic-snapshot.safetensors")
+        put("z-image_turbo_radiant_v2.0.safetensors", "zimage-radiant-realism-pro.safetensors")
+        put("nsfw_master_zit_000017532.safetensors", "zimage-master-v2.safetensors")
+        put("xss_000003000.safetensors", "zimage-beauty-girl.safetensors")
+        put("ahegao-v1.0.safetensors", "zimage-ahegao.safetensors")
         for (alias in f23gAliases) put(alias, F23G_FILE)
     }
     private val duplicateSuffix = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")

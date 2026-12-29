@@ -751,72 +751,43 @@ class DitLoraRepository internal constructor(
         }
     }
 
-    // A Civitai model ID is not a version ID. Only resolve the catalog's five
-    // metadata endpoints. Never follow download links supplied by the JSON.
-    private val zImageSources = setOf(2268008, 2395852, 667086, 2198417, 2177862)
-
-    private fun metadataId(url: URL): Int? = url.path.removePrefix("/api/v1/models/")
-        .toIntOrNull()?.takeIf { it in zImageSources && url.path == "/api/v1/models/$it" }
-
-    internal fun resolveZImageVersion(id: Int, model: JSONObject): Pair<URL, String> {
-        if (id !in zImageSources || model.optInt("id") != id || !model.optString("type").equals("LORA", true)) {
-            throw IOException("Nguồn Civitai không khớp LoRA đã chọn.")
-        }
-        val versions = model.optJSONArray("modelVersions") ?: JSONArray()
-        for (index in 0 until versions.length()) {
-            val version = versions.getJSONObject(index)
-            val versionId = version.optLong("id")
-            val base = version.optString("baseModel").lowercase().filter { it.isLetterOrDigit() }
-            if (versionId <= 0 || base != "zimageturbo") continue
-            if (id == 667086 && !Regex("""(?i)\bv?2(?:\.0)?\b""").containsMatchIn(version.optString("name"))) continue
-            val files = version.optJSONArray("files") ?: continue
-            for (i in 0 until files.length()) {
-                val file = files.getJSONObject(i)
-                if (file.optString("type") != "Model" || !file.optBoolean("primary") ||
-                    !file.optString("name").endsWith(".safetensors", true)) continue
-                val sha = file.optJSONObject("hashes")?.optString("SHA256") ?: continue
-                if (sha.matches(Regex("[a-fA-F0-9]{64}"))) {
-                    return URL("https://civitai.com/api/download/models/$versionId?type=Model&format=SafeTensor") to sha
-                }
-            }
-        }
-        throw IOException("Không xác minh được bản Z-Image Turbo. Mở trang nguồn và nhập tệp .safetensors.")
-    }
-
-    private fun fetchZImageVersion(url: URL, id: Int): Pair<URL, String> {
-        if (modelDir.name != "z_image_turbo") throw IOException("Hãy chọn Z-Image Turbo.")
-        val connection = url.openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 20_000
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Accept", "application/json")
-            val status = connection.responseCode
-            if (status != 200) throw IOException("Civitai HTTP $status. Mở trang nguồn, đăng nhập và nhập tệp .safetensors.")
-            val body = connection.inputStream.bufferedReader().use { reader ->
-                val buffer = CharArray(8192)
-                buildString {
-                    while (true) {
-                        val count = reader.read(buffer)
-                        if (count < 0) break
-                        if (length + count > 4_194_304) throw IOException("Metadata Civitai quá lớn.")
-                        append(buffer, 0, count)
-                    }
-                }
-            }
-            return resolveZImageVersion(id, JSONObject(body))
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-
     internal fun isSupportedDownload(url: URL): Boolean =
         url.protocol.equals("https", true) && url.userInfo == null && url.port in setOf(-1, 443) &&
-            (url.host.equals("huggingface.co", true) ||
-                (url.host.equals("civitai.com", true) &&
-                    (metadataId(url) != null || url.path.matches(Regex("/api/download/models/[1-9][0-9]*")))))
+            (url.host.equals("huggingface.co", true) || isCivitaiWeight(url))
 
+    internal fun isCivitaiWeight(url: URL): Boolean =
+        url.protocol == "https" && url.userInfo == null && url.port in setOf(-1, 443) &&
+            url.host.equals("civitai.com", true) && url.path.matches(Regex("/api/download/models/[1-9][0-9]*"))
+
+    // The first hop may need authentication. Never forward a bearer token to a CDN.
+    private fun openWeightConnection(source: URL, civitaiToken: String): HttpURLConnection {
+        var url = source
+        repeat(6) { hop ->
+            if (url.protocol != "https" || url.userInfo != null || url.port !in setOf(-1, 443)) {
+                throw IOException("Chuyển hướng tải LoRA không an toàn.")
+            }
+            val connection = url.openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 20_000
+                connection.readTimeout = 60_000
+                connection.setRequestProperty("User-Agent", "MyAI-Android/1.0 LoRA-Downloader")
+                connection.setRequestProperty("Accept-Encoding", "identity")
+                if (hop == 0 && isCivitaiWeight(url) && civitaiToken.isNotBlank()) {
+                    if (civitaiToken.any { it.code !in 33..126 }) throw IOException("Khóa API Civitai không hợp lệ.")
+                    connection.setRequestProperty("Authorization", "Bearer $civitaiToken")
+                }
+                if (connection.responseCode !in setOf(301, 302, 303, 307, 308)) return connection
+                val location = connection.getHeaderField("Location") ?: throw IOException("Thiếu URL tải LoRA.")
+                url = URL(url, location)
+            } catch (error: Exception) {
+                connection.disconnect()
+                throw error
+            }
+            connection.disconnect()
+        }
+        throw IOException("Nguồn tải LoRA chuyển hướng quá nhiều lần.")
+    }
 
     @Synchronized
     fun downloadFromUrl(
@@ -824,11 +795,12 @@ class DitLoraRepository internal constructor(
         suggestedFileName: String,
         initialStrength: Float = 1.0f,
         expectedSha256: String? = null,
+        civitaiToken: String = "",
         onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): String {
-        val source = runCatching { URL(downloadUrl) }
+        val parsed = runCatching { URL(downloadUrl) }
             .getOrElse { throw IOException("Đường dẫn tải LoRA không hợp lệ.", it) }
-        if (!isSupportedDownload(source)) {
+        if (!isSupportedDownload(parsed)) {
             throw IOException("Chỉ hỗ trợ HTTPS từ Hugging Face hoặc đường dẫn tải theo phiên bản CivitAI.")
         }
         if (!suggestedFileName.endsWith(".safetensors", ignoreCase = true)) {
@@ -840,11 +812,7 @@ class DitLoraRepository internal constructor(
         }
 
         val safeName = sanitizeFileName(suggestedFileName)
-        val resolved = if (source.host.equals("civitai.com", true)) {
-            metadataId(source)?.let { fetchZImageVersion(source, it) }
-        } else null
-        val parsed = resolved?.first ?: source
-        val expectedHash = (resolved?.second ?: expectedSha256)?.trim()?.takeIf { it.isNotEmpty() }
+        val expectedHash = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }
         if (expectedHash != null && !expectedHash.matches(Regex("(?i)^[0-9a-f]{64}$"))) {
             throw IOException("SHA-256 khai báo cho LoRA không hợp lệ.")
         }
@@ -907,16 +875,12 @@ class DitLoraRepository internal constructor(
         var published = false
         var connection: HttpURLConnection? = null
         try {
-            connection = parsed.openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = true
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 45_000
-            connection.setRequestProperty("User-Agent", "MyAI-Android/1.0 LoRA-Downloader")
-            connection.connect()
-
+            connection = openWeightConnection(parsed, civitaiToken)
             val response = connection.responseCode
             if (response !in 200..299) {
-                val hint = if (response == 401 || response == 403)
+                val hint = if (response in setOf(401, 403) && isCivitaiWeight(parsed))
+                    " Cần khóa API Civitai hợp lệ hoặc đăng nhập trên trang nguồn để tải và nhập tệp."
+                else if (response == 401 || response == 403)
                     " Nguồn yêu cầu quyền truy cập. Mở trang nguồn, đăng nhập rồi nhập tệp .safetensors." else ""
                 throw IOException("${parsed.host} trả về HTTP $response.$hint")
             }
@@ -981,7 +945,14 @@ class DitLoraRepository internal constructor(
                 }
             }
 
-            validateSafetensorsForStorage(part)
+            // A verified catalog download may precede model installation. Activation
+            // still requires a complete comparison against the installed checkpoint.
+            if (modelDir.name == "z_image_turbo" && requestedIdentity in DitLoraIdentity.zImageFiles &&
+                expectedHash != null && checkpoint.matrices().isEmpty()) {
+                validateSafetensorsContainer(part)
+            } else {
+                validateSafetensorsForStorage(part)
+            }
             checkOwnerBeforePublish(part, destination)
             if (!part.renameTo(destination)) {
                 throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
@@ -1082,6 +1053,10 @@ class DitLoraRepository internal constructor(
             val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
             val owner = if (dir == modelDir) this else DitLoraRepository(dir, loraDir)
             if (file.isFile) {
+                if (modelId == "z_image_turbo" && identityForCompatibility in DitLoraIdentity.zImageFiles &&
+                    !listOf("dit.safetensors", "dit-convrot.safetensors", "dit.gguf").any { File(dir, it).isFile }) {
+                    return DitLoraCompatibilityStatus.INCOMPATIBLE to "Đã lưu LoRA. Cài Z-Image Turbo để đối chiếu tensor trước khi bật."
+                }
                 try {
                     owner.validateSafetensorsLoraHeader(file, writeNormalized = false)
                 } catch (e: Exception) {

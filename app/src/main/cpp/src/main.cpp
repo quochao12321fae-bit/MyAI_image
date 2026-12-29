@@ -535,6 +535,7 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   *req, [&sink, &req](int s, int t, const std::string &img) {
                     nlohmann::json p = {
                         {"type", "progress"}, {"step", s}, {"total_steps", t}};
+                    if (s > 0 && s <= t) p["sampling"] = true;
                     if (!img.empty()) {
                       p["image"] = img;
                       p["format"] = req->preview_format;

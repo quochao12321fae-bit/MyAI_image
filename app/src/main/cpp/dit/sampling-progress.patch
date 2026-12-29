@@ -1,0 +1,36 @@
+--- a/src/core/util.h
++++ b/src/core/util.h
+@@ -84,4 +84,5 @@
+ bool parse_strict_bool(const std::string& text, bool& value);
+-
++
++// Only the sampler may publish a positive step count to the Android client.
+-void pretty_progress(int step, int steps, float time);
++void pretty_progress(int step, int steps, float time, bool sampling = false);
+ void pretty_bytes_progress(int step, int steps, uint64_t bytes_processed, float elapsed_seconds);
+--- a/src/core/util.cpp
++++ b/src/core/util.cpp
+@@ -535,6 +535,6 @@
+ }
+-
++
+-void pretty_progress(int step, int steps, float time) {
++void pretty_progress(int step, int steps, float time, bool sampling) {
+     if (sd_progress_cb) {
+-        sd_progress_cb(step, steps, time, sd_progress_cb_data);
++        sd_progress_cb(step, sampling ? steps : 0, time, sd_progress_cb_data);
+         return;
+--- a/src/core/util.cpp
++++ b/src/core/util.cpp
+@@ -556,3 +556,3 @@
+         float time = elapsed_seconds / (step + 1e-6f);
+-        sd_progress_cb(step, steps, time, sd_progress_cb_data);
++        sd_progress_cb(step, 0, time, sd_progress_cb_data);
+         return;
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2036,3 +2036,3 @@
+                                  : 0.f;
+-        pretty_progress(showstep, (int)total_steps, step_seconds);
++        pretty_progress(showstep, (int)total_steps, step_seconds, true);
+         if (last_progress_us != nullptr) {

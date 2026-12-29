@@ -952,7 +952,8 @@ inline GenerationResult Pipeline::generate(
   try {
     auto start_time = std::chrono::high_resolution_clock::now();
     int first_step_time_ms = 0;
-    int total_run_steps = req.steps + (req.img2img ? 1 : 0) + 2;
+    // Report denoising steps only. Other callbacks keep cancellation responsive.
+    int total_run_steps = req.steps;
     int current_step = 0;
     const int batch_size = 2;
 
@@ -960,7 +961,6 @@ inline GenerationResult Pipeline::generate(
     auto clip_start = std::chrono::high_resolution_clock::now();
     Conditioning cond = encodePrompts(req);
     std::cout << "CLIP dur: " << elapsedMs(clip_start) << "ms\n";
-    current_step++;
     progress_callback(current_step, total_run_steps, "");
 
     // --- Scheduler & Latents ---
@@ -1004,7 +1004,6 @@ inline GenerationResult Pipeline::generate(
       // garbage noise that decoded to a random pattern.
       if (start_step >= req.steps) start_step = req.steps - 1;
       if (start_step < 0) start_step = 0;
-      total_run_steps -= start_step;
       scheduler->set_begin_index(start_step);
       xt::xarray<int> t = {(int)(timesteps(start_step))};
 
@@ -1031,12 +1030,8 @@ inline GenerationResult Pipeline::generate(
         // pipelines swap the VAE encoder out for the UNet now (idempotent,
         // called again before the loop).
         beginDenoise(req);
-        total_run_steps +=
-            (int)ultrafixInversionLadder((int)timesteps.size(), start_step)
-                .size();
         latents_noise = ultrafixInvertNoise(
             req, original_latents, timesteps, start_step, cond, [&]() {
-              current_step++;
               progress_callback(current_step, total_run_steps, "");
             });
         std::cout << "Ultrafix inversion dur: " << elapsedMs(inv_start)
@@ -1069,7 +1064,6 @@ inline GenerationResult Pipeline::generate(
         original_image = xt::xarray<float>();
       }
 
-      current_step++;
       progress_callback(current_step, total_run_steps, "");
     }
 
@@ -1089,6 +1083,7 @@ inline GenerationResult Pipeline::generate(
 
     beginDenoise(req);
 
+    total_run_steps = static_cast<int>(timesteps.size()) - start_step;
     for (int i = start_step; i < (int)timesteps.size(); ++i) {
       if (req.show_diffusion_process && previewSupported() &&
           (i - start_step) % req.show_diffusion_stride == 0) {
@@ -1307,7 +1302,6 @@ inline GenerationResult Pipeline::generate(
     // --- Safety Checker ---
     applySafetyChecker(out_data, final_width, final_height);
 
-    current_step++;
     progress_callback(current_step, total_run_steps, "");
     auto total_time = elapsedMs(start_time);
 

@@ -22,6 +22,28 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun actualSamplerCanResumeAfterMissedFirstEventAndShorterSchedule() {
+        val tracker = com.example.engine.SamplingProgress(8)
+        assertFalse(tracker.accept(0, 8, true))
+        assertFalse(tracker.accept(99, 100))
+        assertTrue(tracker.accept(2, 5, true))
+        assertEquals(5, tracker.total)
+        assertEquals(0.4f, tracker.fraction, 0.001f)
+        assertFalse(tracker.accept(3, 8, true))
+        assertFalse(tracker.accept(2, 5, true))
+        assertTrue(tracker.accept(5, 5, true))
+        assertEquals(0.99f, tracker.fraction, 0.001f)
+    }
+
+    @Test
+    fun nativeCrashKeepsFailureBeforeBacktrace() {
+        val messages = listOf("loading 12/516 tensors", "GGML_ASSERT failed") +
+            (0..28).map { "$it: 0x1234abcd" }
+        assertEquals("loading 12/516 tensors || GGML_ASSERT failed",
+            com.example.engine.nativeFailureContext(messages))
+    }
+
+    @Test
     fun zImageOrdersSplitProjectionsPreservesBytesAndRejectsIncompleteGroups() {
         val root = Files.createTempDirectory("zimage-split").toFile()
         try {
@@ -82,20 +104,18 @@ class DitLoraSafetensorsNormalizationTest {
     }
 
     @Test
-    fun zImageCatalogResolvesOnlyMatchingHashedVersions() {
+    fun zImageCatalogPinsHashedVersionsAndRestrictsAuthorization() {
         val repo = DitLoraRepository(File("z_image_turbo"))
-        val sha = "A".repeat(64)
-        val model = JSONObject("""{"id":667086,"type":"LORA","modelVersions":[
-            {"id":1,"name":"v2","baseModel":"SDXL"},
-            {"id":2,"name":"v1","baseModel":"ZImageTurbo"},
-            {"id":3,"name":"Z-Image Turbo V2","baseModel":"Z-Image Turbo","files":[
-              {"primary":true,"type":"Model","name":"weights.safetensors","hashes":{"SHA256":"$sha"}}]}]}""")
-        val (url, hash) = repo.resolveZImageVersion(667086, model)
-        assertEquals("/api/download/models/3", url.path)
-        assertEquals(sha, hash)
-        model.getJSONArray("modelVersions").getJSONObject(2).put("baseModel", "Z-Image Base")
-        assertTrue(runCatching { repo.resolveZImageVersion(667086, model) }.isFailure)
         val catalog = com.example.ui.screens.DIT_LORA_CATALOG.filter { "z_image_turbo" in it.modelIds }
+        assertTrue(catalog.all { it.sha256?.matches(Regex("[0-9a-f]{64}")) == true })
+        val ids = catalog.map { java.net.URL(it.downloadUrl!!) }.filter(repo::isCivitaiWeight)
+            .map { it.path.substringAfterLast('/') }.toSet()
+        assertEquals(setOf("2617751", "2812128", "2904324", "2475289", "2452458"), ids)
+        for (bad in listOf("https://civitai.com.example.org", "http://civitai.com",
+            "https://civitai.com:444", "https://name@civitai.com", "https://huggingface.co")) {
+            assertFalse(repo.isCivitaiWeight(java.net.URL("$bad/api/download/models/2617751")))
+        }
+        assertEquals("zimage-master-v2.safetensors", DitLoraIdentity.canonicalFileName("NSFW_master_ZIT_000017532.safetensors"))
         assertEquals(8, catalog.size)
         assertEquals(DitLoraIdentity.zImageFiles, catalog.map { it.fileName }.toSet())
         assertTrue(catalog.all { it.modelIds == setOf("z_image_turbo") })

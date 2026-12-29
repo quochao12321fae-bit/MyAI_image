@@ -115,10 +115,11 @@ internal val DIT_LORA_CATALOG = listOf(
         category = "Chân thật và chi tiết",
         title = "Realistic Snapshot",
         fileName = "zimage-realistic-snapshot.safetensors",
-        fileInfo = "Civitai #2268008 · kiểm tra phiên bản trước khi tải",
+        fileInfo = "Civitai · ZIT v5 (Real Life) · 162 MiB · SHA-256",
         description = "Ảnh chụp điện thoại với ánh sáng tự nhiên.",
-        downloadUrl = "https://civitai.com/api/v1/models/2268008",
-        infoUrl = "https://civitai.com/models/2268008",
+        downloadUrl = "https://civitai.com/api/download/models/2617751?type=Model&format=SafeTensor",
+        infoUrl = "https://civitai.com/models/2268008?modelVersionId=2617751",
+        sha256 = "182d7f92475b8d7f792203127738d31270403e86e007fdc7792d324a3406e556",
         initialStrength = 0.8f,
         modelIds = setOf("z_image_turbo"),
         moderationLabel = "Z-Image Turbo · Chân thật và chi tiết · thử nghiệm"
@@ -127,10 +128,11 @@ internal val DIT_LORA_CATALOG = listOf(
         category = "Chân thật và chi tiết",
         title = "Radiant Realism Pro",
         fileName = "zimage-radiant-realism-pro.safetensors",
-        fileInfo = "Civitai #2395852 · kiểm tra phiên bản trước khi tải",
+        fileInfo = "Civitai · Z-Image Turbo Radiant v2 · 162 MiB · SHA-256",
         description = "Phong cách ảnh chụp chân thực.",
-        downloadUrl = "https://civitai.com/api/v1/models/2395852",
-        infoUrl = "https://civitai.com/models/2395852",
+        downloadUrl = "https://civitai.com/api/download/models/2812128?type=Model&format=SafeTensor",
+        infoUrl = "https://civitai.com/models/2395852?modelVersionId=2812128",
+        sha256 = "5e81682d15ea377be187f8ff7f8a894c9242696bf7cec2746560d056fc340cc8",
         initialStrength = 0.8f,
         modelIds = setOf("z_image_turbo"),
         moderationLabel = "Z-Image Turbo · Chân thật và chi tiết · thử nghiệm"
@@ -165,10 +167,11 @@ internal val DIT_LORA_CATALOG = listOf(
         category = "18+ · NSFW",
         title = "NSFW MASTER Z-Image Turbo V2",
         fileName = "zimage-master-v2.safetensors",
-        fileInfo = "Civitai #667086 · kiểm tra phiên bản trước khi tải",
+        fileInfo = "Civitai · Z-Image Turbo V2 · 593 MiB · SHA-256",
         description = "Chỉ dùng bản V2 cho Z-Image Turbo.",
-        downloadUrl = "https://civitai.com/api/v1/models/667086",
-        infoUrl = "https://civitai.com/models/667086",
+        downloadUrl = "https://civitai.com/api/download/models/2904324?type=Model&format=SafeTensor",
+        infoUrl = "https://civitai.com/models/667086?modelVersionId=2904324",
+        sha256 = "36320cddae030103ff72b43c2878cb6659079bb7b742b9e90a94b5f9d6b6d33d",
         initialStrength = 0.8f,
         modelIds = setOf("z_image_turbo"),
         moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
@@ -177,10 +180,11 @@ internal val DIT_LORA_CATALOG = listOf(
         category = "18+ · NSFW",
         title = "Z-IMAGE Beauty Girl",
         fileName = "zimage-beauty-girl.safetensors",
-        fileInfo = "Civitai #2198417 · kiểm tra phiên bản trước khi tải",
+        fileInfo = "Civitai · v1.0 · 162 MiB · SHA-256",
         description = "LoRA phong cách nhân vật.",
-        downloadUrl = "https://civitai.com/api/v1/models/2198417",
-        infoUrl = "https://civitai.com/models/2198417",
+        downloadUrl = "https://civitai.com/api/download/models/2475289?type=Model&format=SafeTensor",
+        infoUrl = "https://civitai.com/models/2198417?modelVersionId=2475289",
+        sha256 = "0c185be066087e4cdc788ed3a14c21ae438d640d8752c3243e09dfb4008ce216",
         initialStrength = 0.8f,
         modelIds = setOf("z_image_turbo"),
         moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
@@ -189,10 +193,11 @@ internal val DIT_LORA_CATALOG = listOf(
         category = "18+ · NSFW",
         title = "Ahegao",
         fileName = "zimage-ahegao.safetensors",
-        fileInfo = "Civitai #2177862 · kiểm tra phiên bản trước khi tải",
+        fileInfo = "Civitai · v1.0 · 162 MiB · SHA-256",
         description = "LoRA biểu cảm.",
-        downloadUrl = "https://civitai.com/api/v1/models/2177862",
-        infoUrl = "https://civitai.com/models/2177862",
+        downloadUrl = "https://civitai.com/api/download/models/2452458?type=Model&format=SafeTensor",
+        infoUrl = "https://civitai.com/models/2177862?modelVersionId=2452458",
+        sha256 = "e658d7e4e4b28b21769e87f5d7bd24966d313a74ecf6a57783b1990bceeaa622",
         initialStrength = 0.8f,
         modelIds = setOf("z_image_turbo"),
         moderationLabel = "Z-Image Turbo · 18+ · NSFW · thử nghiệm"
@@ -843,6 +848,8 @@ fun DitLoraManagerCard(
         it.enabled && it.strength > 0.0f && isAnatomyLoraFile(it.fileName)
     }
     var selectedCatalogFileNames by remember(modelId) { mutableStateOf(emptySet<String>()) }
+    // Credentials stay in this composition and never enter saved state or download URLs.
+    var civitaiKey by remember(modelId) { mutableStateOf("") }
     var catalogSearch by remember(modelId) { mutableStateOf("") }
     var selectedCatalogCategory by remember(modelId) { mutableStateOf("Tất cả") }
 
@@ -1000,6 +1007,11 @@ fun DitLoraManagerCard(
                         failures += "${entry.title} cần $requiredBase. Tệp này chưa tải thành công."
                         continue
                     }
+                    if (modelId == "z_image_turbo" && civitaiKey.isBlank() &&
+                        entry.downloadUrl?.startsWith("https://civitai.com/") == true) {
+                        failures += "${entry.title} cần khóa API để tải hàng loạt. Có thể tải riêng bằng trình duyệt."
+                        continue
+                    }
                     val candidateUrls = listOfNotNull(entry.downloadUrl) + entry.fallbackDownloadUrls
                     var lastFailure: Exception? = null
                     var savedFileName: String? = null
@@ -1012,7 +1024,8 @@ fun DitLoraManagerCard(
                                     url,
                                     entry.fileName,
                                     entry.initialStrength,
-                                    expectedSha256 = entry.sha256
+                                    expectedSha256 = entry.sha256,
+                                    civitaiToken = civitaiKey
                                 ) { bytes, total ->
                                     progressFlow.value = DitLoraDownloadProgress(entry.fileName, bytes, total)
                                 }
@@ -1137,7 +1150,8 @@ fun DitLoraManagerCard(
                                     url,
                                     selected.fileName,
                                     selected.initialStrength,
-                                    expectedSha256 = selected.sha256
+                                    expectedSha256 = selected.sha256,
+                                    civitaiToken = civitaiKey
                                 ) { bytes, total ->
                                     progressFlow.value = DitLoraDownloadProgress(selected.fileName, bytes, total)
                                 }
@@ -1443,6 +1457,25 @@ fun DitLoraManagerCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (catalogForModel.any { it.downloadUrl?.startsWith("https://civitai.com/") == true }) {
+                        Text("Một số LoRA Civitai yêu cầu đăng nhập. Nhập khóa API để tải trong ứng dụng hoặc mở trang nguồn rồi nhập tệp .safetensors.",
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = civitaiKey,
+                            onValueChange = { civitaiKey = it.trim() },
+                            enabled = !busy,
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+                            ),
+                            label = { Text("Khóa API Civitai · không lưu") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(onClick = { uriHandler.openUri("https://civitai.com/user/account") }) {
+                            Text("Quản lý khóa Civitai")
+                        }
+                    }
                     OutlinedTextField(
                         value = catalogSearch,
                         onValueChange = { catalogSearch = it },
@@ -1579,8 +1612,15 @@ fun DitLoraManagerCard(
                                         color = if (entry.moderationLabel.startsWith("Không có bộ lọc")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     if (entry.downloadUrl != null) {
+                                        val browserDownload = modelId == "z_image_turbo" && civitaiKey.isBlank() &&
+                                            entry.downloadUrl.startsWith("https://civitai.com/")
                                         OutlinedButton(
-                                            onClick = { downloadOneCatalogEntry(entry) },
+                                            onClick = {
+                                                if (browserDownload) {
+                                                    runCatching { uriHandler.openUri(entry.infoUrl ?: entry.downloadUrl) }
+                                                        .onFailure { status = "Không mở được Civitai. Kiểm tra trình duyệt trên thiết bị." }
+                                                } else downloadOneCatalogEntry(entry)
+                                            },
                                             enabled = canDownloadOrRepair,
                                             modifier = Modifier.align(Alignment.End)
                                         ) {
@@ -1589,6 +1629,7 @@ fun DitLoraManagerCard(
                                                     needsOmniBaseRecovery -> "Tải thành phần còn thiếu"
                                                     !isAlreadyInstalled && requiredOmniBase == DitLoraIdentity.QUALITY -> "Tải ID và Quality"
                                                     isAlreadyInstalled -> "Đã tải"
+                                                    browserDownload -> "Tải trên Civitai"
                                                     entry.fileName == "pussy_concepts_qwen_image_2.1.safetensors" -> "Tải để thử nghiệm"
                                                     entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
@@ -1606,12 +1647,20 @@ fun DitLoraManagerCard(
                                         }
                                     }
                                     if (entry.infoUrl != null && (entry.downloadUrl == null ||
-                                            entry.downloadUrl.startsWith("https://civitai.com/"))) {
+                                            (entry.downloadUrl.startsWith("https://civitai.com/") &&
+                                                (modelId != "z_image_turbo" || civitaiKey.isNotBlank())))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
                                             enabled = !busy,
                                             modifier = Modifier.align(Alignment.End)
                                         ) { Text(entry.sourceActionLabel) }
+                                    }
+                                    if (entry.downloadUrl?.startsWith("https://civitai.com/") == true && !isAlreadyInstalled) {
+                                        OutlinedButton(
+                                            onClick = { picker.launch(arrayOf("*/*")) },
+                                            enabled = !busy,
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) { Text("Nhập tệp đã tải từ Civitai") }
                                     }
                                     if (entry.supportingAssetUrl != null) {
                                         OutlinedButton(
