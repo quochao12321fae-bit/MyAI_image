@@ -40,6 +40,9 @@ internal fun resolveDitSamplingRecipe(
     // F23G can be tested on both Qwen checkpoints; its published Base recipe stays Base-only.
 
     val isStockQwenTurbo = modelId == "qwen_image_2_1_turbo"
+    require(!hasF23gLora || modelId == "qwen_image_2_1" || isStockQwenTurbo) {
+        "F23G chỉ hỗ trợ thử nghiệm trên Qwen Image 2.1 Base và Turbo."
+    }
     val isMergedOmniCheckpoint = modelId == "qwen_image_2_1_omni"
     val isUncensoredCheckpoint = modelId in setOf(
         "qwen_image_2_1_omni",

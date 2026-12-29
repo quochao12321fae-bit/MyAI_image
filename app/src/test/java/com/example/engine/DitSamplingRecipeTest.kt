@@ -160,23 +160,25 @@ class DitSamplingRecipeTest {
     }
 
     @Test
-    fun `F23G is rejected on a non Base checkpoint`() {
-        val error = runCatching {
-            resolveDitSamplingRecipe(
-                modelId = "qwen_image_2_1_turbo",
-                requestedSteps = 25,
-                requestedCfg = 1.0f,
-                requestedSampler = "er_sde",
-                hasOmniTurbo8 = false,
-                hasOmniTurbo4 = false,
-                hasOmniBaseLora = false,
-                hasF23gLora = true
-            )
-        }.exceptionOrNull()
-        assertEquals(
-            "F23G chỉ được công bố cho Qwen Image 2.1 Base; hãy tắt F23G trên model khác.",
-            error?.message
+    fun `F23G trial keeps native Turbo schedule and rejects other architectures`() {
+        fun recipe(id: String) = resolveDitSamplingRecipe(
+            modelId = id,
+            requestedSteps = 25,
+            requestedCfg = 5.0f,
+            requestedSampler = "er_sde",
+            hasOmniTurbo8 = false,
+            hasOmniTurbo4 = false,
+            hasOmniBaseLora = false,
+            hasF23gLora = true
         )
+        val turbo = recipe("qwen_image_2_1_turbo")
+        assertEquals(8, turbo.steps)
+        assertEquals(1f, turbo.cfg, 0f)
+        assertEquals("euler", turbo.sampler)
+        for (id in listOf("flux3_image_klein", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
+            val error = runCatching { recipe(id) }.exceptionOrNull()
+            org.junit.Assert.assertTrue(id, error is IllegalArgumentException && error.message.orEmpty().contains("F23G"))
+        }
     }
 
     @Test
