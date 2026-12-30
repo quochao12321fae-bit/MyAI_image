@@ -1,0 +1,94 @@
+package com.example.modelcatalog
+
+import java.util.Locale
+
+/** Curated downloads are separate from editable user imports. Only architecture
+ * and adapter identity are inherited. Each install owns its settings and reports. */
+internal object CustomCheckpoints {
+    private data class Weight(val repo: String, val path: String, val revision: String, val size: Long, val sha: String) {
+        val remote get() = "$repo/resolve/$revision/$path"
+    }
+    private data class Variant(val id: String, val title: String, val family: String, val weight: Weight)
+
+    private val variants = listOf(
+        Variant("cp_urpm", "URPM v2.3 Final", ModelCatalogRegistry.ID_ABSOLUTE_LORA,
+            Weight("TheImposterImposters/URPM-v2.3Final", "uberRealisticPornMerge_v23Final.safetensors",
+                "7d9f8d3fc3fa1118104c1c00622aa978efcb75b3", 2132626066L, "5ae1ef68b43bf446a31f410cb33ef48ae4b6e4ffc67419e672180fd277f4614d")),
+        Variant("cp_lustify", "LUSTIFY v2.0", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("shootstuff/LUSTIFY-v2.0", "lustifySDXLNSFWSFW_v20.safetensors",
+                "d5c684aed488d3785cfce055335a11fb03e868f8", 6938043264L, "34caf7f4fccf4456545d9628248a6f833b7c4f5ac4778edf3f4b912fb25da329")),
+        Variant("cp_pornworks", "PornWorks v0.4", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("Manjushri/pornworks-real-porn-photo-realistic-nsfw-sdxl-and-pony-chekpoint", "pornworksRealPornPhoto_v04.safetensors",
+                "00da7fabf118af890a79ae1fbc713857def1ec92", 6938042528L, "fb1d2047596d4d350092a37294426ab46ea834c7f38e3308f4a0c92703a71e64")),
+        Variant("cp_pony_realism", "Pony Realism v2.3 Ultra", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("Ine007/ponyRealism_V23ULTRA", "ponyRealism_V23ULTRA.safetensors",
+                "076aacb8113d45a6f5a29bea28fe45c00a231242", 6938040706L, "06b76e07b79f3955fe7c0beb15b5b6043c895c39cbdb9f66a9c9bed402f5a302")),
+        Variant("cp_pm_z", "PornMaster Z-Image Turbo v3.5 FP8", "z_image_turbo",
+            Weight("Dustoevsky/pornmasterZImage_turboV35Fp8.safetensors", "pornmasterZImage_turboV35Fp8.safetensors",
+                "fa7c9490c663731ef4e78b3cf70d78a061866184", 6154977632L, "2b107a430b3121e1a5cc561c94eaea6bc37ab2afc550ef33d218c1cceca18d95")),
+        Variant("cp_pm_klein", "PornMaster Klein 9B v4 Turbo Q4_K", "flux2_klein_9b",
+            Weight("VenerableRolliPolli/PornMaster-flux2-klein-9b", "unet/turbo/PornMaster_Flux2Klein_v4_Turbo_Q4_K.gguf",
+                "efdff6087ea9949b4c11b060fb51334d0fc35e56", 5254453824L, "8d08b0d33ad1687ec7fa0d9d33adf5c5cfea65658a499a22e4ca78b0b7338979")),
+        Variant("cp_pm_krea", "PornMaster Krea 2 Turbo v4 Q4_K_M", "krea_2_turbo",
+            Weight("HuginnAI/PornMaster-Krea2-V4-by-iamddtla", "Pornmaster_krea2_Turbo-Q4_K_M.gguf",
+                "9327d7972bbc9c96465fab454836e9b7de1527e1", 8670860320L, "5732da8c147535c3f9c2cac0b3f606943deec5449009bd4a3012749ad9494edb")),
+        Variant("cp_z_v2", "Z-Image Turbo NSFW v2 Q8_0", "z_image_turbo",
+            Weight("lesliemore/z-image-turbo-nsfw-v2-GGUF", "z_image_nsfw_v2-Q8_0.gguf",
+                "7567e753c45bdd16ea9c1c052af97c27a8a4a071", 7224707264L, "e5924b423618390e72ba478997307fa1a7e8d85aaa755c6e2dd57bbeb6430034")),
+    )
+    private val dependencies = listOf(
+        Weight("bartowski/Qwen_Qwen3-8B-GGUF", "Qwen_Qwen3-8B-Q4_0.gguf",
+            "0b69f75b7472688e6808490aa2b85efdb81b5ce7", 4787332640L, "c9bd6e5597ad3a70ef5b9a0acb995f739e545c5f16cbdf52b1c78835172b893c"),
+        Weight("zhiyuanasad/flux2_klein_adreno", "vae.safetensors",
+            "233d195563e9f3edeb7c85c6f2b46cb9e7315411", 336213556L, "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"),
+        Weight("Qwen/Qwen3-8B", "tokenizer.json",
+            "b968826d9c46dd6066d109eabc6255188de91218", 11422654L, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        Weight("zhiyuanasad/z_image_turbo_adreno", "llm.gguf",
+            "63709f2e05e6e7b8c70f8060ff05cb5084cf7372", 2262670048L, "d16827df1afc5231db8811bdc8b6ca7f4f845600f6ebca55ec0f6ae53ea8b481"),
+        Weight("zhiyuanasad/z_image_turbo_adreno", "vae.safetensors",
+            "63709f2e05e6e7b8c70f8060ff05cb5084cf7372", 335304388L, "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"),
+        Weight("Tongyi-MAI/Z-Image-Turbo", "tokenizer/tokenizer.json",
+            "f332072aa78be7aecdf3ee76d5c247082da564a6", 11422654L, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        Weight("bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF", "Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf",
+            "30cab06d3c6ade289ddc97a9d7c75c2b847ff32a", 2375774112L, "e3cd49fa176a75aa91c01dc1922aec7cbb69d83e6e7b0c954aca3758ad32d094"),
+        Weight("bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF", "mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf",
+            "30cab06d3c6ade289ddc97a9d7c75c2b847ff32a", 836180256L, "5d5e698305f6e092c682d3e8e8deb1db88915e69a7dd66c0279e7ce810bfee48"),
+        Weight("Qwen/Qwen3-VL-4B-Instruct", "tokenizer.json",
+            "ebb281ec70b05090aa6165b016eac8ec08e71b17", 7032403L, "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"),
+        Weight("Osrivers/wan_2.1_vae.safetensors", "wan_2.1_vae.safetensors",
+            "71a9712151865905a2416774eb7847d73681d768", 253815318L, "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"),
+    ).associateBy { "${it.repo}/resolve/main/${it.path}" }
+    private val byId = variants.associateBy { it.id }
+    fun contains(id: String) = id in byId
+    fun family(id: String) = byId[id]?.family ?: id
+    private fun gb(size: Long) = String.format(Locale.US, "%.2f GB", size / 1e9)
+
+    fun catalog(originals: List<AiModelSpec>): List<AiModelSpec> = variants.map { variant ->
+        val base = originals.first { it.id == variant.family }
+        val main = variant.weight
+        val cpu = base.localDreamBackendType == "customcpu"
+        val file = if (cpu) "checkpoint.safetensors" else "dit.${main.path.substringAfterLast('.')}"
+        val files = listOf(file to main) + base.multiFilePackageEntries.drop(1).map {
+            it.substringAfter('|') to dependencies.getValue(it.substringBefore('|'))
+        }
+        val total = files.sumOf { it.second.size }
+        val host = ModelCatalogRegistry.DEFAULT_HUGGINGFACE_BASE_URL.trimEnd('/')
+        val note = if (cpu) "Checkpoint đầy đủ." else
+            "Checkpoint ${gb(main.size)}. Dùng lại tệp khớp SHA-256 từ ${base.displayName}, tự tải phần thiếu."
+        base.copy(
+            id = variant.id, displayName = variant.title, version = variant.title, revision = main.revision,
+            developer = main.repo.substringBefore('/'), officialSourceUrl = "https://huggingface.co/${main.repo}",
+            downloadPackageUrl = "$host/${main.remote}", downloadSizeBytes = total, approximateSizeLabel = gb(total),
+            fileFormat = if (file.endsWith(".gguf")) "GGUF" else "SafeTensors",
+            multiFilePackageEntries = files.map { (name, w) -> "${w.remote}|$name" },
+            requiredWeightFiles = files.map { (name, w) ->
+                RequiredWeightFileSpec(name, w.path, w.size, remoteDownloadUrl = "$host/${w.remote}", expectedSha256 = w.sha)
+            },
+            description = "$note Thử nghiệm · chưa đo RAM đỉnh trên thiết bị.",
+            technicalNotes = "Thư viện LoRA chung với ${base.displayName}. Bật và chỉnh trọng số riêng sau khi kiểm tra tensor.",
+            licenseName = "Xem điều khoản tại nguồn", verifiedCompatibleDevices = emptyList(),
+            searchKeywords = listOf("custom", "checkpoint", base.displayName, variant.title),
+            expectedLatencyLabel = "Chưa đo", speedRating = 0, qualityRating = 0
+        )
+    }
+}

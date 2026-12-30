@@ -406,9 +406,38 @@ fun ModelManagerScreen(
             }
         }
 
+        val catalogCard: @Composable (ModelEvaluationResult) -> Unit = { eval ->
+            MinimalModelCatalogCard(
+                eval = eval,
+                isSelectedActive = eval.spec.id == activeModelId,
+                isDefaultModel = eval.spec.id == appSettings.defaultModelId,
+                onSelectModel = {
+                    viewModel.selectActiveModel(eval.spec.id)
+                    viewModel.navigateTo(MainDestination.CHAT)
+                },
+                onDownloadOrResume = { viewModel.downloadOrResumeModel(eval.spec) },
+                onPauseDownload = { viewModel.pauseModelDownload(eval.spec) },
+                onCancelDownload = { viewModel.cancelModelDownload(eval.spec) },
+                onRetryDownload = { viewModel.retryModelDownload(eval.spec) },
+                onOpenDetail = { viewModel.openModelDetail(eval.spec.id) }
+            )
+        }
         if (selectedTab == ModelManagerTab.CUSTOM_MODELS) {
             OpenModelScreen(viewModel, allEvaluatedModels.map { it.spec }.filter { it.id.startsWith("custom_") },
-                isGenerating || isUpscaling || loadingModelId != null, Modifier.weight(1f))
+                isGenerating || isUpscaling || loadingModelId != null, Modifier.weight(1f)) {
+                item {
+                    Text("Checkpoint tải trực tiếp · Thử nghiệm", style = MaterialTheme.typography.titleMedium)
+                    Text("Tổng dung lượng gồm cả tệp dùng chung. Dùng chung tệp LoRA, lưu riêng cài đặt. Chưa xác minh mức RAM đỉnh so với Qwen Base.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                items(allEvaluatedModels.filter { com.example.modelcatalog.CustomCheckpoints.contains(it.spec.id) },
+                    key = { it.spec.id }) { eval ->
+                    Column {
+                        Text(eval.spec.description, style = MaterialTheme.typography.bodySmall)
+                        catalogCard(eval)
+                    }
+                }
+            }
         } else if (selectedTab == ModelManagerTab.UPSCALERS) {
             UpscaleModelManagerScreen(
                 hardwareProfile = hardwareProfile,
@@ -516,20 +545,7 @@ fun ModelManagerScreen(
             }
 
             items(models, key = { it.spec.id }) { eval ->
-                MinimalModelCatalogCard(
-                    eval = eval,
-                    isSelectedActive = eval.spec.id == activeModelId,
-                    isDefaultModel = eval.spec.id == appSettings.defaultModelId,
-                    onSelectModel = {
-                        viewModel.selectActiveModel(eval.spec.id)
-                        viewModel.navigateTo(MainDestination.CHAT)
-                    },
-                    onDownloadOrResume = { viewModel.downloadOrResumeModel(eval.spec) },
-                    onPauseDownload = { viewModel.pauseModelDownload(eval.spec) },
-                    onCancelDownload = { viewModel.cancelModelDownload(eval.spec) },
-                    onRetryDownload = { viewModel.retryModelDownload(eval.spec) },
-                    onOpenDetail = { viewModel.openModelDetail(eval.spec.id) }
-                )
+                catalogCard(eval)
             }
         }
         }
@@ -1322,7 +1338,7 @@ private fun ModelDetailDialog(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )) ||
-                    spec.id in setOf("flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
+                    com.example.modelcatalog.CustomCheckpoints.family(spec.id) in setOf("flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
                         com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA)
                 )) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

@@ -1316,8 +1316,8 @@ class LocalDreamImageSynthesizer(
             if (masterSelected) repository?.loadActiveForRequest(
                 hasReferences = !editRequest?.referenceImagePaths.isNullOrEmpty()
             ) { name, reason ->
-                if (request.model.id == com.example.datalocal.AbsoluteLoras.MODEL ||
-                    request.model.id == com.example.datalocal.CyberXlLoras.MODEL) {
+                if (com.example.modelcatalog.CustomCheckpoints.family(request.model.id) in
+                    setOf(com.example.datalocal.AbsoluteLoras.MODEL, com.example.datalocal.CyberXlLoras.MODEL)) {
                     throw IllegalStateException("${request.model.displayName} · $name · $reason")
                 }
                 skippedBeforeSend[name] = reason

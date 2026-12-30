@@ -2686,7 +2686,7 @@ private fun AdvancedParametersSheetContent(
     val p = activeSpec.parameterSpec
     val negativePrompt by negativePromptState
     val seedText by seedTextState
-    val stepsHint = when (activeSpec.id) {
+    val stepsHint = when (com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id)) {
         "flux2_klein_9b" ->
             "Klein 9B distilled mặc định 4 bước, CFG 1 và Euler. Kiểm tra từng LoRA với cùng seed nếu thấy nhiễu."
         "z_image_turbo" ->
@@ -2758,7 +2758,7 @@ private fun AdvancedParametersSheetContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         relatedLoraContent()
-        if (activeSpec.id in setOf(
+        if (com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id) in setOf(
             "qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni",
             "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
             com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA
@@ -3359,6 +3359,7 @@ private fun DitLoraQuickControlsCard(
     onActiveFiles: (List<ManagedDitLora>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val familyId = com.example.modelcatalog.CustomCheckpoints.family(modelId)
     val repository = remember(modelId, modelsRootDir) {
         DitLoraRepository(File(modelsRootDir, modelId))
     }
@@ -3432,7 +3433,7 @@ private fun DitLoraQuickControlsCard(
     }
 
     fun toggleAdapter(adapter: ManagedDitLora, enabled: Boolean) {
-        runCatching { DitLoraIdentity.selection(modelId, adapters, adapter, enabled) }
+        runCatching { DitLoraIdentity.selection(familyId, adapters, adapter, enabled) }
             .onSuccess { persist(it) }
             .onFailure { status = it.message }
     }
@@ -3460,7 +3461,7 @@ private fun DitLoraQuickControlsCard(
                 Text("LoRA đang tắt. Các lựa chọn đã lưu sẽ không áp dụng khi tạo ảnh.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
             }
-            if (modelId == "flux2_klein_9b" && useLoras && selectedCount > 1) {
+            if (familyId == "flux2_klein_9b" && useLoras && selectedCount > 1) {
                 Text(
                     "Đang ghép $selectedCount LoRA. Nếu ảnh bị nhiễu, thử giảm từng trọng số và so sánh với cùng seed.",
                     style = MaterialTheme.typography.bodySmall,
@@ -3483,7 +3484,7 @@ private fun DitLoraQuickControlsCard(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val label = remember(modelId, adapter.fileName) {
-                                    quickLoraLabel(modelId, adapter.fileName)
+                                    quickLoraLabel(familyId, adapter.fileName)
                                 }
                                 Text(
                                     label.title,
@@ -3530,7 +3531,7 @@ private fun DitLoraQuickControlsCard(
                             steps = 39,
                             enabled = !busy &&
                                 adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
-                                !DitLoraIdentity.requiresUnitStrength(modelId, adapter.fileName, adapters)
+                                !DitLoraIdentity.requiresUnitStrength(familyId, adapter.fileName, adapters)
                         )
                     }
                 }

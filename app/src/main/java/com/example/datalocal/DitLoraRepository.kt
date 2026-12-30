@@ -47,6 +47,7 @@ class DitLoraRepository internal constructor(
     sharedLoraDir: File? = null
 ) {
     // Model files are shared; each checkpoint keeps its own enabled/strength settings.
+    private val familyId = com.example.modelcatalog.CustomCheckpoints.family(modelDir.name)
     private val legacyLoraDir = File(modelDir, "loras")
     private val loraDir = sharedLoraDir ?: File(
         modelDir.parentFile ?: modelDir, "shared_dit_loras/adapters"
@@ -112,7 +113,7 @@ class DitLoraRepository internal constructor(
                 JSONObject(configFile.readText(StandardCharsets.UTF_8))
             } catch (error: Exception) {
                 throw IOException(
-                    "Không đọc được cấu hình LoRA của ${modelDir.name}; giữ nguyên thư viện cũ để tránh mất lựa chọn.",
+                    "Không đọc được cấu hình LoRA của ${familyId}; giữ nguyên thư viện cũ để tránh mất lựa chọn.",
                     error
                 )
             }
@@ -198,7 +199,7 @@ class DitLoraRepository internal constructor(
             StoredHeader(size, modified, header.optJSONObject("__metadata__")?.toString()?.lowercase().orEmpty(), null)
         } catch (e: Exception) {
             val detail = "${file.name} · ${e.message ?: e.javaClass.simpleName}"
-            com.example.engine.EngineDiagnosticLogger.warn("LoRAFile", "${modelDir.name} · $detail")
+            com.example.engine.EngineDiagnosticLogger.warn("LoRAFile", "${familyId} · $detail")
             StoredHeader(size, modified, "", detail)
         }
         if (modified > 0 && result.metadata.length <= 32768) headerCache[file.name] = result
@@ -215,7 +216,7 @@ class DitLoraRepository internal constructor(
     private val directModels = setOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo")
 
     private fun isAdapterVisibleForModel(
-        file: File, metadataText: String, target: String = modelDir.name
+        file: File, metadataText: String, target: String = familyId
     ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
         if (target == CyberXlLoras.MODEL || identity in CyberXlLoras.byFile)
@@ -314,13 +315,13 @@ class DitLoraRepository internal constructor(
     // Preview only. These two catalogs identify adapters by filename even before
     // the checkpoint is installed. Activation still requires full tensor validation.
     internal fun downloadedCheckpointFiles(): List<String> {
-        require(modelDir.name in cpuCheckpoints)
+        require(familyId in cpuCheckpoints)
         return storedAdapters().filter { isAdapterVisibleForModel(it, "") }.map { it.name }
     }
 
     private fun listAdapters(activeOnly: Boolean): List<ManagedDitLora> {
         runCatching { migrateLegacyStorage() }.onFailure {
-            com.example.engine.EngineDiagnosticLogger.error("LoRAMigration", "${modelDir.name}: ${it.message}")
+            com.example.engine.EngineDiagnosticLogger.error("LoRAMigration", "${familyId}: ${it.message}")
         }
         if (!loraDir.isDirectory) return emptyList()
         val saved = readSavedSettings()
@@ -343,12 +344,12 @@ class DitLoraRepository internal constructor(
                 if (!isAdapterVisibleForModel(file, metadata)) return@mapNotNull null
                 val compatibility: Pair<DitLoraCompatibilityStatus, String> = if (header.failure != null)
                     DitLoraCompatibilityStatus.INCOMPATIBLE to header.failure
-                else compatibilityFor(file, modelDir.name, metadata)
+                else compatibilityFor(file, familyId, metadata)
                 val fileIdentity = DitLoraIdentity.canonicalFileName(file.name)
                 val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(fileIdentity)
-                val isMergedOmniCheckpoint = modelDir.name == "qwen_image_2_1_omni"
-                val isRawOmniV01Model = modelDir.name == "qwen_image_2_1"
-                val isRawOmniV02Model = modelDir.name in setOf(
+                val isMergedOmniCheckpoint = familyId == "qwen_image_2_1_omni"
+                val isRawOmniV01Model = familyId == "qwen_image_2_1"
+                val isRawOmniV02Model = familyId in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
                 )
                 val requiresBaseCompanion = when (requiredOmniBase) {
@@ -509,7 +510,7 @@ class DitLoraRepository internal constructor(
             val item = installed.firstOrNull { it.fileName == name }
             if (item == null) onSkipped?.invoke(name, "Tệp thiếu, sai model hoặc chưa được gán trong mục Upscale.")
             else if (!item.enabled) onSkipped?.invoke(name, item.compatibilityMessage)
-            else if (item.strength <= 0f && modelDir.name !in cpuCheckpoints) onSkipped?.invoke(name, "Strength bằng 0.")
+            else if (item.strength <= 0f && familyId !in cpuCheckpoints) onSkipped?.invoke(name, "Strength bằng 0.")
         }
         val selected = installed.filter { it.enabled && it.strength > 0f }
         val valid = selected.filter { item ->
@@ -533,7 +534,7 @@ class DitLoraRepository internal constructor(
         }
         val identities = valid.map { DitLoraIdentity.canonicalFileName(it.fileName) }.toSet()
         val active = valid.filter { item ->
-            val companion = DitLoraIdentity.requiredCompanion(modelDir.name, item.fileName)
+            val companion = DitLoraIdentity.requiredCompanion(familyId, item.fileName)
             if (companion != null && companion !in identities && onSkipped != null) {
                 onSkipped(item.fileName, "Thiếu adapter đi kèm $companion.")
                 false
@@ -571,7 +572,7 @@ class DitLoraRepository internal constructor(
         }
         val selectedOmniTurbo = (selectedOmniTurbo8 + selectedOmniTurbo4).singleOrNull()
         val requiredOmniBase = selectedOmniTurbo?.let(DitLoraIdentity::omniBaseForTurbo)
-        if (omniV01Active && modelDir.name != "qwen_image_2_1") {
+        if (omniV01Active && familyId != "qwen_image_2_1") {
             throw IOException("Omni v0.1 và hai Turbo v0.1 chỉ hỗ trợ Qwen Image 2.1 Base gốc.")
         }
         if (selectedOmniTurbo != null && selectedOmniTurbo in DitLoraIdentity.omniV01TurboFiles &&
@@ -579,11 +580,11 @@ class DitLoraRepository internal constructor(
             throw IOException("Turbo v0.1 cần bật Omni v0.1 Base strength 1.0; không thể ghép với Omni v0.2.")
         }
         if (selectedOmniTurbo != null && selectedOmniTurbo in DitLoraIdentity.omniV02TurboFiles &&
-            modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
+            familyId !in setOf("qwen_image_2_1", "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf")) {
             throw IOException("Omni Turbo v0.2 không hỗ trợ checkpoint hiện tại.")
         }
         if (selectedOmniTurbo != null && selectedOmniTurbo in DitLoraIdentity.omniV02TurboFiles &&
-            modelDir.name in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
+            familyId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") &&
             (requiredOmniBase == null || requiredOmniBase !in activeNames)) {
             throw IOException("Qwen Base/GGUF cần bật Omni v0.2 Base strength 1.0 trước Turbo v0.2.")
         }
@@ -595,11 +596,11 @@ class DitLoraRepository internal constructor(
                 throw IOException(requiredOmniBase + " yêu cầu strength 1.00.")
             }
         }
-        if (DitLoraIdentity.OMNI_V01_BASE in activeNames && modelDir.name != "qwen_image_2_1") {
+        if (DitLoraIdentity.OMNI_V01_BASE in activeNames && familyId != "qwen_image_2_1") {
             throw IOException("Omni v0.1 Base chỉ áp dụng trên Qwen Image 2.1 Base gốc.")
         }
         if (DitLoraIdentity.OMNI_V02_BASE in activeNames &&
-            modelDir.name !in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")) {
+            familyId !in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")) {
             throw IOException("Omni v0.2 Base chỉ áp dụng lên Qwen Base/GGUF chưa merge.")
         }
         active.firstOrNull {
@@ -609,7 +610,7 @@ class DitLoraRepository internal constructor(
         }?.let { throw IOException(it.fileName + " yêu cầu strength 1.00.") }
         // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
         // Do not silently run a materially different single-adapter configuration.
-        if (modelDir.name == "qwen_image_2_1_turbo" &&
+        if (familyId == "qwen_image_2_1_turbo" &&
             active.any { DitLoraIdentity.canonicalFileName(it.fileName) == "q2.1_id_lora.safetensors" }
         ) {
             val quality = active.firstOrNull {
@@ -646,8 +647,8 @@ class DitLoraRepository internal constructor(
                 val itemIdentity = DitLoraIdentity.canonicalFileName(item.fileName)
                 val requiredOmniBase = DitLoraIdentity.omniBaseForTurbo(itemIdentity)
                 val requiresCompanion = when (requiredOmniBase) {
-                    DitLoraIdentity.OMNI_V01_BASE -> modelDir.name == "qwen_image_2_1"
-                    DitLoraIdentity.OMNI_V02_BASE -> modelDir.name in setOf(
+                    DitLoraIdentity.OMNI_V01_BASE -> familyId == "qwen_image_2_1"
+                    DitLoraIdentity.OMNI_V02_BASE -> familyId in setOf(
                         "qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"
                     )
                     else -> false
@@ -760,7 +761,7 @@ class DitLoraRepository internal constructor(
     }
 
     internal fun shouldActivateAfterExplicitInstall(fileName: String): Boolean {
-        return modelDir.name == "flux2_klein_9b" &&
+        return familyId == "flux2_klein_9b" &&
             DitLoraIdentity.canonicalFileName(fileName) == "remove_clothing_censor.safetensors"
     }
 
@@ -1019,10 +1020,10 @@ class DitLoraRepository internal constructor(
 
             // A verified catalog download may precede model installation. Activation
             // still requires a complete comparison against the installed checkpoint.
-            if (((modelDir.name == "z_image_turbo" && requestedIdentity in DitLoraIdentity.zImageFiles) ||
-                    (modelDir.name == Klein4Adapters.MODEL &&
+            if (((familyId == "z_image_turbo" && requestedIdentity in DitLoraIdentity.zImageFiles) ||
+                    (familyId == Klein4Adapters.MODEL &&
                         Klein4Adapters.byFile[requestedIdentity]?.hash == expectedHash) ||
-                    (modelDir.name == KreaLoras.MODEL && requestedIdentity in KreaLoras.files)) &&
+                    (familyId == KreaLoras.MODEL && requestedIdentity in KreaLoras.files)) &&
                 expectedHash != null && checkpoint.matrices().isEmpty()) {
                 validateSafetensorsContainer(part)
             } else {
@@ -1062,7 +1063,7 @@ class DitLoraRepository internal constructor(
         settings.remove(fileName)
         // Disable dependent Turbo/Omni adapters if their required companion is removed from this model.
         val dependents = settings.keys().asSequence().filter { candidate ->
-            DitLoraIdentity.requiredCompanion(modelDir.name, candidate) == removedIdentity
+            DitLoraIdentity.requiredCompanion(familyId, candidate) == removedIdentity
         }.toList()
         dependents.forEach { settings.remove(it) }
         writeSettingsAtomically(settings)
@@ -1135,7 +1136,7 @@ class DitLoraRepository internal constructor(
                 "${adapter.note}. MyAI kiểm tra tensor trước khi nạp, chưa xác nhận chất lượng trên thiết bị."
         }
         if (modelId in cpuCheckpoints) {
-            val owner = if (modelId == modelDir.name) this else DitLoraRepository(File(modelDir.parentFile, modelId), loraDir)
+            val owner = if (modelId == familyId) this else DitLoraRepository(File(modelDir.parentFile, modelId), loraDir)
             return try {
                 val pairs = owner.checkCpuAdapter(file, requireBase = true)
                 DitLoraCompatibilityStatus.EXPERIMENTAL to "$pairs cặp tensor khớp checkpoint · kiểm tra báo cáo sau khi tạo."
@@ -1144,7 +1145,7 @@ class DitLoraRepository internal constructor(
             }
         }
         if (modelId in directModels) {
-            val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
+            val dir = if (modelId == familyId) modelDir else File(modelDir.parentFile, modelId)
             val owner = if (dir == modelDir) this else DitLoraRepository(dir, loraDir)
             if (file.isFile) {
                 if (modelId == Klein4Adapters.MODEL && identityForCompatibility in Klein4Adapters.byFile &&
@@ -1478,7 +1479,7 @@ class DitLoraRepository internal constructor(
             JSONObject(configFile.readText(StandardCharsets.UTF_8))
         } catch (error: Exception) {
             throw IOException(
-                "Không đọc được cấu hình LoRA của ${modelDir.name}; giữ nguyên file và không ghi đè cấu hình lỗi.",
+                "Không đọc được cấu hình LoRA của ${familyId}; giữ nguyên file và không ghi đè cấu hình lỗi.",
                 error
             )
         }
@@ -1497,15 +1498,15 @@ class DitLoraRepository internal constructor(
     private fun checkOwnerBeforePublish(part: File, destination: File) {
         val metadata = metadataTextFor(part)
         if (!isAdapterVisibleForModel(destination, metadata)) {
-            throw IOException("${destination.name} không thuộc kiến trúc của ${modelDir.name}.")
+            throw IOException("${destination.name} không thuộc kiến trúc của ${familyId}.")
         }
         // The final file does not exist until the atomic rename. checkCpuAdapter has
         // already validated this staged file, including the base if installed.
-        if (modelDir.name in cpuCheckpoints) return
-        val (status, message) = compatibilityFor(destination, modelDir.name, metadata)
+        if (familyId in cpuCheckpoints) return
+        val (status, message) = compatibilityFor(destination, familyId, metadata)
         if (status == DitLoraCompatibilityStatus.INCOMPATIBLE &&
             DitLoraIdentity.canonicalFileName(destination.name) != DitLoraIdentity.FLUX3_HIRES_SKIN_FILE) {
-            throw IOException("${destination.name} · ${modelDir.name} · $message")
+            throw IOException("${destination.name} · ${familyId} · $message")
         }
     }
 
@@ -1564,7 +1565,7 @@ class DitLoraRepository internal constructor(
     private var cpuTargets: Pair<Pair<Long, Long>, Map<String, List<Int>>>? = null
 
     private fun validateCpuPairs(header: JSONObject, targets: Map<String, List<Int>>?): Int =
-        if (modelDir.name == CyberXlLoras.MODEL) CyberXlTensorMap.validate(header, targets)
+        if (familyId == CyberXlLoras.MODEL) CyberXlTensorMap.validate(header, targets)
         else AbsoluteTensorMap.validate(header, targets)
 
     private fun checkCpuAdapter(file: File, requireBase: Boolean): Int {
@@ -1579,19 +1580,19 @@ class DitLoraRepository internal constructor(
         val targets = cpuTargets?.takeIf { it.first == stamp }?.second ?: run {
             val (baseLength, weights) = readSafetensorsHeader(base)
             validateTensorDescriptors(weights, base.length() - 8L - baseLength)
-            (if (modelDir.name == CyberXlLoras.MODEL) CyberXlTensorMap.targets(weights) else AbsoluteTensorMap.targets(weights)).also { cpuTargets = stamp to it }
+            (if (familyId == CyberXlLoras.MODEL) CyberXlTensorMap.targets(weights) else AbsoluteTensorMap.targets(weights)).also { cpuTargets = stamp to it }
         }
         return validateCpuPairs(header, targets)
     }
 
     private fun validateSafetensorsForStorage(file: File) {
-        if (modelDir.name in cpuCheckpoints) {
+        if (familyId in cpuCheckpoints) {
             checkCpuAdapter(file, requireBase = false)
             return
         }
-        val klein9 = modelDir.name == Klein9Adapters.MODEL &&
+        val klein9 = familyId == Klein9Adapters.MODEL &&
             DitLoraIdentity.canonicalFileName(file.name.removeSuffix(".part")) in Klein9Adapters.byFile
-        if (klein9 || modelDir.name in directModels || modelDir.name == "flux3_image_klein" || isQwenImage21Model()) {
+        if (klein9 || familyId in directModels || familyId == "flux3_image_klein" || isQwenImage21Model()) {
             validateSafetensorsLoraHeader(file, strictReleaseLayout = false, writeNormalized = false)
         } else {
             validateSafetensorsContainer(file)
@@ -1616,7 +1617,7 @@ class DitLoraRepository internal constructor(
     // The native runtime concatenates split FLUX.2 factors in numeric order.
     // Keep the slot for dotted, underscore and already-normalized exports alike.
     private fun nativeWeightName(raw: String): String {
-        if (modelDir.name == "flux2_klein_9b") {
+        if (familyId == "flux2_klein_9b") {
             val target = normalizeFlux2PeftTarget(raw)
             val suffix = target.factorIndex?.takeIf { it > 0 }?.let { ".$it" }.orEmpty()
             return target.module + ".weight" + suffix
@@ -1629,11 +1630,11 @@ class DitLoraRepository internal constructor(
     internal fun validateSafetensorsLoraHeader(
         file: File, strictReleaseLayout: Boolean = true, writeNormalized: Boolean = true
     ) {
-        if (modelDir.name in cpuCheckpoints) {
+        if (familyId in cpuCheckpoints) {
             checkCpuAdapter(file, requireBase = true)
             return
         }
-        if (modelDir.name in directModels) prepareDirectTargets()
+        if (familyId in directModels) prepareDirectTargets()
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)
         val metadata = header.optJSONObject("__metadata__")
@@ -1705,13 +1706,13 @@ class DitLoraRepository internal constructor(
             // Normalize these to the same native namespace used by PEFT/Kohya.
             val nativeKey = key.removePrefix("lora.")
             when {
-                modelDir.name == KreaLoras.MODEL &&
+                familyId == KreaLoras.MODEL &&
                     (nativeKey.endsWith(".lokr_w1") || nativeKey.endsWith(".lokr_w2")) -> {
                     validateFloatingAdapterTensor(key, tensor)
                     val base = nativeWeightName(nativeKey.substringBeforeLast('.'))
                     putUnique(lokr, base + "." + nativeKey.substringAfterLast('.'), tensor)
                 }
-                modelDir.name == KreaLoras.MODEL &&
+                familyId == KreaLoras.MODEL &&
                     (nativeKey.endsWith(".diff_b") || nativeKey.endsWith(".bias.diff")) -> {
                     val base = directModule(nativeKey.removeSuffix(".diff_b").removeSuffix(".bias.diff"))
                     val module = base.removePrefix("model.diffusion_model.")
@@ -1789,11 +1790,11 @@ class DitLoraRepository internal constructor(
         val normalized = JSONObject()
         if (metadata != null) normalized.put("__metadata__", metadata)
         if (peftA.isNotEmpty() || peftB.isNotEmpty()) {
-            if (modelDir.name !in setOf(
+            if (familyId !in setOf(
                     "qwen_image_2_1", "qwen_image_2_1_turbo",
                     "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf",
                     "flux2_klein_9b", "flux3_image_klein"
-                ) && modelDir.name !in directModels) {
+                ) && familyId !in directModels) {
                 throw IOException("LoRA Diffusers/PEFT chưa có bộ ánh xạ cho model đang chọn.")
             }
             if (peftA.keys != peftB.keys || peftA.isEmpty()) {
@@ -1802,7 +1803,7 @@ class DitLoraRepository internal constructor(
             // Alpha keys not belonging to PEFT pairs may be native/Kohya
             // scalars in a hybrid checkpoint; validate them against native
             // module pairs below instead of rejecting the whole file here.
-            val flux2Targets = if (modelDir.name == "flux2_klein_9b") {
+            val flux2Targets = if (familyId == "flux2_klein_9b") {
                 peftA.keys.associateWith { base -> normalizeFlux2PeftTarget(base) }
             } else {
                 emptyMap()
@@ -1815,7 +1816,7 @@ class DitLoraRepository internal constructor(
                 val target = flux2Targets[base] ?: Flux2PeftTarget(
                     normalizePeftModuleForCurrentModel(base)
                 )
-                if (modelDir.name == "flux2_klein_9b") {
+                if (familyId == "flux2_klein_9b") {
                     validateFlux2PeftTargetShape(base, target, downTensor, upTensor)
                 }
                 // The pinned native runtime scans one base pair and then
@@ -1859,7 +1860,7 @@ class DitLoraRepository internal constructor(
                         detail + ". Hãy kiểm tra đúng định dạng Safetensors/kiến trúc model."
                 )
             }
-            if (modelDir.name == "flux2_klein_9b") {
+            if (familyId == "flux2_klein_9b") {
                 val nativeTargets = nativeDown.keys.associateWith { base ->
                     resolveFlux2NativeTarget(base, nativeDown.getValue(base), nativeUp.getValue(base))
                 }
@@ -1903,7 +1904,7 @@ class DitLoraRepository internal constructor(
                 else -> throw IOException("Tensor metadata native không hợp lệ: " + name)
             }
             val rawBase = name.removeSuffix("." + kind)
-            val flux2ScaleTarget = if (modelDir.name == "flux2_klein_9b") {
+            val flux2ScaleTarget = if (familyId == "flux2_klein_9b") {
                 normalizeFlux2PeftTarget(rawBase)
             } else null
             val normalizedBase = flux2ScaleTarget?.module
@@ -1944,16 +1945,16 @@ class DitLoraRepository internal constructor(
             // paired target in this very Safetensors file.
             val rawAlphaBase = storedBase.removePrefix("lora.")
             val qwenModel = isQwenImage21Model()
-            val flux2AlphaTarget = if (modelDir.name == "flux2_klein_9b") {
+            val flux2AlphaTarget = if (familyId == "flux2_klein_9b") {
                 normalizeFlux2PeftTarget(rawAlphaBase)
             } else null
             val baseWithoutPrefix = when {
-                modelDir.name == "flux3_image_klein" ->
+                familyId == "flux3_image_klein" ->
                     normalizeFlux3KohyaStem(rawAlphaBase)
-                modelDir.name == "flux2_klein_9b" ->
+                familyId == "flux2_klein_9b" ->
                     flux2AlphaTarget!!.module
                 qwenModel -> normalizeQwenNativeLoraStem(rawAlphaBase)
-                modelDir.name in directModels -> directModule(rawAlphaBase)
+                familyId in directModels -> directModule(rawAlphaBase)
                 rawAlphaBase.startsWith("lora_unet_") ->
                     normalizeKohyaStemForCurrentModel(rawAlphaBase)
                 else -> rawAlphaBase
@@ -1987,7 +1988,7 @@ class DitLoraRepository internal constructor(
         nativeDown.forEach { (base, downTensor) ->
             val upTensor = nativeUp[base] ?: throw IOException("Thiếu lora_up cho " + base)
             validatePeftPairShapes(base, downTensor, upTensor)
-            if (modelDir.name == "flux2_klein_9b") {
+            if (familyId == "flux2_klein_9b") {
                 validateFlux2NativePairShape(base, downTensor, upTensor)
             }
             val downName = "lora." + base + ".lora_down"
@@ -2011,7 +2012,7 @@ class DitLoraRepository internal constructor(
         // keys. Their ss_network_alpha is Kohya metadata, not an instruction to
         // synthesize per-target alpha tensors. Persist this decision because the
         // next validation pass sees only the normalized native down/up names.
-        val isFlux2AiToolkitPeft = modelDir.name == "flux2_klein_9b" &&
+        val isFlux2AiToolkitPeft = familyId == "flux2_klein_9b" &&
             peftA.keys.any { it.startsWith("diffusion_model.") }
         if (isFlux2AiToolkitPeft && metadata != null) {
             metadata.put("myai_peft_alpha_fallback_suppressed", "true")
@@ -2020,7 +2021,7 @@ class DitLoraRepository internal constructor(
             ?.optString("myai_peft_alpha_fallback_suppressed")
             ?.trim()
             ?.lowercase() in setOf("true", "1", "yes", "on")
-        if ((modelDir.name in directModels || modelDir.name in setOf("flux2_klein_9b", "flux3_image_klein")) &&
+        if ((familyId in directModels || familyId in setOf("flux2_klein_9b", "flux3_image_klein")) &&
             metadata != null && !bakedScale && !peftAlphaFallbackSuppressed) {
             // Kohya and PEFT exports may store one file-wide network alpha instead
             // of per-module scalar tensors. The pinned native runtime consumes
@@ -2033,16 +2034,16 @@ class DitLoraRepository internal constructor(
             val globalAlphaValues = globalAlphaKeys.mapNotNull { key ->
                 if (!metadata.has(key)) return@mapNotNull null
                 val value = metadata.optString(key).toFloatOrNull()
-                    ?: throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else modelDir.name} không hợp lệ.")
+                    ?: throw IOException("LoRA metadata $key của ${if (familyId == "flux3_image_klein") "FLUX.3 Klein" else familyId} không hợp lệ.")
                 if (!value.isFinite() || value < 0f) {
-                    throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else modelDir.name} phải là số hữu hạn không âm.")
+                    throw IOException("LoRA metadata $key của ${if (familyId == "flux3_image_klein") "FLUX.3 Klein" else familyId} phải là số hữu hạn không âm.")
                 }
                 key to value
             }
             val distinctGlobalAlphas = globalAlphaValues.map { it.second }.distinct()
             if (distinctGlobalAlphas.size > 1) {
                 throw IOException(
-                    "LoRA ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein"} có nhiều metadata alpha toàn cục mâu thuẫn: " +
+                    "LoRA ${if (familyId == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein"} có nhiều metadata alpha toàn cục mâu thuẫn: " +
                         globalAlphaValues.joinToString { it.first + "=" + it.second }
                 )
             }
@@ -2103,7 +2104,7 @@ class DitLoraRepository internal constructor(
         }
         validateNoAlphaScaleConflicts(normalized)
         val catalogName = DitLoraIdentity.canonicalFileName(file.name.removeSuffix(".part"))
-        val klein9 = modelDir.name == Klein9Adapters.MODEL && catalogName in Klein9Adapters.byFile
+        val klein9 = familyId == Klein9Adapters.MODEL && catalogName in Klein9Adapters.byFile
         if (klein9 && writeNormalized && checkpoint.matrices().isEmpty()) {
             throw IOException("Cần cài checkpoint FLUX.2 Klein 9B trước khi bật LoRA.")
         }
@@ -2114,7 +2115,7 @@ class DitLoraRepository internal constructor(
             validateChatRlabsOmniV02Layout(file.name, normalized)
         } catch (error: IOException) {
             if (strictReleaseLayout) throw error
-            com.example.engine.EngineDiagnosticLogger.warn("LoRALayout", "${modelDir.name}/${file.name}: ${error.message}")
+            com.example.engine.EngineDiagnosticLogger.warn("LoRALayout", "${familyId}/${file.name}: ${error.message}")
         }
         if (!writeNormalized) return
         val payloadSize = file.length() - 8L - oldHeaderLength + appendedAlphaPayload.size
@@ -2272,7 +2273,7 @@ class DitLoraRepository internal constructor(
      * Unknown Kohya modules fail closed rather than being stored under a name
      * that can never match a Qwen model tensor.
      */
-    private fun isQwenImage21Model(): Boolean = modelDir.name in setOf(
+    private fun isQwenImage21Model(): Boolean = familyId in setOf(
         "qwen_image_2_1",
         "qwen_image_2_1_turbo",
         "qwen_image_2_1_omni",
@@ -2281,7 +2282,7 @@ class DitLoraRepository internal constructor(
 
     // Split Z-Image projections are validated as complete groups below.
     private val kreaBiasModules = setOf("first", "last.linear", "tmlp.0", "tmlp.2", "txtmlp.1", "txtmlp.3", "tproj.1")
-    private val directPattern = when (modelDir.name) {
+    private val directPattern = when (familyId) {
         "flux2_klein_4b" -> Regex("""(double_blocks\.\d+\.(img|txt)_(attn\.(qkv|proj)|mlp\.(0|2))|single_blocks\.\d+\.linear[12])""")
         "z_image_turbo" -> Regex("""(layers|noise_refiner|context_refiner)\.\d+\.(attention\.(qkv|out)|feed_forward\.w[123]|adaLN_modulation\.0)""")
         KreaLoras.MODEL -> Regex("""first|last\.linear|tmlp\.[02]|txtmlp\.[13]|tproj\.1|txtfusion\.projector|(?:txtfusion\.(?:layerwise|refiner)_)?blocks\.\d+\.(attn\.(wq|wk|wv|wo|gate)|mlp\.(gate|up|down))""")
@@ -2295,7 +2296,7 @@ class DitLoraRepository internal constructor(
         val current = checkpoint.matrices()
         if (current === directMatrices) return
         val names = current.keys.toMutableSet()
-        if (modelDir.name == "z_image_turbo") {
+        if (familyId == "z_image_turbo") {
             for (key in current.keys) {
                 if (key.endsWith(".attention.qkv")) {
                     for (axis in "qkv") names += key.removeSuffix("qkv") + "to_$axis"
@@ -2316,7 +2317,7 @@ class DitLoraRepository internal constructor(
             val flat = stem.removePrefix("lora_unet_")
             flatNames[flat]
         } else stem
-        if (modelDir.name == "z_image_turbo" && name != null) {
+        if (familyId == "z_image_turbo" && name != null) {
             name = name.replace(".attention.to_out.0", ".attention.out")
                 .replace(".attention.qkv.weight.1", ".attention.to_k")
                 .replace(".attention.qkv.weight.2", ".attention.to_v")
@@ -2326,7 +2327,7 @@ class DitLoraRepository internal constructor(
             }
         }
         if (name == null || directPattern?.matches(name) != true || name !in matrices) {
-            throw IOException("Không tìm thấy module Linear tương thích trong ${modelDir.name}: $raw")
+            throw IOException("Không tìm thấy module Linear tương thích trong ${familyId}: $raw")
         }
         return "model.diffusion_model.$name"
     }
@@ -2383,10 +2384,10 @@ class DitLoraRepository internal constructor(
     }
 
     private fun validateCheckpointTargets(header: JSONObject, catalogQwen: Boolean, klein9: Boolean = false) {
-        val zImage = modelDir.name == "z_image_turbo"
+        val zImage = familyId == "z_image_turbo"
         if (zImage) packZImageProjections(header)
-        val direct = modelDir.name in directModels
-        val flux3 = modelDir.name == "flux3_image_klein"
+        val direct = familyId in directModels
+        val flux3 = familyId == "flux3_image_klein"
         if (!direct && !flux3 && !klein9 && !isQwenImage21Model()) return
         val shapes = if (direct) directMatrices else checkpoint.matrices()
         if (klein9 && shapes.isEmpty()) return // Storage-only check before model installation.
@@ -2425,30 +2426,30 @@ class DitLoraRepository internal constructor(
 
     private fun unsupportedLoraMapper(): IOException = IOException(
         "MyAI chưa có bộ ánh xạ tensor LoRA đã xác minh cho kiến trúc " +
-            modelDir.name + ". Không chuyển adapter qua mapper Qwen/FLUX khác."
+            familyId + ". Không chuyển adapter qua mapper Qwen/FLUX khác."
     )
 
     private fun normalizePeftModuleForCurrentModel(original: String): String = when {
         isQwenImage21Model() -> normalizeQwenPeftModule(original)
-        modelDir.name == "flux3_image_klein" -> normalizeFlux3PeftModule(original)
-        modelDir.name == "flux2_klein_9b" -> normalizeFlux2PeftModule(original)
-        modelDir.name in directModels -> directModule(original)
+        familyId == "flux3_image_klein" -> normalizeFlux3PeftModule(original)
+        familyId == "flux2_klein_9b" -> normalizeFlux2PeftModule(original)
+        familyId in directModels -> directModule(original)
         else -> throw unsupportedLoraMapper()
     }
 
     private fun normalizeKohyaStemForCurrentModel(original: String): String = when {
         isQwenImage21Model() -> normalizeQwenKohyaStem(original)
-        modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
-        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
-        modelDir.name in directModels -> directModule(original)
+        familyId == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
+        familyId == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        familyId in directModels -> directModule(original)
         else -> throw unsupportedLoraMapper()
     }
 
     private fun normalizeNativeLoraStemForCurrentModel(original: String, qwenModel: Boolean): String = when {
         qwenModel && isQwenImage21Model() -> normalizeQwenNativeLoraStem(original)
-        modelDir.name == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
-        modelDir.name == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
-        modelDir.name in directModels -> directModule(original)
+        familyId == "flux3_image_klein" -> normalizeFlux3KohyaStem(original)
+        familyId == "flux2_klein_9b" -> normalizeFlux2KohyaStem(original)
+        familyId in directModels -> directModule(original)
         else -> throw unsupportedLoraMapper()
     }
 

@@ -110,7 +110,7 @@ internal class DitCheckpoint(
                 val dims = LongArray(intLE().toLong().bound(4)) { longLE() }
                 skipExact(12) // type and data offset
                 // GGUF squeezes the single output of Krea's text projection.
-                if (directory.name == KreaLoras.MODEL && dims.size == 1 &&
+                if (com.example.modelcatalog.CustomCheckpoints.family(directory.name) == KreaLoras.MODEL && dims.size == 1 &&
                     name.endsWith(".weight") && name.key() == "txtfusion.projector") {
                     put(name.key(), 1L to dims[0])
                 }

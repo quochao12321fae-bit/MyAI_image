@@ -211,7 +211,8 @@ class HardwareCapabilityDetector(private val context: Context) {
         hardware: HardwareProfile,
         hasVerifiedWeightsOnDisk: Boolean = false
     ): ModelEvaluationResult {
-        val checkpointLora = model.id == ModelCatalogRegistry.ID_ABSOLUTE_LORA || model.id == ModelCatalogRegistry.ID_CYBER_XL_LORA
+        val checkpointLora = CustomCheckpoints.family(model.id) in
+            setOf(ModelCatalogRegistry.ID_ABSOLUTE_LORA, ModelCatalogRegistry.ID_CYBER_XL_LORA)
         if (model.version == OpenModelProfile.FORMAT || checkpointLora) {
             val backend = model.supportedBackends.single()
             val ready = hardware.isArm64Supported && hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable

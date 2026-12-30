@@ -166,9 +166,10 @@ internal fun samplingForAdapters(
     files: Collection<String>,
     turboCounts: Collection<Int> = emptyList()
 ): DitSamplingRecipe {
+    val family = com.example.modelcatalog.CustomCheckpoints.family(modelId)
     val names = files.map(DitLoraIdentity::canonicalFileName).toSet()
     val recipe = resolveDitSamplingRecipe(
-        modelId, requestedSteps, requestedCfg, requestedSampler,
+        family, requestedSteps, requestedCfg, requestedSampler,
         hasOmniTurbo8 = DitLoraIdentity.OMNI_V02_TURBO_8 in names,
         hasOmniTurbo4 = DitLoraIdentity.OMNI_V02_TURBO_4 in names,
         hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in names,
@@ -178,8 +179,8 @@ internal fun samplingForAdapters(
         hasOmniV01Turbo4 = DitLoraIdentity.OMNI_V01_TURBO_4 in names,
         hasFlux2UnlockedLora = "flux2_klein_unlocked_v2.safetensors" in names
     )
-    if (modelId == "z_image_turbo" || modelId == "qwen_image_2_1_turbo" || names.any(DitLoraIdentity::fixedStrength) ||
-        modelId == "flux2_klein_9b" && "flux2_klein_unlocked_v2.safetensors" in names) return recipe
+    if (family == "z_image_turbo" || family == "qwen_image_2_1_turbo" || names.any(DitLoraIdentity::fixedStrength) ||
+        family == "flux2_klein_9b" && "flux2_klein_unlocked_v2.safetensors" in names) return recipe
     val steps = (turboCounts + names.mapNotNull(DitLoraIdentity::turboSteps))
         .filter { it in 1..50 }.distinct().singleOrNull()
         ?: return recipe

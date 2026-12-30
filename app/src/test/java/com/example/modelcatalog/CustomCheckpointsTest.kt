@@ -1,0 +1,58 @@
+package com.example.modelcatalog
+
+import com.example.datalocal.CheckpointReuse
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class CustomCheckpointsTest {
+    @Test fun pinnedCatalogInheritsBackendAndAdapterArchitecture() {
+        val models = ModelCatalogRegistry.allModels
+        val variants = models.filter { CustomCheckpoints.contains(it.id) }
+        assertEquals(8, variants.map { it.id }.distinct().size)
+        for (spec in variants) {
+            val base = models.single { it.id == CustomCheckpoints.family(spec.id) }
+            assertEquals(base.localDreamBackendType, spec.localDreamBackendType)
+            assertEquals(base.ditMarkerFileName, spec.ditMarkerFileName)
+            assertEquals(base.parameterSpec, spec.parameterSpec)
+            assertEquals(spec.downloadSizeBytes, spec.requiredWeightFiles.sumOf { it.minValidSizeBytes })
+            assertEquals(spec.requiredWeightFiles.map { it.fileName }, spec.multiFilePackageEntries.map { it.substringAfter('|') })
+            assertEquals(base.multiFilePackageEntries.drop(1).map { it.substringAfter('|') },
+                spec.requiredWeightFiles.drop(1).map { it.fileName })
+            for (file in spec.requiredWeightFiles) {
+                assertTrue(requireNotNull(file.expectedSha256).matches(Regex("[0-9a-f]{64}")))
+                assertTrue(requireNotNull(file.remoteDownloadUrl).contains(Regex("/resolve/[0-9a-f]{40}/")))
+            }
+        }
+    }
+
+    @Test fun reusesOnlyMatchingSidecarsAndSurvivesRemovalOfBase() {
+        val root = Files.createTempDirectory("checkpoint-test").toFile()
+        try {
+            val spec = requireNotNull(ModelCatalogRegistry.findById("cp_pm_z")).copy(
+                downloadSizeBytes = 12L,
+                requiredWeightFiles = listOf("dit.safetensors", "llm.gguf", "vae.safetensors").map {
+                    RequiredWeightFileSpec(it, it, 4L, expectedSha256 = "good")
+                }
+            )
+            val base = File(root, "z_image_turbo").apply { mkdirs() }
+            val target = File(root, spec.id)
+            File(base, "dit.safetensors").writeText("good")
+            File(base, "llm.gguf").writeText("good")
+            File(base, "vae.safetensors").writeText("oops")
+            assertEquals(8L, CheckpointReuse.prepare(root, spec) { it.readText() })
+            assertFalse(File(target, "dit.safetensors").exists())
+            assertFalse(File(target, "vae.safetensors").exists())
+            assertTrue(base.deleteRecursively())
+            assertEquals("good", File(target, "llm.gguf").readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}

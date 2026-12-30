@@ -617,11 +617,13 @@ class ModelDownloadManager(
                     return@launch
                 }
 
+                val remainingBytes = CheckpointReuse.prepare(modelsRootDir, spec, ::computeFileSha256Cached)
+                coroutineContext.ensureActive()
                 // 2. Check free disk space via StatFs
                 val statFs = StatFs(context.filesDir.absolutePath)
                 val availableBytes = simulatedFreeSpaceOverrideBytes ?: statFs.availableBytes
-                if (availableBytes < spec.downloadSizeBytes) {
-                    val neededMb = spec.downloadSizeBytes / (1024L * 1024L)
+                if (availableBytes < remainingBytes) {
+                    val neededMb = remainingBytes / (1024L * 1024L)
                     val availMb = availableBytes / (1024L * 1024L)
                     val errMsg = "Không đủ dung lượng trống (Cần $neededMb MB, còn $availMb MB)."
                     updateDownloadState(
@@ -666,7 +668,7 @@ class ModelDownloadManager(
                         val expectedSha = requiredFile?.expectedSha256?.takeIf { it.isNotBlank() }
                         if (destFile.exists() && destFile.length() > 1024L) {
                             val existingIsValid = expectedSha == null ||
-                                expectedSha.equals(computeFileSha256(destFile), ignoreCase = true)
+                                expectedSha.equals(computeFileSha256Cached(destFile), ignoreCase = true)
                             if (existingIsValid) {
                                 completedBytes += destFile.length()
                                 continue
@@ -944,6 +946,8 @@ class ModelDownloadManager(
                     outFile.mkdirs()
                 } else {
                     outFile.parentFile?.mkdirs()
+                    // Unlink the previous entry before writing so a shared sidecar is never truncated.
+                    if (outFile.isFile && !outFile.delete()) throw IOException("Không thể thay ${outFile.name}")
                     FileOutputStream(outFile).use { fos ->
                         var len: Int
                         while (zis.read(buffer).also { len = it } > 0) {

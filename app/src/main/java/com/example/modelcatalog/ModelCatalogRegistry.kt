@@ -1520,7 +1520,8 @@ object ModelCatalogRegistry {
             searchKeywords = listOf("cyberrealistic", "cyber realistic xl", "lora", "sdxl", "ggml"),
             parameterSpec = sdxlStandardParameterSpec.copy(supportedSamplers = listOf("euler"), defaultSampler = "euler")
         )
-        return builtInModels + listOf(omniUncensored, uncensoredGguf, absoluteLora, cyberLora)
+        val originals = builtInModels + listOf(omniUncensored, uncensoredGguf, absoluteLora, cyberLora)
+        return originals + CustomCheckpoints.catalog(originals)
     }
 
     private val dynamicCustomModels = mutableListOf<AiModelSpec>()

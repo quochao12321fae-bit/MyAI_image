@@ -919,6 +919,7 @@ fun DitLoraManagerCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val familyId = com.example.modelcatalog.CustomCheckpoints.family(modelId)
     val resolvedModelDir = remember(modelId, modelsRootDir, modelDirectory) {
         modelDirectory ?: File(modelsRootDir, modelId)
     }
@@ -1060,7 +1061,7 @@ fun DitLoraManagerCard(
 
     fun downloadSelectedCatalogEntries() {
         val selectedCatalogEntries = DIT_LORA_CATALOG.filter {
-            it.modelIds.contains(modelId) &&
+            it.modelIds.contains(familyId) &&
                 it.downloadUrl != null &&
                 it.fileName in selectedCatalogFileNames
         }
@@ -1082,14 +1083,14 @@ fun DitLoraManagerCard(
                     DitLoraIdentity.canonicalFileName(it.fileName)
                 }.toSet()
                 val requiredBaseIdentities = selectedCatalogEntries.mapNotNull {
-                    DitLoraIdentity.requiredCompanion(modelId, it.fileName)
+                    DitLoraIdentity.requiredCompanion(familyId, it.fileName)
                 }.toSet()
                 // A selected Turbo remains a dependency request even when that
                 // Turbo file is already installed; repair a missing same-version
                 // Base adapter rather than treating the library as complete.
                 val expandedEntries = DIT_LORA_CATALOG.filter {
                     DitLoraIdentity.canonicalFileName(it.fileName) in requiredBaseIdentities &&
-                        modelId in it.modelIds && it.downloadUrl != null
+                        familyId in it.modelIds && it.downloadUrl != null
                 } + selectedCatalogEntries
                 val selectedEntries = expandedEntries
                     .distinctBy { DitLoraIdentity.canonicalFileName(it.fileName) }
@@ -1106,7 +1107,7 @@ fun DitLoraManagerCard(
                 val readyBaseIdentities = installedIdentities.toMutableSet()
                 for (entry in selectedEntries) {
                     val entryIdentity = DitLoraIdentity.canonicalFileName(entry.fileName)
-                    val requiredBase = DitLoraIdentity.requiredCompanion(modelId, entryIdentity)
+                    val requiredBase = DitLoraIdentity.requiredCompanion(familyId, entryIdentity)
                     if (requiredBase != null && requiredBase !in readyBaseIdentities) {
                         failures += "${entry.title} cần $requiredBase. Tệp này chưa tải thành công."
                         continue
@@ -1197,7 +1198,7 @@ fun DitLoraManagerCard(
                 // Turbo depends on the matching Omni version, never on a
                 // different-generation base adapter. The merged v0.2 checkpoint
                 // already contains v0.2 Base; the original v0.1 release is Base-only.
-                val requiredOmniBase = DitLoraIdentity.requiredCompanion(modelId, entryIdentity)
+                val requiredOmniBase = DitLoraIdentity.requiredCompanion(familyId, entryIdentity)
                 val requiredIdentities = listOfNotNull(requiredOmniBase, entryIdentity).toSet()
 
                 // Do not early-return just because the clicked Turbo file exists:
@@ -1211,7 +1212,7 @@ fun DitLoraManagerCard(
                 val catalogEntries = (listOf(entry) + DIT_LORA_CATALOG).filter {
                     DitLoraIdentity.canonicalFileName(it.fileName) in requiredIdentities &&
                         it.downloadUrl != null &&
-                        modelId in it.modelIds
+                        familyId in it.modelIds
                 }.distinctBy { DitLoraIdentity.canonicalFileName(it.fileName) }
                     .sortedBy { if (DitLoraIdentity.canonicalFileName(it.fileName) == requiredOmniBase) 0 else 1 }
                 val availableIdentities = catalogEntries.map {
@@ -1499,7 +1500,7 @@ fun DitLoraManagerCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            if (modelId == "qwen_image_2_1_turbo") {
+            if (familyId == "qwen_image_2_1_turbo") {
                 Text(
                     "ChatR Labs Omni v0.1/v0.2 không dành cho checkpoint Qwen Turbo gốc. Dùng các adapter Omni trên Qwen Image 2.1 Base hoặc checkpoint Omni v0.2 đã merge; không bật các adapter này trên model Turbo gốc.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1507,7 +1508,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId == "qwen_image_2_1") {
+            if (familyId == "qwen_image_2_1") {
                 Text(
                     "Chọn Omni v0.1 hoặc v0.2. Bật Turbo 4 hoặc 8 bước sẽ chọn Omni cùng phiên bản, mỗi tệp có trọng số 1. Hai tệp chiếm 2/8 vị trí, còn 6 vị trí cho LoRA khác. Tắt Turbo để quay về lịch của Omni.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1515,7 +1516,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId == "qwen_image_2_1_omni") {
+            if (familyId == "qwen_image_2_1_omni") {
                 Text(
                     "Omni v0.2 đã nằm trong trọng số model. Chọn riêng Turbo 8-step hoặc 4-step; không cài lại Omni v0.2. Mỗi adapter Turbo cần strength 1.0 và CFG 1.0.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1523,7 +1524,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId == "qwen_image_2_1_uncensored_gguf") {
+            if (familyId == "qwen_image_2_1_uncensored_gguf") {
                 Text(
                     "Với RaymondJ GGUF, hãy dùng Omni v0.2 Base cùng Turbo v0.2 nếu muốn chạy 4 hoặc 8 bước.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1531,7 +1532,7 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (modelId == "qwen_image_2_1_turbo") {
+            if (familyId == "qwen_image_2_1_turbo") {
                 Text(
                     "Qwen Image 2.1 Turbo giữ lịch native 8 bước. Có thể bật thử LoRA được huấn luyện cho Base vì cùng kiến trúc; các LoRA đó vẫn đánh dấu EXPERIMENTAL và báo cáo tensor cho biết mức ánh xạ thực tế. Nếu dùng ID, MyAI yêu cầu Quality ở strength 1.0.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1539,16 +1540,16 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (DIT_LORA_CATALOG.any { modelId in it.modelIds }) {
+            if (DIT_LORA_CATALOG.any { familyId in it.modelIds }) {
                 val uriHandler = LocalUriHandler.current
-                val catalogForModel = DIT_LORA_CATALOG.filter { modelId in it.modelIds }
+                val catalogForModel = DIT_LORA_CATALOG.filter { familyId in it.modelIds }
                 val categories = catalogForModel.flatMap { listOf(it.category) + it.collections }.distinct()
                 val installedFileNames = adapters.map { it.fileName }
                 val installedKeys = installedFileNames.map { DitLoraIdentity.canonicalFileName(it) }.toSet()
                 val selectedDownloadCount = catalogForModel.asSequence()
                     .filter { it.downloadUrl != null && it.fileName in selectedCatalogFileNames }
                     .flatMap { entry ->
-                        listOfNotNull(DitLoraIdentity.requiredCompanion(modelId, entry.fileName),
+                        listOfNotNull(DitLoraIdentity.requiredCompanion(familyId, entry.fileName),
                             DitLoraIdentity.canonicalFileName(entry.fileName)).asSequence()
                     }.distinct().count { it !in installedKeys }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1676,7 +1677,7 @@ fun DitLoraManagerCard(
                                                 installed.startsWith(prefix, ignoreCase = true)
                                             }
                                         }
-                                val requiredOmniBase = DitLoraIdentity.requiredCompanion(modelId, entry.fileName)
+                                val requiredOmniBase = DitLoraIdentity.requiredCompanion(familyId, entry.fileName)
                                 val needsOmniBaseRecovery = requiredOmniBase != null &&
                                     isAlreadyInstalled &&
                                     !DitLoraIdentity.isInstalled(requiredOmniBase, installedFileNames)
@@ -1747,20 +1748,20 @@ fun DitLoraManagerCard(
                                                     entry.fileName == "FemaleNudityHelper_-_Qwen_2.1.safetensors" -> "Tải thử nghiệm (chưa bật)"
                                                     entry.category == "Giải phẫu" -> "Tải xuống (chưa bật)"
                                                     DitLoraIdentity.omniBaseForTurbo(entry.fileName) != null &&
-                                                        modelId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") ->
+                                                        familyId in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf") ->
                                                         "Tải Omni Base + Turbo cùng phiên bản"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_8 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_8 -> "Tải Turbo 8 bước"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_4 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_4 -> "Tải Turbo 4 bước"
-                                                    modelId == CyberXlLoras.MODEL || modelId == AbsoluteLoras.MODEL || modelId == Klein4Adapters.MODEL || modelId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
-                                                    entry.fileName in Qwen21Adapters.byFile || (entry.category == "Chân thật" && modelId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
+                                                    familyId == CyberXlLoras.MODEL || familyId == AbsoluteLoras.MODEL || familyId == Klein4Adapters.MODEL || familyId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
+                                                    entry.fileName in Qwen21Adapters.byFile || (entry.category == "Chân thật" && familyId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
                                             )
                                         }
                                     }
-                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || modelId == Klein4Adapters.MODEL || modelId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
+                                    if (entry.infoUrl != null && (familyId == KreaLoras.MODEL || familyId == Klein4Adapters.MODEL || familyId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
                                             entry.downloadUrl.startsWith("https://civitai.com/"))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },
@@ -1858,7 +1859,7 @@ fun DitLoraManagerCard(
                 adapters.forEachIndexed { index, adapter ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     val adapterIdentity = DitLoraIdentity.canonicalFileName(adapter.fileName)
-                    val fixedStrength = DitLoraIdentity.requiresUnitStrength(modelId, adapterIdentity, adapters)
+                    val fixedStrength = DitLoraIdentity.requiresUnitStrength(familyId, adapterIdentity, adapters)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1868,7 +1869,7 @@ fun DitLoraManagerCard(
                                 checked = adapter.enabled,
                                 enabled = !busy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
                                 onCheckedChange = { enabled ->
-                                    runCatching { DitLoraIdentity.selection(modelId, adapters, adapter, enabled) }
+                                    runCatching { DitLoraIdentity.selection(familyId, adapters, adapter, enabled) }
                                         .onSuccess { persistAdapters(it) }
                                         .onFailure { status = it.message }
                                 }

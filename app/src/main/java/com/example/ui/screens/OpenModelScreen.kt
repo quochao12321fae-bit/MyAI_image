@@ -20,7 +20,9 @@ import com.example.viewmodel.MainDestination
 import com.example.viewmodel.MyAiViewModel
 
 @Composable
-fun OpenModelScreen(viewModel: MyAiViewModel, models: List<AiModelSpec>, busy: Boolean, modifier: Modifier) {
+fun OpenModelScreen(viewModel: MyAiViewModel, models: List<AiModelSpec>, busy: Boolean, modifier: Modifier,
+    downloads: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {}
+) {
     val editing by viewModel.editingCustom.collectAsStateWithLifecycle()
     val loaded by viewModel.loadedSession.collectAsStateWithLifecycle()
     val loading by viewModel.loadingModelId.collectAsStateWithLifecycle()
@@ -57,6 +59,7 @@ fun OpenModelScreen(viewModel: MyAiViewModel, models: List<AiModelSpec>, busy: B
             if (editing || loading != null) LinearProgressIndicator(Modifier.fillMaxWidth())
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
         }
+        downloads()
         items(models.asReversed(), key = { it.id }) { model ->
             val active = loaded?.modelId == model.id
             val open = model.version == OpenModelProfile.FORMAT
