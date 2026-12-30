@@ -1997,8 +1997,13 @@ class DitLoraRepository internal constructor(
             if (strictReleaseLayout) throw error
             com.example.engine.EngineDiagnosticLogger.warn("LoRALayout", "${modelDir.name}/${file.name}: ${error.message}")
         }
-        if (writeNormalized && !hasSameTensorKeys(header, normalized)) {
-            rewriteSafetensorsHeader(file, oldHeaderLength, normalized, appendedAlphaPayload)
+        if (!writeNormalized) return
+        val payloadSize = file.length() - 8L - oldHeaderLength + appendedAlphaPayload.size
+        val copies = if (catalogName in Qwen21Adapters.byFile && isQwenImage21Model()) {
+            splitQwenCatalogMlp(normalized, checkpoint.matrices(), payloadSize)
+        } else emptyList()
+        if (!hasSameTensorKeys(header, normalized)) {
+            rewriteSafetensorsHeader(file, oldHeaderLength, normalized, appendedAlphaPayload, copies)
         }
     }
 
@@ -3088,17 +3093,71 @@ class DitLoraRepository internal constructor(
         }
     }
 
+    // HTP repacks weights. A ggml view of a repacked fused matrix cannot
+    // safely use the source file's row stride. Register each projection as
+    // its own weight instead, including a private copy of the shared A factor.
+    private data class PayloadCopy(val offset: Long, val length: Long)
+
+    private fun splitQwenCatalogMlp(
+        header: JSONObject, shapes: Map<String, Pair<Long, Long>>, payloadSize: Long
+    ): List<PayloadCopy> {
+        val copies = mutableListOf<PayloadCopy>()
+        var tail = payloadSize
+        val suffix = "gate_up.weight.lora_up"
+        val roots = header.keys().asSequence().filter { it.endsWith(".img_mlp.$suffix") }
+            .map { it.removeSuffix(suffix) }.toList()
+        for (root in roots) {
+            val module = root.removePrefix("lora.model.diffusion_model.")
+            if (module + "gate_up" in shapes || module + "gate_layer" !in shapes) continue
+            for (factor in listOf("lora_down", "lora_up", "alpha", "scale")) {
+                val key = root + "gate_up.weight." + factor
+                val tensor = header.optJSONObject(key) ?: continue
+                val gate = root + "gate_layer.weight." + factor
+                val proj = root + "proj.weight." + factor
+                if (header.has(gate) || header.has(proj)) throw IOException("Trùng đích MLP Qwen: $module")
+                val range = tensor.getJSONArray("data_offsets")
+                val start = range.getLong(0)
+                val end = range.getLong(1)
+                val second = JSONObject(tensor.toString())
+                if (factor == "lora_up") {
+                    val rows = tensor.getJSONArray("shape").getLong(0)
+                    if (rows % 2L != 0L) throw IOException("Không thể tách MLP Qwen: $module")
+                    val mid = start + (end - start) / 2
+                    tensor.getJSONArray("shape").put(0, rows / 2)
+                    second.getJSONArray("shape").put(0, rows / 2)
+                    range.put(1, mid)
+                    second.getJSONArray("data_offsets").put(0, mid)
+                } else {
+                    copies += PayloadCopy(start, end - start)
+                    second.put("data_offsets", JSONArray().put(tail).put(tail + end - start))
+                    tail += end - start
+                }
+                header.remove(key)
+                header.put(gate, tensor)
+                header.put(proj, second)
+            }
+        }
+        if (copies.isNotEmpty()) {
+            validateTensorDescriptors(header, tail)
+            validateCheckpointTargets(header, true)
+        }
+        return copies
+    }
+
     private fun rewriteSafetensorsHeader(
         file: File,
         oldHeaderLength: Long,
         header: JSONObject,
-        appendedPayload: ByteArray = ByteArray(0)
+        appendedPayload: ByteArray,
+        copies: List<PayloadCopy>
     ) {
         val rawJson = header.toString().toByteArray(StandardCharsets.UTF_8)
         val padding = (8 - rawJson.size % 8) % 8
         val newHeaderBytes = rawJson + ByteArray(padding) { 0x20 }
         if (newHeaderBytes.size > MAX_HEADER_BYTES) throw IOException("Header LoRA sau chuẩn hóa quá lớn.")
 
+        if (file.length() - oldHeaderLength + newHeaderBytes.size + appendedPayload.size +
+            copies.sumOf { it.length } > MAX_FILE_BYTES) throw IOException("LoRA sau chuẩn hóa vượt giới hạn.")
         val temporary = File(file.parentFile, file.name + ".normalized")
         val backup = File(file.parentFile, file.name + ".backup")
         try {
@@ -3122,6 +3181,22 @@ class DitLoraRepository internal constructor(
                     // New alpha scalars sit after the original payload; all
                     // pre-existing tensor offsets therefore remain unchanged.
                     if (appendedPayload.isNotEmpty()) output.write(appendedPayload)
+                    val sourceSize = file.length() - 8L - oldHeaderLength
+                    for (copy in copies) {
+                        if (copy.offset >= sourceSize) {
+                            // A synthesized scalar lives in the appended alpha payload.
+                            output.write(appendedPayload, (copy.offset - sourceSize).toInt(), copy.length.toInt())
+                            continue
+                        }
+                        input.channel.position(8L + oldHeaderLength + copy.offset)
+                        var remaining = copy.length
+                        while (remaining > 0) {
+                            val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                            if (count <= 0) throw IOException("Thiếu dữ liệu khi tách MLP Qwen.")
+                            output.write(buffer, 0, count)
+                            remaining -= count
+                        }
+                    }
                     output.flush()
                     output.fd.sync()
                 }

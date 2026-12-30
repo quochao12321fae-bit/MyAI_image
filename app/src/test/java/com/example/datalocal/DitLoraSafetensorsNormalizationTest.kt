@@ -1720,8 +1720,27 @@ class DitLoraSafetensorsNormalizationTest {
                         TensorSpec("$module.lora_B.default.weight", intArrayOf(outSize, 2))
                     ))
                     val error = runCatching { repo.validateSafetensorsLoraHeader(file) }.exceptionOrNull()
-                    if (outSize == rows && inSize == 4) assertEquals(null, error)
-                    else assertTrue(error is java.io.IOException)
+                    if (outSize != rows || inSize != 4) {
+                        assertTrue(error is java.io.IOException)
+                        continue
+                    }
+                    assertEquals(null, error)
+                    if (!fused) {
+                        val (header, bytes) = readSafetensors(file)
+                        val prefix = "lora.model.diffusion_model.$mlp."
+                        assertFalse(header.has(prefix + "gate_up.weight.lora_up"))
+                        fun factor(key: String): ByteArray {
+                            val offsets = header.getJSONObject(prefix + key).getJSONArray("data_offsets")
+                            return bytes.copyOfRange(offsets.getInt(0), offsets.getInt(1))
+                        }
+                        val gateDown = factor("gate_layer.weight.lora_down")
+                        assertArrayEquals(gateDown, factor("proj.weight.lora_down"))
+                        val combined = factor("gate_layer.weight.lora_up") + factor("proj.weight.lora_up")
+                        assertArrayEquals(bytes.copyOfRange(gateDown.size, gateDown.size + 96), combined)
+                        val firstPass = file.readBytes()
+                        repo.validateSafetensorsLoraHeader(file)
+                        assertArrayEquals(firstPass, file.readBytes())
+                    }
                 }
             }
         } finally { root.deleteRecursively() }

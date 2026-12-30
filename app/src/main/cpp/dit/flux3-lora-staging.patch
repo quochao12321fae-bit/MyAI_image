@@ -6,7 +6,7 @@
      ggml_backend_t params_backend(SDBackendModule module);
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
-@@ -1482,8 +1482,19 @@
+@@ -1482,8 +1482,21 @@
      }
 -    const auto mode                        = backend_manager.params_backend_is_disk(module)
 -                                                 ? ModelManager::ResidencyMode::Disk
@@ -15,7 +15,9 @@
 +    auto compute = backend_for(module);
 +    // Keep FLUX.3 LoRA factors separate from the streamed FP8 base weights.
 +    // Stage only the current segment from host RAM via the manager's copy path.
-+    const bool stage = sd_version_is_flux3(version) && module == SDBackendModule::DIFFUSION &&
++    const bool qwen_catalog = version == VERSION_QWEN_IMAGE_2_1 &&
++                              lora_spec.path.find("/qwen21-") != std::string::npos;
++    const bool stage = (sd_version_is_flux3(version) || qwen_catalog) && module == SDBackendModule::DIFFUSION &&
 +                       sd_backend_is(compute, "htp");
 +    auto storage = stage ? backend_manager.host_params_backend() : params_backend_for(module);
 +    if (!storage) {
@@ -25,7 +27,7 @@
 +    const auto mode = !stage && backend_manager.params_backend_is_disk(module)
 +                          ? ModelManager::ResidencyMode::Disk
 +                          : ModelManager::ResidencyMode::ParamBackend;
-+    if (stage) LOG_INFO("FLUX.3 staging LoRA CPU -> HTP: %s", lora_spec.path.c_str());
++    if (stage) LOG_INFO("DiT staging LoRA CPU -> HTP: %s", lora_spec.path.c_str());
 +    auto lora = std::make_shared<LoraModel>(lora_log_id(lora_spec), compute, storage,
                                              model_manager, lora_spec.file_id, version, mode,
 -                                            backend_manager.params_backend_follows_runtime(module));
@@ -33,12 +35,14 @@
      LoraModel::filter_t lora_tensor_filter = module_filter;
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@ -72,3 +72,8 @@
+@@ -72,3 +72,10 @@
              const bool scalar  = source.nelements() == 1 && (ends_with(name, ".alpha") || ends_with(name, ".scale"));
 -            auto* tensor       = ggml_new_tensor(params_ctx, scalar ? GGML_TYPE_F32 : source.type, source.n_dims, source.ne);
 +            // HTP stores BF16 weights as F16 internally. Convert in the host loader
 +            // so scheduler fallback and device staging agree on the storage type.
-+            const bool half = sd_version_is_flux3(source_version) && source.type == GGML_TYPE_BF16 &&
++            const bool qwen_catalog = source_version == VERSION_QWEN_IMAGE_2_1 &&
++                                      lora_id.find("/qwen21-") != std::string::npos;
++            const bool half = (sd_version_is_flux3(source_version) || qwen_catalog) && source.type == GGML_TYPE_BF16 &&
 +                              sd_backend_is(runtime_backend, "htp") && sd_backend_is_cpu(params_backend);
 +            auto dtype = scalar ? GGML_TYPE_F32 : (half ? GGML_TYPE_F16 : source.type);
 +            auto* tensor = ggml_new_tensor(params_ctx, dtype, source.n_dims, source.ne);
