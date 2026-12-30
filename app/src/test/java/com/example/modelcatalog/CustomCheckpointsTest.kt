@@ -12,6 +12,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
+    @Test fun cachedCatalogKeepsRuntimeImportsLive() {
+        val catalog = ModelCatalogRegistry
+        val original = requireNotNull(catalog.findById("cp_pm_z"))
+        val imported = original.copy(id = "custom_cache_test")
+        try {
+            catalog.registerDynamicModel(imported).getOrThrow()
+            assertEquals(imported, catalog.findById(imported.id))
+            val updated = imported.copy(displayName = "Updated")
+            catalog.registerDynamicModel(updated).getOrThrow()
+            assertEquals(updated, catalog.allModels.single { it.id == imported.id })
+            assertEquals(updated, catalog.findById(imported.id))
+            assertSame(original, catalog.findById(original.id))
+        } finally {
+            catalog.unregisterDynamicModel(imported.id)
+        }
+        assertNull(catalog.findById(imported.id))
+    }
+
     @Test fun pinnedCatalogInheritsBackendAndAdapterArchitecture() {
         val models = ModelCatalogRegistry.allModels
         val variants = models.filter { CustomCheckpoints.contains(it.id) }

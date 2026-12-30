@@ -54,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,7 +63,6 @@ import com.example.modelcatalog.OpenModelProfile
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.HuggingFaceArchitecture
-import com.example.modelcatalog.CustomDitImportPlan
 import com.example.modelcatalog.HuggingFaceModelImportPlan
 import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelCompatibilityStatus
@@ -91,7 +89,6 @@ import com.example.viewmodel.ModelFilterCategory
 import com.example.viewmodel.ModelManagerTab
 import com.example.viewmodel.MyAiViewModel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun ModelManagerScreen(
@@ -128,51 +125,7 @@ fun ModelManagerScreen(
     var huggingFacePlan by remember { mutableStateOf<HuggingFaceModelImportPlan?>(null) }
     var huggingFaceBusy by remember { mutableStateOf(false) }
     var huggingFaceError by remember { mutableStateOf<String?>(null) }
-    var customDitPlan by remember { mutableStateOf<CustomDitImportPlan?>(null) }
-    var customDitError by remember { mutableStateOf<String?>(null) }
-    var showCustomDitReview by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-
-    val customDitFilesLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        val plan = customDitPlan
-        if (plan != null && uris.isNotEmpty()) {
-            viewModel.importCustomDitModel(plan, uris)
-            customDitPlan = null
-            showCustomDitReview = false
-        }
-    }
-    val customDitManifestLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val manifestText = runCatching {
-                    withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            ?: throw IllegalStateException("Không đọc được manifest đã chọn.")
-                    }
-                }
-                manifestText.onSuccess { text ->
-                    viewModel.analyzeCustomDitManifest(text)
-                        .onSuccess { plan ->
-                            customDitPlan = plan
-                            customDitError = null
-                            showCustomDitReview = true
-                        }
-                        .onFailure { error ->
-                            customDitError = error.message ?: "Manifest Custom Model không hợp lệ."
-                            showCustomDitReview = true
-                        }
-                }.onFailure { error ->
-                    customDitError = error.message ?: "Không đọc được manifest."
-                    showCustomDitReview = true
-                }
-            }
-        }
-    }
 
     var pendingImportSpec by remember { mutableStateOf<AiModelSpec?>(null) }
     var pendingImportComponent by remember { mutableStateOf<String?>(null) }
@@ -574,50 +527,6 @@ fun ModelManagerScreen(
                 viewModel.selectActiveModel(altId)
             },
             onDismiss = { viewModel.openModelDetail(null) }
-        )
-    }
-
-    if (showCustomDitReview) {
-        val plan = customDitPlan
-        AlertDialog(
-            onDismissRequest = { showCustomDitReview = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Xác minh Custom DiT", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!customDitError.isNullOrBlank()) {
-                        Text(customDitError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                    }
-                    if (plan != null) {
-                        Text(plan.spec.displayName, fontWeight = FontWeight.SemiBold)
-                        Text("Pipeline: ${plan.spec.localDreamBackendType} · Profile: ${plan.spec.id}")
-                        Text("Cần chọn đúng ${plan.spec.requiredWeightFiles.size} file thành phần:")
-                        plan.spec.requiredWeightFiles.forEach { required ->
-                            Text("• ${required.fileName}  (tối thiểu ${required.minValidSizeBytes / 1024} KB)", style = MaterialTheme.typography.bodySmall)
-                        }
-                        HorizontalDivider()
-                        plan.checks.forEach { check ->
-                            Text("✓ $check", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else {
-                        Text("Không thể tạo cấu hình từ manifest.")
-                    }
-                }
-            },
-            confirmButton = {
-                if (plan != null) {
-                    Button(onClick = {
-                        showCustomDitReview = false
-                        customDitFilesLauncher.launch(arrayOf("*/*"))
-                    }) { Text("Chọn file trọng số") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomDitReview = false }) { Text("Đóng") }
-            }
         )
     }
 

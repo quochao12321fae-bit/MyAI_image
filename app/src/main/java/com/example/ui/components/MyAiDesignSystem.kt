@@ -1,7 +1,10 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,13 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -116,66 +114,18 @@ fun MyAiBrandWordmark(
     }
 }
 
-/**
- * Geometric 'M' Monogram badge in the White – Gray – Black design language.
- * Renders crisp vector paths at any Dp size (16dp to 96dp) without bitmap blur.
- */
+/** The same two layers as the adaptive launcher icon, without system tinting. */
 @Composable
-fun MyAiMonogramBadge(
-    modifier: Modifier = Modifier,
-    size: Dp = 32.dp,
-    inverted: Boolean = false
-) {
-    val bgColor = if (inverted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
-    val borderColor = myAiAccentColor()
-    val primaryStroke = if (inverted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
-    val neutralAccent = myAiAccentColor()
-    val cornerRadius = (size.value * 0.28f).dp
-
-    Surface(
-        modifier = modifier.size(size),
-        shape = RoundedCornerShape(cornerRadius),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.68f))
-    ) {
-        Canvas(modifier = Modifier.padding(size * 0.20f)) {
-            val w = this.size.width
-            val h = this.size.height
-            val strokeW = (w * 0.135f).coerceAtLeast(2.2f)
-
-            // Geometric M primary structure
-            val mPath = Path().apply {
-                moveTo(w * 0.12f, h * 0.84f)
-                lineTo(w * 0.12f, h * 0.20f)
-                lineTo(w * 0.50f, h * 0.62f)
-                lineTo(w * 0.88f, h * 0.20f)
-                lineTo(w * 0.88f, h * 0.84f)
-            }
-            drawPath(
-                path = mPath,
-                color = primaryStroke,
-                style = Stroke(
-                    width = strokeW,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
-
-            // Neutral diamond/apex detail above the center valley of M
-            val diamondCenter = Offset(w * 0.50f, h * 0.22f)
-            val r = (w * 0.11f).coerceAtLeast(2.0f)
-            val diamondPath = Path().apply {
-                moveTo(diamondCenter.x, diamondCenter.y - r)
-                lineTo(diamondCenter.x + r * 0.85f, diamondCenter.y)
-                lineTo(diamondCenter.x, diamondCenter.y + r)
-                lineTo(diamondCenter.x - r * 0.85f, diamondCenter.y)
-                close()
-            }
-            drawPath(path = diamondPath, color = neutralAccent)
-        }
-    }
+fun MyAiAppBadge(modifier: Modifier = Modifier, size: Dp = 32.dp) {
+    Image(
+        painter = painterResource(R.drawable.abyss_launcher_foreground),
+        contentDescription = null,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(24))
+            .background(colorResource(R.color.black))
+    )
 }
-
 
 @Composable
 fun MyAiLineIcon(
@@ -495,7 +445,7 @@ fun MyAiEmptyStateCard(
                     }
                 }
             } else {
-                MyAiMonogramBadge(size = 44.dp)
+                MyAiAppBadge(size = 44.dp)
             }
             Text(
                 text = title,

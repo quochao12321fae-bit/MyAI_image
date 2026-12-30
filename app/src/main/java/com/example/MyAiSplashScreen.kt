@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.MyAiBrandWordmark
-import com.example.ui.components.MyAiMonogramBadge
+import com.example.ui.components.MyAiAppBadge
 
 /**
  * Minimal, theme-aware startup screen. Percentage and status are sourced from
@@ -72,7 +72,7 @@ fun MyAiSplashScreen(state: MyAiStartupState, onRetry: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    MyAiMonogramBadge(size = 56.dp)
+                    MyAiAppBadge(size = 56.dp)
                     MyAiBrandWordmark(fontSize = 22.sp)
                     Text(
                         text = "KHỞI ĐỘNG",

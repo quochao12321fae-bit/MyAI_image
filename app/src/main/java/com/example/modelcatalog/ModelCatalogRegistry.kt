@@ -1524,6 +1524,9 @@ object ModelCatalogRegistry {
         return originals + CustomCheckpoints.catalog(originals)
     }
 
+    // Chipset and packaged defaults are fixed for the process. Imports stay live.
+    private val builtIns by lazy { buildBuiltInCatalog() }
+    private val builtInsById by lazy { builtIns.associateBy { it.id } }
     private val dynamicCustomModels = mutableListOf<AiModelSpec>()
 
     /** Adds a runtime-verified custom model while preserving built-in catalog entries. */
@@ -1531,7 +1534,7 @@ object ModelCatalogRegistry {
         require(spec.id.isNotBlank() && (spec.id.startsWith("hf_") || spec.id.startsWith("custom_"))) {
             "ID model nhập không hợp lệ; chỉ chấp nhận model Hugging Face hoặc Custom Model đã xác minh."
         }
-        require(buildBuiltInCatalog().none { it.id == spec.id }) {
+        require(spec.id !in builtInsById) {
             "ID model trùng với model tích hợp sẵn."
         }
         require(spec.requiredWeightFiles.isNotEmpty() && spec.multiFilePackageEntries.isNotEmpty()) {
@@ -1551,9 +1554,12 @@ object ModelCatalogRegistry {
     }
 
     val allModels: List<AiModelSpec>
-        get() = buildBuiltInCatalog() + synchronized(dynamicCustomModels) { dynamicCustomModels.toList() }
+        get() = synchronized(dynamicCustomModels) { builtIns + dynamicCustomModels }
 
-    fun findById(modelId: String): AiModelSpec? = allModels.find { it.id == modelId }
+    fun findById(modelId: String): AiModelSpec? =
+        builtInsById[modelId] ?: synchronized(dynamicCustomModels) {
+            dynamicCustomModels.firstOrNull { it.id == modelId }
+        }
 
     /**
      * Multi-field case-insensitive search across model name, ID, author, family,
@@ -1605,7 +1611,7 @@ object ModelCatalogRegistry {
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 val id = obj.getString("id").trim()
-                if (id.isEmpty() || buildBuiltInCatalog().any { it.id == id }) continue
+                if (id.isEmpty() || id in builtInsById) continue
                 val name = obj.optString("displayName", id)
                 val version = obj.optString("version", "1.0")
                 val dev = obj.optString("developer", "Custom Local Dream")

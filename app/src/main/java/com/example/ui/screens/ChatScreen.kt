@@ -134,7 +134,7 @@ import com.example.modelcatalog.ModelEvaluationResult
 import com.example.modelcatalog.ModelTaskCapability
 import com.example.modelcatalog.GenerationResolutionPolicy
 import com.example.research.ResearchSynthesisResult
-import com.example.ui.components.MyAiMonogramBadge
+import com.example.ui.components.MyAiAppBadge
 import com.example.ui.components.MyAiRgbProgressIndicator
 import com.example.ui.components.MyAiBrandWordmark
 import com.example.ui.components.MyAiLineIcon
@@ -1569,7 +1569,7 @@ private fun ChatMessageCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            MyAiMonogramBadge(size = 22.dp)
+                            MyAiAppBadge(size = 22.dp)
                             Text(
                                 text = message.modelDisplayName,
                                 style = MaterialTheme.typography.labelLarge,
@@ -1888,10 +1888,11 @@ private fun ActiveGenerationProgressCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MyAiMonogramBadge(size = 22.dp)
+                    MyAiAppBadge(Modifier.testTag("generation_app_icon"), size = 30.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = uiCopy(language, "Hình ảnh đang được tạo", "Generating image", "正在生成图像"),

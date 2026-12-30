@@ -62,7 +62,7 @@ import com.example.viewmodel.MainDestination
  * Neutral Minimal Left Drawer (White – Gray – Black).
  * Implements Section F of 01_FORM_THIET_KE_UI_UX_CHI_TIET_VI.md:
  * - Width min(320dp, 84% screen width)
- * - Header with MyAiMonogramBadge + "My AI" + 48dp Close button
+ * - Header with MyAiBrandWordmark + 48dp Close button
  * - Primary CTA uses a restrained neutral selected surface and theme-aware border
  * - Unified outline navigation rows ("Thư viện", "Mô hình AI") with active gold indicator
  * - Search box (#F4F2ED subtle fill, 12dp radius, 1dp border, clear button)

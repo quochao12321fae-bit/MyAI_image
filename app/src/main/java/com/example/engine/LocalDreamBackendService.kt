@@ -133,7 +133,7 @@ class LocalDreamBackendService : Service() {
 
     private fun buildNotification(message: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(com.example.R.drawable.abyss_launcher_monochrome)
             .setContentTitle("My AI")
             .setContentText(message)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
