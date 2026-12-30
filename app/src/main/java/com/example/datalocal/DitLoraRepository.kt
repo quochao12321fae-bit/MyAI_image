@@ -303,19 +303,28 @@ class DitLoraRepository internal constructor(
     @Synchronized
     fun list(): List<ManagedDitLora> = listAdapters(activeOnly = false)
 
+    private fun storedAdapters() = loraDir.listFiles().orEmpty()
+        .asSequence()
+        .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
+        .filter { isInsideLoraDirectory(it) && isSafeBaseName(it.name) &&
+            it.length() in MIN_FILE_BYTES..MAX_FILE_BYTES }
+        .sortedBy { it.name.lowercase() }
+        .toList()
+
+    // Preview only. These two catalogs identify adapters by filename even before
+    // the checkpoint is installed. Activation still requires full tensor validation.
+    internal fun downloadedCheckpointFiles(): List<String> {
+        require(modelDir.name in cpuCheckpoints)
+        return storedAdapters().filter { isAdapterVisibleForModel(it, "") }.map { it.name }
+    }
+
     private fun listAdapters(activeOnly: Boolean): List<ManagedDitLora> {
         runCatching { migrateLegacyStorage() }.onFailure {
             com.example.engine.EngineDiagnosticLogger.error("LoRAMigration", "${modelDir.name}: ${it.message}")
         }
         if (!loraDir.isDirectory) return emptyList()
         val saved = readSavedSettings()
-        val files = loraDir.listFiles().orEmpty()
-            .asSequence()
-            .filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-            .filter { isInsideLoraDirectory(it) && isSafeBaseName(it.name) &&
-                it.length() in MIN_FILE_BYTES..MAX_FILE_BYTES }
-            .sortedBy { it.name.lowercase() }
-            .toList()
+        val files = storedAdapters()
         headerCache.keys.retainAll(files.map { it.name }.toSet())
         val installedNames = files.map { DitLoraIdentity.canonicalFileName(it.name) }.toSet()
         val selectedNames = files.filter { saved.optJSONObject(it.name)?.optBoolean("enabled", false) == true }

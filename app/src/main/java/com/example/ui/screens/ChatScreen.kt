@@ -970,12 +970,15 @@ fun ChatScreen(
 
     // Advanced Generation Parameters Bottom Sheet
     if (showAdvancedSheet) {
+        val relatedId = relatedLoraCheckpoint(activeSpec.id)
+        val related = evaluatedModels.firstOrNull { it.spec.id == relatedId }
+        val closeParameters = {
+            viewModel.updateNegativePrompt(draftNegativePromptState.value)
+            viewModel.updateSeedConfig(draftSeedTextState.value, generationConfig.useRandomSeed)
+            showAdvancedSheet = false
+        }
         ModalBottomSheet(
-            onDismissRequest = {
-                viewModel.updateNegativePrompt(draftNegativePromptState.value)
-                viewModel.updateSeedConfig(draftSeedTextState.value, generationConfig.useRandomSeed)
-                showAdvancedSheet = false
-            },
+            onDismissRequest = closeParameters,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             AdvancedParametersSheetContent(
@@ -1019,10 +1022,21 @@ fun ChatScreen(
                 },
                 onNegativePromptChange = { draftNegativePromptState.value = it },
                 onCropRatioSelect = { viewModel.setCropRatioForUpload(it) },
-                onClose = {
-                    viewModel.updateNegativePrompt(draftNegativePromptState.value)
-                    viewModel.updateSeedConfig(draftSeedTextState.value, generationConfig.useRandomSeed)
-                    showAdvancedSheet = false
+                onClose = closeParameters,
+                relatedLoraContent = {
+                    if (related != null) {
+                        RelatedLoraCard(
+                            target = related,
+                            modelsRootDir = viewModel.downloadManager.modelsRootDir,
+                            installed = installedModels.any { it.spec.id == related.spec.id },
+                            busy = isGenerating || isUpscaling || switchingModel,
+                            onDownload = { viewModel.downloadOrResumeModel(related.spec) },
+                            onSwitch = {
+                                closeParameters()
+                                viewModel.selectActiveModel(related.spec.id)
+                            }
+                        )
+                    }
                 }
             )
         }
@@ -2649,6 +2663,7 @@ private fun GenerationSkillSection(
 
 @Composable
 private fun AdvancedParametersSheetContent(
+    relatedLoraContent: @Composable () -> Unit,
     activeSpec: com.example.modelcatalog.AiModelSpec,
     modelsRootDir: File,
     config: GenerationConfigUiState,
@@ -2742,6 +2757,7 @@ private fun AdvancedParametersSheetContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        relatedLoraContent()
         if (activeSpec.id in setOf(
             "qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni",
             "qwen_image_2_1_uncensored_gguf", "flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
