@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -8,9 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -34,7 +32,7 @@ fun MyAiFeatureStatusScreen(
 ) {
     BackHandler(onBack = onGoBack)
     val title = if (scheduled) uiCopy(language, "Đã lên lịch", "Scheduled", "已安排") else "Plugin"
-    val icon = if (scheduled) Icons.Outlined.Schedule else Icons.Outlined.Extension
+    val icon = if (scheduled) MyAiIcons.Schedule else MyAiIcons.Extension
     Column(
         modifier = Modifier
             .fillMaxSize()

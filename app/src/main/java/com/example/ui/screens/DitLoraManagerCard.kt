@@ -1,12 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1777,7 +1776,7 @@ fun DitLoraManagerCard(
                     enabled = !busy,
                     modifier = Modifier.testTag("import_lora_from_device")
                 ) {
-                    Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Icon(MyAiIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (busy) "Đang xử lý…" else "Chọn tệp .safetensors")
                 }

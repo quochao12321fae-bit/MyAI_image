@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,17 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.FolderSpecial
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -336,7 +326,7 @@ fun HistoryAndMemoryScreen(
                                     enabled = selectedConversationIds.isNotEmpty(),
                                     onClick = { confirmHistoryDelete = true }
                                 ) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = MyAiErrorRed)
+                                    Icon(MyAiIcons.Delete, contentDescription = null, tint = MyAiErrorRed)
                                     Spacer(Modifier.width(4.dp))
                                     Text(myaiString(R.string.action_delete, lang), color = MyAiErrorRed)
                                 }
@@ -392,7 +382,7 @@ fun HistoryAndMemoryScreen(
                                         colors = myAiPrimaryButtonColors(),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Icon(Icons.Outlined.Add, contentDescription = null)
+                                        Icon(MyAiIcons.Add, contentDescription = null)
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Tạo")
                                     }
@@ -437,9 +427,9 @@ fun HistoryAndMemoryScreen(
                                 if (historySelectionMode) {
                                     Icon(
                                         imageVector = if (conv.id in selectedConversationIds) {
-                                            Icons.Default.CheckBox
+                                            MyAiIcons.CheckBox
                                         } else {
-                                            Icons.Default.CheckBoxOutlineBlank
+                                            MyAiIcons.CheckBoxOutlineBlank
                                         },
                                         contentDescription = if (conv.id in selectedConversationIds) "Selected" else "Not selected",
                                         tint = if (conv.id in selectedConversationIds) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
@@ -449,7 +439,7 @@ fun HistoryAndMemoryScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = if (isCurrent) Icons.Default.FolderSpecial else Icons.Outlined.History,
+                                            imageVector = if (isCurrent) MyAiIcons.FolderSpecial else MyAiIcons.History,
                                             contentDescription = null,
                                             tint = if (isCurrent) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -487,7 +477,7 @@ fun HistoryAndMemoryScreen(
                                         modifier = Modifier.testTag("history_pin_${conv.id}")
                                     ) {
                                         Icon(
-                                            Icons.Outlined.PushPin,
+                                            MyAiIcons.PushPin,
                                             contentDescription = if (conv.isPinned) "Bỏ ghim" else "Ghim cuộc trò chuyện",
                                             tint = if (conv.isPinned) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -497,7 +487,7 @@ fun HistoryAndMemoryScreen(
                                         editingConversation = conv
                                     }) {
                                         Icon(
-                                            Icons.Outlined.Edit,
+                                            MyAiIcons.Edit,
                                             contentDescription = myaiString(R.string.history_rename, lang),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -507,7 +497,7 @@ fun HistoryAndMemoryScreen(
                                         confirmHistoryDelete = true
                                     }) {
                                         Icon(
-                                            Icons.Outlined.Delete,
+                                            MyAiIcons.Delete,
                                             contentDescription = myaiString(R.string.action_delete, lang),
                                             tint = MyAiErrorRed
                                         )
@@ -557,7 +547,7 @@ fun HistoryAndMemoryScreen(
                                     value = memorySearchQuery,
                                     onValueChange = { viewModel.setMemorySearchQuery(it) },
                                     label = { Text("Tìm kiếm toàn văn (Bộ nhớ & Lịch sử Chat)") },
-                                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    leadingIcon = { Icon(MyAiIcons.Search, contentDescription = null) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
@@ -720,19 +710,19 @@ fun HistoryAndMemoryScreen(
                                     horizontalArrangement = Arrangement.End
                                 ) {
                                     IconButton(onClick = { editingFact = fact }) {
-                                        Icon(Icons.Outlined.Edit, contentDescription = "Sửa ghi nhớ")
+                                        Icon(MyAiIcons.Edit, contentDescription = "Sửa ghi nhớ")
                                     }
                                     IconButton(
                                         onClick = { viewModel.toggleMemoryFactForgotten(fact) },
                                         modifier = Modifier.testTag("forget_memory_fact_${fact.id}")
                                     ) {
-                                        Icon(Icons.Outlined.VisibilityOff, contentDescription = "Đánh dấu quên / Khôi phục")
+                                        Icon(MyAiIcons.VisibilityOff, contentDescription = "Đánh dấu quên / Khôi phục")
                                     }
                                     IconButton(
                                         onClick = { viewModel.deleteMemoryFact(fact.id) },
                                         modifier = Modifier.testTag("delete_memory_fact_${fact.id}")
                                     ) {
-                                        Icon(Icons.Outlined.Delete, contentDescription = "Xóa ghi nhớ", tint = MyAiErrorRed)
+                                        Icon(MyAiIcons.Delete, contentDescription = "Xóa ghi nhớ", tint = MyAiErrorRed)
                                     }
                                 }
                             }
@@ -854,7 +844,7 @@ fun HistoryAndMemoryScreen(
                                         colors = myAiSwitchColors()
                                     )
                                     IconButton(onClick = { viewModel.deleteWorkspaceRule(rule.id) }) {
-                                        Icon(Icons.Outlined.Delete, contentDescription = "Xóa quy tắc", tint = MyAiErrorRed)
+                                        Icon(MyAiIcons.Delete, contentDescription = "Xóa quy tắc", tint = MyAiErrorRed)
                                     }
                                 }
                             }
@@ -1047,7 +1037,7 @@ fun HistoryAndMemoryScreen(
                                             onClick = { viewModel.deleteExperienceRecord(exp.id) },
                                             modifier = Modifier.testTag("delete_experience_${exp.id}")
                                         ) {
-                                            Icon(Icons.Outlined.Delete, contentDescription = "Xóa bản ghi", tint = MyAiErrorRed)
+                                            Icon(MyAiIcons.Delete, contentDescription = "Xóa bản ghi", tint = MyAiErrorRed)
                                         }
                                     }
                                 }

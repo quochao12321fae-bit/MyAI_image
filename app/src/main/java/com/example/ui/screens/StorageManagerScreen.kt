@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,12 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -112,7 +107,7 @@ fun StorageManagerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(MyAiIcons.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                             Text("Dung lượng MyAI đang quản lý", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -126,7 +121,7 @@ fun StorageManagerScreen(
                             enabled = !isScanning && !isBusy,
                             modifier = Modifier.testTag("refresh_app_storage")
                         ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "Quét lại", modifier = Modifier.size(17.dp))
+                            Icon(MyAiIcons.Refresh, contentDescription = "Quét lại", modifier = Modifier.size(17.dp))
                         }
                     }
                     if (isScanning) {
@@ -174,7 +169,7 @@ fun StorageManagerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Outlined.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(MyAiIcons.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(row.spec.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -189,7 +184,7 @@ fun StorageManagerScreen(
                         enabled = !isBusy && deletingLoraName == null,
                         modifier = Modifier.testTag("storage_delete_model_${row.spec.id}")
                     ) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(MyAiIcons.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
                         Text("Xóa")
                     }
                 }
@@ -222,7 +217,7 @@ fun StorageManagerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(MyAiIcons.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(row.fileName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -239,7 +234,7 @@ fun StorageManagerScreen(
                         if (deletingLoraName == "${row.modelId}/${row.fileName}") {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Icon(MyAiIcons.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
                             Text("Xóa")
                         }
                     }

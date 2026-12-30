@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,13 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -145,7 +139,7 @@ fun UpscaleModelManagerScreen(
                             modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
-                                Icons.Outlined.Memory,
+                                MyAiIcons.Memory,
                                 contentDescription = null,
                                 tint = myAiAccentContentColor(),
                                 modifier = Modifier.padding(10.dp)
@@ -179,7 +173,7 @@ fun UpscaleModelManagerScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Outlined.Security,
+                            MyAiIcons.Security,
                             contentDescription = null,
                             tint = myAiAccentContentColor(),
                             modifier = Modifier.size(18.dp)
@@ -207,7 +201,7 @@ fun UpscaleModelManagerScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Outlined.Memory,
+                            MyAiIcons.Memory,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -335,7 +329,7 @@ fun UpscaleModelManagerScreen(
                                     onClick = { detailSpec = spec },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(MyAiIcons.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Chi tiết tương thích")
                                 }
@@ -378,7 +372,7 @@ fun UpscaleModelManagerScreen(
                                     colors = myAiPrimaryButtonColors(),
                                     modifier = Modifier.weight(1f).testTag("download_upscaler_${spec.id}")
                                 ) {
-                                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Icon(MyAiIcons.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Tải model · ${spec.sizeLabel}")
                                 }
@@ -402,7 +396,7 @@ fun UpscaleModelManagerScreen(
                                     } else myAiPrimaryButtonColors(),
                                     modifier = Modifier.weight(1f).testTag("select_upscaler_${spec.id}")
                                 ) {
-                                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Icon(MyAiIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(if (isSelected) "Model mặc định" else "Dùng model này")
                                 }
@@ -412,7 +406,7 @@ fun UpscaleModelManagerScreen(
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                     modifier = Modifier.testTag("delete_upscaler_${spec.id}")
                                 ) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Xóa model", modifier = Modifier.size(17.dp))
+                                    Icon(MyAiIcons.Delete, contentDescription = "Xóa model", modifier = Modifier.size(17.dp))
                                 }
                             }
                         }
@@ -458,7 +452,7 @@ fun UpscaleModelManagerScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Outlined.Memory,
+                            MyAiIcons.Memory,
                             contentDescription = null,
                             tint = myAiAccentContentColor(),
                             modifier = Modifier.size(20.dp)

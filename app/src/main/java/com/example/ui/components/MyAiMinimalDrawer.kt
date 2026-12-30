@@ -21,18 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -198,7 +186,7 @@ fun MyAiMinimalDrawer(
                     onClick = onClose,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Outlined.Close, contentDescription = l("Đóng menu", "Close menu", "关闭菜单"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
+                    Icon(MyAiIcons.Close, contentDescription = l("Đóng menu", "Close menu", "关闭菜单"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
                 }
             }
 
@@ -226,7 +214,7 @@ fun MyAiMinimalDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = null, tint = myAiAccentContentColor(), modifier = Modifier.size(21.dp))
+                    Icon(MyAiIcons.NewChat, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
                     Text(
                         text = l("Trò chuyện mới", "New chat", "新对话"),
                         style = MaterialTheme.typography.bodyLarge,
@@ -242,7 +230,7 @@ fun MyAiMinimalDrawer(
 
             // 3. Primary Navigation Group (Thư viện, Mô hình AI)
             DrawerItem(
-                icon = Icons.Outlined.PhotoLibrary,
+                icon = MyAiIcons.Library,
                 text = l("Thư viện", "Gallery", "图库"),
                 selected = activeDestination == MainDestination.GALLERY,
                 tag = "drawer_gallery"
@@ -252,7 +240,7 @@ fun MyAiMinimalDrawer(
             }
             Spacer(Modifier.height(4.dp))
             DrawerItem(
-                icon = Icons.Outlined.Memory,
+                icon = MyAiIcons.Memory,
                 text = l("Mô hình AI", "AI models", "AI 模型"),
                 selected = activeDestination == MainDestination.MODELS,
                 tag = "drawer_models"
@@ -338,7 +326,7 @@ fun MyAiMinimalDrawer(
                         enabled = selectedVisible.isNotEmpty(),
                         modifier = Modifier.testTag("drawer_delete_selected_chats")
                     ) {
-                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = MyAiErrorRed)
+                        Icon(MyAiIcons.Delete, contentDescription = null, tint = MyAiErrorRed)
                         Spacer(Modifier.width(4.dp))
                         Text(
                             l("Xóa (${selectedVisible.size})", "Delete (${selectedVisible.size})", "删除 (${selectedVisible.size})"),
@@ -403,9 +391,9 @@ fun MyAiMinimalDrawer(
                                 if (selectionMode) {
                                     Icon(
                                         imageVector = if (conv.id in selectedConversationIds) {
-                                            Icons.Default.CheckBox
+                                            MyAiIcons.CheckBox
                                         } else {
-                                            Icons.Default.CheckBoxOutlineBlank
+                                            MyAiIcons.CheckBoxOutlineBlank
                                         },
                                         contentDescription = if (conv.id in selectedConversationIds) "Đã chọn" else "Chọn hội thoại",
                                         tint = if (conv.id in selectedConversationIds) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -436,7 +424,7 @@ fun MyAiMinimalDrawer(
                                     modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(
-                                        Icons.Outlined.PushPin,
+                                        MyAiIcons.PushPin,
                                         contentDescription = if (conv.isPinned) "Bỏ ghim" else "Ghim cuộc trò chuyện",
                                         tint = if (conv.isPinned) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
@@ -455,7 +443,7 @@ fun MyAiMinimalDrawer(
                 modifier = Modifier.padding(vertical = 8.dp)
             )
             DrawerItem(
-                icon = Icons.Outlined.History,
+                icon = MyAiIcons.History,
                 text = l("Lịch sử và bộ nhớ", "History and memory", "历史与记忆"),
                 selected = activeDestination == MainDestination.HISTORY,
                 tag = "drawer_history"
@@ -465,7 +453,7 @@ fun MyAiMinimalDrawer(
             }
             Spacer(Modifier.height(4.dp))
             DrawerItem(
-                icon = Icons.Outlined.Settings,
+                icon = MyAiIcons.Settings,
                 text = l("Cài đặt", "Settings", "设置"),
                 selected = activeDestination == MainDestination.SETTINGS,
                 tag = "drawer_settings"
@@ -512,7 +500,7 @@ private fun DrawerItem(
                         .background(myAiAccentColor())
                 )
             }
-            Icon(imageVector = icon, contentDescription = null, tint = if (selected) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = if (selected) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
@@ -561,7 +549,7 @@ private fun DrawerSearchField(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (hasQuery) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(MyAiIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (hasQuery) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(modifier = Modifier.weight(1f)) {
                         if (value.isEmpty()) {
                             Text(
@@ -579,7 +567,7 @@ private fun DrawerSearchField(
                             onClick = { onValueChange("") },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(Icons.Outlined.Close, contentDescription = clearLabel, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(MyAiIcons.Close, contentDescription = clearLabel, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

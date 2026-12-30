@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.components.MyAiIcons
 import android.os.Bundle
 import android.content.res.Configuration
 import java.util.Locale
@@ -35,14 +36,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.filled.AddComment
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -295,25 +288,25 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.CHAT,
                                 onClick = { viewModel.navigateTo(MainDestination.CHAT) },
-                                icon = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Chat", modifier = Modifier.size(20.dp)) },
+                                icon = { Icon(MyAiIcons.Chat, contentDescription = "Chat", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Trò chuyện", "Chat", "聊天")) }
                             )
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.HISTORY,
                                 onClick = { viewModel.navigateTo(MainDestination.HISTORY) },
-                                icon = { Icon(Icons.Outlined.History, contentDescription = "Lịch sử", modifier = Modifier.size(20.dp)) },
+                                icon = { Icon(MyAiIcons.History, contentDescription = "Lịch sử", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Lịch sử", "History", "历史")) }
                             )
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.GALLERY,
                                 onClick = { viewModel.navigateTo(MainDestination.GALLERY) },
-                                icon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Thư viện", modifier = Modifier.size(20.dp)) },
+                                icon = { Icon(MyAiIcons.Library, contentDescription = "Thư viện", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Thư viện", "Gallery", "图库")) }
                             )
                             NavigationRailItem(
                                 selected = currentDestination == MainDestination.SETTINGS,
                                 onClick = { viewModel.navigateTo(MainDestination.SETTINGS) },
-                                icon = { Icon(Icons.Outlined.Settings, contentDescription = "Cài đặt", modifier = Modifier.size(20.dp)) },
+                                icon = { Icon(MyAiIcons.Settings, contentDescription = "Cài đặt", modifier = Modifier.size(20.dp)) },
                                 label = { Text(uiCopy(appSettings.appLanguage, "Cài đặt", "Settings", "设置")) }
                             )
                         }
@@ -347,7 +340,7 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
                                         modifier = Modifier.size(24.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Close,
+                                            imageVector = MyAiIcons.Close,
                                             contentDescription = "Đóng thông báo",
                                             modifier = Modifier.size(16.dp)
                                         )

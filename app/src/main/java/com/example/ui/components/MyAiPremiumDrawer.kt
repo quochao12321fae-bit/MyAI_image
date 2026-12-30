@@ -17,13 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddComment
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,7 +86,7 @@ fun MyAiPremiumDrawer(
                 Text("My AI", style = MaterialTheme.typography.titleLarge,
                     color = scheme.onSurface, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.Close,
+                    Icon(MyAiIcons.Close,
                         contentDescription = uiCopy(language,"Đóng menu","Close menu","关闭菜单"),
                         tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
@@ -107,7 +100,7 @@ fun MyAiPremiumDrawer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Default.Search, contentDescription = null,
+                Icon(MyAiIcons.Search, contentDescription = null,
                     tint = scheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
                 BasicTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
@@ -126,19 +119,19 @@ fun MyAiPremiumDrawer(
                 )
                 if (query.isNotEmpty()) {
                     IconButton(onClick={query=""}, modifier=Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Close, contentDescription=uiCopy(language,"Xóa tìm kiếm","Clear search","清除搜索"),
+                        Icon(MyAiIcons.Close, contentDescription=uiCopy(language,"Xóa tìm kiếm","Clear search","清除搜索"),
                             modifier=Modifier.size(18.dp))
                     }
                 }
             }
             Spacer(Modifier.height(20.dp))
-            MyAiDrawerRow(Icons.Default.AddComment,
+            MyAiDrawerRow(MyAiIcons.NewChat,
                 uiCopy(language,"Trò chuyện mới","New chat","新建对话"),
                 "drawer_new_chat", false, onNewChat)
-            MyAiDrawerRow(Icons.Default.PhotoLibrary,
+            MyAiDrawerRow(MyAiIcons.Library,
                 uiCopy(language,"Thư viện","Library","图库"),
                 "drawer_gallery",currentDestination == MainDestination.GALLERY,onGallery)
-            MyAiDrawerRow(Icons.Default.History,
+            MyAiDrawerRow(MyAiIcons.History,
                 uiCopy(language,"Lịch sử","History","历史记录"),
                 "drawer_history",currentDestination == MainDestination.HISTORY,onHistory)
             Spacer(Modifier.height(21.dp))
@@ -183,7 +176,7 @@ fun MyAiPremiumDrawer(
             }
             HorizontalDivider(color=scheme.outlineVariant.copy(alpha=.52f))
             Spacer(Modifier.height(8.dp))
-            MyAiDrawerRow(Icons.Default.Settings,
+            MyAiDrawerRow(MyAiIcons.Settings,
                 uiCopy(language,"Cài đặt","Settings","设置"),
                 "drawer_settings",currentDestination == MainDestination.SETTINGS,onSettings)
             Spacer(Modifier.height(12.dp))

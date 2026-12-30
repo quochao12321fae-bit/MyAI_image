@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import com.example.ui.components.MyAiRgbProgressIndicator
 
 import android.content.ClipData
@@ -36,21 +37,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -366,7 +352,7 @@ fun GalleryScreen(
                                     onClick = { viewModel.exportGalleryImages(selectedImages) },
                                     enabled = selectedImages.isNotEmpty()
                                 ) {
-                                    Icon(Icons.Outlined.Download, contentDescription = null, tint = myAiAccentContentColor())
+                                    Icon(MyAiIcons.Download, contentDescription = null, tint = myAiAccentContentColor())
                                     Spacer(Modifier.width(4.dp))
                                     Text(myaiString(R.string.action_save, lang))
                                 }
@@ -374,7 +360,7 @@ fun GalleryScreen(
                                     onClick = { viewModel.shareGalleryImages(selectedImages) },
                                     enabled = selectedImages.isNotEmpty()
                                 ) {
-                                    Icon(Icons.Outlined.Share, contentDescription = null, tint = myAiAccentContentColor())
+                                    Icon(MyAiIcons.Share, contentDescription = null, tint = myAiAccentContentColor())
                                     Spacer(Modifier.width(4.dp))
                                     Text(myaiString(R.string.action_share, lang))
                                 }
@@ -382,7 +368,7 @@ fun GalleryScreen(
                                     onClick = { confirmDelete = true },
                                     enabled = selectedImages.isNotEmpty()
                                 ) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                    Icon(MyAiIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.width(4.dp))
                                     Text(myaiString(R.string.action_delete, lang), color = MaterialTheme.colorScheme.error)
                                 }
@@ -399,7 +385,7 @@ fun GalleryScreen(
                     placeholder = { Text(myaiString(R.string.gallery_search, lang)) },
                     leadingIcon = {
                         Icon(
-                            Icons.Outlined.Search,
+                            MyAiIcons.Search,
                             contentDescription = null,
                             tint = if (searchQuery.isNotBlank()) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -444,7 +430,7 @@ fun GalleryScreen(
                         label = { Text(myaiString(R.string.gallery_favorites, lang)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                imageVector = if (favoritesOnly) MyAiIcons.Favorite else MyAiIcons.FavoriteBorder,
                                 contentDescription = null,
                                 tint = if (favoritesOnly) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
@@ -478,7 +464,7 @@ fun GalleryScreen(
                 MyAiEmptyStateCard(
                     title = myaiString(R.string.gallery_title, lang),
                     subtitle = myaiString(R.string.gallery_empty, lang),
-                    icon = Icons.Outlined.PhotoLibrary
+                    icon = MyAiIcons.Library
                 )
             }
         } else {
@@ -533,7 +519,7 @@ fun GalleryScreen(
                                             .padding(8.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                            imageVector = if (isSelected) MyAiIcons.CheckBox else MyAiIcons.CheckBoxOutlineBlank,
                                             contentDescription = if (isSelected) "Selected" else "Not selected",
                                             tint = if (isSelected) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(4.dp).size(18.dp)
@@ -552,7 +538,7 @@ fun GalleryScreen(
                                             )
                                     ) {
                                         Icon(
-                                            imageVector = if (img.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            imageVector = if (img.isFavorite) MyAiIcons.Favorite else MyAiIcons.FavoriteBorder,
                                             contentDescription = "Yêu thích",
                                             tint = if (img.isFavorite) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(17.dp)
@@ -735,7 +721,7 @@ fun FullScreenImageDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(MyAiIcons.Close, contentDescription = "Đóng", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     Text(
                         text = (if (showOriginalReference) "Ảnh gốc" else "Xem ảnh") + " · ${viewerIndex + 1}/${viewerImages.size}",
@@ -746,14 +732,14 @@ fun FullScreenImageDialog(
                     )
                     IconButton(onClick = { showImageInfo = !showImageInfo }) {
                         Icon(
-                            Icons.Outlined.Info,
+                            MyAiIcons.Info,
                             contentDescription = if (showImageInfo) "Ẩn thông tin ảnh" else "Thông tin ảnh",
                             tint = if (showImageInfo) myAiAccentColor() else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
-                            imageVector = if (image.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            imageVector = if (image.isFavorite) MyAiIcons.Favorite else MyAiIcons.FavoriteBorder,
                             contentDescription = "Yêu thích",
                             tint = if (image.isFavorite) myAiAccentColor() else MaterialTheme.colorScheme.onSurface
                         )
@@ -902,7 +888,7 @@ fun FullScreenImageDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onSaveToDevice) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, tint = myAiAccentColor())
+                        Icon(MyAiIcons.Download, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Lưu ảnh", color = MaterialTheme.colorScheme.onSurface)
                     }
@@ -910,29 +896,29 @@ fun FullScreenImageDialog(
                         if (isUpscaling) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = myAiAccentColor())
                         } else {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
+                            Icon(MyAiIcons.Wand, contentDescription = null, tint = myAiAccentColor())
                         }
                         Spacer(Modifier.width(4.dp))
                         Text(if (image.editMode.startsWith("AI_UPSCALE_")) "Đã upscale" else "Upscale", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = onShare) {
-                        Icon(Icons.Outlined.Share, contentDescription = null, tint = myAiAccentColor())
+                        Icon(MyAiIcons.Share, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Chia sẻ", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = { onEditOrVariation(ModelTaskCapability.VARIATION) }) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = myAiAccentColor())
+                        Icon(MyAiIcons.Wand, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Biến thể", color = MaterialTheme.colorScheme.onSurface)
                     }
                     if (image.id > 0L) {
                         TextButton(onClick = onOpenConversation) {
-                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = myAiAccentColor())
+                            Icon(MyAiIcons.Chat, contentDescription = null, tint = myAiAccentColor())
                             Spacer(Modifier.width(4.dp))
                             Text("Hội thoại", color = MaterialTheme.colorScheme.onSurface)
                         }
                         IconButton(onClick = onDelete) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Xóa ảnh", tint = MaterialTheme.colorScheme.error)
+                            Icon(MyAiIcons.Delete, contentDescription = "Xóa ảnh", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                     TextButton(
@@ -941,7 +927,7 @@ fun FullScreenImageDialog(
                             clipboard.setPrimaryClip(ClipData.newPlainText("Prompt", image.prompt))
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = myAiAccentColor())
+                        Icon(MyAiIcons.Copy, contentDescription = null, tint = myAiAccentColor())
                         Spacer(Modifier.width(4.dp))
                         Text("Chép prompt", color = MaterialTheme.colorScheme.onSurface)
                     }
@@ -981,7 +967,7 @@ fun FullScreenImageDialog(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = onDismissUpscaleStatus, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Đóng thông báo", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(MyAiIcons.Close, contentDescription = "Đóng thông báo", tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -1079,7 +1065,7 @@ fun FullScreenImageDialog(
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("Prompt", image.prompt))
                                 }) {
-                                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                                    Icon(MyAiIcons.Copy, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
                                     Text("Sao chép prompt")
                                 }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,21 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,7 +77,6 @@ import com.example.ui.components.MyAiEmptyStateCard
 import com.example.ui.components.MyAiStatusBadge
 import com.example.ui.components.MyAiTopBar
 import com.example.ui.components.MyAiLineIcon
-import com.example.ui.components.MyAiLineIconType
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
@@ -240,7 +225,7 @@ fun ModelManagerScreen(
                     modifier = Modifier.size(40.dp).testTag("hardware_info_button")
                 ) {
                     Icon(
-                        Icons.Outlined.Memory,
+                        MyAiIcons.Memory,
                         contentDescription = "Thông tin thiết bị",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -317,7 +302,7 @@ fun ModelManagerScreen(
                         Text(uiCopy(appSettings.appLanguage, "Tìm mô hình", "Search models", "搜索模型"))
                     },
                     leadingIcon = {
-                        MyAiLineIcon(MyAiLineIconType.SEARCH, modifier = Modifier.size(18.dp), tint = if (searchQuery.isNotBlank()) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant)
+                        MyAiLineIcon(MyAiIcons.Search, modifier = Modifier.size(18.dp), tint = if (searchQuery.isNotBlank()) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant)
                     },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
@@ -325,7 +310,7 @@ fun ModelManagerScreen(
                                 onClick = { viewModel.setModelSearchQuery("") },
                                 modifier = Modifier.testTag("clear_model_search_button")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Xóa tìm kiếm")
+                                Icon(MyAiIcons.Close, contentDescription = "Xóa tìm kiếm")
                             }
                         }
                     },
@@ -346,7 +331,7 @@ fun ModelManagerScreen(
                         modifier = Modifier.size(48.dp).testTag("refresh_models_button")
                     ) {
                         Icon(
-                            Icons.Outlined.Sync,
+                            MyAiIcons.Refresh,
                             contentDescription = "Quét lại thiết bị và làm mới danh mục",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -364,7 +349,7 @@ fun ModelManagerScreen(
                         modifier = Modifier.weight(1f).height(46.dp).testTag("local_model_import_open_button"),
                         border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(MyAiIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Tệp trên máy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
@@ -373,7 +358,7 @@ fun ModelManagerScreen(
                         modifier = Modifier.weight(1f).height(46.dp).testTag("huggingface_import_open_button"),
                         border = BorderStroke(1.dp, myAiAccentColor())
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(MyAiIcons.Download, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
@@ -495,7 +480,7 @@ fun ModelManagerScreen(
                             "Reset filters, scan device storage, or import a model package (.zip/.bin).",
                             "您可以重置筛选条件、扫描设备目录或导入本地模型包。"
                         ),
-                        icon = Icons.Outlined.Memory,
+                        icon = MyAiIcons.Memory,
                         actions = {
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -868,7 +853,7 @@ fun ModelManagerScreen(
                         plan.checks.forEach { check ->
                             Row(verticalAlignment = Alignment.Top) {
                                 Icon(
-                                    Icons.Default.CheckCircle,
+                                    MyAiIcons.CheckCircle,
                                     contentDescription = null,
                                     tint = myAiAccentContentColor(),
                                     modifier = Modifier.size(16.dp)
@@ -1017,7 +1002,7 @@ private fun MinimalModelCatalogCard(
                         if (isDefaultModel) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
-                                Icons.Default.Star,
+                                MyAiIcons.Star,
                                 contentDescription = "Mặc định",
                                 tint = myAiAccentColor(),
                                 modifier = Modifier.size(15.dp)
@@ -1119,7 +1104,7 @@ private fun MinimalModelCatalogCard(
                                 modifier = Modifier.testTag("select_model_${spec.id}")
                             ) {
                                 Icon(
-                                    Icons.Default.CheckCircle,
+                                    MyAiIcons.CheckCircle,
                                     contentDescription = null,
                                     tint = if (isSelectedActive) myAiAccentContentColor() else MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(16.dp)
@@ -1143,7 +1128,7 @@ private fun MinimalModelCatalogCard(
                                 border = BorderStroke(1.dp, myAiAccentColor()),
                                 modifier = Modifier.testTag("pause_model_${spec.id}")
                             ) {
-                                Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(MyAiIcons.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Tạm dừng")
                             }
@@ -1153,7 +1138,7 @@ private fun MinimalModelCatalogCard(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier.testTag("cancel_model_${spec.id}")
                             ) {
-                                Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(MyAiIcons.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Hủy")
                             }
@@ -1166,7 +1151,7 @@ private fun MinimalModelCatalogCard(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.testTag("resume_model_${spec.id}")
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(MyAiIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Tiếp tục")
                             }
@@ -1187,7 +1172,7 @@ private fun MinimalModelCatalogCard(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.testTag("retry_model_${spec.id}")
                             ) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(MyAiIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Thử lại")
                             }
@@ -1202,7 +1187,7 @@ private fun MinimalModelCatalogCard(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.testTag("download_model_${spec.id}")
                             ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(MyAiIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Tải xuống")
                             }
@@ -1217,7 +1202,7 @@ private fun MinimalModelCatalogCard(
                     modifier = Modifier.testTag("detail_model_${spec.id}")
                 ) {
                     Icon(
-                        Icons.Default.Info,
+                        MyAiIcons.Info,
                         contentDescription = null,
                         tint = myAiAccentContentColor(),
                         modifier = Modifier.size(16.dp)
@@ -1371,7 +1356,7 @@ private fun ModelDetailDialog(
                         border = BorderStroke(1.dp, myAiAccentColor()),
                         modifier = Modifier.testTag("import_model_${spec.id}")
                     ) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = myAiAccentContentColor(), modifier = Modifier.size(16.dp))
+                        Icon(MyAiIcons.FolderOpen, contentDescription = null, tint = myAiAccentContentColor(), modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Nhập từ thiết bị")
                     }
@@ -1388,7 +1373,7 @@ private fun ModelDetailDialog(
                             border = BorderStroke(1.dp, MyAiErrorRed.copy(alpha = 0.5f)),
                             modifier = Modifier.testTag("delete_model_${spec.id}")
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, tint = MyAiErrorRed, modifier = Modifier.size(16.dp))
+                            Icon(MyAiIcons.Delete, contentDescription = null, tint = MyAiErrorRed, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Xóa", color = MyAiErrorRed)
                         }

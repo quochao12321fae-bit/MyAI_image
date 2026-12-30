@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -23,16 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -261,7 +252,7 @@ fun SettingsScreen(
                                 .testTag("settings_model_selector")
                         ) {
                             Icon(
-                                Icons.Outlined.Memory,
+                                MyAiIcons.Memory,
                                 contentDescription = null,
                                 tint = myAiAccentContentColor(),
                                 modifier = Modifier.size(18.dp)
@@ -276,7 +267,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text("⌄")
+                            Icon(MyAiIcons.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         DropdownMenu(
                             expanded = modelDropdown,
@@ -417,7 +408,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
-                                Icons.Default.Info,
+                                MyAiIcons.Info,
                                 contentDescription = "Chi tiết bộ lọc",
                                 tint = myAiAccentContentColor(),
                                 modifier = Modifier.size(18.dp)
@@ -1109,14 +1100,14 @@ private fun SettingsSectionCard(
         "Hiển thị và ngôn ngữ", "Appearance and language", "外观与语言"
     )
     val icon = when (title) {
-        "Xử lý câu lệnh", "Prompt routing", "提示词处理" -> Icons.Outlined.AutoAwesome
-        "Mô hình AI", "AI models", "AI 模型" -> Icons.Outlined.Memory
-        "Hiển thị và ngôn ngữ", "Appearance and language", "外观与语言" -> Icons.Outlined.Palette
-        "Tùy chỉnh tạo ảnh", "Image generation preferences", "图像生成设置" -> Icons.Outlined.Widgets
-        "Hiệu năng", "Performance", "性能" -> Icons.Outlined.Tune
-        "Quyền riêng tư và dữ liệu", "Privacy and data", "隐私与数据" -> Icons.Outlined.Lock
-        "Thông tin", "About", "关于" -> Icons.Outlined.Info
-        else -> Icons.Outlined.Tune
+        "Xử lý câu lệnh", "Prompt routing", "提示词处理" -> MyAiIcons.Sparkles
+        "Mô hình AI", "AI models", "AI 模型" -> MyAiIcons.Memory
+        "Hiển thị và ngôn ngữ", "Appearance and language", "外观与语言" -> MyAiIcons.Palette
+        "Tùy chỉnh tạo ảnh", "Image generation preferences", "图像生成设置" -> MyAiIcons.Widgets
+        "Hiệu năng", "Performance", "性能" -> MyAiIcons.Tune
+        "Quyền riêng tư và dữ liệu", "Privacy and data", "隐私与数据" -> MyAiIcons.Lock
+        "Thông tin", "About", "关于" -> MyAiIcons.Info
+        else -> MyAiIcons.Tune
     }
     var expanded by rememberSaveable(title) { mutableStateOf(primary) }
     Card(
@@ -1161,7 +1152,7 @@ private fun SettingsSectionCard(
                 )
                 trailingAction?.invoke()
                 Icon(
-                    imageVector = Icons.Default.ExpandMore,
+                    imageVector = MyAiIcons.ExpandMore,
                     contentDescription = null,
                     modifier = Modifier
                         .size(20.dp)

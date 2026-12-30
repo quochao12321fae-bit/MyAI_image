@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.MyAiIcons
 import android.Manifest
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
@@ -51,26 +52,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -157,7 +138,6 @@ import com.example.ui.components.MyAiMonogramBadge
 import com.example.ui.components.MyAiRgbProgressIndicator
 import com.example.ui.components.MyAiBrandWordmark
 import com.example.ui.components.MyAiLineIcon
-import com.example.ui.components.MyAiLineIconType
 import com.example.ui.components.myAiFilterChipBorder
 import com.example.ui.components.myAiFilterChipColors
 import com.example.ui.components.myAiPrimaryButtonColors
@@ -383,7 +363,7 @@ fun ChatScreen(
                             .testTag("drawer_menu_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Menu,
+                            imageVector = MyAiIcons.Menu,
                             contentDescription = label("Menu", "Menu", "菜单"),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
@@ -641,7 +621,7 @@ fun ChatScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.ExpandMore,
+                                imageVector = MyAiIcons.ExpandMore,
                                 contentDescription = label(
                                     "Xem tin nhắn mới nhất",
                                     "Jump to latest message",
@@ -719,7 +699,7 @@ fun ChatScreen(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = MyAiIcons.Close,
                             contentDescription = label("Bỏ ảnh", "Remove images", "移除图片"),
                             modifier = Modifier.size(18.dp)
                         )
@@ -844,7 +824,7 @@ fun ChatScreen(
                                         .testTag("attach_image_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        MyAiLineIcon(MyAiLineIconType.PLUS, modifier = Modifier.size(19.dp))
+                                        MyAiLineIcon(MyAiIcons.Add, modifier = Modifier.size(19.dp))
                                     }
                                 }
                                 DropdownMenu(
@@ -856,7 +836,7 @@ fun ChatScreen(
                                         text = { Text(label("Ảnh từ điện thoại", "Choose photo", "选择照片")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Outlined.AddPhotoAlternate,
+                                                MyAiIcons.AddPhotoAlternate,
                                                 contentDescription = null,
                                                 tint = myAiAccentContentColor()
                                             )
@@ -872,7 +852,7 @@ fun ChatScreen(
                                         text = { Text(label("Duyệt thư viện / tệp ảnh", "Browse gallery / image files", "浏览图库/图像文件")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Outlined.PhotoLibrary,
+                                                MyAiIcons.Photo,
                                                 contentDescription = null,
                                                 tint = myAiAccentContentColor()
                                             )
@@ -886,7 +866,7 @@ fun ChatScreen(
                                         text = { Text(label("Chụp ảnh", "Camera", "拍摄照片")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Outlined.CameraAlt,
+                                                MyAiIcons.CameraAlt,
                                                 contentDescription = null,
                                                 tint = myAiAccentContentColor()
                                             )
@@ -917,7 +897,7 @@ fun ChatScreen(
                                         text = { Text(label("Thư viện ảnh", "Gallery", "图库")) },
                                         leadingIcon = {
                                             Icon(
-                                                Icons.Outlined.PhotoLibrary,
+                                                MyAiIcons.Library,
                                                 contentDescription = null,
                                                 tint = myAiAccentContentColor()
                                             )
@@ -934,7 +914,7 @@ fun ChatScreen(
                                                 else label("Tra cứu Internet", "Web research", "网络搜索")
                                             )
                                         },
-                                        leadingIcon = { MyAiLineIcon(MyAiLineIconType.GLOBE, modifier = Modifier.size(18.dp)) },
+                                        leadingIcon = { MyAiLineIcon(MyAiIcons.Globe, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             showAttachMenu = false
                                             viewModel.toggleResearchModeInChat(!isResearchEnabled)
@@ -955,7 +935,7 @@ fun ChatScreen(
                                     .testTag("model_parameters_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    MyAiLineIcon(MyAiLineIconType.TUNE, modifier = Modifier.size(19.dp))
+                                    MyAiLineIcon(MyAiIcons.Tune, modifier = Modifier.size(19.dp))
                                 }
                             }
 
@@ -972,7 +952,7 @@ fun ChatScreen(
                                         .testTag("cancel_generation_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        MyAiLineIcon(MyAiLineIconType.STOP, tint = MyAiSurfaceWhite, modifier = Modifier.size(19.dp))
+                                        MyAiLineIcon(MyAiIcons.Stop, tint = MyAiSurfaceWhite, modifier = Modifier.size(19.dp))
                                     }
                                 }
                             } else {
@@ -1109,7 +1089,7 @@ private fun PromptSendButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             MyAiLineIcon(
-                MyAiLineIconType.SEND,
+                MyAiIcons.Send,
                 tint = if (hasDraft) MyAiSurfaceWhite else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -1227,7 +1207,7 @@ private fun InstalledModelPicker(
                         else Modifier.widthIn(max = 245.dp)
                 )
                 Icon(
-                    imageVector = Icons.Outlined.ExpandMore,
+                    imageVector = MyAiIcons.ExpandMore,
                     contentDescription = null,
                     tint = selectorChevron,
                     modifier = Modifier.size(16.dp)
@@ -1654,7 +1634,7 @@ private fun ChatMessageCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Fullscreen,
+                                    imageVector = MyAiIcons.Fullscreen,
                                     contentDescription = "Mở toàn màn hình",
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(14.dp)
@@ -1683,7 +1663,7 @@ private fun ChatMessageCard(
                             ),
                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.THUMBS_UP, tint = if (userFeedback == true) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                            MyAiLineIcon(MyAiIcons.ThumbsUp, tint = if (userFeedback == true) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = myaiString(R.string.feedback_accurate, selectedLanguage) +
@@ -1703,7 +1683,7 @@ private fun ChatMessageCard(
                             ),
                             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.THUMBS_DOWN, tint = if (userFeedback == false) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                            MyAiLineIcon(MyAiIcons.ThumbsDown, tint = if (userFeedback == false) myAiAccentContentColor() else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = myaiString(R.string.feedback_inaccurate, selectedLanguage) +
@@ -1757,7 +1737,7 @@ private fun ChatMessageCard(
                             if (isUpscaling && isUpscaleTarget) {
                                 CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.7.dp, color = myAiAccentContentColor())
                             } else {
-                                MyAiLineIcon(MyAiLineIconType.UPSCALE, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
+                                MyAiLineIcon(MyAiIcons.Upscale, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -1772,7 +1752,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.MAGIC, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiIcons.Sparkles, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Sửa tiếp", "Edit again", "继续编辑"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1782,7 +1762,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.REFRESH, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiIcons.Refresh, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Biến thể", "Variation", "生成变体"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1792,7 +1772,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.DOWNLOAD, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiIcons.Download, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Lưu", "Save", "保存"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1802,7 +1782,7 @@ private fun ChatMessageCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.SHARE, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
+                            MyAiLineIcon(MyAiIcons.Share, tint = myAiAccentContentColor(), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiCopy(selectedLanguage, "Chia sẻ", "Share", "分享"), style = MaterialTheme.typography.labelLarge)
                         }
@@ -1810,7 +1790,7 @@ private fun ChatMessageCard(
                             onClick = { onCopyPrompt(message.promptText) },
                             modifier = Modifier.size(34.dp)
                         ) {
-                            MyAiLineIcon(MyAiLineIconType.COPY, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            MyAiLineIcon(MyAiIcons.Copy, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         }
                     }
                     if (isUpscaleTarget && isUpscaling) {
@@ -2007,7 +1987,7 @@ private fun ResearchResultCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Đóng", modifier = Modifier.size(16.dp))
+                        Icon(MyAiIcons.Close, contentDescription = "Đóng", modifier = Modifier.size(16.dp))
                     }
                 }
                 Text(
@@ -2123,7 +2103,7 @@ private fun ReferenceAttachmentsStrip(
                                         .size(22.dp)
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape)
                                 ) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Xóa ảnh", modifier = Modifier.size(13.dp))
+                                    Icon(MyAiIcons.Close, contentDescription = "Xóa ảnh", modifier = Modifier.size(13.dp))
                                 }
                             }
                             Text(
