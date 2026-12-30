@@ -242,6 +242,7 @@ class DitLoraRepository internal constructor(
             DitLoraIdentity.HERBSTPHOTO_V4_TEXTURE_FILE,
             DitLoraIdentity.HERBSTPHOTO_V4_FIDELITY_FILE
         ) || file.name.contains("HerbstPhoto_v4", ignoreCase = true)
+        if (identity in Klein4Adapters.byFile) return target == Klein4Adapters.MODEL
         Qwen21Adapters.byFile[identity]?.let { return target in it.targets }
         if (identity in KreaLoras.files) return target == KreaLoras.MODEL
         if (identity in DitLoraIdentity.zImageFiles) return target == "z_image_turbo"
@@ -381,6 +382,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in Klein4Adapters.byFile -> {
+                            val default = Klein4Adapters.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         fileIdentity in Qwen21Adapters.byFile -> {
                             val default = Qwen21Adapters.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
@@ -695,8 +700,9 @@ class DitLoraRepository internal constructor(
      * measured optimum on MyAI's distilled/Q4_0 checkpoint.
      */
     internal fun suggestedStrengthForImport(fileName: String): Float = when (
-        DitLoraIdentity.canonicalFileName(fileName)
+        val identity = DitLoraIdentity.canonicalFileName(fileName)
     ) {
+        in Klein4Adapters.byFile -> Klein4Adapters.byFile.getValue(identity).strength
         DitLoraIdentity.ID -> 0.6f
         DitLoraIdentity.FLUX3_IDENTITY_FILE -> 0.7f
         DitLoraIdentity.FLUX2_KLEIN_9B_SRX_DETAIL_FILE -> 0.8f
@@ -967,6 +973,8 @@ class DitLoraRepository internal constructor(
             // A verified catalog download may precede model installation. Activation
             // still requires a complete comparison against the installed checkpoint.
             if (((modelDir.name == "z_image_turbo" && requestedIdentity in DitLoraIdentity.zImageFiles) ||
+                    (modelDir.name == Klein4Adapters.MODEL &&
+                        Klein4Adapters.byFile[requestedIdentity]?.hash == expectedHash) ||
                     (modelDir.name == KreaLoras.MODEL && requestedIdentity in KreaLoras.files)) &&
                 expectedHash != null && checkpoint.matrices().isEmpty()) {
                 validateSafetensorsContainer(part)
@@ -1077,6 +1085,10 @@ class DitLoraRepository internal constructor(
             val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
             val owner = if (dir == modelDir) this else DitLoraRepository(dir, loraDir)
             if (file.isFile) {
+                if (modelId == Klein4Adapters.MODEL && identityForCompatibility in Klein4Adapters.byFile &&
+                    !listOf("dit.safetensors", "dit-convrot.safetensors", "dit.gguf").any { File(dir, it).isFile }) {
+                    return DitLoraCompatibilityStatus.INCOMPATIBLE to "Đã lưu LoRA. Cài FLUX.2 Klein 4B để kiểm tra tensor trước khi bật."
+                }
                 if (modelId == KreaLoras.MODEL && !listOf("dit.gguf", "dit-convrot.safetensors", "dit.safetensors").any { File(dir, it).isFile }) {
                     return DitLoraCompatibilityStatus.INCOMPATIBLE to "Cài Krea 2 Turbo để đối chiếu tensor trước khi bật."
                 }
@@ -1923,9 +1935,9 @@ class DitLoraRepository internal constructor(
             val globalAlphaValues = globalAlphaKeys.mapNotNull { key ->
                 if (!metadata.has(key)) return@mapNotNull null
                 val value = metadata.optString(key).toFloatOrNull()
-                    ?: throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein 9B"} không hợp lệ.")
+                    ?: throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else modelDir.name} không hợp lệ.")
                 if (!value.isFinite() || value < 0f) {
-                    throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else "FLUX.2 Klein 9B"} phải là số hữu hạn không âm.")
+                    throw IOException("LoRA metadata $key của ${if (modelDir.name == "flux3_image_klein") "FLUX.3 Klein" else modelDir.name} phải là số hữu hạn không âm.")
                 }
                 key to value
             }

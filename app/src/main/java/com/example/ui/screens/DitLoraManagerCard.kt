@@ -47,6 +47,7 @@ import android.widget.Toast
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.KreaLoras
+import com.example.datalocal.Klein4Adapters
 import com.example.datalocal.Qwen21Adapters
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
@@ -812,6 +813,21 @@ internal val DIT_LORA_CATALOG = listOf(
         modelIds = setOf(KreaLoras.MODEL),
         sha256 = weight.sha256,
         moderationLabel = if (weight.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
+    )
+} + Klein4Adapters.entries.map { adapter ->
+    DitLoraCatalogEntry(
+        category = if (adapter.adult) "NSFW · 18+" else "Chân thật",
+        title = adapter.title,
+        fileName = adapter.file,
+        fileInfo = "Klein 4B · ${adapter.sizeMiB} MiB · SHA-256",
+        description = adapter.original,
+        downloadUrl = adapter.url,
+        fallbackDownloadUrls = listOfNotNull(adapter.civitaiUrl).filterNot { it == adapter.url },
+        infoUrl = adapter.infoUrl,
+        initialStrength = adapter.strength,
+        modelIds = setOf(Klein4Adapters.MODEL),
+        sha256 = adapter.hash,
+        moderationLabel = if (adapter.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
     )
 } + Qwen21Adapters.entries.map { adapter ->
     DitLoraCatalogEntry(
@@ -1681,13 +1697,13 @@ fun DitLoraManagerCard(
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_8 -> "Tải Turbo 8 bước"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_4 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_4 -> "Tải Turbo 4 bước"
-                                                    entry.category == "Chân thật" && modelId == "flux2_klein_9b" -> "Tải & xác minh (chưa bật)"
+                                                    modelId == Klein4Adapters.MODEL || (entry.category == "Chân thật" && modelId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
                                             )
                                         }
                                     }
-                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
+                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || modelId == Klein4Adapters.MODEL || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
                                             entry.downloadUrl.startsWith("https://civitai.com/"))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },

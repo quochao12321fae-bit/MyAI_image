@@ -22,6 +22,32 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun klein4CatalogIsScopedVerifiedAndDisabledByDefault() {
+        val root = Files.createTempDirectory("klein4-catalog").toFile()
+        try {
+            val shared = File(root, "shared").apply { mkdirs() }
+            val repo = DitLoraRepository(File(root, Klein4Adapters.MODEL), shared)
+            val catalog = com.example.ui.screens.DIT_LORA_CATALOG.filter { Klein4Adapters.MODEL in it.modelIds }
+            assertEquals(14, catalog.size)
+            assertEquals(10, catalog.count { it.category == "NSFW · 18+" })
+            assertEquals(14, catalog.map { it.sha256 }.distinct().size)
+            for (entry in catalog) {
+                assertEquals(setOf(Klein4Adapters.MODEL), entry.modelIds)
+                assertTrue(entry.sha256!!.matches(Regex("[a-f0-9]{64}")))
+                assertTrue(repo.isSupportedDownload(java.net.URL(entry.downloadUrl!!)))
+                assertFalse(repo.shouldActivateAfterExplicitInstall(entry.fileName))
+                val alias = entry.fileName.removeSuffix(".safetensors") + "_1.safetensors"
+                assertEquals(entry.fileName, DitLoraIdentity.canonicalFileName(alias))
+                assertEquals(entry.initialStrength, repo.suggestedStrengthForImport(alias), 0f)
+                writeSafetensors(File(shared, alias), listOf(TensorSpec("dummy", intArrayOf(128))))
+            }
+            assertEquals(14, repo.list().size)
+            assertTrue(repo.list().none { it.enabled })
+            assertTrue(DitLoraRepository(File(root, "flux2_klein_9b"), shared).list().isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun actualSamplerCanResumeAfterMissedFirstEventAndShorterSchedule() {
         val tracker = com.example.engine.SamplingProgress(8)
         assertFalse(tracker.accept(0, 8, true))

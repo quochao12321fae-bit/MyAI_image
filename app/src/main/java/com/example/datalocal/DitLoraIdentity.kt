@@ -145,6 +145,15 @@ internal object DitLoraIdentity {
         put("nsfw_master_zit_000017532.safetensors", "zimage-master-v2.safetensors")
         put("xss_000003000.safetensors", "zimage-beauty-girl.safetensors")
         put("ahegao-v1.0.safetensors", "zimage-ahegao.safetensors")
+        for (entry in Klein4Adapters.entries) {
+            put(entry.file, entry.file)
+            val original = entry.original.lowercase(java.util.Locale.ROOT)
+            // Avoid claiming generic filenames from other model families.
+            if ("klein" in original || "f2k4b" in original) {
+                put(original, entry.file)
+                put(original.replace(Regex("[^a-z0-9._-]"), "_"), entry.file)
+            }
+        }
         for (entry in Qwen21Adapters.entries) {
             put(entry.file, entry.file)
             val original = entry.original.lowercase(java.util.Locale.ROOT)
