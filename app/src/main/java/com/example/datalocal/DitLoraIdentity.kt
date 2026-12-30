@@ -164,6 +164,12 @@ internal object DitLoraIdentity {
                 put(original.replace(Regex("[^a-z0-9._-]"), "_"), entry.file)
             }
         }
+        for (entry in AbsoluteLoras.entries) {
+            put(entry.file, entry.file)
+            val original = entry.original.lowercase(java.util.Locale.ROOT)
+            put(original, entry.file)
+            put(original.replace(Regex("[^a-z0-9._-]"), "_"), entry.file)
+        }
         for (alias in f23gAliases) put(alias, F23G_FILE)
     }
     private val duplicateSuffix = Regex("""^(.*)_([1-9][0-9]*)\.safetensors$""")

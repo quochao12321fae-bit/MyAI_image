@@ -48,6 +48,7 @@ import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.KreaLoras
 import com.example.datalocal.Klein4Adapters
 import com.example.datalocal.Klein9Adapters
+import com.example.datalocal.AbsoluteLoras
 import com.example.datalocal.ZImageAdapters
 import com.example.datalocal.Qwen21Adapters
 import com.example.datalocal.ManagedDitLora
@@ -815,6 +816,18 @@ internal val DIT_LORA_CATALOG = listOf(
         sha256 = weight.sha256,
         moderationLabel = if (weight.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
     )
+} + AbsoluteLoras.entries.map { adapter ->
+    DitLoraCatalogEntry(
+        category = if (adapter.adult) "18+ · NSFW" else "Chân thật",
+        title = adapter.title, fileName = adapter.file,
+        fileInfo = "SD 1.5 · ${adapter.release} · ${adapter.kib} KiB · SHA-256",
+        description = "Chỉ dùng bản Absolute Reality LoRA (CPU). " +
+            if (adapter.keywords.isBlank()) "Thử riêng từng LoRA." else "Từ khóa tác giả gợi ý — ${adapter.keywords}",
+        downloadUrl = "https://civitai.com/api/download/models/${adapter.version}?fileId=${adapter.fileId}",
+        infoUrl = "https://civitai.com/models/${adapter.sourceId}?modelVersionId=${adapter.version}",
+        initialStrength = adapter.strength, modelIds = setOf(AbsoluteLoras.MODEL), sha256 = adapter.hash,
+        moderationLabel = if (adapter.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
+    )
 } + ZImageAdapters.entries.map { adapter ->
     DitLoraCatalogEntry(
         category = "18+ · NSFW",
@@ -1529,7 +1542,7 @@ fun DitLoraManagerCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("THƯ VIỆN LoRA", style = MaterialTheme.typography.titleSmall)
                     Text(
-                    "File LoRA nằm trong thư viện dùng chung giữa các model DiT; lựa chọn bật/tắt và strength vẫn được lưu riêng cho $modelName.",
+                    "File LoRA nằm trong thư viện dùng chung giữa các model DiT và SD 1.5; lựa chọn bật/tắt và strength vẫn được lưu riêng cho $modelName.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1728,7 +1741,7 @@ fun DitLoraManagerCard(
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_8 -> "Tải Turbo 8 bước"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_4 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_4 -> "Tải Turbo 4 bước"
-                                                    modelId == Klein4Adapters.MODEL || modelId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
+                                                    modelId == AbsoluteLoras.MODEL || modelId == Klein4Adapters.MODEL || modelId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
                                                     entry.fileName in Qwen21Adapters.byFile || (entry.category == "Chân thật" && modelId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }

@@ -1316,6 +1316,9 @@ class LocalDreamImageSynthesizer(
             if (masterSelected) repository?.loadActiveForRequest(
                 hasReferences = !editRequest?.referenceImagePaths.isNullOrEmpty()
             ) { name, reason ->
+                if (request.model.id == com.example.datalocal.AbsoluteLoras.MODEL) {
+                    throw IllegalStateException("Absolute Reality · $name · $reason")
+                }
                 skippedBeforeSend[name] = reason
                 EngineDiagnosticLogger.warn("DitLoRA",
                     "model=${request.model.id} file=$name stage=preflight sent=false reason=$reason")

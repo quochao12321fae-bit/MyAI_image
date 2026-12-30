@@ -217,6 +217,8 @@ class DitLoraRepository internal constructor(
         file: File, metadataText: String, target: String = modelDir.name
     ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
+        if (target == AbsoluteLoras.MODEL || identity in AbsoluteLoras.byFile)
+            return target == AbsoluteLoras.MODEL && identity in AbsoluteLoras.byFile
         if (identity in Klein9Adapters.byFile) return target == Klein9Adapters.MODEL
         val kleinFiles = setOf(
             "sexgod_improvednudity_klein9b_v4.safetensors",
@@ -383,6 +385,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in AbsoluteLoras.byFile -> {
+                            val default = AbsoluteLoras.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         fileIdentity in ZImageAdapters.byFile -> {
                             val default = ZImageAdapters.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
@@ -487,7 +493,7 @@ class DitLoraRepository internal constructor(
             val item = installed.firstOrNull { it.fileName == name }
             if (item == null) onSkipped?.invoke(name, "Tệp thiếu, sai model hoặc chưa được gán trong mục Upscale.")
             else if (!item.enabled) onSkipped?.invoke(name, item.compatibilityMessage)
-            else if (item.strength <= 0f) onSkipped?.invoke(name, "Strength bằng 0.")
+            else if (item.strength <= 0f && modelDir.name != AbsoluteLoras.MODEL) onSkipped?.invoke(name, "Strength bằng 0.")
         }
         val selected = installed.filter { it.enabled && it.strength > 0f }
         val valid = selected.filter { item ->
@@ -1080,6 +1086,7 @@ class DitLoraRepository internal constructor(
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",
             "flux2_klein_9b" to "FLUX.2 Klein 9B",
             "flux2_klein_4b" to "FLUX.2 Klein 4B",
+            AbsoluteLoras.MODEL to com.example.modelcatalog.ModelCatalogRegistry.ABSOLUTE_LORA_NAME,
             "z_image_turbo" to "Z-Image Turbo",
             "krea_2_turbo" to "Krea 2 Turbo"
         ).map { (targetId, label) ->
@@ -1109,6 +1116,15 @@ class DitLoraRepository internal constructor(
         Qwen21Adapters.byFile[identityForCompatibility]?.let { adapter ->
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
                 "${adapter.note}. MyAI kiểm tra tensor trước khi nạp, chưa xác nhận chất lượng trên thiết bị."
+        }
+        if (modelId == AbsoluteLoras.MODEL) {
+            val owner = if (modelId == modelDir.name) this else DitLoraRepository(File(modelDir.parentFile, modelId), loraDir)
+            return try {
+                val pairs = owner.checkAbsolute(file, requireBase = true)
+                DitLoraCompatibilityStatus.EXPERIMENTAL to "$pairs cặp tensor khớp Absolute Reality · kiểm tra báo cáo sau khi tạo."
+            } catch (e: Exception) {
+                DitLoraCompatibilityStatus.INCOMPATIBLE to (e.message ?: "Không thể kiểm tra LoRA SD 1.5.")
+            }
         }
         if (modelId in directModels) {
             val dir = if (modelId == modelDir.name) modelDir else File(modelDir.parentFile, modelId)
@@ -1466,6 +1482,9 @@ class DitLoraRepository internal constructor(
         if (!isAdapterVisibleForModel(destination, metadata)) {
             throw IOException("${destination.name} không thuộc kiến trúc của ${modelDir.name}.")
         }
+        // The final file does not exist until the atomic rename. checkAbsolute has
+        // already validated this staged file, including the base if installed.
+        if (modelDir.name == AbsoluteLoras.MODEL) return
         val (status, message) = compatibilityFor(destination, modelDir.name, metadata)
         if (status == DitLoraCompatibilityStatus.INCOMPATIBLE &&
             DitLoraIdentity.canonicalFileName(destination.name) != DitLoraIdentity.FLUX3_HIRES_SKIN_FILE) {
@@ -1525,7 +1544,30 @@ class DitLoraRepository internal constructor(
     }
 
     // Inspect without rewriting shared files or changing the download hash.
+    private var absoluteTargets: Pair<Pair<Long, Long>, Map<String, List<Int>>>? = null
+
+    private fun checkAbsolute(file: File, requireBase: Boolean): Int {
+        val (length, header) = readSafetensorsHeader(file)
+        validateTensorDescriptors(header, file.length() - 8L - length)
+        val base = File(modelDir, "checkpoint.safetensors")
+        if (!base.isFile) {
+            if (requireBase) throw IOException("Cài Absolute Reality 1.8.1 · LoRA (CPU) để đối chiếu tensor.")
+            return AbsoluteTensorMap.validate(header, null)
+        }
+        val stamp = base.length() to base.lastModified()
+        val targets = absoluteTargets?.takeIf { it.first == stamp }?.second ?: run {
+            val (baseLength, weights) = readSafetensorsHeader(base)
+            validateTensorDescriptors(weights, base.length() - 8L - baseLength)
+            AbsoluteTensorMap.targets(weights).also { absoluteTargets = stamp to it }
+        }
+        return AbsoluteTensorMap.validate(header, targets)
+    }
+
     private fun validateSafetensorsForStorage(file: File) {
+        if (modelDir.name == AbsoluteLoras.MODEL) {
+            checkAbsolute(file, requireBase = false)
+            return
+        }
         val klein9 = modelDir.name == Klein9Adapters.MODEL &&
             DitLoraIdentity.canonicalFileName(file.name.removeSuffix(".part")) in Klein9Adapters.byFile
         if (klein9 || modelDir.name in directModels || modelDir.name == "flux3_image_klein" || isQwenImage21Model()) {
@@ -1566,6 +1608,10 @@ class DitLoraRepository internal constructor(
     internal fun validateSafetensorsLoraHeader(
         file: File, strictReleaseLayout: Boolean = true, writeNormalized: Boolean = true
     ) {
+        if (modelDir.name == AbsoluteLoras.MODEL) {
+            checkAbsolute(file, requireBase = true)
+            return
+        }
         if (modelDir.name in directModels) prepareDirectTargets()
         val (oldHeaderLength, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - oldHeaderLength)

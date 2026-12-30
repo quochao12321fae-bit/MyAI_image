@@ -91,7 +91,9 @@ fun UpscaleModelManagerScreen(
             "flux2_klein_4b" to "FLUX.2 Klein 4B",
             "z_image_turbo" to "Z-Image Turbo",
             "krea_2_turbo" to "Krea 2 Turbo",
-            "flux3_image_klein" to "FLUX.3 Klein"
+            "flux3_image_klein" to "FLUX.3 Klein",
+            com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA to
+                com.example.modelcatalog.ModelCatalogRegistry.ABSOLUTE_LORA_NAME
         )
     }
     var showLoraManager by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -459,7 +461,7 @@ fun UpscaleModelManagerScreen(
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
-                            "Quản lý LoRA cho model DiT",
+                            "Quản lý LoRA · DiT và SD 1.5",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
@@ -471,7 +473,7 @@ fun UpscaleModelManagerScreen(
                         )
                     }
                     Text(
-                        "Tệp và lựa chọn LoRA được lưu riêng cho từng model. Tối đa 8 LoRA mỗi lần tạo ảnh.",
+                        "Thư viện dùng chung, mỗi model lưu lựa chọn riêng. Tối đa 8 LoRA mỗi lần tạo ảnh.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

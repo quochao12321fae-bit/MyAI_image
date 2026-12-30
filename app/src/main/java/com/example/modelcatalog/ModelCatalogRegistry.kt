@@ -7,6 +7,8 @@ import org.json.JSONObject
 object ModelCatalogRegistry {
 
     // Official Local Dream (`xororz/local-dream` Model.kt) Model IDs
+    const val ID_ABSOLUTE_LORA = "absolute_reality_lora"
+    const val ABSOLUTE_LORA_NAME = "Absolute Reality 1.8.1 · LoRA (CPU)"
     const val ID_ABSOLUTE_REALITY_CPU = "absoluterealitycpu"
     const val ID_CHILLOUTMIX_CPU = "chilloutmixcpu"
     const val ID_ANYTHING_V5_CPU = "anythingv5cpu"
@@ -1472,7 +1474,32 @@ object ModelCatalogRegistry {
                 maxReferenceImages = 3
             )
         )
-        return builtInModels + listOf(omniUncensored, uncensoredGguf)
+        // A full SD 1.5 checkpoint exposes the UNet and CLIP weights to sd.cpp.
+        // Keep the precompiled MNN & QNN packages and their session IDs separate.
+        val remote = "Lykon/AbsoluteReality/resolve/main/AbsoluteReality_1.8.1_pruned.safetensors"
+        val bytes = 2_132_625_432L
+        val absoluteLora = builtInModels.first { it.id == ID_ABSOLUTE_REALITY_CPU }.copy(
+            id = ID_ABSOLUTE_LORA, displayName = ABSOLUTE_LORA_NAME,
+            version = "1.8.1", developer = "Lykon", architecture = "SD 1.5 · GGML CPU",
+            localDreamBackendType = "customcpu", runtimeFamily = ModelRuntimeFamily.CUSTOM,
+            supportedBackends = listOf(ComputeBackend.GGML_CPU),
+            capabilities = setOf(ModelTaskCapability.TEXT_TO_IMAGE, ModelTaskCapability.IMAGE_TO_IMAGE),
+            sizeTier = ModelSizeTier.ALL, fileFormat = "SafeTensors", isZipArchive = false,
+            downloadSizeBytes = bytes, approximateSizeLabel = "2.13 GB", isLightweight = false,
+            minRamMb = 6144, recommendedRamMb = 8192, speedRating = 0,
+            expectedLatencyLabel = "CPU · chưa đo",
+            description = "Absolute Reality hỗ trợ LoRA SD 1.5. Tải checkpoint này riêng với bản MNN và NPU.",
+            technicalNotes = "Chạy bằng stable-diffusion.cpp trên CPU. Quản lý LoRA và strength riêng cho bản này.",
+            officialSourceUrl = "https://huggingface.co/Lykon/AbsoluteReality",
+            downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/$remote",
+            multiFilePackageEntries = listOf("$remote|checkpoint.safetensors"),
+            requiredWeightFiles = listOf(RequiredWeightFileSpec("checkpoint.safetensors", "Absolute Reality 1.8.1", bytes,
+                expectedSha256 = "463d6a9fe8a4b56a4d69ef3692074c0617428dfd8e8f12f9efe3b1e9a71717ce")),
+            requiredNativeJniLibs = listOf("stable_diffusion_core", "dit_engine"),
+            verifiedCompatibleDevices = emptyList(), searchKeywords = listOf("absolute reality", "lora", "sd15", "ggml"),
+            parameterSpec = sd15ParameterSpec.copy(supportedSamplers = listOf("euler"), defaultSampler = "euler")
+        )
+        return builtInModels + listOf(omniUncensored, uncensoredGguf, absoluteLora)
     }
 
     private val dynamicCustomModels = mutableListOf<AiModelSpec>()
