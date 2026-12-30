@@ -3465,7 +3465,21 @@ private fun DitLoraQuickControlsCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(adapter.fileName, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                val label = remember(modelId, adapter.fileName) {
+                                    quickLoraLabel(modelId, adapter.fileName)
+                                }
+                                Text(
+                                    label.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                label.detail?.let { detail ->
+                                    Text(
+                                        detail,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Text(
                                     adapter.compatibilityMessage,
                                     style = MaterialTheme.typography.labelSmall,
