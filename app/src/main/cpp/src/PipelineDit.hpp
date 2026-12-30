@@ -955,7 +955,7 @@ class PipelineDit : public Pipeline {
     } else if (cb->req->preview_format == "png") {
       data = encodePNG(data, width, height);
     }
-    cb->preview_b64 = base64_encode(std::string(data.begin(), data.end()));
+    cb->preview_b64 = base64_encode(data);
   }
 
   static void forwardLog(int level, const char *text, void *) {

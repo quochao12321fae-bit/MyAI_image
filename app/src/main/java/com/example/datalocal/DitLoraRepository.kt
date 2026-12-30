@@ -294,7 +294,9 @@ class DitLoraRepository internal constructor(
     }
 
     @Synchronized
-    fun list(): List<ManagedDitLora> {
+    fun list(): List<ManagedDitLora> = listAdapters(activeOnly = false)
+
+    private fun listAdapters(activeOnly: Boolean): List<ManagedDitLora> {
         runCatching { migrateLegacyStorage() }.onFailure {
             com.example.engine.EngineDiagnosticLogger.error("LoRAMigration", "${modelDir.name}: ${it.message}")
         }
@@ -316,10 +318,13 @@ class DitLoraRepository internal constructor(
         // eligible physical copy as selected until the user chooses a different file.
         var f23gAliasAlreadySelected = false
         return files.mapNotNull { file ->
+                // Keep all names for dependency checks, but don't open inactive
+                // weights on the generation path. The manager still lists every file.
+                val settings = saved.optJSONObject(file.name)
+                if (activeOnly && settings?.optBoolean("enabled", false) != true) return@mapNotNull null
                 val header = inspectStoredFile(file)
                 val metadata = header.metadata
                 if (!isAdapterVisibleForModel(file, metadata)) return@mapNotNull null
-                val settings = saved.optJSONObject(file.name)
                 val compatibility: Pair<DitLoraCompatibilityStatus, String> = if (header.failure != null)
                     DitLoraCompatibilityStatus.INCOMPATIBLE to header.failure
                 else compatibilityFor(file, modelDir.name, metadata)
@@ -455,7 +460,7 @@ class DitLoraRepository internal constructor(
     @Synchronized
     fun loadActive(onSkipped: ((String, String) -> Unit)? = null): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
-        val installed = list()
+        val installed = listAdapters(activeOnly = true)
         val saved = readSavedSettings()
         for (name in saved.keys()) {
             if (!isSafeBaseName(name) || saved.optJSONObject(name)?.optBoolean("enabled") != true) continue

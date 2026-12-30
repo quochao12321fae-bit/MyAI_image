@@ -502,15 +502,14 @@ static std::string encodeResultImage(const GenerationResult &result,
   if (format == "jpeg") {
     auto jpeg = encodeJPEG(result.image_data, result.width, result.height, 95,
                            result.channels);
-    return base64_encode(std::string(jpeg.begin(), jpeg.end()));
+    return base64_encode(jpeg);
   }
   if (format == "png") {
     auto png = encodePNG(result.image_data, result.width, result.height,
                          result.channels);
-    return base64_encode(std::string(png.begin(), png.end()));
+    return base64_encode(png);
   }
-  return base64_encode(
-      std::string(result.image_data.begin(), result.image_data.end()));
+  return base64_encode(result.image_data);
 }
 
 // Serializes accelerator work. Besides sharing pipeline state, DiT generation
@@ -575,7 +574,6 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   << "ms\n";
               nlohmann::json c = {
                   {"type", "complete"},
-                  {"image", enc_img},
                   {"format", req->output_format},
                   {"seed", req->seed},
                   {"width", result.width},
@@ -583,7 +581,9 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   {"channels", result.channels},
                   {"generation_time_ms", result.generation_time_ms},
                   {"first_step_time_ms", result.first_step_time_ms}};
+              c["image"] = std::move(enc_img);
               std::string ev = "event: complete\ndata: " + c.dump() + "\n\n";
+              c.clear(); // Release the encoded image before the potentially blocking send.
               auto send_start = std::chrono::high_resolution_clock::now();
               const bool complete_sent =
                   sink.is_writable() && sink.write(ev.c_str(), ev.size());

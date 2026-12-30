@@ -1,0 +1,44 @@
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -1757,5 +1757,8 @@
+ };
+
++#include "MyAiConditionCache.hpp"
++
+ struct LLMEmbedder : public Conditioner {
++    MyAiConditionCache condition_cache;
+     SDVersion version;
+     std::shared_ptr<BPETokenizer> tokenizer;
+@@ -1841,4 +1844,5 @@
+
+     void set_runtime_backends(const std::vector<ggml_backend_t>& backends) override {
++        condition_cache.clear();
+         llm->set_runtime_backends(backends);
+         if (byt5) {
+@@ -1873,4 +1877,5 @@
+
+     void set_flash_attention_enabled(bool enabled) override {
++        condition_cache.clear();
+         llm->set_flash_attention_enabled(enabled);
+         if (byt5) {
+@@ -1880,4 +1885,5 @@
+
+     void set_weight_adapter(const std::shared_ptr<WeightAdapter>& adapter) override {
++        condition_cache.setAdapter(adapter != nullptr);
+         if (llm) {
+             llm->set_weight_adapter(adapter);
+@@ -2088,4 +2094,14 @@
+     SDCondition get_learned_condition(int n_threads,
+                                       const ConditionerParams& conditioner_params) override {
++        if (version == VERSION_QWEN_IMAGE_2_1 || version == VERSION_FLUX2_KLEIN ||
++            version == VERSION_FLUX3 || version == VERSION_KREA2 || version == VERSION_Z_IMAGE) {
++            return condition_cache.run(n_threads, conditioner_params, [&] {
++                return encode_uncached(n_threads, conditioner_params);
++            });
++        }
++        return encode_uncached(n_threads, conditioner_params);
++    }
++
++    SDCondition encode_uncached(int n_threads, const ConditionerParams& conditioner_params) {
+         std::string prompt;
+         std::pair<int, int> prompt_attn_range;

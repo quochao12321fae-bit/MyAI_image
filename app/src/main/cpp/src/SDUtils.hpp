@@ -34,12 +34,13 @@ struct GenerationResult {
   int first_step_time_ms;
 };
 
-inline std::string base64_encode(const std::string &in) {
+template <class Bytes>
+inline std::string base64_encode(const Bytes &in) {
   static const auto lookup =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   std::string out;
-  out.reserve(in.size());
-  auto val = 0;
+  out.reserve(((in.size() + 2) / 3) * 4);
+  uint32_t val = 0;
   auto valb = -6;
   for (auto c : in) {
     val = (val << 8) + static_cast<uint8_t>(c);

@@ -53,6 +53,10 @@ apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/z-image-join.patch" "${SDCPP_DIR}
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/sampling-progress.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-lora-staging.patch" "${SDCPP_DIR}")
 
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/MyAiConditionCache.hpp"
+               "${SDCPP_DIR}/src/conditioning/MyAiConditionCache.hpp" COPYONLY)
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/condition-cache.patch" "${SDCPP_DIR}")
+
 file(READ "${SDCPP_DIR}/src/name_conversion.cpp" _flux3_name_conversion_source)
 file(READ "${SDCPP_DIR}/src/model_loader.cpp" _flux3_model_loader_source)
 string(FIND "${_flux3_name_conversion_source}" "convert_diffusers_dit_to_original_flux3" _flux3_converter_index)

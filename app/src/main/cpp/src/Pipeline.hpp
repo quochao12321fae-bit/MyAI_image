@@ -913,8 +913,7 @@ inline std::string Pipeline::renderPreview(const GenerationRequest &req,
     } else if (req.preview_format == "png") {
       out_data = encodePNG(out_data, preview_w, preview_h);
     }
-    std::string image_str_result(out_data.begin(), out_data.end());
-    return base64_encode(image_str_result);
+    return base64_encode(out_data);
   } catch (const std::exception &e) {
     QNN_WARN("Preview generation failed: %s", e.what());
     return "";

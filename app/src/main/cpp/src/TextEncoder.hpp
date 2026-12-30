@@ -185,6 +185,8 @@ class TextEncoder {
   // True if any token of `prompt_text` resolves to a textual-inversion
   // embedding. Used to opt that side out of the persistent prompt cache.
   bool promptHasEmbedding(const std::string &prompt_text) {
+    if (promptProcessor_.getEmbeddingCount() == 0 &&
+        promptProcessor_.getEmbedding2Count() == 0) return false;
     auto tokens = promptProcessor_.process(prompt_text);
     for (const auto &t : tokens) {
       if (t.is_embedding) return true;
