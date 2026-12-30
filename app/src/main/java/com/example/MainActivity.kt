@@ -87,6 +87,8 @@ import com.example.ui.screens.HistoryAndMemoryScreen
 import com.example.ui.screens.MyAiFeatureStatusScreen
 import com.example.ui.screens.ModelManagerScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.generationPhase
+import com.example.ui.screens.generationWordmark
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.uiCopy
 import com.example.viewmodel.MainDestination
@@ -487,10 +489,12 @@ private fun MyAiHiddenModeScreen(
         MyAiBrandWordmark(
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(width = 220.dp, height = 78.dp),
+                .size(width = 220.dp, height = 78.dp)
+                .generationWordmark(generationPhase(isGenerating), darkTheme),
             description = "MY AI",
             fontSize = 42.sp,
-            color = foregroundColor
+            color = foregroundColor,
+            illuminated = isGenerating
         )
 
         if (isGenerating || isPreparingModel) {
