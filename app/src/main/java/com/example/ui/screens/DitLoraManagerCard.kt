@@ -848,13 +848,14 @@ internal val DIT_LORA_CATALOG = listOf(
         category = if (adapter.adult) "NSFW · 18+" else "Chân thật",
         title = adapter.title,
         fileName = adapter.file,
-        fileInfo = "${adapter.sizeMiB} MiB · Civitai ${adapter.version} · SHA-256",
-        description = "${adapter.note} · ${adapter.original}",
+        fileInfo = "${adapter.sizeMiB} MiB · ${if (adapter.turboOnly) "Turbo" else "Base / Turbo"} · SHA-256",
+        description = "${adapter.note} · ${adapter.original} · Strength ${adapter.strength}",
         downloadUrl = adapter.mirror ?: adapter.url,
         fallbackDownloadUrls = if (adapter.mirror == null) emptyList() else listOf(adapter.url),
         infoUrl = "https://civitai.com/models/${adapter.model}?modelVersionId=${adapter.version}",
         initialStrength = adapter.strength,
         modelIds = adapter.targets,
+        collections = if (adapter.editOnly) setOf("Chỉnh sửa · 18+") else emptySet(),
         sha256 = adapter.hash,
         moderationLabel = "Thử nghiệm · kiểm tra báo cáo tensor sau khi chạy"
     )
@@ -1711,7 +1712,8 @@ fun DitLoraManagerCard(
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_8 -> "Tải Turbo 8 bước"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_4 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_4 -> "Tải Turbo 4 bước"
-                                                    modelId == Klein4Adapters.MODEL || entry.fileName in Klein9Adapters.byFile || (entry.category == "Chân thật" && modelId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
+                                                    modelId == Klein4Adapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
+                                                    entry.fileName in Qwen21Adapters.byFile || (entry.category == "Chân thật" && modelId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
                                             )

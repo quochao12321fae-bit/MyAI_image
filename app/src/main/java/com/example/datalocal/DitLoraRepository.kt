@@ -467,8 +467,14 @@ class DitLoraRepository internal constructor(
         return emptyList()
     }
 
+    fun loadActive(onSkipped: ((String, String) -> Unit)? = null): List<ManagedDitLora> =
+        loadActiveForRequest(hasReferences = true, onSkipped = onSkipped)
+
     @Synchronized
-    fun loadActive(onSkipped: ((String, String) -> Unit)? = null): List<ManagedDitLora> {
+    internal fun loadActiveForRequest(
+        hasReferences: Boolean,
+        onSkipped: ((String, String) -> Unit)? = null
+    ): List<ManagedDitLora> {
         if (!isUseLoraEnabled()) return emptyList()
         val installed = listAdapters(activeOnly = true)
         val saved = readSavedSettings()
@@ -481,6 +487,13 @@ class DitLoraRepository internal constructor(
         }
         val selected = installed.filter { it.enabled && it.strength > 0f }
         val valid = selected.filter { item ->
+            // A text-only request must not consume an edit-only adapter or change its saved switch.
+            if (!hasReferences && isQwenImage21Model() &&
+                Qwen21Adapters.byFile[DitLoraIdentity.canonicalFileName(item.fileName)]?.editOnly == true
+            ) {
+                onSkipped?.invoke(item.fileName, "LoRA chỉnh sửa cần ảnh tham chiếu.")
+                return@filter false
+            }
             try {
                 val file = File(loraDir, item.fileName)
                 if (!isInsideLoraDirectory(file) || !file.isFile) throw IOException("Tệp không hợp lệ.")
@@ -707,6 +720,7 @@ class DitLoraRepository internal constructor(
     internal fun suggestedStrengthForImport(fileName: String): Float = when (
         val identity = DitLoraIdentity.canonicalFileName(fileName)
     ) {
+        in Qwen21Adapters.byFile -> Qwen21Adapters.byFile.getValue(identity).strength
         in Klein9Adapters.byFile -> Klein9Adapters.byFile.getValue(identity).strength
         in Klein4Adapters.byFile -> Klein4Adapters.byFile.getValue(identity).strength
         DitLoraIdentity.ID -> 0.6f

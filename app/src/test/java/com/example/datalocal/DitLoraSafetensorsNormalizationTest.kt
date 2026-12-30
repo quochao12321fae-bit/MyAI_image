@@ -1758,9 +1758,9 @@ class DitLoraSafetensorsNormalizationTest {
         val root = Files.createTempDirectory("qwen-adapters").toFile()
         try {
             val entries = Qwen21Adapters.entries
-            assertEquals(8, entries.count { it.adult })
+            assertEquals(16, entries.count { it.adult })
             assertEquals(4, entries.count { !it.adult })
-            assertEquals(12, entries.map { it.hash }.distinct().size)
+            assertEquals(20, entries.map { it.hash }.distinct().size)
             val shared = File(root, "shared")
             for (entry in entries) {
                 assertTrue(entry.hash.matches(Regex("[a-f0-9]{64}")))
@@ -1772,14 +1772,50 @@ class DitLoraSafetensorsNormalizationTest {
             }
             val base = DitLoraRepository(File(root, "qwen_image_2_1"), shared)
             val turbo = DitLoraRepository(File(root, "qwen_image_2_1_turbo"), shared)
-            assertEquals(9, base.list().size)
-            assertEquals(12, turbo.list().size)
+            assertEquals(17, base.list().size)
+            assertEquals(20, turbo.list().size)
             assertTrue(turbo.list().none { it.enabled })
             assertTrue(DitLoraRepository(File(root, "krea_2_turbo"), shared).list().isEmpty())
             val name = entries.first().file
             base.save(base.list().map { if (it.fileName == name) it.copy(strength = 0.35f) else it })
             assertEquals(0.35f, base.list().single { it.fileName == name }.strength, 0.001f)
             assertEquals(entries.first().strength, turbo.list().single { it.fileName == name }.strength, 0.001f)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun qwenEditOnlySelectionsSurviveTextRequestsAndUseTheirSavedWeight() {
+        val root = Files.createTempDirectory("qwen-edit").toFile()
+        try {
+            val shared = File(root, "shared")
+            val edits = Qwen21Adapters.entries.filter { it.editOnly }
+            assertEquals(setOf(3349092, 3368467), edits.map { it.version }.toSet())
+            val normal = Qwen21Adapters.entries.single { it.version == 3391366 }
+            val stem = "transformer_blocks.0.attn.to_q"
+            for (item in edits + normal) {
+                writeSafetensors(File(shared, item.file), listOf(
+                    TensorSpec("$stem.lora_A.default.weight", intArrayOf(2, 4)),
+                    TensorSpec("$stem.lora_B.default.weight", intArrayOf(6, 2))
+                ))
+            }
+            for (id in normal.targets) {
+                val dir = File(root, id)
+                writeSafetensors(File(dir, "dit.safetensors"), listOf(
+                    TensorSpec("$stem._weight_qdata", intArrayOf(6, 4))
+                ))
+                val repo = DitLoraRepository(dir, shared)
+                repo.save(repo.list().map { it.copy(enabled = true, strength = 0.45f) })
+                repo.setUseLoraEnabled(true)
+                val skipped = mutableSetOf<String>()
+                val text = repo.loadActiveForRequest(false) { name, _ -> skipped.add(name) }
+                assertEquals(normal.file, text.single().fileName)
+                assertEquals(edits.map { it.file }.toSet(), skipped)
+                repeat(2) {
+                    val withImage = repo.loadActiveForRequest(true)
+                    assertEquals(3, withImage.size)
+                    assertTrue(withImage.all { it.strength == 0.45f })
+                }
+            }
         } finally { root.deleteRecursively() }
     }
 

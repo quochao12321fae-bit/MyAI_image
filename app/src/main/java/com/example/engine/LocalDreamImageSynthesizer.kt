@@ -1313,7 +1313,9 @@ class LocalDreamImageSynthesizer(
         }
         val activeDitLoras = try {
             masterSelected = repository?.isUseLoraEnabled() == true
-            if (masterSelected) repository?.loadActive { name, reason ->
+            if (masterSelected) repository?.loadActiveForRequest(
+                hasReferences = !editRequest?.referenceImagePaths.isNullOrEmpty()
+            ) { name, reason ->
                 skippedBeforeSend[name] = reason
                 EngineDiagnosticLogger.warn("DitLoRA",
                     "model=${request.model.id} file=$name stage=preflight sent=false reason=$reason")
