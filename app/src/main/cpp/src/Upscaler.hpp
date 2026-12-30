@@ -4,6 +4,7 @@
 #include <MNN/Interpreter.hpp>
 #include <algorithm>
 #include <functional>
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -47,15 +48,21 @@ inline xt::xarray<uint8_t> upscaleTiled(
   int output_w = width * kScaleFactor;
   int output_h = height * kScaleFactor;
 
-  std::vector<int> input_shape = {1, height, width, 3};
-  xt::xarray<uint8_t> input_hwc_u8 = xt::adapt(input_image, input_shape);
-  xt::xarray<float> input_hwc_f32 = xt::cast<float>(input_hwc_u8) / 255.0f;
-  xt::xarray<float> input_chw =
-      xt::transpose(input_hwc_f32, {0, 3, 1, 2});  // (1, 3, H, W)
+  if (width < tile_size || height < tile_size ||
+      input_image.size() != static_cast<size_t>(width) * height * 3)
+    throw std::invalid_argument("Invalid upscaler input dimensions.");
 
-  std::vector<int> output_shape = {1, 3, output_h, output_w};
-  xt::xarray<float> accumulated_output = xt::zeros<float>(output_shape);
-  xt::xarray<float> weight_map = xt::zeros<float>({output_h, output_w});
+  using Clock = std::chrono::steady_clock;
+  const auto start = Clock::now();
+  Clock::duration inference{};
+  const size_t plane = tile_size * tile_size;
+  const size_t out_plane = output_tile_size * output_tile_size;
+  std::vector<float> input(3 * plane), output(3 * out_plane);
+  // After each horizontal pass only the overlap can be touched again.
+  // Retain one tile-height of rows, indexed by absolute y modulo its height.
+  const size_t stripe = static_cast<size_t>(output_w) * output_tile_size;
+  std::vector<float> sums(3 * stripe), weights(stripe);
+  xt::xarray<uint8_t> result = xt::empty<uint8_t>({1, output_h, output_w, 3});
 
   // Upscaler tiles fade on all four edges (image borders are handled by the
   // weight normalization), unlike the VAE blend which keeps borders solid.
@@ -75,70 +82,58 @@ inline xt::xarray<uint8_t> upscaleTiled(
   }
 
   int tile_count = 0;
-  for (int y : y_coords) {
+  for (int yi = 0; yi < num_tiles_h; ++yi) {
+    const int y = y_coords[yi];
+    const int top = y * kScaleFactor;
     for (int x : x_coords) {
-      xt::xarray<float> input_tile =
-          xt::view(input_chw, 0, xt::all(), xt::range(y, y + tile_size),
-                   xt::range(x, x + tile_size));
-
-      std::vector<float> tile_input_vec(input_tile.begin(), input_tile.end());
-      std::vector<float> tile_output_vec(
-          (size_t)1 * 3 * output_tile_size * output_tile_size);
-
-      run_tile(tile_input_vec, tile_output_vec);
-
-      std::vector<int> tile_output_shape = {
-          1, 3, output_tile_size, output_tile_size};
-      xt::xarray<float> output_tile =
-          xt::adapt(tile_output_vec, tile_output_shape);
-
-      int out_x = x * kScaleFactor;
-      int out_y = y * kScaleFactor;
-
-      for (int c = 0; c < 3; ++c) {
-        auto acc_slice = xt::view(accumulated_output, 0, c,
-                                  xt::range(out_y, out_y + output_tile_size),
-                                  xt::range(out_x, out_x + output_tile_size));
-        auto tile_slice = xt::view(output_tile, 0, c, xt::all(), xt::all());
-        acc_slice += tile_slice * tile_weight;
+      for (int r = 0; r < tile_size; ++r) {
+        const auto *src = input_image.data() + (size_t(y + r) * width + x) * 3;
+        for (int c = 0; c < tile_size; ++c) {
+          for (int k = 0; k < 3; ++k)
+            input[k * plane + r * tile_size + c] = src[c * 3 + k] / 255.0f;
+        }
       }
+      const auto before = Clock::now();
+      run_tile(input, output);
+      inference += Clock::now() - before;
 
-      auto weight_slice =
-          xt::view(weight_map, xt::range(out_y, out_y + output_tile_size),
-                   xt::range(out_x, out_x + output_tile_size));
-      weight_slice += tile_weight;
+      for (int r = 0; r < output_tile_size; ++r) {
+        const size_t dst = size_t((top + r) % output_tile_size) * output_w +
+                           x * kScaleFactor;
+        const size_t src = r * output_tile_size;
+        const float *mask = tile_weight.data() + src;
+        for (int k = 0; k < 3; ++k) {
+          float *sum = sums.data() + k * stripe + dst;
+          const float *values = output.data() + k * out_plane + src;
+          for (int c = 0; c < output_tile_size; ++c)
+            sum[c] += values[c] * mask[c];
+        }
+        for (int c = 0; c < output_tile_size; ++c)
+          weights[dst + c] += mask[c];
+      }
+      ++tile_count;
+      if (on_tile_progress) on_tile_progress(tile_count, num_tiles_w * num_tiles_h);
+    }
 
-      tile_count++;
-      const int total_tiles = num_tiles_w * num_tiles_h;
-      if (on_tile_progress) on_tile_progress(tile_count, total_tiles);
-      std::cout << "Processed tile " << tile_count << "/"
-                << total_tiles << std::endl;
+    const int end = yi + 1 < num_tiles_h ? y_coords[yi + 1] * kScaleFactor : output_h;
+    for (int row = top; row < end; ++row) {
+      const size_t base = size_t(row % output_tile_size) * output_w;
+      auto *rgb = result.data() + size_t(row) * output_w * 3;
+      for (int x = 0; x < output_w; ++x) {
+        const float inv = 1.0f / std::max(weights[base + x], 1e-8f);
+        weights[base + x] = 0;
+        for (int k = 0; k < 3; ++k) {
+          float &sum = sums[k * stripe + base + x];
+          rgb[x * 3 + k] = static_cast<uint8_t>(std::clamp(sum * inv, 0.0f, 1.0f) * 255.0f);
+          sum = 0;
+        }
+      }
     }
   }
-
-  // Normalize directly into the final interleaved RGB8 buffer. Avoid materializing
-  // separate normalized-float, transposed, clamped and scaled full-frame copies;
-  // for 4160x4160 these intermediates can otherwise add hundreds of MiB.
-  const size_t output_pixels = static_cast<size_t>(output_w) * output_h;
-  xt::xarray<uint8_t> output_uint8 =
-      xt::empty<uint8_t>({1, output_h, output_w, 3});
-  const float *accumulated = accumulated_output.data();
-  const float *weights = weight_map.data();
-  uint8_t *rgb = output_uint8.data();
-
-  for (size_t pixel = 0; pixel < output_pixels; ++pixel) {
-    const float inv_weight = 1.0f / std::max(weights[pixel], 1e-8f);
-    for (int channel = 0; channel < 3; ++channel) {
-      const float value =
-          std::clamp(accumulated[static_cast<size_t>(channel) * output_pixels +
-                                 pixel] * inv_weight,
-                     0.0f, 1.0f);
-      rgb[pixel * 3 + channel] =
-          static_cast<uint8_t>(value * 255.0f);
-    }
-  }
-
-  return output_uint8;
+  using Ms = std::chrono::duration<double, std::milli>;
+  QNN_INFO("Upscale %d tiles: inference %.1f ms, tiling and blending %.1f ms",
+           tile_count, Ms(inference).count(), Ms(Clock::now() - start - inference).count());
+  return result;
 }
 
 inline xt::xarray<uint8_t> upscaleWithQnn(

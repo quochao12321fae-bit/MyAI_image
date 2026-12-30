@@ -901,7 +901,7 @@ class QnnModel : public QnnSampleApp {
         static_cast<size_t>(shape.inputWidth) * shape.inputHeight;
     const size_t outputPixels =
         static_cast<size_t>(shape.outputWidth) * shape.outputHeight;
-    std::vector<float> inputNhwc;
+    auto &inputNhwc = upscaleInputScratch;
     const float *modelInput = input_image;
     if (shape.inputNhwc) {
       inputNhwc.resize(inputPixels * 3);
@@ -914,7 +914,11 @@ class QnnModel : public QnnSampleApp {
     }
 
     const size_t outputElements = outputPixels * 3;
-    std::vector<float> modelOutput(outputElements);
+    float *modelOutput = output_image;
+    if (shape.outputNhwc) {
+      upscaleOutputScratch.resize(outputElements);
+      modelOutput = upscaleOutputScratch.data();
+    }
 
     const size_t graphIdx = 0;
     if (inputs == nullptr || outputs == nullptr) {
@@ -936,18 +940,16 @@ class QnnModel : public QnnSampleApp {
       return StatusCode::FAILURE;
     }
 
-    const auto startTime = std::chrono::high_resolution_clock::now();
     const auto executeStatus = m_qnnFunctionPointers.qnnInterface.graphExecute(
         graphInfo.graph, inputs, graphInfo.numInputTensors, outputs,
         graphInfo.numOutputTensors, m_profileBackendHandle, nullptr);
-    const auto endTime = std::chrono::high_resolution_clock::now();
 
     if (QNN_GRAPH_NO_ERROR != executeStatus) {
       QNN_ERROR("Upscaler graph execution failed: %d", executeStatus);
       return StatusCode::FAILURE;
     }
 
-    if (m_ioTensor.convertToFloatInto(modelOutput.data(), &outputs[0]) !=
+    if (m_ioTensor.convertToFloatInto(modelOutput, &outputs[0]) !=
         qnn::tools::iotensor::StatusCode::SUCCESS) {
       QNN_ERROR("Failed to convert upscaler output to float.");
       return StatusCode::FAILURE;
@@ -959,17 +961,7 @@ class QnnModel : public QnnSampleApp {
         output_image[outputPixels + p] = modelOutput[p * 3 + 1];
         output_image[outputPixels * 2 + p] = modelOutput[p * 3 + 2];
       }
-    } else {
-      std::memcpy(output_image, modelOutput.data(),
-                  outputElements * sizeof(float));
     }
-
-    const int duration = static_cast<int>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime)
-            .count());
-    QNN_INFO("Upscaler graph execution time: %d ms (%dx%d -> %dx%d)",
-             duration, shape.inputWidth, shape.inputHeight,
-             shape.outputWidth, shape.outputHeight);
     return StatusCode::SUCCESS;
   }
 
@@ -1175,6 +1167,7 @@ class QnnModel : public QnnSampleApp {
   }
 
  private:
+  std::vector<float> upscaleInputScratch, upscaleOutputScratch;
   // Backing storage for the spill-fill group-registration context config.
   // These must outlive the contextCreateFromBinary call, so they live as
   // members rather than locals in setSpillFillGroup().

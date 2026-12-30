@@ -109,6 +109,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
   // MYAI_GENIEX_VLM_V1 - Qualcomm official Android SDK (preview)
   // MYAI_DIRECT_ONLY_GENIEX_REMOVED
   implementation(platform(libs.androidx.compose.bom))

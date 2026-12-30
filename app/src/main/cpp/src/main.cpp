@@ -836,7 +836,7 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       const int min_size = 192;
       int process_width = original_width;
       int process_height = original_height;
-      std::vector<uint8_t> process_image = image_data;
+      std::vector<uint8_t> process_image;
 
       if (std::min(original_width, original_height) < min_size) {
         QNN_INFO("Image too small (%dx%d), resizing to min edge %d",
@@ -846,6 +846,8 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
                                  min_size, process_width, process_height);
         QNN_INFO("Resized to %dx%d for processing", process_width,
                  process_height);
+      } else {
+        process_image = std::move(image_data);
       }
 
       auto start_time = std::chrono::high_resolution_clock::now();

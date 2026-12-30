@@ -645,7 +645,7 @@ fun FullScreenImageDialog(
             onDismissRequest = { showUpscaleOptions = false },
             title = { Text("AI Upscale 4×") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "Chọn engine xử lý trước khi bắt đầu. Ảnh gốc vẫn được giữ nguyên; đầu ra có độ phân giải 4×.",
                         style = MaterialTheme.typography.bodySmall,
@@ -692,6 +692,17 @@ fun FullScreenImageDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    for (photo in com.example.engine.photoUpscalers) {
+                        FilterChip(
+                            selected = selectedUpscalerId == photo.id,
+                            onClick = {
+                                selectedUpscalerId = photo.id
+                                onPrepareUpscaler(photo.id)
+                            },
+                            label = { Text(photo.name) }
+                        )
+                        Text("CPU · ${photo.description}", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             },
             confirmButton = {

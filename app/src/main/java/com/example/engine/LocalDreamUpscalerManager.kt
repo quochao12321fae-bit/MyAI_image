@@ -3,6 +3,9 @@ package com.example.engine
 import android.content.Context
 import com.example.modelcatalog.HardwareProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,7 +15,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Catalog and installer for Local Dream's device-specific QNN upscaler contexts.
+ * Catalog and installer for Local Dream's QNN and CPU upscalers.
  * We keep each family in its own directory so users can install multiple models
  * and switch between them without overwriting the active weights.
  */
@@ -39,10 +42,12 @@ class LocalDreamUpscalerManager(context: Context) {
         val sizeLabel: String,
         val chipsetLabel: String,
         val isCompatible: Boolean,
-        val compatibilityMessage: String? = null
+        val compatibilityMessage: String? = null,
+        val source: String? = null,
+        val download: String? = null
     ) {
         val url: String
-            get() = if (id == REAL_ESRGAN_X4PLUS_ID) {
+            get() = download ?: if (id == REAL_ESRGAN_X4PLUS_ID) {
                 "https://huggingface.co/qualcomm/Real-ESRGAN-x4plus/resolve/408300b7d80299d1df18abf31fd083d53dd7346e/Real-ESRGAN-x4plus_w8a8.dlc"
             } else {
                 "https://huggingface.co/xororz/upscaler/resolve/main/$folderName/$fileName"
@@ -142,14 +147,20 @@ class LocalDreamUpscalerManager(context: Context) {
                 compatibilityMessage = if (compatible) null else
                     "Bản model QNN này hiện yêu cầu Android ARM64 và Snapdragon có Hexagon NPU."
             )
+        } + photoUpscalers.map { photo ->
+            ModelSpec(photo.id, photo.name, photo.description, photo.use, photo.id, photo.file,
+                photo.sha256, photo.size, "CPU ARM64 · ${photo.credit}", hardware.isArm64Supported,
+                if (hardware.isArm64Supported) null else "Cần CPU ARM64.", photo.source, photo.download)
         }
     }
 
+    private fun known(id: String) = definitions.any { it.id == id } || photoUpscalers.any { it.id == id }
+
     fun selectedModelId(): String = preferences.getString(KEY_SELECTED_MODEL, ULTRASHARP_ID)
-        ?.takeIf { id -> definitions.any { it.id == id } } ?: ULTRASHARP_ID
+        ?.takeIf(::known) ?: ULTRASHARP_ID
 
     fun selectModel(modelId: String) {
-        require(definitions.any { it.id == modelId }) { "Model upscale không có trong danh mục." }
+        require(known(modelId)) { "Model upscale không có trong danh mục." }
         preferences.edit().putString(KEY_SELECTED_MODEL, modelId).apply()
     }
 
@@ -185,12 +196,17 @@ class LocalDreamUpscalerManager(context: Context) {
         modelId: String,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
-        val spec = modelSpecFor(hardware, modelId)
+        installMutex.withLock {
+            install(modelSpecFor(hardware, modelId), onProgress)
+        }
+    }
+
+    private suspend fun install(spec: ModelSpec, onProgress: (Long, Long) -> Unit): File {
         val destination = modelFile(spec)
         destination.parentFile?.mkdirs()
         if (destination.isFile && destination.length() > 0L &&
             sha256(destination).equals(spec.sha256, ignoreCase = true)
-        ) return@withContext destination
+        ) return destination
 
         destination.delete()
         val partial = File(destination.parentFile, "${spec.fileName}.part")
@@ -201,7 +217,8 @@ class LocalDreamUpscalerManager(context: Context) {
             .get()
             .build()
 
-        try {
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw IllegalStateException("Không tải được ${spec.displayName} (HTTP ${response.code}).")
@@ -213,8 +230,10 @@ class LocalDreamUpscalerManager(context: Context) {
                     FileOutputStream(partial).use { output ->
                         val buffer = ByteArray(256 * 1024)
                         while (true) {
+                            kotlin.coroutines.coroutineContext.ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
+                            digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
                             copied += count
                             onProgress(copied, total)
@@ -227,7 +246,7 @@ class LocalDreamUpscalerManager(context: Context) {
             if (!partial.isFile || partial.length() < 1024L) {
                 throw IllegalStateException("Tệp model ${spec.displayName} tải về bị thiếu hoặc rỗng.")
             }
-            if (!sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+            if (!digest.digest().joinToString("") { "%02x".format(it) }.equals(spec.sha256, ignoreCase = true)) {
                 throw SecurityException("SHA-256 của ${spec.displayName} không khớp; đã từ chối cài đặt.")
             }
             if (!partial.renameTo(destination)) {
@@ -282,7 +301,14 @@ class LocalDreamUpscalerManager(context: Context) {
         }
     }
 
+    // Private files only. Re-hash after replacement, writes or metadata changes.
+    private fun stamp(file: File) = android.system.Os.stat(file.absolutePath).run {
+        listOf(st_dev, st_ino, st_size, st_mtim.tv_sec, st_mtim.tv_nsec, st_ctim.tv_sec, st_ctim.tv_nsec)
+    }
+
     private fun sha256(file: File): String {
+        val before = stamp(file)
+        verified[file.absolutePath]?.let { (stamp, hash) -> if (stamp == before) return hash }
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(128 * 1024)
@@ -292,10 +318,14 @@ class LocalDreamUpscalerManager(context: Context) {
                 digest.update(buffer, 0, count)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        if (before == stamp(file)) verified[file.absolutePath] = before to hash
+        return hash
     }
 
     companion object {
+        private val installMutex = Mutex()
+        private val verified = java.util.concurrent.ConcurrentHashMap<String, Pair<List<Long>, String>>()
         const val ULTRASHARP_ID = "ultrasharp_v2_lite"
         const val ANIME_ID = "realesrgan_anime_6b"
         const val REAL_ESRGAN_X4PLUS_ID = "realesrgan_x4plus_qualcomm_w8a8"

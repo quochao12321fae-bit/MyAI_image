@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -528,19 +530,24 @@ fun UpscaleModelManagerScreen(
             onDismissRequest = { detailSpec = null },
             title = { Text(spec.displayName, fontWeight = FontWeight.SemiBold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(spec.shortDescription)
                     Text("Phù hợp: ${spec.bestFor}", style = MaterialTheme.typography.bodySmall)
                     Text("Biến thể thiết bị: ${spec.chipsetLabel}", style = MaterialTheme.typography.bodySmall)
+                    spec.source?.let { link ->
+                        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                        TextButton(onClick = { uri.openUri(spec.url) }) { Text("Link tải model") }
+                        TextButton(onClick = { uri.openUri(link) }) { Text("Nguồn model và giấy phép") }
+                    }
                     Text("Tệp: ${spec.fileName} · ${spec.sizeLabel}", style = MaterialTheme.typography.bodySmall)
-                    Text("Nguồn: Hugging Face · xororz/upscaler", style = MaterialTheme.typography.bodySmall)
+                    Text("Nguồn: ${android.net.Uri.parse(spec.url).host}", style = MaterialTheme.typography.bodySmall)
                     Text(
                         if (spec.isCompatible) "Tệp tải về được kiểm tra SHA-256 trước khi đưa vào sử dụng."
                         else spec.compatibilityMessage.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (spec.isCompatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                     )
-                    Text("Model chạy cục bộ; ảnh không được gửi lên Hugging Face.", style = MaterialTheme.typography.bodySmall)
+                    Text("Ảnh được xử lý trên thiết bị.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {

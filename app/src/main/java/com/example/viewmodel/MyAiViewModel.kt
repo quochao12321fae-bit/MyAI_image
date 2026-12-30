@@ -40,6 +40,7 @@ import com.example.engine.GenerationProgress
 import com.example.engine.GenerationRequest
 import com.example.engine.retainLastSuccessfulGeneration
 import com.example.engine.LocalDreamUpscalerManager
+import com.example.engine.photoUpscalers
 import com.example.engine.ReferenceSourceGuard
 import com.example.engine.ImageEditRequest
 import com.example.engine.LoadedModelSession
@@ -2599,7 +2600,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         val activeSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
         // Do not create a second HTP context beside a non-QNN diffusion backend.
         // The actual Upscale action will unload that backend first, then initialize.
-        if (activeSession != null && activeSession.activeBackend != ComputeBackend.QNN_HTP_NPU) {
+        if (activeSession != null && activeSession.activeBackend != ComputeBackend.QNN_HTP_NPU &&
+            photoUpscalers.none { it.id == modelId }) {
             _upscaleStatusMessage.value = "Backend ${activeSession.activeBackend} đang giữ HTP; model upscale sẽ được tải/nạp sau khi bắt đầu và giải phóng backend hiện tại."
             return
         }
@@ -2697,9 +2699,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _upscaleStatusMessage.value = "Đang tải model AI Upscale: %.1f MB%s".format(downloadedMb, totalMb)
                 }
 
+                val photo = photoUpscalers.any { it.id == modelId }
+                if (photo) engineOrchestrator.synthesizer.releaseDedicatedUpscalerRuntime()
                 val currentSession = engineOrchestrator.getLoadedSession() ?: _loadedSession.value
-                if (currentSession != null && currentSession.activeBackend != ComputeBackend.QNN_HTP_NPU) {
-                    _upscaleStatusMessage.value = "Đang giải phóng backend ${currentSession.activeBackend} để dành NPU cho upscale…"
+                if (currentSession != null && (photo || currentSession.activeBackend != ComputeBackend.QNN_HTP_NPU)) {
+                    _upscaleStatusMessage.value = "Đang giải phóng backend ${currentSession.activeBackend} để dành bộ nhớ cho upscale…"
                     val unload = engineOrchestrator.unloadAllModels()
                     if (unload.isFailure) {
                         throw IllegalStateException("Không thể giải phóng backend hiện tại: ${unload.exceptionOrNull()?.message}")
@@ -2707,12 +2711,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _loadedSession.value = null
                 }
 
-                // Ensure the native server and selected QNN graph are ready before
-                // decoding/tiling the source image. A picker-triggered preparation
-                // makes this a fast cache hit; otherwise this is the one cold init.
-                _upscaleStatusMessage.value = "Đang nạp context ${modelSpec.displayName} trên QNN…"
-                engineOrchestrator.synthesizer.prepareUpscalerModel(modelFile)
-                _upscaleStatusMessage.value = "Model ${modelSpec.displayName} đã sẵn sàng. Bắt đầu xử lý ảnh 4×…"
+                // /upscale loads the graph on cache miss. Avoid a second prepare request.
+                _upscaleStatusMessage.value = "Đang xử lý 4× với ${modelSpec.displayName} trên ${if (photo) "CPU" else "NPU"}…"
                 val upscaleResult = engineOrchestrator.synthesizer.upscaleImage(
                     sourceFile = File(image.imagePath),
                     modelFile = modelFile,

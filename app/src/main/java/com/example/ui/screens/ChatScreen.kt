@@ -1463,7 +1463,7 @@ private fun ChatMessageCard(
             onDismissRequest = { showUpscaleOptions = false },
             title = { Text("AI Upscale 4×") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "Giữ nguyên độ phân giải ảnh nguồn. Model AI xử lý trực tiếp và tạo ảnh đầu ra 4×.",
                         style = MaterialTheme.typography.bodySmall,
@@ -1482,7 +1482,7 @@ private fun ChatMessageCard(
                                 color = myAiAccentColor()
                             )
                             Text(
-                                "Đang khởi tạo model trên NPU; ảnh chưa bắt đầu phóng đại.",
+                                "Đang chuẩn bị model; ảnh chưa bắt đầu phóng đại.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1527,6 +1527,17 @@ private fun ChatMessageCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    for (photo in com.example.engine.photoUpscalers) {
+                        FilterChip(
+                            selected = selectedUpscalerId == photo.id,
+                            onClick = {
+                                selectedUpscalerId = photo.id
+                                onPrepareUpscaler(photo.id)
+                            },
+                            label = { Text(photo.name) }
+                        )
+                        Text("CPU · ${photo.description}", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             },
             confirmButton = {

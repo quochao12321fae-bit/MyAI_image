@@ -802,7 +802,8 @@ class LocalDreamImageSynthesizer(
     ): LocalDreamUpscaleResult = withContext(Dispatchers.IO) {
         require(sourceFile.isFile) { "Không tìm thấy ảnh cần upscale." }
         require(modelFile.isFile && modelFile.length() > 1024L) { "Model upscale chưa được cài đặt hợp lệ." }
-        require(modelFile.extension.equals("bin", ignoreCase = true) ||
+        val photo = photoUpscalers.firstOrNull { it.file == modelFile.name }
+        require(photo != null || modelFile.extension.equals("bin", ignoreCase = true) ||
             modelFile.extension.equals("dlc", ignoreCase = true) ||
             modelFile.extension.equals("mnn", ignoreCase = true)) {
             "Model upscale phải là QNN .bin/.dlc hoặc MNN .mnn đã biên dịch."
@@ -819,6 +820,9 @@ class LocalDreamImageSynthesizer(
             ?: throw IllegalArgumentException("Không đọc được ảnh đầu vào.")
 
         try {
+            if (photo != null) return@withContext PhotoUpscaleRuntime.run(
+                requireNotNull(appContext), bitmap, modelFile, photo, outputImagesDir, onProgress
+            )
             val width = bitmap.width
             val height = bitmap.height
             val argb = IntArray(width * height)
@@ -836,18 +840,16 @@ class LocalDreamImageSynthesizer(
             // before a dedicated QNN-only process is started.
             val useOwnedGenerationBackend = activeBackendSession?.activeBackend == ComputeBackend.QNN_HTP_NPU &&
                 embeddedProcess?.isAlive == true && isPortListening(backendPort)
+            val port = if (useOwnedGenerationBackend) backendPort else startDedicatedUpscalerBackend(modelFile)
             if (modelFile.extension.equals("dlc", ignoreCase = true)) {
                 val context = appContext
                     ?: throw IllegalStateException("Không có Android context để chuẩn bị QNN DLC runtime.")
-                val runtimeDir = LocalDreamRuntimeInstaller.prepare(
-                    context, requiresQnn = true, requiresDit = false
-                )
+                val runtimeDir = File(context.filesDir, "runtime_libs")
                 val prepareLibrary = File(runtimeDir, "libQnnHtpPrepare.so")
                 require(prepareLibrary.isFile && prepareLibrary.length() > 0L) {
                     "Thiếu libQnnHtpPrepare.so trong QNN runtime. Model Real-ESRGAN DLC không thể được compose trên Hexagon NPU."
                 }
             }
-            val port = if (useOwnedGenerationBackend) backendPort else startDedicatedUpscalerBackend(modelFile)
             if (useOwnedGenerationBackend) cachedUpscalerPortForGenerationSession = port
             val startTime = SystemClock.elapsedRealtime()
             val outputFile = File(outputImagesDir, "upscaled_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
@@ -961,6 +963,10 @@ class LocalDreamImageSynthesizer(
 
     private suspend fun startDedicatedUpscalerBackend(modelFile: File): Int {
         val isMnnModel = modelFile.extension.equals("mnn", ignoreCase = true)
+        if (!isMnnModel && dedicatedUpscalerProcess?.isAlive == true &&
+            dedicatedUpscalerRuntimeKey?.startsWith("qnn:") == true &&
+            pingBasicHealthEndpoint(dedicatedUpscalerPort)
+        ) return dedicatedUpscalerPort
         val nativeDir = nativeLibDirPath?.let(::File)
             ?: throw IllegalStateException("Thiếu đường dẫn thư viện native của My AI.")
         val libDir = if (isMnnModel) {
@@ -1070,7 +1076,8 @@ class LocalDreamImageSynthesizer(
         require(modelFile.isFile && modelFile.length() > 1024L) {
             "Model upscale chưa được cài đặt hợp lệ."
         }
-        if (modelFile.extension.equals("mnn", ignoreCase = true)) return@withContext false
+        if (photoUpscalers.any { it.file == modelFile.name } ||
+            modelFile.extension.equals("mnn", ignoreCase = true)) return@withContext false
         val ownedQnnSession = activeBackendSession?.activeBackend == ComputeBackend.QNN_HTP_NPU &&
             embeddedProcess?.isAlive == true && isPortListening(backendPort)
         val port = if (ownedQnnSession) backendPort else startDedicatedUpscalerBackend(modelFile)
