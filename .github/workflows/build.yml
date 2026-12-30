@@ -11,12 +11,22 @@ on:
       - myai-next-localdream
       - feature/qwen21-uncensored-models
   workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted Linux x64 runner
+        type: choice
+        default: ubuntu-latest
+        options:
+          - ubuntu-latest
+          - ubuntu-24.04
+          - ubuntu-22.04
 
 permissions:
   contents: read
 
 concurrency:
-  group: myai-next-${{ github.ref }}
+  # Keep manual recovery builds independent of the automatic branch queue.
+  group: myai-next-${{ github.ref }}-${{ inputs.runner || 'automatic' }}
   cancel-in-progress: true
 
 jobs:
@@ -24,7 +34,7 @@ jobs:
     # Native compilation is performed on a GitHub-hosted Ubuntu runner.
     # Android NDK is installed by setup-android; Hexagon SDK comes from the
     # public Snapdragon toolchain image; QNN is downloaded from Qualcomm.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 300
     env:
       QNN_VERSION: 2.51.0.260929
