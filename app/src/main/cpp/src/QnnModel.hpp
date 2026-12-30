@@ -263,6 +263,7 @@ class QnnModel : public QnnSampleApp {
     }
     auto graphInfo = (*m_graphsInfo)[graphIdx];
 
+    if (!validUnetOutput(graphInfo.numOutputTensors)) return StatusCode::FAILURE;
     if (graphInfo.numInputTensors != 3) {
       QNN_ERROR("Expecting 3 input tensors, got %d", graphInfo.numInputTensors);
       returnStatus = StatusCode::FAILURE;
@@ -463,6 +464,9 @@ class QnnModel : public QnnSampleApp {
                                    float *out_sample, int tokens, int active_chunks) {
     if (!ensureIoTensors()) return StatusCode::FAILURE;
     auto graphInfo = (*m_graphsInfo)[0];
+    if (!validUnetOutput(graphInfo.numOutputTensors)) return StatusCode::FAILURE;
+    if (tokens <= 0 || active_chunks < 0 || active_chunks > tokens / 77)
+      return StatusCode::FAILURE;
     std::vector<float> mask(tokens, 0.0f);
     std::fill_n(mask.begin(), active_chunks * 77, 1.0f);
     float time = static_cast<float>(timestep);
@@ -622,6 +626,15 @@ class QnnModel : public QnnSampleApp {
     size_t n = 1;
     for (uint32_t i = 0; i < rank; ++i) n *= (dims ? dims[i] : 1);
     return n;
+  }
+
+  // convertToFloatInto writes the graph's full tensor into one CFG half.
+  bool validUnetOutput(uint32_t count) const {
+    const size_t expected = size_t{4} * sample_width * sample_height;
+    const size_t actual = count && outputs ? tensorElems(outputs[0]) : 0;
+    if (actual == expected && expected != 0) return true;
+    QNN_ERROR("UNet output size mismatch: expected=%zu actual=%zu", expected, actual);
+    return false;
   }
 
   static Qnn_Tensor_t *findTensor(Qnn_Tensor_t *arr, uint32_t count,

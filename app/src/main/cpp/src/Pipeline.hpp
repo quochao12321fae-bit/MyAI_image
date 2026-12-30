@@ -35,6 +35,7 @@
 #include "Scheduler.hpp"
 #include "TextEncoder.hpp"
 #include "Tiling.hpp"
+#include "UnetGuidance.hpp"
 
 // All per-request parameters. Image/mask buffers are pre-decoded by the
 // request parser:
@@ -770,19 +771,8 @@ inline xt::xarray<float> Pipeline::runUnetTiled(
     runUnetStep(req, tile_in.data(), timestep, skip_uncond, cond,
                 tile_out.data());
 
-    xt::xarray<float> pred;
-    if (skip_uncond) {
-      std::vector<float> cond_only(tile_out.begin() + single_size,
-                                   tile_out.end());
-      pred = xt::adapt(cond_only, tile_shape);
-    } else {
-      std::vector<int> batch2_shape = {2, 4, tile_lat, tile_lat};
-      xt::xarray<float> pred_batch = xt::adapt(tile_out, batch2_shape);
-      xt::xarray<float> uncond = xt::view(pred_batch, 0);
-      xt::xarray<float> txt = xt::view(pred_batch, 1);
-      pred = xt::eval(uncond + req.cfg * (txt - uncond));
-      pred.reshape({1, 4, tile_lat, tile_lat});
-    }
+    auto pred = xt::xarray<float>::from_shape(tile_shape);
+    combineUnetBatch(tile_out, req.cfg, skip_uncond, pred);
     pred_tiles.push_back(std::move(pred));
   }
 
@@ -948,13 +938,14 @@ inline GenerationResult Pipeline::generate(
   // inside the hooks stay in place to free memory between pipeline stages.
   ScopeExit transient_guard{[this]() { releaseTransientModels(); }};
 
+  const char *stage = "conditioning";
+  int denoise_step = 0;
   try {
     auto start_time = std::chrono::high_resolution_clock::now();
     int first_step_time_ms = 0;
     // Report denoising steps only. Other callbacks keep cancellation responsive.
     int total_run_steps = req.steps;
     int current_step = 0;
-    const int batch_size = 2;
 
     // --- CLIP ---
     auto clip_start = std::chrono::high_resolution_clock::now();
@@ -962,6 +953,7 @@ inline GenerationResult Pipeline::generate(
     std::cout << "CLIP dur: " << elapsedMs(clip_start) << "ms\n";
     progress_callback(current_step, total_run_steps, "");
 
+    stage = "scheduler_init";
     // --- Scheduler & Latents ---
     const char *timestep_spacing = sdxl_ ? "trailing" : "leading";
     std::unique_ptr<Scheduler> scheduler = makeScheduler(req, timestep_spacing);
@@ -970,8 +962,6 @@ inline GenerationResult Pipeline::generate(
     xt::xarray<float> timesteps = scheduler->get_timesteps();
     const int latent_ch = latentChannels();
     std::vector<int> shape = {1, latent_ch, sample_height, sample_width};
-    std::vector<int> shape_batch2 = {batch_size, latent_ch, sample_height,
-                                     sample_width};
     xt::random::seed(req.seed);
     xt::xarray<float> latents = xt::random::randn<float>(shape);
     xt::xarray<float> latents_noise = xt::random::randn<float>(shape);
@@ -985,6 +975,7 @@ inline GenerationResult Pipeline::generate(
 
     // --- Img2Img / VAE Encode ---
     if (req.img2img) {
+      stage = "img2img";
       auto vae_enc_start = std::chrono::high_resolution_clock::now();
       std::vector<int> img_shape = {1, 3, req.height, req.width};
       original_image = xt::adapt(req.img_data, img_shape);
@@ -1067,7 +1058,9 @@ inline GenerationResult Pipeline::generate(
     }
 
     // --- UNET Denoising Loop ---
-    int single_latent_size = 1 * latent_ch * sample_width * sample_height;
+    // Preserve the initial RNG draws, but drop noise no longer needed.
+    if (!req.has_mask && !req.ultrafix) latents_noise = xt::xarray<float>();
+    const size_t single_latent_size = latents.size();
 
     // Ultrafix: the latent is larger than the fixed UNet graph, so every
     // step runs the graph over an overlapping tile grid.
@@ -1080,10 +1073,25 @@ inline GenerationResult Pipeline::generate(
                 << std::endl;
     }
 
+    stage = "unet_buffers";
+    // Allocate once before loading the low-RAM UNet. Tiled inference owns
+    // smaller per-tile buffers and must not allocate a full batch here.
+    std::vector<float> unet_in, unet_out;
+    xt::xarray<float> noise_pred;
+    if (!unet_tiled) {
+      noise_pred.resize(shape);
+      if (noise_pred.size() != single_latent_size)
+        throw std::invalid_argument("UNet input latent size mismatch");
+      unet_in.resize(2 * single_latent_size);
+      unet_out.resize(2 * single_latent_size);
+    }
+    stage = "unet_load";
     beginDenoise(req);
 
     total_run_steps = static_cast<int>(timesteps.size()) - start_step;
     for (int i = start_step; i < (int)timesteps.size(); ++i) {
+      denoise_step = i + 1;
+      stage = "progress";
       if (req.show_diffusion_process && previewSupported() &&
           (i - start_step) % req.show_diffusion_stride == 0) {
         progress_callback(current_step, total_run_steps,
@@ -1096,40 +1104,25 @@ inline GenerationResult Pipeline::generate(
 
       // Scale model input (required for Euler schedulers).
       float current_ts = timesteps(i);
-      xt::xarray<float> latents_scaled =
-          scheduler->scale_model_input(latents, current_ts);
-
-      const bool skip_uncond = canSkipUncond() && (req.cfg == 1.0f);
-
-      xt::xarray<float> noise_pred;
-      if (unet_tiled) {
-        noise_pred =
-            runUnetTiled(req, latents_scaled, static_cast<int>(current_ts),
-                         skip_uncond, cond);
-      } else {
-        std::vector<float> latents_in_vec;
-        latents_in_vec.reserve(batch_size * single_latent_size);
-        latents_in_vec.insert(latents_in_vec.end(), latents_scaled.begin(),
-                              latents_scaled.end());
-        latents_in_vec.insert(latents_in_vec.end(), latents_scaled.begin(),
-                              latents_scaled.end());
-        std::vector<float> unet_out_latents(batch_size * single_latent_size);
-
-        runUnetStep(req, latents_in_vec.data(), current_ts, skip_uncond, cond,
-                    unet_out_latents.data());
-
-        if (skip_uncond) {
-          // cfg = 1 path: only the cond half of unet_out_latents was filled.
-          std::vector<float> cond_only(
-              unet_out_latents.begin() + single_latent_size,
-              unet_out_latents.end());
-          noise_pred = xt::adapt(cond_only, shape);
+      stage = "scale_input";
+      {
+        auto scaled = scheduler->scale_model_input(latents, current_ts);
+        const bool skip_uncond = canSkipUncond() && req.cfg == 1.0f;
+        if (unet_tiled) {
+          stage = "unet_tiled";
+          noise_pred = runUnetTiled(req, scaled, static_cast<int>(current_ts),
+                                    skip_uncond, cond);
         } else {
-          xt::xarray<float> noise_pred_batch =
-              xt::adapt(unet_out_latents, shape_batch2);
-          xt::xarray<float> uncond = xt::view(noise_pred_batch, 0);
-          xt::xarray<float> txt = xt::view(noise_pred_batch, 1);
-          noise_pred = xt::eval(uncond + req.cfg * (txt - uncond));
+          if (scaled.size() != single_latent_size)
+            throw std::invalid_argument("UNet scaled latent size mismatch");
+          std::copy_n(scaled.data(), single_latent_size, unet_in.data());
+          std::copy_n(scaled.data(), single_latent_size,
+                      unet_in.data() + single_latent_size);
+          stage = "unet_execute";
+          runUnetStep(req, unet_in.data(), current_ts, skip_uncond, cond,
+                      unet_out.data());
+          stage = "cfg";
+          combineUnetBatch(unet_out, req.cfg, skip_uncond, noise_pred);
         }
       }
 
@@ -1188,8 +1181,10 @@ inline GenerationResult Pipeline::generate(
         }
       }
 
+      stage = "scheduler_step";
       latents = scheduler->step(noise_pred, timesteps(i), latents).prev_sample;
 
+      stage = "post_step";
       // Ultrafix low-frequency skip residual: pull only the LOW-frequency
       // band of the latent back toward the inversion trajectory, leaving
       // high frequencies (the detail this pass is meant to add) untouched.
@@ -1237,8 +1232,13 @@ inline GenerationResult Pipeline::generate(
     // last slot through the whole VAE decode and then jumps straight to done.
     progress_callback(current_step, total_run_steps, "");
 
+    stage = "unet_release";
     endDenoise();
+    std::vector<float>().swap(unet_in);
+    std::vector<float>().swap(unet_out);
+    noise_pred = xt::xarray<float>();
 
+    stage = "vae_decode";
     // --- VAE Decode ---
     auto vae_dec_start = std::chrono::high_resolution_clock::now();
 
@@ -1249,6 +1249,7 @@ inline GenerationResult Pipeline::generate(
 
     latentsToVae(latents);
     xt::xarray<float> pixels = decodeToPixels(req, latents, /*verbose=*/true);
+    stage = "postprocess";
 
     std::cout << "VAE Dec dur: " << elapsedMs(vae_dec_start) << "ms\n";
 
@@ -1320,7 +1321,9 @@ inline GenerationResult Pipeline::generate(
                             static_cast<int>(total_time),
                             first_step_time_ms};
   } catch (const std::exception &e) {
-    QNN_ERROR("Image generation error: %s", e.what());
+    QNN_ERROR("Image generation error: %s stage=%s step=%d scheduler=%s canvas=%dx%d",
+              e.what(), stage, denoise_step, req.scheduler_type.c_str(),
+              req.width, req.height);
     throw;
   }
 }
