@@ -48,6 +48,7 @@ import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.KreaLoras
 import com.example.datalocal.Klein4Adapters
 import com.example.datalocal.Klein9Adapters
+import com.example.datalocal.ZImageAdapters
 import com.example.datalocal.Qwen21Adapters
 import com.example.datalocal.ManagedDitLora
 import kotlinx.coroutines.Dispatchers
@@ -813,6 +814,21 @@ internal val DIT_LORA_CATALOG = listOf(
         modelIds = setOf(KreaLoras.MODEL),
         sha256 = weight.sha256,
         moderationLabel = if (weight.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
+    )
+} + ZImageAdapters.entries.map { adapter ->
+    DitLoraCatalogEntry(
+        category = "18+ · NSFW",
+        title = adapter.title,
+        fileName = adapter.file,
+        fileInfo = "Z-Image Turbo · ${adapter.sizeMiB} MiB · SHA-256",
+        description = "Civitai ${adapter.version} · Mức khởi điểm ${adapter.strength}, có thể điều chỉnh.",
+        downloadUrl = adapter.mirror,
+        fallbackDownloadUrls = listOf(adapter.fallback),
+        infoUrl = adapter.source,
+        initialStrength = adapter.strength,
+        modelIds = setOf(ZImageAdapters.MODEL),
+        sha256 = adapter.hash,
+        moderationLabel = "18+ · Thử nghiệm"
     )
 } + Klein9Adapters.entries.map { adapter ->
     DitLoraCatalogEntry(
@@ -1712,14 +1728,14 @@ fun DitLoraManagerCard(
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_8 -> "Tải Turbo 8 bước"
                                                     entry.fileName == DitLoraIdentity.OMNI_V01_TURBO_4 ||
                                                         entry.fileName == DitLoraIdentity.OMNI_V02_TURBO_4 -> "Tải Turbo 4 bước"
-                                                    modelId == Klein4Adapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
+                                                    modelId == Klein4Adapters.MODEL || modelId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile ||
                                                     entry.fileName in Qwen21Adapters.byFile || (entry.category == "Chân thật" && modelId == "flux2_klein_9b") -> "Tải & xác minh (chưa bật)"
                                                     else -> "Tải trực tiếp"
                                                 }
                                             )
                                         }
                                     }
-                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || modelId == Klein4Adapters.MODEL || entry.fileName in Klein9Adapters.byFile || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
+                                    if (entry.infoUrl != null && (modelId == KreaLoras.MODEL || modelId == Klein4Adapters.MODEL || modelId == ZImageAdapters.MODEL || entry.fileName in Klein9Adapters.byFile || entry.fileName in Qwen21Adapters.byFile || entry.downloadUrl == null ||
                                             entry.downloadUrl.startsWith("https://civitai.com/"))) {
                                         OutlinedButton(
                                             onClick = { uriHandler.openUri(entry.infoUrl) },

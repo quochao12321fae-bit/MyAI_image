@@ -383,6 +383,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in ZImageAdapters.byFile -> {
+                            val default = ZImageAdapters.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         fileIdentity in Klein9Adapters.byFile -> {
                             val default = Klein9Adapters.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
@@ -720,6 +724,7 @@ class DitLoraRepository internal constructor(
     internal fun suggestedStrengthForImport(fileName: String): Float = when (
         val identity = DitLoraIdentity.canonicalFileName(fileName)
     ) {
+        in ZImageAdapters.byFile -> ZImageAdapters.byFile.getValue(identity).strength
         in Qwen21Adapters.byFile -> Qwen21Adapters.byFile.getValue(identity).strength
         in Klein9Adapters.byFile -> Klein9Adapters.byFile.getValue(identity).strength
         in Klein4Adapters.byFile -> Klein4Adapters.byFile.getValue(identity).strength

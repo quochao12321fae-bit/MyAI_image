@@ -200,7 +200,24 @@ class DitLoraSafetensorsNormalizationTest {
             assertFalse(repo.isCivitaiWeight(java.net.URL("$bad/api/download/models/2617751")))
         }
         assertEquals("zimage-master-v2.safetensors", DitLoraIdentity.canonicalFileName("NSFW_master_ZIT_000017532.safetensors"))
-        assertEquals(8, catalog.size)
+        assertEquals(20, catalog.size)
+        assertEquals(catalog.size, catalog.map { it.sha256 }.distinct().size)
+        assertEquals(12, ZImageAdapters.entries.size)
+        for (adapter in ZImageAdapters.entries) {
+            val entry = catalog.single { it.fileName == adapter.file }
+            val mirror = java.net.URL(entry.downloadUrl!!)
+            assertTrue(repo.isSupportedDownload(mirror))
+            assertEquals("huggingface.co", mirror.host)
+            assertTrue(mirror.path.contains(Regex("/resolve/[a-f0-9]{40}/")))
+            val fallback = java.net.URL(entry.fallbackDownloadUrls.single())
+            assertTrue(repo.isCivitaiWeight(fallback))
+            assertEquals(adapter.version.toString(), fallback.path.substringAfterLast('/'))
+            assertEquals(adapter.hash, entry.sha256)
+            assertFalse(repo.shouldActivateAfterExplicitInstall(entry.fileName))
+            val alias = entry.fileName.removeSuffix(".safetensors") + "_1.safetensors"
+            assertEquals(entry.fileName, DitLoraIdentity.canonicalFileName(alias))
+            assertEquals(entry.initialStrength, repo.suggestedStrengthForImport(alias), 0f)
+        }
         assertEquals(DitLoraIdentity.zImageFiles, catalog.map { it.fileName }.toSet())
         assertTrue(catalog.all { it.modelIds == setOf("z_image_turbo") })
     }

@@ -78,7 +78,7 @@ internal object DitLoraIdentity {
         "zimage-beauty-girl.safetensors",
         "zimage-ahegao.safetensors",
         "zit-miu_000003000.safetensors",
-    )
+    ) + ZImageAdapters.byFile.keys
 
     internal val curatedFiles = setOf(
         OMNI_V01_BASE,
