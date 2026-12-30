@@ -20,8 +20,10 @@ class CyberXlLoraTest {
         assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
         assertEquals(64, model.requiredWeightFiles.single().expectedSha256?.length)
         val entries = DIT_LORA_CATALOG.filter { model.id in it.modelIds }
-        assertEquals(12, entries.size)
-        assertEquals(12, entries.map { it.sha256 }.distinct().size)
+        assertEquals(22, entries.size)
+        assertEquals(22, entries.map { it.sha256 }.distinct().size)
+        assertEquals(17, entries.count { it.category.startsWith("18+") })
+        assertFalse(entries.any { it.infoUrl?.contains("modelVersionId=900117") == true })
         entries.forEach {
             val item = CyberXlLoras.byFile.getValue(it.fileName)
             assertEquals(setOf(model.id), it.modelIds)
@@ -29,6 +31,17 @@ class CyberXlLoraTest {
             assertTrue(requireNotNull(it.sha256).matches(Regex("[0-9a-f]{64}")))
             assertEquals("https://civitai.com/api/download/models/${item.version}?fileId=${item.fileId}", it.downloadUrl)
         }
+    }
+
+    @Test fun validatesSpatialKernels() {
+        val stem = "lora_unet_input_blocks_1_0_in_layers_2"
+        val target = mapOf(stem to listOf(320,320,3,3))
+        val pair = JSONObject()
+            .put("$stem.lora_down.weight", JSONObject("""{"shape":[64,320,3,3],"dtype":"F16"}"""))
+            .put("$stem.lora_up.weight", JSONObject("""{"shape":[320,64,1,1],"dtype":"F16"}"""))
+        assertEquals(1, CyberXlTensorMap.validate(pair, target))
+        assertTrue(runCatching { CyberXlTensorMap.validate(pair, mapOf(stem to listOf(320,320,1,1))) }
+            .exceptionOrNull() is IOException)
     }
 
     @Test fun checksPackedClipGAndBothUnetLayouts() {

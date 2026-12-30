@@ -819,14 +819,14 @@ internal val DIT_LORA_CATALOG = listOf(
     )
 } + CyberXlLoras.entries.map { adapter ->
     DitLoraCatalogEntry(
-        category = "18+ · NSFW", title = adapter.title, fileName = adapter.file,
+        category = adapter.category, title = adapter.title, fileName = adapter.file,
         fileInfo = "SDXL · ${adapter.release} · ${adapter.mib} MiB · SHA-256",
         description = "Chỉ dùng CyberRealistic XL v10 · LoRA (CPU). " +
             if (adapter.keywords.isBlank()) "Thử riêng từng LoRA." else "Từ khóa gợi ý — ${adapter.keywords}",
         downloadUrl = "https://civitai.com/api/download/models/${adapter.version}?fileId=${adapter.fileId}",
         infoUrl = "https://civitai.com/models/${adapter.sourceId}?modelVersionId=${adapter.version}",
-        initialStrength = 0.65f, modelIds = setOf(CyberXlLoras.MODEL), sha256 = adapter.hash,
-        moderationLabel = "18+ · Thử nghiệm"
+        initialStrength = adapter.strength, modelIds = setOf(CyberXlLoras.MODEL), sha256 = adapter.hash,
+        moderationLabel = if (adapter.category.startsWith("18+")) "18+ · Thử nghiệm" else "Thử nghiệm"
     )
 } + AbsoluteLoras.entries.map { adapter ->
     DitLoraCatalogEntry(

@@ -388,8 +388,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
-                        fileIdentity in CyberXlLoras.byFile ->
-                            (settings?.optDouble("strength", 0.65) ?: 0.65).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        fileIdentity in CyberXlLoras.byFile -> {
+                            val default = CyberXlLoras.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         fileIdentity in AbsoluteLoras.byFile -> {
                             val default = AbsoluteLoras.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)

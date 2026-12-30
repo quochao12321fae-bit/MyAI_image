@@ -19,8 +19,8 @@ internal object CyberXlTensorMap {
         for (name in base.keys()) {
             if (!name.endsWith(".weight") && !name.endsWith(".in_proj_weight")) continue
             val dims = base.getJSONObject(name).getJSONArray("shape")
-            if (dims.length() != 2) continue
-            val shape = listOf(dims.getInt(0), dims.getInt(1))
+            if (dims.length() != 2 && !(name.startsWith(UNET) && dims.length() == 4)) continue
+            val shape = List(dims.length()) { dims.getInt(it) }
             val stem = name.removeSuffix(".weight")
             when {
                 stem.startsWith(UNET) -> {
@@ -66,7 +66,8 @@ internal object CyberXlTensorMap {
             if (!(key.startsWith("lora_unet_") || key.startsWith("lora_te1_") || key.startsWith("lora_te2_")) ||
                 tensor.getString("dtype") !in setOf("F16", "BF16", "F32") ||
                 (if (suffix == ".alpha") shape.length() > 1 || shape.length() == 1 && shape.getInt(0) != 1
-                 else shape.length() != 2 || shape.getInt(0) <= 0 || shape.getInt(1) <= 0)
+                 else (shape.length() != 2 && !(shape.length() == 4 && key.startsWith("lora_unet_"))) ||
+                     (0 until shape.length()).any { shape.getInt(it) <= 0 })
             ) throw IOException("Tensor SDXL không hợp lệ · $key")
             stems.add(key.removeSuffix(suffix))
         }
@@ -76,7 +77,12 @@ internal object CyberXlTensorMap {
             val up = header.optJSONObject("$stem.lora_up.weight")?.getJSONArray("shape")
             if (down == null || up == null || down.getInt(0) != up.getInt(1))
                 throw IOException("Cặp tensor SDXL không khớp · $stem")
-            if (targets != null && targets[stem] != listOf(up.getInt(0), down.getInt(1)))
+            // Finenude uses LoCon spatial down kernels followed by 1x1 up projections.
+            if (down.length() != up.length() ||
+                up.length() == 4 && (up.getInt(2) != 1 || up.getInt(3) != 1))
+                throw IOException("Kernel SDXL không hỗ trợ · $stem")
+            val shape = List(down.length()) { if (it == 0) up.getInt(0) else down.getInt(it) }
+            if (targets != null && targets[stem] != shape)
                 throw IOException("Không khớp checkpoint CyberRealistic XL · $stem")
             projection.matchEntire(stem)?.let {
                 val prefix = it.groupValues[1]
