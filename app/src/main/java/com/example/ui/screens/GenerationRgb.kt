@@ -127,7 +127,7 @@ internal fun ModelActivityStrip(phase: State<Float>, description: String) {
             .semantics { contentDescription = description }
             .clipToBounds()
             .drawWithCache {
-                val width = minOf(size.width * 0.18f, 88.dp.toPx())
+                val width = minOf(size.width * 0.54f, 264.dp.toPx())
                 val segment = Size(width, size.height)
                 val radius = CornerRadius(size.height / 2f)
                 val colors = spectrum.map { Color(it) }
