@@ -5,6 +5,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DitSamplingRecipeTest {
+    @Test fun customQwenAdaptersKeepTheOriginalSamplingSchedule() {
+        for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_turbo")) {
+            val source = if (id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1"
+            for (files in listOf(emptyList(), listOf("Q2.1_Quality_lora.safetensors"))) {
+                assertEquals(samplingForAdapters(source, 17, 4f, "dpm", files),
+                    samplingForAdapters(id, 17, 4f, "dpm", files))
+            }
+        }
+    }
+
     @Test
     fun zImageStyleAdaptersKeepTheSelectedDenoisingSteps() {
         assertEquals(DitSamplingRecipe(8, 1f, "euler", null),

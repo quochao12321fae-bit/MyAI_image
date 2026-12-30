@@ -18,6 +18,28 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DitLoraSharedStorageTest {
+    @Test fun qwenCustomSelectionsStayIndependentOfTheOriginals() {
+        val root = java.nio.file.Files.createTempDirectory("qwen-shared").toFile()
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val file = File(shared, "Q2.1_Quality_lora.safetensors")
+            writeMinimalPeftAdapter(file)
+            fun repo(id: String) = DitLoraRepository(File(root, id).apply { mkdirs() })
+            for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_turbo")) {
+                val custom = repo(id)
+                val original = repo(if (id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1")
+                assertEquals(original.list().single().fileName, custom.list().single().fileName)
+                assertFalse(custom.isUseLoraEnabled())
+                custom.setUseLoraEnabled(true)
+                assertTrue(repo(id).isUseLoraEnabled())
+                assertFalse(original.isUseLoraEnabled())
+            }
+            assertTrue(file.isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun `Remove Clothing Censors is Klein9B-only experimental and opt in until explicit install`() {
         val root = createTempDir(prefix = "myai-remove-clothing-censor-")

@@ -13,8 +13,12 @@ internal object CheckpointReuse {
         if (!CustomCheckpoints.contains(spec.id)) return spec.downloadSizeBytes
         val dir = File(root, spec.id).apply { mkdirs() }
         val family = CustomCheckpoints.family(spec.id)
-        val sources = listOf(family) + com.example.modelcatalog.ModelCatalogRegistry.allModels
-            .filter { it.id != spec.id && CustomCheckpoints.family(it.id) == family }.map { it.id }
+        // Qwen Base, Turbo and Omni use the same auxiliary files. Never share
+        // transformers or adapter settings. The exact digest below is authoritative.
+        val sources = (listOf(family) + com.example.modelcatalog.ModelCatalogRegistry.allModels
+            .filter { it.id != spec.id && (CustomCheckpoints.family(it.id) == family ||
+                (spec.localDreamBackendType == "qwen21" && it.localDreamBackendType == "qwen21")) }
+            .map { it.id }).distinct()
         var remaining = spec.downloadSizeBytes
         for (weight in spec.requiredWeightFiles) {
             val name = weight.fileName

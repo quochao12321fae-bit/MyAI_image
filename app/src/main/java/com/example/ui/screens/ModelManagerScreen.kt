@@ -1243,7 +1243,7 @@ private fun ModelDetailDialog(
                 }
 
                 if (isInstalled && (
-                    (spec.localDreamBackendType == "qwen21" && spec.id in setOf(
+                    (spec.localDreamBackendType == "qwen21" && com.example.modelcatalog.CustomCheckpoints.family(spec.id) in setOf(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )) ||

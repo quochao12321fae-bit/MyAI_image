@@ -56,7 +56,8 @@ internal class DitCheckpoint(
         // The native W4 Linear runner exposes two logical input columns per I8 byte.
         // Only unpack layers explicitly marked W4, leaving ordinary I8 and BF16 alone.
         val quantization = header.optJSONObject("__metadata__")?.optString("_quantization_metadata")
-        val qwen = directory.name == "qwen_image_2_1" || directory.name == "qwen_image_2_1_turbo"
+        val family = com.example.modelcatalog.CustomCheckpoints.family(directory.name)
+        val qwen = family == "qwen_image_2_1" || family == "qwen_image_2_1_turbo"
         val packedLayers = if ((qwen || directory.name in setOf("z_image_turbo", KreaLoras.MODEL)) &&
             !quantization.isNullOrBlank()) {
             JSONObject(quantization).optJSONObject("layers")

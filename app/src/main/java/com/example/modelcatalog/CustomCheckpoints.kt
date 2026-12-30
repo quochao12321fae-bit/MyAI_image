@@ -11,6 +11,18 @@ internal object CustomCheckpoints {
     private data class Variant(val id: String, val title: String, val family: String, val weight: Weight)
 
     private val variants = listOf(
+        Variant("cp_noct_v4", "Noct Q v4 Base · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
+            Weight("Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1", "NoctQ_V4_int8_convrot.safetensors",
+                "a81b9af51120a78e285e57906f2250a2a02080e9", 7256784368L, "4d92d5538253ab36e6a73b056cce5f697950f4303cb9e6686a3198d0ea13f9e8")),
+        Variant("cp_noct_v3", "Noct Q v3 Base · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
+            Weight("Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1", "NoctQ_V3_base_int8_convrot.safetensors",
+                "a81b9af51120a78e285e57906f2250a2a02080e9", 7256784376L, "59560ce301802dad1a48c3c02bc060c46b772bdad116cfa1796764644cf2e88f")),
+        Variant("cp_aisha_base", "Aisha NSFW v5.2 Refined Edit Base · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
+            Weight("Aisha-AI-Official/Aisha-NSFW-v5.2-Refined-Edit-Qwen-Image-2.1", "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+                "6b161ec5b97c60eb9211b1790f5da1310f978a16", 7256783032L, "a0c943f356926e3c4f5afefbf485af6efb844ffdf00cf181a1621c1bfb5ccb30")),
+        Variant("cp_aisha_turbo", "Aisha NSFW v5.2 Turbo · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
+            Weight("Aisha-AI-Official/Aisha-NSFW-v5.2-Refined-Edit-Qwen-Image-2.1", "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+                "6b161ec5b97c60eb9211b1790f5da1310f978a16", 7256783032L, "c40aeda12d340de81b5916f0dd8e77f17d7c6576d0ae429a06876b65b639ad6c")),
         Variant("cp_urpm", "URPM v2.3 Final", ModelCatalogRegistry.ID_ABSOLUTE_LORA,
             Weight("TheImposterImposters/URPM-v2.3Final", "uberRealisticPornMerge_v23Final.safetensors",
                 "7d9f8d3fc3fa1118104c1c00622aa978efcb75b3", 2132626066L, "5ae1ef68b43bf446a31f410cb33ef48ae4b6e4ffc67419e672180fd277f4614d")),
@@ -37,6 +49,14 @@ internal object CustomCheckpoints {
                 "7567e753c45bdd16ea9c1c052af97c27a8a4a071", 7224707264L, "e5924b423618390e72ba478997307fa1a7e8d85aaa755c6e2dd57bbeb6430034")),
     )
     private val dependencies = listOf(
+        Weight("bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF", "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+                "6398fcccbd940691854d2cffd85b435ed8eee4ca", 4787333600L, "d8c6a8e4c7c00a2502f0491e3b780ac5c1466fad23a1ad4b0beec019071edbc9"),
+        Weight("bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF", "mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf",
+                "6398fcccbd940691854d2cffd85b435ed8eee4ca", 1159029920L, "8c3872ce326ac133cf3c383c83e84c76f03bd5c35d1789a746fa7b4b13f69229"),
+        Weight("Qwen/Qwen3-VL-8B-Instruct", "tokenizer.json",
+                "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b", 7032403L, "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"),
+        Weight("Comfy-Org/Qwen-Image-2.1", "vae/qwen_image_2.1_vae_bf16.safetensors",
+                "aacf31a6d48e707f352ecba714cee0680da3479b", 675509688L, "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"),
         Weight("bartowski/Qwen_Qwen3-8B-GGUF", "Qwen_Qwen3-8B-Q4_0.gguf",
             "0b69f75b7472688e6808490aa2b85efdb81b5ce7", 4787332640L, "c9bd6e5597ad3a70ef5b9a0acb995f739e545c5f16cbdf52b1c78835172b893c"),
         Weight("zhiyuanasad/flux2_klein_adreno", "vae.safetensors",
@@ -67,7 +87,11 @@ internal object CustomCheckpoints {
         val base = originals.first { it.id == variant.family }
         val main = variant.weight
         val cpu = base.localDreamBackendType == "customcpu"
-        val file = if (cpu) "checkpoint.safetensors" else "dit.${main.path.substringAfterLast('.')}"
+        val file = when {
+            cpu -> "checkpoint.safetensors"
+            main.path.endsWith("_int8_convrot.safetensors") -> "dit-convrot.safetensors"
+            else -> "dit.${main.path.substringAfterLast('.')}"
+        }
         val files = listOf(file to main) + base.multiFilePackageEntries.drop(1).map {
             it.substringAfter('|') to dependencies.getValue(it.substringBefore('|'))
         }
@@ -79,7 +103,11 @@ internal object CustomCheckpoints {
             id = variant.id, displayName = variant.title, version = variant.title, revision = main.revision,
             developer = main.repo.substringBefore('/'), officialSourceUrl = "https://huggingface.co/${main.repo}",
             downloadPackageUrl = "$host/${main.remote}", downloadSizeBytes = total, approximateSizeLabel = gb(total),
-            fileFormat = if (file.endsWith(".gguf")) "GGUF" else "SafeTensors",
+            fileFormat = when (file) {
+                "dit.gguf" -> "GGUF"
+                "dit-convrot.safetensors" -> "SafeTensors · INT8 ConvRot"
+                else -> "SafeTensors"
+            },
             multiFilePackageEntries = files.map { (name, w) -> "${w.remote}|$name" },
             requiredWeightFiles = files.map { (name, w) ->
                 RequiredWeightFileSpec(name, w.path, w.size, remoteDownloadUrl = "$host/${w.remote}", expectedSha256 = w.sha)

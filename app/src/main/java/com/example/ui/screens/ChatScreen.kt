@@ -735,7 +735,7 @@ fun ChatScreen(
                     showEditStrength = when (activeSpec.localDreamBackendType) {
                         "flux3klein" -> false
                         "klein", "qwen21" -> generationConfig.editMode == ModelTaskCapability.INPAINT_MASK &&
-                            activeSpec.id != "qwen_image_2_1_turbo" && !omniMask
+                            com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id) != "qwen_image_2_1_turbo" && !omniMask
                         else -> true
                     },
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
@@ -2709,7 +2709,7 @@ private fun AdvancedParametersSheetContent(
     }
     var activeFiles by remember(activeSpec.id) { mutableStateOf(emptyList<ManagedDitLora>()) }
     val resolved = remember(activeSpec.id, activeFiles, config.steps, config.guidanceScale, config.sampler) {
-        if (activeFiles.isEmpty() && activeSpec.id != "qwen_image_2_1_turbo" &&
+        if (activeFiles.isEmpty() && com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id) != "qwen_image_2_1_turbo" &&
             activeSpec.id != "qwen_image_2_1_omni") null
         else runCatching {
             com.example.engine.samplingForAdapters(activeSpec.id, config.steps,
@@ -3081,7 +3081,7 @@ private fun AdvancedParametersSheetContent(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            if (activeSpec.id == com.example.modelcatalog.ModelCatalogRegistry.ID_QWEN_IMAGE_2_1 &&
+            if (com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id) == ModelCatalogRegistry.ID_QWEN_IMAGE_2_1 &&
                 config.guidanceScale <= 1.0f
             ) {
                 Text(

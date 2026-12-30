@@ -33,7 +33,7 @@ class CustomCheckpointsTest {
     @Test fun pinnedCatalogInheritsBackendAndAdapterArchitecture() {
         val models = ModelCatalogRegistry.allModels
         val variants = models.filter { CustomCheckpoints.contains(it.id) }
-        assertEquals(8, variants.map { it.id }.distinct().size)
+        assertEquals(12, variants.map { it.id }.distinct().size)
         for (spec in variants) {
             val base = models.single { it.id == CustomCheckpoints.family(spec.id) }
             assertEquals(base.localDreamBackendType, spec.localDreamBackendType)
@@ -47,6 +47,36 @@ class CustomCheckpointsTest {
                 assertTrue(requireNotNull(file.expectedSha256).matches(Regex("[0-9a-f]{64}")))
                 assertTrue(requireNotNull(file.remoteDownloadUrl).contains(Regex("/resolve/[0-9a-f]{40}/")))
             }
+        }
+    }
+
+    @Test fun qwenCheckpointsUseDistinctConvrotWeightsAndSharedBaseOrTurboFiles() {
+        val models = ModelCatalogRegistry.allModels.filter {
+            CustomCheckpoints.contains(it.id) && it.localDreamBackendType == "qwen21"
+        }
+        assertEquals(4, models.size)
+        assertEquals(4, models.map { it.requiredWeightFiles.first().expectedSha256 }.distinct().size)
+        assertEquals(1, models.map { it.requiredWeightFiles.drop(1) }.distinct().size)
+        models.forEach {
+            assertEquals("dit-convrot.safetensors", it.requiredWeightFiles.first().fileName)
+            assertEquals(if (it.id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1",
+                CustomCheckpoints.family(it.id))
+        }
+    }
+
+    @Test fun qwenTurboCanReuseVerifiedBaseSidecars() {
+        val root = Files.createTempDirectory("qwen-reuse").toFile()
+        try {
+            val original = requireNotNull(ModelCatalogRegistry.findById("cp_aisha_turbo"))
+            val spec = original.copy(downloadSizeBytes = 20L, requiredWeightFiles =
+                original.requiredWeightFiles.map { it.copy(minValidSizeBytes = 4L, expectedSha256 = "good") })
+            val base = File(root, "qwen_image_2_1").apply { mkdirs() }
+            spec.requiredWeightFiles.forEach { File(base, it.fileName).writeText("good") }
+            assertEquals(4L, CheckpointReuse.prepare(root, spec) { it.readText() })
+            assertFalse(File(root, "${spec.id}/dit-convrot.safetensors").exists())
+            assertEquals(4, File(root, spec.id).listFiles()!!.size)
+        } finally {
+            root.deleteRecursively()
         }
     }
 
