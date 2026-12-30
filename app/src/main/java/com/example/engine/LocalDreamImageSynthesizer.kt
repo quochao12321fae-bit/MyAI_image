@@ -1316,8 +1316,9 @@ class LocalDreamImageSynthesizer(
             if (masterSelected) repository?.loadActiveForRequest(
                 hasReferences = !editRequest?.referenceImagePaths.isNullOrEmpty()
             ) { name, reason ->
-                if (request.model.id == com.example.datalocal.AbsoluteLoras.MODEL) {
-                    throw IllegalStateException("Absolute Reality · $name · $reason")
+                if (request.model.id == com.example.datalocal.AbsoluteLoras.MODEL ||
+                    request.model.id == com.example.datalocal.CyberXlLoras.MODEL) {
+                    throw IllegalStateException("${request.model.displayName} · $name · $reason")
                 }
                 skippedBeforeSend[name] = reason
                 EngineDiagnosticLogger.warn("DitLoRA",
@@ -1372,15 +1373,24 @@ class LocalDreamImageSynthesizer(
         // DiT backends use their own model-specific text context. Running the
         // /tokenize round-trip for those backends is redundant and can turn a
         // transient local HTTP issue into a false generation failure.
-        // SD1.5 NPU is fixed at 77 tokens. SDXL QNN reports its actual installed
-        // graph capacity (77/154/231) from the native tokenizer endpoint.
+        // SD1.5 NPU is fixed at 77 tokens. SDXL QNN reports its effective
+        // prompt budget (including windowed inference) from the native tokenizer endpoint.
         val fixedClipTypes = setOf("sd15npu", "sdxl")
         if (request.model.localDreamBackendType in fixedClipTypes) {
+            val cyber = request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10 ||
+                request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10_DMD2
+            if (cyber && effectiveNegativePrompt.isNotBlank()) {
+                val (count, limit) = verifyClipPromptTokenCount(session.endpointPort, effectiveNegativePrompt)
+                require(limit != null && count <= limit) { "Negative prompt quá dài. Tối đa ${(limit ?: 77) - 2} token nội dung." }
+            }
             val (tokens, maximum) = verifyClipPromptTokenCount(session.endpointPort, request.prompt)
             EngineDiagnosticLogger.info(
                 "PromptPreflight",
                 "Fixed native CLIP context: $tokens / ${maximum ?: "unknown"} for model=${request.model.id}"
             )
+            if (cyber && maximum != null && tokens > maximum) {
+                throw IllegalArgumentException("Prompt có ${tokens - 2} token nội dung, tối đa ${maximum - 2}.")
+            }
             if (maximum != null && tokens > maximum) {
                 throw IllegalArgumentException(
                     "Prompt có $tokens token, vượt dung lượng context $maximum của graph CLIP đang cài; " +

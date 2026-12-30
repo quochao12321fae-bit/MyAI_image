@@ -164,6 +164,12 @@ internal object DitLoraIdentity {
                 put(original.replace(Regex("[^a-z0-9._-]"), "_"), entry.file)
             }
         }
+        for (entry in CyberXlLoras.entries) {
+            put(entry.file, entry.file)
+            val original = entry.original.lowercase(java.util.Locale.ROOT)
+            put(original, entry.file)
+            put(original.replace(Regex("[^a-z0-9._-]"), "_"), entry.file)
+        }
         for (entry in AbsoluteLoras.entries) {
             put(entry.file, entry.file)
             val original = entry.original.lowercase(java.util.Locale.ROOT)

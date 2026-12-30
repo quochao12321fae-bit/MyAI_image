@@ -1322,7 +1322,8 @@ private fun ModelDetailDialog(
                         "qwen_image_2_1", "qwen_image_2_1_turbo",
                         "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
                     )) ||
-                    spec.id in setOf("flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA)
+                    spec.id in setOf("flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
+                        com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA)
                 )) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(

@@ -137,6 +137,8 @@ class TextEncoder {
     return 77 * (fixed_chunks_ ? max_chunks_ : max_chunks_ == 0 ? chunks : std::min(chunks, max_chunks_));
   }
 
+  // Zero leaves the existing native context and patch selection untouched.
+  int cyber_graph_chunks_ = 0;
   int max_chunks_;
   bool fixed_chunks_;
 

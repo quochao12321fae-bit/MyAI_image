@@ -211,8 +211,8 @@ class HardwareCapabilityDetector(private val context: Context) {
         hardware: HardwareProfile,
         hasVerifiedWeightsOnDisk: Boolean = false
     ): ModelEvaluationResult {
-        val absoluteLora = model.id == ModelCatalogRegistry.ID_ABSOLUTE_LORA
-        if (model.version == OpenModelProfile.FORMAT || absoluteLora) {
+        val checkpointLora = model.id == ModelCatalogRegistry.ID_ABSOLUTE_LORA || model.id == ModelCatalogRegistry.ID_CYBER_XL_LORA
+        if (model.version == OpenModelProfile.FORMAT || checkpointLora) {
             val backend = model.supportedBackends.single()
             val ready = hardware.isArm64Supported && hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
             return ModelEvaluationResult(
@@ -221,8 +221,8 @@ class HardwareCapabilityDetector(private val context: Context) {
                 activeOrRecommendedBackend = if (ready) backend else ComputeBackend.NONE,
                 compatibilityReason = if (ready) "Engine sẽ kiểm tra trọng số khi nạp trên ${backend.shortLabel}."
                     else "Thiếu core ARM64 hoặc thư viện dit_engine.",
-                readinessMatrix = ModelReadinessMatrix(absoluteLora,
-                    !absoluteLora || hasVerifiedWeightsOnDisk || hardware.freeStorageMb >= model.downloadSizeBytes / 1048576L,
+                readinessMatrix = ModelReadinessMatrix(checkpointLora,
+                    !checkpointLora || hasVerifiedWeightsOnDisk || hardware.freeStorageMb >= model.downloadSizeBytes / 1048576L,
                     ready && hasVerifiedWeightsOnDisk,
                     ready && backend == ComputeBackend.GGML_CPU, ready && backend == ComputeBackend.QNN_HTP_NPU)
             )

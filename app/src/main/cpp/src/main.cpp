@@ -1028,7 +1028,11 @@ int main(int argc, char **argv) {
       else if (std::filesystem::exists(model_dir / "154.patch"))
         max_chunks = std::filesystem::exists(model_dir / "231.patch") ? 3 : 2;
     }
-    text_encoder = std::make_unique<TextEncoder>(opts.isSdxl(), opts.isAnima(), max_chunks, fixed_chunks);
+    const auto model_id = model_dir.filename().string();
+    const bool cyber_windows = opts.isSdxl() && !opts.isMnn() && !fixed_chunks &&
+        max_chunks < 3 && (model_id == "cyber_realistic_v10" || model_id == "cyber_realistic_v10_dmd2");
+    text_encoder = std::make_unique<TextEncoder>(opts.isSdxl(), opts.isAnima(), cyber_windows ? 3 : max_chunks, fixed_chunks);
+    if (cyber_windows) text_encoder->cyber_graph_chunks_ = max_chunks;
     try {
       const std::filesystem::path mdir(opts.model_dir);
       if (opts.type != ServerOptions::ModelType::kCustom ||

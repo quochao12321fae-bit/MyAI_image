@@ -93,7 +93,9 @@ fun UpscaleModelManagerScreen(
             "krea_2_turbo" to "Krea 2 Turbo",
             "flux3_image_klein" to "FLUX.3 Klein",
             com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA to
-                com.example.modelcatalog.ModelCatalogRegistry.ABSOLUTE_LORA_NAME
+                com.example.modelcatalog.ModelCatalogRegistry.ABSOLUTE_LORA_NAME,
+            com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA to
+                com.example.modelcatalog.ModelCatalogRegistry.CYBER_XL_LORA_NAME
         )
     }
     var showLoraManager by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -461,7 +463,7 @@ fun UpscaleModelManagerScreen(
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
-                            "Quản lý LoRA · DiT và SD 1.5",
+                            "Quản lý LoRA · DiT, SD 1.5 và SDXL",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)

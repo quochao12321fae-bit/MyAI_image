@@ -232,7 +232,7 @@ class DitLoraSafetensorsNormalizationTest {
             for (name in files) {
                 adapter(File(shared, name))
                 val results = repo.analyzeModelTargets(name)
-                assertEquals(8, results.size)
+                assertEquals(9, results.size)
                 assertFalse(results.any { it.modelId in setOf("qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf") })
                 val allowed = results.filter { it.status != DitLoraCompatibilityStatus.INCOMPATIBLE }
                 val families = allowed.map { it.modelId.substringBefore('_') }.distinct()

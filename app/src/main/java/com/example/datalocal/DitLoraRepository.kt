@@ -211,12 +211,15 @@ class DitLoraRepository internal constructor(
     }.getOrDefault("")
 
     private val checkpoint = DitCheckpoint(modelDir)
+    private val cpuCheckpoints = setOf(AbsoluteLoras.MODEL, CyberXlLoras.MODEL)
     private val directModels = setOf("flux2_klein_4b", "z_image_turbo", "krea_2_turbo")
 
     private fun isAdapterVisibleForModel(
         file: File, metadataText: String, target: String = modelDir.name
     ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
+        if (target == CyberXlLoras.MODEL || identity in CyberXlLoras.byFile)
+            return target == CyberXlLoras.MODEL && identity in CyberXlLoras.byFile
         if (target == AbsoluteLoras.MODEL || identity in AbsoluteLoras.byFile)
             return target == AbsoluteLoras.MODEL && identity in AbsoluteLoras.byFile
         if (identity in Klein9Adapters.byFile) return target == Klein9Adapters.MODEL
@@ -385,6 +388,8 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in CyberXlLoras.byFile ->
+                            (settings?.optDouble("strength", 0.65) ?: 0.65).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
                         fileIdentity in AbsoluteLoras.byFile -> {
                             val default = AbsoluteLoras.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
@@ -493,7 +498,7 @@ class DitLoraRepository internal constructor(
             val item = installed.firstOrNull { it.fileName == name }
             if (item == null) onSkipped?.invoke(name, "Tệp thiếu, sai model hoặc chưa được gán trong mục Upscale.")
             else if (!item.enabled) onSkipped?.invoke(name, item.compatibilityMessage)
-            else if (item.strength <= 0f && modelDir.name != AbsoluteLoras.MODEL) onSkipped?.invoke(name, "Strength bằng 0.")
+            else if (item.strength <= 0f && modelDir.name !in cpuCheckpoints) onSkipped?.invoke(name, "Strength bằng 0.")
         }
         val selected = installed.filter { it.enabled && it.strength > 0f }
         val valid = selected.filter { item ->
@@ -1086,6 +1091,7 @@ class DitLoraRepository internal constructor(
             "qwen_image_2_1_turbo" to "Qwen Image 2.1 Turbo",
             "flux2_klein_9b" to "FLUX.2 Klein 9B",
             "flux2_klein_4b" to "FLUX.2 Klein 4B",
+            CyberXlLoras.MODEL to com.example.modelcatalog.ModelCatalogRegistry.CYBER_XL_LORA_NAME,
             AbsoluteLoras.MODEL to com.example.modelcatalog.ModelCatalogRegistry.ABSOLUTE_LORA_NAME,
             "z_image_turbo" to "Z-Image Turbo",
             "krea_2_turbo" to "Krea 2 Turbo"
@@ -1117,13 +1123,13 @@ class DitLoraRepository internal constructor(
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
                 "${adapter.note}. MyAI kiểm tra tensor trước khi nạp, chưa xác nhận chất lượng trên thiết bị."
         }
-        if (modelId == AbsoluteLoras.MODEL) {
+        if (modelId in cpuCheckpoints) {
             val owner = if (modelId == modelDir.name) this else DitLoraRepository(File(modelDir.parentFile, modelId), loraDir)
             return try {
-                val pairs = owner.checkAbsolute(file, requireBase = true)
-                DitLoraCompatibilityStatus.EXPERIMENTAL to "$pairs cặp tensor khớp Absolute Reality · kiểm tra báo cáo sau khi tạo."
+                val pairs = owner.checkCpuAdapter(file, requireBase = true)
+                DitLoraCompatibilityStatus.EXPERIMENTAL to "$pairs cặp tensor khớp checkpoint · kiểm tra báo cáo sau khi tạo."
             } catch (e: Exception) {
-                DitLoraCompatibilityStatus.INCOMPATIBLE to (e.message ?: "Không thể kiểm tra LoRA SD 1.5.")
+                DitLoraCompatibilityStatus.INCOMPATIBLE to (e.message ?: "Không thể kiểm tra LoRA.")
             }
         }
         if (modelId in directModels) {
@@ -1482,9 +1488,9 @@ class DitLoraRepository internal constructor(
         if (!isAdapterVisibleForModel(destination, metadata)) {
             throw IOException("${destination.name} không thuộc kiến trúc của ${modelDir.name}.")
         }
-        // The final file does not exist until the atomic rename. checkAbsolute has
+        // The final file does not exist until the atomic rename. checkCpuAdapter has
         // already validated this staged file, including the base if installed.
-        if (modelDir.name == AbsoluteLoras.MODEL) return
+        if (modelDir.name in cpuCheckpoints) return
         val (status, message) = compatibilityFor(destination, modelDir.name, metadata)
         if (status == DitLoraCompatibilityStatus.INCOMPATIBLE &&
             DitLoraIdentity.canonicalFileName(destination.name) != DitLoraIdentity.FLUX3_HIRES_SKIN_FILE) {
@@ -1544,28 +1550,32 @@ class DitLoraRepository internal constructor(
     }
 
     // Inspect without rewriting shared files or changing the download hash.
-    private var absoluteTargets: Pair<Pair<Long, Long>, Map<String, List<Int>>>? = null
+    private var cpuTargets: Pair<Pair<Long, Long>, Map<String, List<Int>>>? = null
 
-    private fun checkAbsolute(file: File, requireBase: Boolean): Int {
+    private fun validateCpuPairs(header: JSONObject, targets: Map<String, List<Int>>?): Int =
+        if (modelDir.name == CyberXlLoras.MODEL) CyberXlTensorMap.validate(header, targets)
+        else AbsoluteTensorMap.validate(header, targets)
+
+    private fun checkCpuAdapter(file: File, requireBase: Boolean): Int {
         val (length, header) = readSafetensorsHeader(file)
         validateTensorDescriptors(header, file.length() - 8L - length)
         val base = File(modelDir, "checkpoint.safetensors")
         if (!base.isFile) {
-            if (requireBase) throw IOException("Cài Absolute Reality 1.8.1 · LoRA (CPU) để đối chiếu tensor.")
-            return AbsoluteTensorMap.validate(header, null)
+            if (requireBase) throw IOException("Cài bản LoRA (CPU) tương ứng để đối chiếu tensor.")
+            return validateCpuPairs(header, null)
         }
         val stamp = base.length() to base.lastModified()
-        val targets = absoluteTargets?.takeIf { it.first == stamp }?.second ?: run {
+        val targets = cpuTargets?.takeIf { it.first == stamp }?.second ?: run {
             val (baseLength, weights) = readSafetensorsHeader(base)
             validateTensorDescriptors(weights, base.length() - 8L - baseLength)
-            AbsoluteTensorMap.targets(weights).also { absoluteTargets = stamp to it }
+            (if (modelDir.name == CyberXlLoras.MODEL) CyberXlTensorMap.targets(weights) else AbsoluteTensorMap.targets(weights)).also { cpuTargets = stamp to it }
         }
-        return AbsoluteTensorMap.validate(header, targets)
+        return validateCpuPairs(header, targets)
     }
 
     private fun validateSafetensorsForStorage(file: File) {
-        if (modelDir.name == AbsoluteLoras.MODEL) {
-            checkAbsolute(file, requireBase = false)
+        if (modelDir.name in cpuCheckpoints) {
+            checkCpuAdapter(file, requireBase = false)
             return
         }
         val klein9 = modelDir.name == Klein9Adapters.MODEL &&
@@ -1608,8 +1618,8 @@ class DitLoraRepository internal constructor(
     internal fun validateSafetensorsLoraHeader(
         file: File, strictReleaseLayout: Boolean = true, writeNormalized: Boolean = true
     ) {
-        if (modelDir.name == AbsoluteLoras.MODEL) {
-            checkAbsolute(file, requireBase = true)
+        if (modelDir.name in cpuCheckpoints) {
+            checkCpuAdapter(file, requireBase = true)
             return
         }
         if (modelDir.name in directModels) prepareDirectTargets()

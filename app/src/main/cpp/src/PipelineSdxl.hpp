@@ -11,6 +11,7 @@
 #include "Config.hpp"
 #include "MnnUtils.hpp"
 #include "PipelineQnn.hpp"
+#include "SdxlPromptWindows.hpp"
 
 // sdxl: QNN (HTP) UNet/VAE at a fixed 1024x1024, dual MNN CLIP encoders
 // (CLIP-L + CLIP-G) with pooled output, plus SDXL micro-conditioning
@@ -159,6 +160,8 @@ class PipelineSdxl : public PipelineQnn {
         // text, not the last padded one: the two sides can need a different
         // number of chunks, and a short negative next to a long positive would
         // otherwise be pooled from an empty chunk.
+        if (!cond.window_pooled.empty())
+          std::copy(pooled.begin(), pooled.end(), cond.window_pooled.data() + (chunk) * cond.pooled_dim);
         if (chunk + 1 == cond.negative_chunks)
           std::copy(pooled.begin(), pooled.end(), cond.negPooled());
       }
@@ -167,6 +170,8 @@ class PipelineSdxl : public PipelineQnn {
                     prompts.positive_embeddings_2.data() + offset * text_embedding_size_2,
                     prompts.eos_positions[cond.seq_len / 77 + chunk],
                     cond.posHidden() + offset * cond.hidden_dim, pooled.data());
+        if (!cond.window_pooled.empty())
+          std::copy(pooled.begin(), pooled.end(), cond.window_pooled.data() + (cond.seq_len / 77 + chunk) * cond.pooled_dim);
         if (chunk + 1 == cond.positive_chunks)
           std::copy(pooled.begin(), pooled.end(), cond.posPooled());
       }
@@ -190,7 +195,8 @@ class PipelineSdxl : public PipelineQnn {
   }
 
   void beginDenoise(const GenerationRequest &req) override {
-    const int tokens = text_encoder_.contextLength(req.prompt, req.negative_prompt);
+    const int tokens = sdxl_prompt::graphTokens(
+        text_encoder_.contextLength(req.prompt, req.negative_prompt), text_encoder_.cyber_graph_chunks_);
     if (unet_ && unet_tokens_ == tokens) return;
     // The UNet is the spill-fill group head, so release its dependents first.
     vae_encoder_.reset();
@@ -226,6 +232,22 @@ class PipelineSdxl : public PipelineQnn {
     float *latents_in = const_cast<float *>(latents_batch2);
     float *time_ids = cond.time_ids.data();
 
+    if (!cond.window_pooled.empty()) {
+      std::vector<float> scratch;
+      auto run = [&](int side, int content, int chunks, float *hidden) {
+        const int offset = side * single_latent_size;
+        sdxl_prompt::predict(content, chunks, single_latent_size, out_batch2 + offset, scratch,
+            [&](int i, float *output) {
+              float *pool = cond.window_pooled.data() + (side * (cond.seq_len / 77) + i) * cond.pooled_dim;
+              if (unet_->executeUnetGraphsSDXL(latents_in + offset, ts, hidden + i * 77 * cond.hidden_dim,
+                      pool, time_ids + side * 6, output, 77, 1) != StatusCode::SUCCESS)
+                throw std::runtime_error("CyberRealistic XL prompt window failed");
+            });
+      };
+      if (!skip_uncond) run(0, cond.negative_content, cond.negative_chunks, cond.negHidden());
+      run(1, cond.positive_content, cond.positive_chunks, cond.posHidden());
+      return;
+    }
     if (!skip_uncond &&
         StatusCode::SUCCESS != unet_->executeUnetGraphsSDXL(
                                    latents_in, ts, cond.negHidden(),

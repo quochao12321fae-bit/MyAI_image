@@ -77,6 +77,7 @@ private val publishedLabels by lazy {
 }
 
 private fun DitLoraCatalogEntry.quickLabel(): QuickLoraLabel {
+    com.example.datalocal.CyberXlLoras.byFile[fileName]?.let { return QuickLoraLabel(title, it.release) }
     com.example.datalocal.AbsoluteLoras.byFile[fileName]?.let { return QuickLoraLabel(title, it.release) }
     val version = infoUrl?.substringAfter("modelVersionId=", "")?.substringBefore('&')?.toIntOrNull()
     version?.let { publishedLabels[it] }?.let { return it }
