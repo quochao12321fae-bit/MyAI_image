@@ -145,6 +145,7 @@ internal object DitLoraIdentity {
         put("nsfw_master_zit_000017532.safetensors", "zimage-master-v2.safetensors")
         put("xss_000003000.safetensors", "zimage-beauty-girl.safetensors")
         put("ahegao-v1.0.safetensors", "zimage-ahegao.safetensors")
+        for (entry in Klein9Adapters.entries) put(entry.file, entry.file)
         for (entry in Klein4Adapters.entries) {
             put(entry.file, entry.file)
             val original = entry.original.lowercase(java.util.Locale.ROOT)

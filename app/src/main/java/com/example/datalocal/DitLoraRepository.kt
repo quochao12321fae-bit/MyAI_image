@@ -217,6 +217,7 @@ class DitLoraRepository internal constructor(
         file: File, metadataText: String, target: String = modelDir.name
     ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
+        if (identity in Klein9Adapters.byFile) return target == Klein9Adapters.MODEL
         val kleinFiles = setOf(
             "sexgod_improvednudity_klein9b_v4.safetensors",
             "flux_klein_nsfw_v2.safetensors",
@@ -382,6 +383,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in Klein9Adapters.byFile -> {
+                            val default = Klein9Adapters.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         fileIdentity in Klein4Adapters.byFile -> {
                             val default = Klein4Adapters.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
@@ -702,6 +707,7 @@ class DitLoraRepository internal constructor(
     internal fun suggestedStrengthForImport(fileName: String): Float = when (
         val identity = DitLoraIdentity.canonicalFileName(fileName)
     ) {
+        in Klein9Adapters.byFile -> Klein9Adapters.byFile.getValue(identity).strength
         in Klein4Adapters.byFile -> Klein4Adapters.byFile.getValue(identity).strength
         DitLoraIdentity.ID -> 0.6f
         DitLoraIdentity.FLUX3_IDENTITY_FILE -> 0.7f
@@ -1076,6 +1082,10 @@ class DitLoraRepository internal constructor(
         val identityForCompatibility = DitLoraIdentity.canonicalFileName(file.name)
         if (!isAdapterVisibleForModel(file, compatibilityMetadataText, modelId)) {
             return DitLoraCompatibilityStatus.INCOMPATIBLE to "Adapter không thuộc kiến trúc $modelId."
+        }
+        if (identityForCompatibility in Klein9Adapters.byFile) {
+            return DitLoraCompatibilityStatus.EXPERIMENTAL to
+                "FLUX.2 Klein 9B · 18+. Kiểm tra từng cặp tensor với checkpoint trước khi nạp. Chưa xác minh trên NPU."
         }
         Qwen21Adapters.byFile[identityForCompatibility]?.let { adapter ->
             return DitLoraCompatibilityStatus.EXPERIMENTAL to
@@ -1497,7 +1507,9 @@ class DitLoraRepository internal constructor(
 
     // Inspect without rewriting shared files or changing the download hash.
     private fun validateSafetensorsForStorage(file: File) {
-        if (modelDir.name in directModels || modelDir.name == "flux3_image_klein" || isQwenImage21Model()) {
+        val klein9 = modelDir.name == Klein9Adapters.MODEL &&
+            DitLoraIdentity.canonicalFileName(file.name.removeSuffix(".part")) in Klein9Adapters.byFile
+        if (klein9 || modelDir.name in directModels || modelDir.name == "flux3_image_klein" || isQwenImage21Model()) {
             validateSafetensorsLoraHeader(file, strictReleaseLayout = false, writeNormalized = false)
         } else {
             validateSafetensorsContainer(file)
@@ -2005,7 +2017,11 @@ class DitLoraRepository internal constructor(
         }
         validateNoAlphaScaleConflicts(normalized)
         val catalogName = DitLoraIdentity.canonicalFileName(file.name.removeSuffix(".part"))
-        validateCheckpointTargets(normalized, catalogName in Qwen21Adapters.byFile)
+        val klein9 = modelDir.name == Klein9Adapters.MODEL && catalogName in Klein9Adapters.byFile
+        if (klein9 && writeNormalized && checkpoint.matrices().isEmpty()) {
+            throw IOException("Cần cài checkpoint FLUX.2 Klein 9B trước khi bật LoRA.")
+        }
+        validateCheckpointTargets(normalized, catalogName in Qwen21Adapters.byFile, klein9)
         // A different release layout is diagnostic. Container bounds, shapes,
         // complete factor pairs and conflicting scales are checked independently.
         try {
@@ -2280,27 +2296,28 @@ class DitLoraRepository internal constructor(
         }
     }
 
-    private fun validateCheckpointTargets(header: JSONObject, catalogQwen: Boolean) {
+    private fun validateCheckpointTargets(header: JSONObject, catalogQwen: Boolean, klein9: Boolean = false) {
         val zImage = modelDir.name == "z_image_turbo"
         if (zImage) packZImageProjections(header)
         val direct = modelDir.name in directModels
         val flux3 = modelDir.name == "flux3_image_klein"
-        if (!direct && !flux3 && !isQwenImage21Model()) return
+        if (!direct && !flux3 && !klein9 && !isQwenImage21Model()) return
         val shapes = if (direct) directMatrices else checkpoint.matrices()
+        if (klein9 && shapes.isEmpty()) return // Storage-only check before model installation.
         // Only unpacked split-projection checkpoints expose the original matrix dimensions.
         // Leave fused QKV and packed ConvRot layouts to the native loader.
         if (flux3) {
             val query = shapes["single_blocks.0.q_proj"] ?: return
             if (query.first != query.second) return
         }
-        val blocks = if (direct || flux3) emptySet() else shapes.keys.filter { it.startsWith("transformer_blocks.") }
+        val blocks = if (direct || flux3 || klein9) emptySet() else shapes.keys.filter { it.startsWith("transformer_blocks.") }
             .map { it.qwenBlockIndex() }.toSet()
         for (key in header.keys()) {
             if (!key.endsWith(".lora_down")) continue
             val stem = key.removeSuffix(".lora_down")
             val base = if (zImage) stem.removeSuffix(".1").removeSuffix(".2") else stem
             val name = base.removePrefix("lora.model.diffusion_model.").removeSuffix(".weight")
-            if (direct || flux3 || (catalogQwen && shapes.isNotEmpty())) {
+            if (direct || flux3 || klein9 || (catalogQwen && shapes.isNotEmpty())) {
                 val shape = (if (catalogQwen) qwenMatrix(name, shapes) else shapes[name])
                     ?: throw IOException("Không có trọng số $name trong checkpoint.")
                 val down = header.getJSONObject(key).getJSONArray("shape")

@@ -22,6 +22,64 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
     @Test
+    fun klein9CatalogIsScopedVerifiedAndDisabledByDefault() {
+        val root = Files.createTempDirectory("klein9-catalog").toFile()
+        try {
+            val shared = File(root, "shared").apply { mkdirs() }
+            val repo = DitLoraRepository(File(root, Klein9Adapters.MODEL), shared)
+            val catalog = com.example.ui.screens.DIT_LORA_CATALOG.filter { it.fileName in Klein9Adapters.byFile }
+            assertEquals(8, catalog.size)
+            assertEquals(8, catalog.count { it.category == "NSFW · 18+" })
+            assertEquals(8, catalog.map { it.sha256 }.distinct().size)
+            for (entry in catalog) {
+                assertEquals(setOf(Klein9Adapters.MODEL), entry.modelIds)
+                assertTrue(entry.sha256!!.matches(Regex("[a-f0-9]{64}")))
+                assertTrue(repo.isSupportedDownload(java.net.URL(entry.downloadUrl!!)))
+                val adapter = Klein9Adapters.byFile.getValue(entry.fileName)
+                assertEquals(adapter.hash, entry.sha256)
+                assertEquals(entry.fileName, DitLoraIdentity.canonicalFileName(adapter.original))
+                assertTrue(entry.downloadUrl!!.endsWith("/resolve/${adapter.revision}/${adapter.original}"))
+                assertFalse(repo.shouldActivateAfterExplicitInstall(entry.fileName))
+                val alias = entry.fileName.removeSuffix(".safetensors") + "_1.safetensors"
+                assertEquals(entry.fileName, DitLoraIdentity.canonicalFileName(alias))
+                assertEquals(entry.initialStrength, repo.suggestedStrengthForImport(alias), 0f)
+                writeSafetensors(File(shared, alias), listOf(TensorSpec("dummy", intArrayOf(128))))
+            }
+            assertEquals(8, repo.list().size)
+            assertTrue(repo.list().none { it.enabled })
+            assertTrue(DitLoraRepository(File(root, Klein4Adapters.MODEL), shared).list().isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun klein9PreinstallAllowsStorageButActivationRequiresMatchingGguf() {
+        val root = Files.createTempDirectory("klein9-index").toFile()
+        try {
+            val dir = File(root, Klein9Adapters.MODEL).apply { mkdirs() }
+            val file = File(root, Klein9Adapters.entries.first().file)
+            val stem = "lora_unet_double_blocks_0_img_attn_proj"
+            writeSafetensors(file, listOf(
+                TensorSpec("$stem.lora_down.weight", intArrayOf(2, 4096)),
+                TensorSpec("$stem.lora_up.weight", intArrayOf(4096, 2))
+            ))
+            val repo = DitLoraRepository(dir)
+            repo.validateSafetensorsLoraHeader(file, writeNormalized = false)
+            assertTrue(runCatching { repo.validateSafetensorsLoraHeader(file) }.isFailure)
+            for (width in listOf(3072L, 4096L)) {
+                val name = "double_blocks.0.img_attn.proj.weight".toByteArray()
+                val data = ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN)
+                    .put("GGUF".toByteArray()).putInt(3).putLong(1).putLong(0)
+                    .putLong(name.size.toLong()).put(name).putInt(2).putLong(width).putLong(4096)
+                    .putInt(0).putLong(0)
+                File(dir, "dit.gguf").writeBytes(data.array())
+                val loader = DitLoraRepository(dir)
+                val result = runCatching { loader.validateSafetensorsLoraHeader(file) }
+                assertEquals(width == 4096L, result.isSuccess)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun klein4CatalogIsScopedVerifiedAndDisabledByDefault() {
         val root = Files.createTempDirectory("klein4-catalog").toFile()
         try {
