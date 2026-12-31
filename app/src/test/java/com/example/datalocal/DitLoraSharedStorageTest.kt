@@ -18,12 +18,44 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DitLoraSharedStorageTest {
+    @Test fun allCustomCheckpointsShareFamilyFilesButKeepTheirOwnSwitch() {
+        val root = java.nio.file.Files.createTempDirectory("custom-shared").toFile()
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val examples = listOf(AbsoluteLoras.entries.first().file, CyberXlLoras.entries.first().file,
+                ZImageAdapters.entries.first().file, KreaLoras.entries.first().file,
+                Klein9Adapters.entries.first().file, "Q2.1_Quality_lora.safetensors")
+            examples.forEach { writeMinimalPeftAdapter(File(shared, it)) }
+            fun repo(id: String) = DitLoraRepository(File(root, id).apply { mkdirs() })
+            val variants = com.example.modelcatalog.ModelCatalogRegistry.allModels.filter {
+                com.example.modelcatalog.CustomCheckpoints.contains(it.id)
+            }
+            assertEquals(12, variants.size)
+            for (variant in variants) {
+                val base = repo(com.example.modelcatalog.CustomCheckpoints.family(variant.id))
+                val custom = repo(variant.id)
+                val names = base.list().map { it.fileName }.toSet()
+                assertTrue(variant.id, names.isNotEmpty())
+                assertEquals(variant.id, names, custom.list().map { it.fileName }.toSet())
+                assertFalse(custom.isUseLoraEnabled())
+                custom.setUseLoraEnabled(true)
+                assertTrue(repo(variant.id).isUseLoraEnabled())
+                assertFalse(base.isUseLoraEnabled())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun qwenCustomSelectionsStayIndependentOfTheOriginals() {
         val root = java.nio.file.Files.createTempDirectory("qwen-shared").toFile()
         try {
             val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
             val file = File(shared, "Q2.1_Quality_lora.safetensors")
             writeMinimalPeftAdapter(file)
+            // Old files without architecture metadata must not appear on Qwen.
+            writeMinimalPeftAdapter(File(shared, "cyber-sdxl-900117.safetensors"))
+            writeMinimalPeftAdapter(File(shared, "absolute-sd15-999999.safetensors"))
             fun repo(id: String) = DitLoraRepository(File(root, id).apply { mkdirs() })
             for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_turbo")) {
                 val custom = repo(id)

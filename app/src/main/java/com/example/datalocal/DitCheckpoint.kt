@@ -58,7 +58,7 @@ internal class DitCheckpoint(
         val quantization = header.optJSONObject("__metadata__")?.optString("_quantization_metadata")
         val family = com.example.modelcatalog.CustomCheckpoints.family(directory.name)
         val qwen = family == "qwen_image_2_1" || family == "qwen_image_2_1_turbo"
-        val packedLayers = if ((qwen || directory.name in setOf("z_image_turbo", KreaLoras.MODEL)) &&
+        val packedLayers = if ((qwen || family in setOf("z_image_turbo", KreaLoras.MODEL)) &&
             !quantization.isNullOrBlank()) {
             JSONObject(quantization).optJSONObject("layers")
         } else null

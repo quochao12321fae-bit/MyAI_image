@@ -1301,18 +1301,6 @@ private fun InstalledModelPicker(
     }
 }
 
-private data class LoraTensorReceiptRow(
-    val fileName: String,
-    val status: String,
-    val appliedCount: Int,
-    val compatibleCount: Int,
-    val skippedCount: Int,
-    val totalCount: Int,
-    val unmatchedCount: Int,
-    val fullyApplied: Boolean?,
-    val unmatchedNames: List<String>
-)
-
 private suspend fun loadLoraTensorReceipt(imagePath: String): List<LoraTensorReceiptRow> =
     withContext(Dispatchers.IO) {
         runCatching {
@@ -1323,34 +1311,7 @@ private suspend fun loadLoraTensorReceipt(imagePath: String): List<LoraTensorRec
             )
             if (!receiptFile.isFile) return@runCatching emptyList()
             val receipt = JSONObject(receiptFile.readText())
-            val entries = receipt.optJSONArray("loras") ?: return@runCatching emptyList()
-            buildList {
-                for (index in 0 until entries.length()) {
-                    val item = entries.optJSONObject(index) ?: continue
-                    val counts = item.optJSONObject("native_tensor_counts")
-                    val unmatched = item.optJSONArray("unmatched_tensor_names")
-                    val unmatchedNames = buildList {
-                        if (unmatched != null) {
-                            for (nameIndex in 0 until unmatched.length()) {
-                                unmatched.optString(nameIndex).takeIf { it.isNotBlank() }?.let(::add)
-                            }
-                        }
-                    }
-                    add(
-                        LoraTensorReceiptRow(
-                            fileName = item.optString("file", "LoRA không tên"),
-                            status = item.optString("native_tensor_status", "not_reported"),
-                            appliedCount = counts?.optInt("applied", 0) ?: 0,
-                            compatibleCount = counts?.optInt("compatible", 0) ?: 0,
-                            skippedCount = counts?.optInt("skipped", 0) ?: 0,
-                            totalCount = counts?.optInt("total", 0) ?: 0,
-                            unmatchedCount = counts?.optInt("unmatched", 0) ?: 0,
-                            fullyApplied = if (item.isNull("fully_applied")) null else item.optBoolean("fully_applied"),
-                            unmatchedNames = unmatchedNames
-                        )
-                    )
-                }
-            }
+            parseLoraTensorReceipt(receipt)
         }.getOrDefault(emptyList())
     }
 
@@ -1410,13 +1371,18 @@ private fun ChatMessageCard(
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(row.fileName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             when (row.status) {
+                                "not_sent" -> Text(
+                                    "Đã bỏ qua trước khi nạp · ${row.skipReason}",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                                 "all_compatible_tensors_applied" -> Text(
-                                    "Đã áp dụng đầy đủ: ${row.appliedCount}/${row.compatibleCount} tensor tương thích.",
+                                    "Đã áp dụng đầy đủ: ${row.appliedCount}/${row.expectedCount} tensor tương thích.",
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 "partially_applied" -> Text(
-                                    "Chỉ áp dụng một phần: ${row.appliedCount}/${row.compatibleCount} tensor tương thích.",
+                                    "Chỉ áp dụng một phần: ${row.appliedCount}/${row.expectedCount} tensor tương thích.",
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -1431,7 +1397,7 @@ private fun ChatMessageCard(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            Text(
+                            if (row.status != "not_sent" && row.status != "not_reported") Text(
                                 "Bỏ qua không tương thích: ${row.skippedCount}/${row.totalCount} · Chưa khớp: ${row.unmatchedCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1723,7 +1689,7 @@ private fun ChatMessageCard(
 
                     if (loraTensorReceipts.isNotEmpty()) {
                         val reportedApplied = loraTensorReceipts.sumOf { it.appliedCount }
-                        val reportedCompatible = loraTensorReceipts.sumOf { it.compatibleCount }
+                        val reportedCompatible = loraTensorReceipts.sumOf { it.expectedCount }
                         val missingNativeReport = loraTensorReceipts.any { it.status == "not_reported" }
                         OutlinedButton(
                             onClick = { showLoraTensorDialog = true },
@@ -1732,7 +1698,9 @@ private fun ChatMessageCard(
                             modifier = Modifier.testTag("lora_tensor_diagnostics_button")
                         ) {
                             Text(
-                                if (missingNativeReport) "LoRA: chưa có log tensor"
+                                if (loraTensorReceipts.any { it.status == "not_sent" }) "LoRA · Có tệp bị bỏ qua"
+                                else if (missingNativeReport) "LoRA: chưa có log tensor"
+                                else if (loraTensorReceipts.any { it.fullyApplied == false }) "LoRA · Cần kiểm tra $reportedApplied/$reportedCompatible"
                                 else "LoRA tensor: $reportedApplied/$reportedCompatible"
                             )
                         }

@@ -114,6 +114,7 @@ private data class ImageLoraProvenanceUi(
     val fullyApplied: Boolean?,
     val appliedTensorCount: Int?,
     val compatibleTensorCount: Int?,
+    val runtimeExpected: Int?,
     val unmatchedTensorCount: Int?,
     val skippedTensorCount: Int?,
     val totalTensorCount: Int?,
@@ -134,7 +135,8 @@ internal fun isConfirmedFullLoraApplication(
     unmatchedTensorCount: Int?,
     unmatchedTensorNames: List<String>,
     skippedTensorCount: Int?,
-    totalTensorCount: Int?
+    totalTensorCount: Int?,
+    runtimeExpected: Int? = compatibleTensorCount
 ): Boolean {
     val appliedCount = appliedTensorCount ?: return false
     val compatibleCount = compatibleTensorCount ?: return false
@@ -143,7 +145,7 @@ internal fun isConfirmedFullLoraApplication(
     val totalCount = totalTensorCount ?: return false
     return fullyApplied == true && applied == true &&
         appliedCount > 0 && compatibleCount > 0 &&
-        appliedCount == compatibleCount && unmatchedCount == 0 && unmatchedTensorNames.isEmpty() &&
+        appliedCount == runtimeExpected && appliedCount <= compatibleCount && unmatchedCount == 0 && unmatchedTensorNames.isEmpty() &&
         skippedCount == 0 && totalCount == compatibleCount + skippedCount
 }
 
@@ -190,6 +192,7 @@ private fun readImageProvenance(imagePath: String, expectedModelId: String): Ima
                         fullyApplied = fullyAppliedValue as? Boolean,
                         appliedTensorCount = counts?.optInt("applied"),
                         compatibleTensorCount = counts?.optInt("compatible"),
+                        runtimeExpected = counts?.let { it.optInt("runtime_expected", it.optInt("compatible")) },
                         unmatchedTensorCount = counts?.optInt("unmatched"),
                         skippedTensorCount = counts?.optInt("skipped"),
                         totalTensorCount = counts?.optInt("total"),
@@ -1083,7 +1086,7 @@ fun FullScreenImageDialog(
 @Composable
 private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
     val applied = lora.appliedTensorCount
-    val compatible = lora.compatibleTensorCount
+    val compatible = lora.runtimeExpected
     val total = lora.totalTensorCount
     val skipped = lora.skippedTensorCount ?: 0
     val unmatched = lora.unmatchedTensorCount
@@ -1093,7 +1096,8 @@ private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
         fullyApplied = lora.fullyApplied,
         applied = lora.applied,
         appliedTensorCount = applied,
-        compatibleTensorCount = compatible,
+        compatibleTensorCount = lora.compatibleTensorCount,
+        runtimeExpected = compatible,
         unmatchedTensorCount = unmatched,
         unmatchedTensorNames = lora.unmatchedTensorNames,
         skippedTensorCount = lora.skippedTensorCount,
@@ -1127,13 +1131,11 @@ private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
             val totalCount = total!!.coerceAtLeast(0)
             val appliedCount = applied!!.coerceAtLeast(0)
             val compatibleCount = compatible!!.coerceAtLeast(0)
-            val overallPercent = if (totalCount > 0) appliedCount * 100.0 / totalCount else 0.0
             val compatiblePercent = if (compatibleCount > 0) appliedCount * 100.0 / compatibleCount else 0.0
             val unmatchedCount = unmatched ?: 0
 
             Text(
-                "Đã ghép vào graph native: $appliedCount / $totalCount tensor nguồn " +
-                    "(${String.format(Locale.US, "%.1f", overallPercent)}% tổng số tensor).",
+                "Đã áp dụng $appliedCount / $compatibleCount tensor cần cho LoRA.",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1146,14 +1148,14 @@ private fun LoraApplicationSummary(lora: ImageLoraProvenanceUi) {
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(if (totalCount > 0) (appliedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f)
+                        .fillMaxWidth(if (compatibleCount > 0) (appliedCount.toFloat() / compatibleCount.toFloat()).coerceIn(0f, 1f) else 0f)
                         .height(9.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(MaterialTheme.colorScheme.primary)
                 )
             }
             ImageInfoLine(
-                "Trong nhóm tensor tương thích",
+                "Tỷ lệ áp dụng",
                 "$appliedCount / $compatibleCount (${String.format(Locale.US, "%.1f", compatiblePercent)}%)"
             )
             ImageInfoLine("Tensor tương thích nhưng chưa ghép", unmatchedCount.toString())

@@ -2081,6 +2081,7 @@ class LocalDreamImageSynthesizer(
                                     JSONObject().apply {
                                         put("applied", stats.appliedTensorCount)
                                         put("compatible", stats.compatibleTensorCount)
+                                        put("runtime_expected", stats.runtimeExpectedTensorCount)
                                         put("unmatched", stats.unmatchedTensorCount)
                                         put("skipped", stats.skippedTensorCount)
                                         put("total", stats.totalTensorCount)

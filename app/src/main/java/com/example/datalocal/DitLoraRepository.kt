@@ -219,6 +219,8 @@ class DitLoraRepository internal constructor(
         file: File, metadataText: String, target: String = familyId
     ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
+        // Retired catalog files may lack architecture metadata. Keep their reserved names out of DiT.
+        if (target !in cpuCheckpoints && (identity.startsWith("cyber-sdxl-") || identity.startsWith("absolute-sd15-"))) return false
         if (target == CyberXlLoras.MODEL || identity in CyberXlLoras.byFile)
             return target == CyberXlLoras.MODEL && identity in CyberXlLoras.byFile
         if (target == AbsoluteLoras.MODEL || identity in AbsoluteLoras.byFile)
