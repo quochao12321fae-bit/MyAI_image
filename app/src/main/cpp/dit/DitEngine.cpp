@@ -5,6 +5,9 @@
 // objects. See include/DitEngine.h for the contract.
 
 #include "DitEngine.h"
+#include "SdxlCpuPlan.h"
+
+#include <sched.h>
 
 #include <algorithm>
 #include <cmath>
@@ -273,6 +276,31 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
   if (params->backend && params->backend[0]) sd_params.backend = params->backend;
   if (params->params_backend && params->params_backend[0])
     sd_params.params_backend = params->params_backend;
+
+  const char *budget_env = std::getenv("MYAI_SDXL_CPU_BUDGET");
+  if (budget_env && params->kind == DIT_MODEL_CUSTOM && sd_params.model_path &&
+      params->backend && std::strcmp(params->backend, "all=CPU") == 0) {
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    const int allowed = sched_getaffinity(0, sizeof(mask), &mask) == 0 ? CPU_COUNT(&mask) : 0;
+    const uint64_t budget = std::strtoull(budget_env, nullptr, 10);
+    std::error_code error;
+    const auto bytes = std::filesystem::file_size(sd_params.model_path, error);
+    const auto plan = sdxl_cpu_plan(allowed, budget, error ? 0 : bytes);
+    sd_params.n_threads = plan.threads;
+    if (plan.map_weights) {
+      // Disk residency bypasses mmap in ModelManager. Runtime LoRAs keep
+      // this mapping read-only and leave the checkpoint unchanged.
+      sd_params.params_backend = "all=CPU";
+      sd_params.enable_mmap = true;
+    }
+    if (g_log_cb) {
+      const auto message = "SDXL CPU threads=" + std::to_string(plan.threads) +
+          " weights=" + (plan.map_weights ? "mmap" : "disk") +
+          " budgetMiB=" + std::to_string(budget >> 20);
+      g_log_cb(SD_LOG_INFO, message.c_str(), g_log_user_data);
+    }
+  }
 
   // Query the actual FastRPC mapping window instead of assuming a fixed HTP
   // budget. If the DiT plus inference activations cannot fit, stream all model

@@ -13,6 +13,8 @@ import android.util.Log
 import com.example.datalocal.DitLoraRepository
 import com.example.datalocal.DitLoraIdentity
 import com.example.datalocal.ManagedDitLora
+import android.app.ActivityManager
+import com.example.modelcatalog.ModelArchitectureFamily
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
 import com.example.modelcatalog.HardwareProfile
@@ -681,6 +683,20 @@ class LocalDreamImageSynthesizer(
                 pb.directory(nativeExec.parentFile)
                 pb.redirectErrorStream(true)
                 val env = pb.environment()
+                if (model.localDreamBackendType == "customcpu" &&
+                    model.architectureFamily == ModelArchitectureFamily.SDXL
+                ) {
+                    // Pass a per-process budget, never a global setting shared with DiT.
+                    val budget = runCatching {
+                        val manager = appContext?.getSystemService(ActivityManager::class.java)
+                            ?: return@runCatching 0L
+                        val info = ActivityManager.MemoryInfo()
+                        manager.getMemoryInfo(info)
+                        val reserve = maxOf(info.threshold, 1536L * 1024 * 1024)
+                        if (info.lowMemory) 0L else (info.availMem - reserve).coerceAtLeast(0L)
+                    }.getOrDefault(0L)
+                    env["MYAI_SDXL_CPU_BUDGET"] = budget.toString()
+                }
                 // Mirror upstream Local Dream's system/vendor lookup order and EGL search path.
                 val ldPaths = listOfNotNull(
                     libDir.absolutePath,

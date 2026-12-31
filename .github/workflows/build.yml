@@ -118,6 +118,8 @@ jobs:
           set -euo pipefail
           bash -n scripts/ci/build-native.sh
           g++ -std=c++17 -Iapp/src/main/cpp/include -fsyntax-only app/src/test/cpp/DitSamplingFamilyTest.cpp
+          g++ -std=c++17 -Iapp/src/main/cpp/include app/src/test/cpp/SdxlCpuPlanTest.cpp -o "$RUNNER_TEMP/sdxl-cpu-test"
+          "$RUNNER_TEMP/sdxl-cpu-test"
           bash -n scripts/02_build_cpp_macbook.sh
           bash -n app/src/main/cpp/build.sh
           bash -n app/src/main/cpp/dit/build.sh
