@@ -216,9 +216,12 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
     val hiddenModelName = evaluatedModels.firstOrNull { it.spec.id == hiddenModelId }
         ?.spec?.displayName ?: hiddenModelId
 
+    val finishedImages by viewModel.finishedImages.collectAsStateWithLifecycle()
     if (isHiddenMode) {
         MyAiHiddenModeScreen(
             darkTheme = hiddenDarkTheme,
+            finishedImages = finishedImages,
+            fraction = generationProgress?.progressFraction ?: 0f,
             isGenerating = isGenerating,
             isPreparingModel = loadingModelId != null,
             modelName = hiddenModelName,
@@ -452,6 +455,8 @@ fun MyAiAppRoot(viewModel: MyAiViewModel) {
 @Composable
 private fun MyAiHiddenModeScreen(
     darkTheme: Boolean,
+    finishedImages: Long,
+    fraction: Float,
     isGenerating: Boolean,
     isPreparingModel: Boolean,
     modelName: String,
@@ -468,6 +473,10 @@ private fun MyAiHiddenModeScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("myai_hidden_mode")
     ) {
+        val water = com.example.ui.components.rememberGenerationWater(isGenerating, fraction, finishedImages)
+        if (water.visible) {
+            com.example.ui.components.GenerationWater(water, darkTheme, Modifier.fillMaxSize())
+        }
         MyAiBrandWordmark(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -483,14 +492,14 @@ private fun MyAiHiddenModeScreen(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(width = 220.dp, height = 78.dp)
-                .generationWordmark(generationPhase(isGenerating), darkTheme),
+                .generationWordmark(generationPhase(isGenerating || water.visible), darkTheme),
             description = "MY AI",
             fontSize = 42.sp,
             color = foregroundColor,
-            illuminated = isGenerating
+            illuminated = isGenerating || water.visible
         )
 
-        if (isGenerating || isPreparingModel) {
+        if (isGenerating || isPreparingModel || water.visible) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -499,14 +508,18 @@ private fun MyAiHiddenModeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = modelName + if (isGenerating) " · Đang tạo ảnh…" else " · Đang chuẩn bị model…",
+                    text = modelName + when {
+                        water.finishing -> " · Đã tạo ảnh"
+                        isGenerating -> " · Đang tạo ảnh…"
+                        else -> " · Đang chuẩn bị model…"
+                    },
                     color = foregroundColor,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                MyAiHiddenRgbRing(modifier = Modifier.size(38.dp))
+                if (isPreparingModel && !isGenerating) MyAiHiddenRgbRing(modifier = Modifier.size(38.dp))
             }
         }
     }

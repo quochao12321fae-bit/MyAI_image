@@ -26,23 +26,14 @@ fun MyAiHiddenRgbRing(modifier: Modifier = Modifier) {
             animation = tween(durationMillis = 1_250, easing = LinearEasing)
         )
     )
-    val spectrum = listOf(
-        Color(0xFFFF1744),
-        Color(0xFFFF9100),
-        Color(0xFFFFEA00),
-        Color(0xFF00E676),
-        Color(0xFF00E5FF),
-        Color(0xFF2979FF),
-        Color(0xFF651FFF),
-        Color(0xFFD500F9),
-        Color(0xFFFF1744)
-    )
     Canvas(modifier = modifier) {
         val strokeWidth = size.minDimension * 0.105f
         val inset = strokeWidth / 2f
         val diameter = size.minDimension - strokeWidth
         drawArc(
-            brush = Brush.sweepGradient(spectrum),
+            brush = Brush.sweepGradient(List(9) { index ->
+                Color.hsv((rotation * 2f + index * 45f) % 360f, 0.92f, 1f)
+            }),
             startAngle = rotation,
             sweepAngle = 315f,
             useCenter = false,

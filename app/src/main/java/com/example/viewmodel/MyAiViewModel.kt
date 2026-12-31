@@ -347,6 +347,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private var myWordmarkTapCount = 0
     private var lastMyWordmarkTapAtMs = 0L
 
+    // A sampler reaching 100% is not a finished image (decode and retries can still fail).
+    private val _finishedImages = MutableStateFlow(0L)
+    val finishedImages: StateFlow<Long> = _finishedImages.asStateFlow()
+
     private val _generationProgress = MutableStateFlow<GenerationProgress?>(null)
     val generationProgress: StateFlow<GenerationProgress?> = _generationProgress.asStateFlow()
 
@@ -2071,6 +2075,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     ?: "Tạo ảnh thất bại ($failureType). Mở Nhật ký chẩn đoán để xem stack trace."
             }
 
+            if (finalOutputResult?.isSuccess == true && kotlinx.coroutines.currentCoroutineContext().isActive) {
+                _finishedImages.update { it + 1 }
+            }
             _isGenerating.value = false
             _generationProgress.value = null
             refreshDiagnosticLogs()
