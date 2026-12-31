@@ -969,7 +969,11 @@ fun ChatScreen(
     }
 
     // Advanced Generation Parameters Bottom Sheet
+    var loraOrigin by rememberSaveable { mutableStateOf<String?>(null) }
     if (showAdvancedSheet) {
+        val pendingLora by viewModel.pendingLora.collectAsState()
+        val returnId = loraReturnModel(activeSpec.id, loraOrigin, installedModels.map { it.spec.id }.toSet())
+        val backendBusy = isGenerating || isUpscaling || switchingModel
         val relatedId = relatedLoraCheckpoint(activeSpec.id)
         val related = evaluatedModels.firstOrNull { it.spec.id == relatedId }
         val closeParameters = {
@@ -1023,17 +1027,20 @@ fun ChatScreen(
                 onNegativePromptChange = { draftNegativePromptState.value = it },
                 onCropRatioSelect = { viewModel.setCropRatioForUpload(it) },
                 onClose = closeParameters,
+                backendBusy = backendBusy,
+                onLoraOff = if (returnId == null) null else ({ viewModel.selectActiveModel(returnId) }),
                 relatedLoraContent = {
                     if (related != null) {
                         RelatedLoraCard(
                             target = related,
                             modelsRootDir = viewModel.downloadManager.modelsRootDir,
                             installed = installedModels.any { it.spec.id == related.spec.id },
-                            busy = isGenerating || isUpscaling || switchingModel,
-                            onDownload = { viewModel.downloadOrResumeModel(related.spec) },
+                            busy = backendBusy,
+                            requested = pendingLora == related.spec.id,
+                            onCancel = viewModel::cancelLoraSwitch,
                             onSwitch = {
-                                closeParameters()
-                                viewModel.selectActiveModel(related.spec.id)
+                                loraOrigin = activeSpec.id
+                                viewModel.enableCheckpointLora(related.spec, installedModels.any { it.spec.id == related.spec.id })
                             }
                         )
                     }
@@ -2664,6 +2671,8 @@ private fun GenerationSkillSection(
 
 @Composable
 private fun AdvancedParametersSheetContent(
+    backendBusy: Boolean,
+    onLoraOff: (() -> Unit)?,
     relatedLoraContent: @Composable () -> Unit,
     activeSpec: com.example.modelcatalog.AiModelSpec,
     modelsRootDir: File,
@@ -2781,6 +2790,8 @@ private fun AdvancedParametersSheetContent(
                     modelId = activeSpec.id,
                     modelName = activeSpec.displayName,
                     modelsRootDir = modelsRootDir,
+                    backendBusy = backendBusy,
+                    onLoraOff = onLoraOff,
                     onActiveFiles = { activeFiles = it }
                 )
             }
@@ -3357,8 +3368,13 @@ private fun DitLoraQuickControlsCard(
     modelId: String,
     modelName: String,
     modelsRootDir: File,
+    backendBusy: Boolean,
+    onLoraOff: (() -> Unit)?,
     onActiveFiles: (List<ManagedDitLora>) -> Unit
 ) {
+    val checkpoint = modelId == ModelCatalogRegistry.ID_ABSOLUTE_LORA ||
+        modelId == ModelCatalogRegistry.ID_CYBER_XL_LORA
+    val switching = checkpoint && backendBusy
     val scope = rememberCoroutineScope()
     val familyId = com.example.modelcatalog.CustomCheckpoints.family(modelId)
     val repository = remember(modelId, modelsRootDir) {
@@ -3424,6 +3440,7 @@ private fun DitLoraQuickControlsCard(
             try {
                 withContext(Dispatchers.IO) { repository.setUseLoraEnabled(enabled) }
                 useLoras = enabled
+                if (!enabled) onLoraOff?.invoke()
                 status = if (enabled) "Đã bật các LoRA được chọn." else "LoRA đã tạm tắt; model dùng trọng số gốc."
             } catch (error: Exception) {
                 status = error.message ?: "Không đổi được trạng thái LoRA."
@@ -3452,11 +3469,11 @@ private fun DitLoraQuickControlsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("LoRA đã tải và sẵn sàng chọn", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(if (checkpoint) "Áp dụng LoRA đã tải" else "LoRA đã tải và sẵn sàng chọn", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("$modelName · $selectedCount/8 đã chọn · ${adapters.size} đã tải", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && adapters.isNotEmpty())
+                Switch(checked = useLoras, onCheckedChange = ::setMaster, enabled = !busy && !switching && (adapters.isNotEmpty() || (checkpoint && useLoras)))
             }
             if (!useLoras && selectedCount > 0) {
                 Text("LoRA đang tắt. Các lựa chọn đã lưu sẽ không áp dụng khi tạo ảnh.",
@@ -3469,7 +3486,9 @@ private fun DitLoraQuickControlsCard(
                     color = MaterialTheme.colorScheme.tertiary
                 )
             }
-            if (adapters.isEmpty()) {
+            if (checkpoint && !useLoras) {
+                Text("Bật để chỉnh từng LoRA trên CPU.", style = MaterialTheme.typography.bodySmall)
+            } else if (adapters.isEmpty()) {
                 Text(
                     "Chưa có LoRA dùng được cho $modelName. Vào Mô hình → Upscale để tải hoặc gán tệp cũ.",
                     style = MaterialTheme.typography.bodySmall,
@@ -3513,7 +3532,7 @@ private fun DitLoraQuickControlsCard(
                             Switch(
                                 checked = adapter.enabled,
                                 onCheckedChange = { toggleAdapter(adapter, it) },
-                                enabled = !busy && adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
+                                enabled = !busy && !switching && adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3530,7 +3549,7 @@ private fun DitLoraQuickControlsCard(
                             onValueChangeFinished = { persist(adapters) },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy &&
+                            enabled = !busy && !switching &&
                                 adapter.compatibilityStatus != DitLoraCompatibilityStatus.INCOMPATIBLE &&
                                 !DitLoraIdentity.requiresUnitStrength(familyId, adapter.fileName, adapters)
                         )

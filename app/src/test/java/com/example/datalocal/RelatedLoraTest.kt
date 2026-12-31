@@ -2,6 +2,7 @@ package com.example.datalocal
 
 import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.ui.screens.relatedLoraCheckpoint
+import com.example.ui.screens.loraReturnModel
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.*
@@ -22,6 +23,17 @@ class RelatedLoraTest {
             assertNull(relatedLoraCheckpoint(ID_ABSOLUTE_LORA))
             assertNull(relatedLoraCheckpoint(ID_CYBER_XL_LORA))
             assertNull(relatedLoraCheckpoint("qwen_image_2_1_turbo"))
+        }
+    }
+
+    @Test fun switchingOffRestoresOnlyAnInstalledVariantOfTheSameFamily() {
+        with(ModelCatalogRegistry) {
+            val installed = setOf(ID_ABSOLUTE_REALITY_NPU, ID_CYBER_REALISTIC_V10, ID_CYBER_REALISTIC_V10_DMD2)
+            assertEquals(ID_ABSOLUTE_REALITY_NPU, loraReturnModel(ID_ABSOLUTE_LORA, null, installed))
+            assertEquals(ID_CYBER_REALISTIC_V10, loraReturnModel(ID_CYBER_XL_LORA, ID_ABSOLUTE_REALITY_NPU, installed))
+            assertEquals(ID_CYBER_REALISTIC_V10_DMD2, loraReturnModel(ID_CYBER_XL_LORA, ID_CYBER_REALISTIC_V10_DMD2, installed))
+            assertNull(loraReturnModel(ID_ABSOLUTE_LORA, ID_ABSOLUTE_REALITY_NPU, emptySet()))
+            assertNull(loraReturnModel("qwen_image_2_1", null, installed))
         }
     }
 

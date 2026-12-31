@@ -544,6 +544,11 @@ class ModelDownloadManager(
      * - For multi-file DiT packages (`Model.KLEIN_PACKAGE_FILES`, `ZIMAGE_PACKAGE_FILES`, etc.): downloads each
      *   `<remote>|<local>` file into `models/<modelId>/<local>.part`, renames on completion, and creates the marker file.
      */
+    // Called on Main immediately after startOrResumeDownload, including an existing transfer.
+    suspend fun awaitModelDownload(modelId: String) {
+        activeJobs[modelId]?.join()
+    }
+
     fun startOrResumeDownload(
         spec: AiModelSpec,
         simulatedFreeSpaceOverrideBytes: Long? = null,

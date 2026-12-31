@@ -73,6 +73,7 @@ import com.example.research.InternetResearchService
 import com.example.research.ResearchSynthesisResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -738,7 +739,51 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** The quick picker only loads installed models. A failed switch never advertises success. */
+    private val _pendingLora = MutableStateFlow<String?>(null)
+    val pendingLora = _pendingLora.asStateFlow()
+    private var loraWaiter: Job? = null
+
+    fun cancelLoraSwitch() {
+        loraWaiter?.cancel()
+        _pendingLora.value = null
+    }
+
+    fun enableCheckpointLora(target: AiModelSpec, installed: Boolean) {
+        if (target.id != ModelCatalogRegistry.ID_ABSOLUTE_LORA &&
+            target.id != ModelCatalogRegistry.ID_CYBER_XL_LORA) return
+        val origin = _activeModelId.value
+        cancelLoraSwitch()
+        if (installed) {
+            loadSelectedModel(target.id, enableLora = true)
+            return
+        }
+        _pendingLora.value = target.id
+        downloadOrResumeModel(target)
+        loraWaiter = viewModelScope.launch {
+            try {
+                downloadManager.awaitModelDownload(target.id)
+                val ready = withContext(Dispatchers.IO) {
+                    downloadManager.inspectModelInstallationFast(target).isValid
+                }
+                if (ready && origin == _activeModelId.value && _pendingLora.value == target.id) {
+                    loadSelectedModel(target.id, enableLora = true)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _statusBannerMessage.value = "Không kiểm tra được bản CPU: ${error.message}"
+            } finally {
+                if (isActive) _pendingLora.value = null
+            }
+        }
+    }
+
     fun selectActiveModel(modelId: String) {
+        cancelLoraSwitch()
+        loadSelectedModel(modelId, enableLora = false)
+    }
+
+    private fun loadSelectedModel(modelId: String, enableLora: Boolean) {
         val spec = ModelCatalogRegistry.findById(modelId) ?: return
         if (_isUpscaling.value || _isGenerating.value || _editingCustom.value || _loadingModelId.value != null || activeGenerationJob?.isActive == true) {
             _statusBannerMessage.value = "Đang có tác vụ khác. Hãy thử chuyển model khi tác vụ kết thúc."
@@ -753,10 +798,23 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _loadingModelId.value = modelId
         viewModelScope.launch {
             try {
+                val loraRepo = if (enableLora) withContext(Dispatchers.IO) {
+                    val repo = DitLoraRepository(downloadManager.getModelDir(modelId))
+                    check(repo.quickList().isNotEmpty()) { "Không có LoRA tương thích để bật." }
+                    repo
+                } else null
                 val backend = resolvePreferredBackend(appSettings.value.backendSelectionMode)
                 // Do not clear the old label until the orchestrator confirms shutdown.
                 val loadRes = engineOrchestrator.ensureModelLoaded(spec, backend)
                 loadRes.onSuccess { session ->
+                    var loraError: String? = null
+                    if (loraRepo != null) {
+                        try {
+                            withContext(Dispatchers.IO) { loraRepo.setUseLoraEnabled(true) }
+                        } catch (error: java.io.IOException) {
+                            loraError = "Đã nạp CPU nhưng không lưu được công tắc LoRA: ${error.message}"
+                        }
+                    }
                     _loadedSession.value = session
                     _activeModelId.value = spec.id
                     _selectedInstalledModelId.value = spec.id
@@ -784,7 +842,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                     _activeConversationId.value?.let { id ->
                         workspaceRepository.updateConversationModel(id, modelId)
                     }
-                    _statusBannerMessage.value = "Đã nạp ${spec.displayName} (${session.activeBackend.shortLabel})."
+                    _statusBannerMessage.value = loraError ?: "Đã nạp ${spec.displayName} (${session.activeBackend.shortLabel})."
                 }.onFailure { error ->
                     // Engine may have released the old session before the new one failed.
                     _loadedSession.value = engineOrchestrator.getLoadedSession()
