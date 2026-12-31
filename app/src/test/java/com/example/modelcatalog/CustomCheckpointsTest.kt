@@ -56,13 +56,19 @@ class CustomCheckpointsTest {
         assertNull(catalog.findById(imported.id))
     }
 
-    @Test fun pinnedCatalogInheritsBackendAndAdapterArchitecture() {
+    @Test fun pinnedCatalogPreservesAdapterArchitectureAndPerVariantBackends() {
         val models = ModelCatalogRegistry.allModels
         val variants = models.filter { CustomCheckpoints.contains(it.id) }
         assertEquals(22, variants.map { it.id }.distinct().size)
         for (spec in variants) {
             val base = models.single { it.id == CustomCheckpoints.family(spec.id) }
-            assertEquals(base.localDreamBackendType, spec.localDreamBackendType)
+            // Sharing adapters with an HTP-only parent does not port a checkpoint to HTP.
+            val cpuVariant = base.id in setOf(ModelCatalogRegistry.ID_ABSOLUTE_LORA,
+                ModelCatalogRegistry.ID_CYBER_XL_LORA) && spec.id != "cp_wai15"
+            val expectedType = if (cpuVariant) "customcpu" else base.localDreamBackendType
+            val expectedRoutes = if (cpuVariant) listOf(ComputeBackend.GGML_CPU) else base.supportedBackends
+            assertEquals(spec.id, expectedType, spec.localDreamBackendType)
+            assertEquals(spec.id, expectedRoutes, spec.supportedBackends)
             assertEquals(base.ditMarkerFileName, spec.ditMarkerFileName)
             val expected = if (spec.id == "cp_pm_klein_base")
                 base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
