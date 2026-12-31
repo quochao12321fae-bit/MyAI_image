@@ -736,10 +736,22 @@ class ModelDownloadManager(
                             if (exists()) deleteRecursively()
                             mkdirs()
                         }
-                        unzipPackageArchive(partFile, extractDir)
+                        val v17 = spec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V17
+                        if (v17 && (partFile.length() != spec.downloadSizeBytes ||
+                                computeFileSha256(partFile) != ModelCatalogRegistry.ILLUSTRIOUS_V17_SHA256)) {
+                            partFile.delete()
+                            throw IOException("Gói Illustrious v17 không khớp SHA-256. Hãy tải lại.")
+                        }
+                        unzipPackageArchive(partFile, extractDir, flatten = !v17)
                         // Move extracted files into modelDir
                         val topFiles = extractDir.listFiles()?.toList().orEmpty()
-                        val sourceFiles = if (topFiles.size == 1 && topFiles.first().isDirectory) {
+                        val sourceFiles = if (v17) {
+                            val root = File(extractDir, "output/qnn_models_sdxl_8gen3")
+                            check(spec.requiredWeightFiles.all { File(root, it.fileName).isFile }) {
+                                "Gói Illustrious v17 thiếu trọng số."
+                            }
+                            root.listFiles()?.toList().orEmpty()
+                        } else if (topFiles.size == 1 && topFiles.first().isDirectory) {
                             topFiles.first().listFiles()?.toList().orEmpty()
                         } else {
                             topFiles

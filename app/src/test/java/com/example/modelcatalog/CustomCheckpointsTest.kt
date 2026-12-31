@@ -12,6 +12,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
+    @Test fun illustrious17HasIndependentPinnedQnnPackage() {
+        val model = requireNotNull(ModelCatalogRegistry.findById("illustrious_v17"))
+        assertEquals("sdxl", model.localDreamBackendType)
+        assertEquals(listOf(ComputeBackend.QNN_HTP_NPU), model.supportedBackends)
+        assertTrue(model.downloadPackageUrl.endsWith("/resolve/${model.revision}/illustrious_v17_qnn2.28_8gen3.zip"))
+        assertTrue(model.requiredWeightFiles.any { it.fileName == "clip_2.mnn.weight" })
+        assertNotNull(ModelCatalogRegistry.findById("illustrious_v16"))
+    }
+
     @Test fun threeLoraCheckpointsRequireHexagon() {
         val ids = setOf("cp_wai15", ModelCatalogRegistry.ID_CYBER_XL_LORA, ModelCatalogRegistry.ID_ABSOLUTE_LORA)
         for (model in ModelCatalogRegistry.allModels) {

@@ -25,6 +25,8 @@ object ModelCatalogRegistry {
 
     const val ID_CYBER_REALISTIC_V10 = "cyber_realistic_v10"
     const val ID_CYBER_REALISTIC_V10_DMD2 = "cyber_realistic_v10_dmd2"
+    const val ID_ILLUSTRIOUS_V17 = "illustrious_v17"
+    const val ILLUSTRIOUS_V17_SHA256 = "bef342374d32eacc618c8fa983e134d3d336a1b0d1670e38bfe5b54aff52f310"
     const val ID_ILLUSTRIOUS_V16 = "illustrious_v16"
     const val ID_ILLUSTRIOUS_V16_DMD2 = "illustrious_v16_dmd2"
 
@@ -1520,7 +1522,24 @@ object ModelCatalogRegistry {
             searchKeywords = listOf("cyberrealistic", "cyber realistic xl", "lora", "sdxl", "ggml"),
             parameterSpec = sdxlStandardParameterSpec.copy(supportedSamplers = listOf("euler"), defaultSampler = "euler")
         )
-        val originals = builtInModels + listOf(omniUncensored, uncensoredGguf, absoluteLora, cyberLora)
+        val v17Revision = "ead90f4635e21e7412b8200a5efd220b0193beeb"
+        val v17 = builtInModels.first { it.id == ID_ILLUSTRIOUS_V16 }.copy(
+            id = ID_ILLUSTRIOUS_V17, displayName = "Illustrious v17",
+            version = "v17 QNN 2.28 (8gen3)", revision = v17Revision,
+            developer = "xororz", baseModelAuthor = "Chưa xác minh",
+            downloadSizeBytes = 3_723_557_978L, approximateSizeLabel = "3.72 GB",
+            downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/$v17Revision/illustrious_v17_qnn2.28_8gen3.zip",
+            officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn/blob/$v17Revision/illustrious_v17_qnn2.28_8gen3.zip",
+            supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU),
+            description = "Anime SDXL v17 · Tạo ảnh, biến đổi ảnh và chỉnh vùng chọn.",
+            technicalNotes = "UNet và VAE dùng QNN, CLIP dùng MNN. Chưa xác minh nguồn WAI NSFW.",
+            licenseName = "Xem điều khoản tại nguồn", expectedLatencyLabel = "Chưa đo",
+            verifiedCompatibleDevices = emptyList(), qualityRating = 0, speedRating = 0,
+            requiredWeightFiles = sdxlNpuWeightFiles() +
+                RequiredWeightFileSpec("clip_2.mnn.weight", "OpenCLIP-G MNN weights", 4096L),
+            searchKeywords = listOf("illustrious", "illustrious_v17", "v17", "anime", "sdxl", "qnn", "npu")
+        )
+        val originals = builtInModels + listOf(v17, omniUncensored, uncensoredGguf, absoluteLora, cyberLora)
         return originals + CustomCheckpoints.catalog(originals)
     }
 
