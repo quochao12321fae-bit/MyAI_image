@@ -3472,7 +3472,7 @@ private fun DitLoraQuickControlsCard(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val label = remember(modelId, adapter.fileName) {
-                                    quickLoraLabel(familyId, adapter.fileName)
+                                    quickLoraLabel(modelId, adapter.fileName)
                                 }
                                 Text(
                                     label.title,

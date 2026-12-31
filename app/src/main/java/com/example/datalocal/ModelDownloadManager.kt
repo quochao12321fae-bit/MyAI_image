@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import com.example.modelcatalog.AiModelSpec
+import com.example.modelcatalog.CustomCheckpoints
 import com.example.modelcatalog.ChecksumVerificationStatus
 import com.example.modelcatalog.ModelCatalogRegistry
 import com.example.modelcatalog.ModelInstallState
@@ -156,7 +157,8 @@ class ModelDownloadManager(
                 httpStatusCode = 401,
                 requiresAuthToken = true,
                 contentLengthBytes = spec.downloadSizeBytes,
-                diagnosticMessage = "Model '${spec.displayName}' yêu cầu xác thực token Hugging Face.",
+                diagnosticMessage = if (CustomCheckpoints.civitaiUrl(spec.id) != null)
+                    "Cần khóa API Civitai để tải checkpoint này." else "Model cần xác thực Hugging Face.",
                 failureCategory = RuntimeFailureReason.AUTH_REQUIRED
             )
         }
@@ -552,7 +554,8 @@ class ModelDownloadManager(
     fun startOrResumeDownload(
         spec: AiModelSpec,
         simulatedFreeSpaceOverrideBytes: Long? = null,
-        currentlyLoadedModelId: String? = null
+        currentlyLoadedModelId: String? = null,
+        civitaiKey: String? = null
     ) {
         if (activeJobs[spec.id]?.isActive == true) return
 
@@ -608,7 +611,7 @@ class ModelDownloadManager(
                 }
 
                 // 1. Validate HTTPS URL
-                val urlProbe = probeModelSourceUrl(spec, performNetworkHeadRequest = false)
+                val urlProbe = probeModelSourceUrl(spec, authToken = civitaiKey, performNetworkHeadRequest = false)
                 if (!urlProbe.isUrlWellFormed) {
                     updateDownloadState(
                         spec.id,
@@ -682,12 +685,15 @@ class ModelDownloadManager(
                             if (!destFile.delete()) throw IOException("Không thể xóa file model sai SHA-256: $local")
                         }
                         val partFile = File(stagingDir, "$local.part")
-                        val fileUrl = "$base/$remote"
+                        val fileUrl = CustomCheckpoints.civitaiUrl(spec.id)?.also {
+                            require(it == remote && it == spec.downloadPackageUrl)
+                        } ?: "$base/$remote"
                         downloadSingleFileWithResume(
                             url = fileUrl,
                             partFile = partFile,
                             spec = spec,
-                            baseOffsetBytes = completedBytes
+                            baseOffsetBytes = completedBytes,
+                            civitaiKey = civitaiKey
                         )
                         if (expectedSha != null &&
                             !expectedSha.equals(computeFileSha256(partFile), ignoreCase = true)) {
@@ -840,7 +846,8 @@ class ModelDownloadManager(
         url: String,
         partFile: File,
         spec: AiModelSpec,
-        baseOffsetBytes: Long
+        baseOffsetBytes: Long,
+        civitaiKey: String? = null
     ) {
         val etagSidecar = File(partFile.parentFile, "${partFile.name}.etag")
         val existingOffset = if (partFile.exists()) partFile.length() else 0L
@@ -855,8 +862,10 @@ class ModelDownloadManager(
                 reqBuilder.header("If-Range", savedEtag)
             }
         }
-        val accessToken = modelAccessTokens[spec.id]
+        val isCivitai = CustomCheckpoints.civitaiUrl(spec.id) == url
+        val accessToken = if (isCivitai) civitaiKey else modelAccessTokens[spec.id]
         if (spec.requiresAuthToken && accessToken.isNullOrBlank()) {
+            if (isCivitai) throw SecurityException("Hãy nhập khóa API Civitai để tải checkpoint này.")
             throw SecurityException("Model này cần Hugging Face Read Token. Hãy mở chức năng Import Model from Hugging Face và nhập lại token trước khi tải tiếp.")
         }
         if (!accessToken.isNullOrBlank()) {

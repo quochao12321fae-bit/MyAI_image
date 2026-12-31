@@ -12,6 +12,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
+    @Test fun animeCheckpointsUseSdxlCpuAndOnlyAnimeXlNeedsLogin() {
+        val ids = listOf("cp_wai15", "cp_wai14", "cp_hassaku31", "cp_mala7", "cp_anime_xl")
+        for (id in ids) {
+            val model = requireNotNull(ModelCatalogRegistry.findById(id))
+            assertEquals(ModelCatalogRegistry.ID_CYBER_XL_LORA, CustomCheckpoints.family(id))
+            assertEquals("customcpu", model.localDreamBackendType)
+            assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
+            assertEquals(id == "cp_anime_xl", model.requiresAuthToken)
+        }
+        assertNull(CustomCheckpoints.civitaiUrl("custom_import"))
+    }
+
     @Test fun cachedCatalogKeepsRuntimeImportsLive() {
         val catalog = ModelCatalogRegistry
         val original = requireNotNull(catalog.findById("cp_pm_z"))
@@ -33,7 +45,7 @@ class CustomCheckpointsTest {
     @Test fun pinnedCatalogInheritsBackendAndAdapterArchitecture() {
         val models = ModelCatalogRegistry.allModels
         val variants = models.filter { CustomCheckpoints.contains(it.id) }
-        assertEquals(17, variants.map { it.id }.distinct().size)
+        assertEquals(22, variants.map { it.id }.distinct().size)
         for (spec in variants) {
             val base = models.single { it.id == CustomCheckpoints.family(spec.id) }
             assertEquals(base.localDreamBackendType, spec.localDreamBackendType)
@@ -48,7 +60,12 @@ class CustomCheckpointsTest {
                 spec.requiredWeightFiles.drop(1).map { it.fileName })
             for (file in spec.requiredWeightFiles) {
                 assertTrue(requireNotNull(file.expectedSha256).matches(Regex("[0-9a-f]{64}")))
-                assertTrue(requireNotNull(file.remoteDownloadUrl).contains(Regex("/resolve/[0-9a-f]{40}/")))
+                val url = requireNotNull(file.remoteDownloadUrl)
+                if (CustomCheckpoints.civitaiUrl(spec.id) != null) {
+                    assertEquals(spec.downloadPackageUrl, url)
+                    assertTrue(url.matches(Regex("https://civitai[.]com/api/download/models/[0-9]+[?]fileId=[0-9]+")))
+                    assertEquals("$url|checkpoint.safetensors", spec.multiFilePackageEntries.single())
+                } else assertTrue(url.contains(Regex("/resolve/[0-9a-f]{40}/")))
             }
         }
     }

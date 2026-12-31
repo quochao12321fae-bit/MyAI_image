@@ -6,7 +6,9 @@ import java.util.Locale
  * and adapter identity are inherited. Each install owns its settings and reports. */
 internal object CustomCheckpoints {
     private data class Weight(val repo: String, val path: String, val revision: String, val size: Long, val sha: String) {
-        val remote get() = "$repo/resolve/$revision/$path"
+        val remote get() = if (repo == "civitai.com") "https://civitai.com/api/download/models/$revision?fileId=$path"
+            else "$repo/resolve/$revision/$path"
+        fun url(host: String) = if (repo == "civitai.com") remote else "$host/$remote"
     }
     private data class Variant(val id: String, val title: String, val family: String, val weight: Weight)
 
@@ -41,6 +43,21 @@ internal object CustomCheckpoints {
         Variant("cp_urpm", "URPM v2.3 Final", ModelCatalogRegistry.ID_ABSOLUTE_LORA,
             Weight("TheImposterImposters/URPM-v2.3Final", "uberRealisticPornMerge_v23Final.safetensors",
                 "7d9f8d3fc3fa1118104c1c00622aa978efcb75b3", 2132626066L, "5ae1ef68b43bf446a31f410cb33ef48ae4b6e4ffc67419e672180fd277f4614d")),
+        Variant("cp_wai15", "WAI NSFW Illustrious v15", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("LarryAIDraw/waiNSFWIllustrious_v150", "waiNSFWIllustrious_v150.safetensors",
+                "d16e26df7bcb98b8ac3cd1bb957f366722a690c8", 6938040682L, "befc694a296f75e996488ebf9f9db8a1493bd059b6e704b975829e87d5aeb4fa")),
+        Variant("cp_wai14", "WAI NSFW Illustrious v14", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("TheReprinter/WAI-NSFW-illustrious-SDXL", "waiNSFWIllustrious_v14.safetensors",
+                "bb8c04759ee8df93a57732328006f18d62ab28ff", 6938040682L, "bdb59bac77d94ae7a55ff893170f9554c3f349e48a1b73c0c17c0b7c6f4d41a2")),
+        Variant("cp_hassaku31", "Hassaku XL v3.1 · Illustrious", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("civitai.com", "2154626",
+                "2262382", 6938042720L, "15cc2eda5dc844bc36a397570655f54a16e2213b0ad4043b72f9f8937446b3b8")),
+        Variant("cp_mala7", "Mala Anime Mix NSFW v7 · Pony XL", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("civitai.com", "849231",
+                "922768", 6938041618L, "f26897825bd1ad57ee55b084c1525d8689f077402dee81e34d457eb0b870559c")),
+        Variant("cp_anime_xl", "NSFW Anime XL v1", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+            Weight("civitai.com", "430530",
+                "513122", 7105374680L, "76a3d4f40a48cc78bf2706a71f68107101bb7f8d7140a1ff56eb62f68cd8e7a2")),
         Variant("cp_lustify", "LUSTIFY v2.0", ModelCatalogRegistry.ID_CYBER_XL_LORA,
             Weight("shootstuff/LUSTIFY-v2.0", "lustifySDXLNSFWSFW_v20.safetensors",
                 "d5c684aed488d3785cfce055335a11fb03e868f8", 6938043264L, "34caf7f4fccf4456545d9628248a6f833b7c4f5ac4778edf3f4b912fb25da329")),
@@ -95,6 +112,8 @@ internal object CustomCheckpoints {
     ).associateBy { "${it.repo}/resolve/main/${it.path}" }
     private val byId = variants.associateBy { it.id }
     fun isKleinBase(id: String) = id == "cp_pm_klein_base"
+    // Only catalog-pinned Civitai files may use the temporary download credential.
+    fun civitaiUrl(id: String): String? = byId[id]?.weight?.takeIf { it.repo == "civitai.com" }?.remote
     fun contains(id: String) = id in byId
     fun family(id: String) = byId[id]?.family ?: id
     private fun gb(size: Long) = String.format(Locale.US, "%.2f GB", size / 1e9)
@@ -113,15 +132,24 @@ internal object CustomCheckpoints {
         }
         val total = files.sumOf { it.second.size }
         val host = ModelCatalogRegistry.DEFAULT_HUGGINGFACE_BASE_URL.trimEnd('/')
-        val note = if (cpu) "Checkpoint đầy đủ." else
+        val civitai = civitaiUrl(variant.id) != null
+        val gated = variant.id == "cp_anime_xl"
+        val note = if (gated) "Cần khóa API Civitai của bạn để tải. Chạy trên CPU."
+            else if (cpu) "Checkpoint đầy đủ." else
             "Checkpoint ${gb(main.size)}. Dùng lại tệp khớp SHA-256 từ ${base.displayName}, tự tải phần thiếu."
         base.copy(
             parameterSpec = if (isKleinBase(variant.id))
                 base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
             else base.parameterSpec,
             id = variant.id, displayName = variant.title, version = variant.title, revision = main.revision,
-            developer = main.repo.substringBefore('/'), officialSourceUrl = "https://huggingface.co/${main.repo}",
-            downloadPackageUrl = "$host/${main.remote}", downloadSizeBytes = total, approximateSizeLabel = gb(total),
+            developer = main.repo.substringBefore('/'),
+            requiresAuthToken = gated,
+            officialSourceUrl = if (civitai) "https://civitai.com/models/${when (variant.id) {
+                "cp_hassaku31" -> 140272
+                "cp_mala7" -> 442163
+                else -> 461074
+            }}?modelVersionId=${main.revision}" else "https://huggingface.co/${main.repo}",
+            downloadPackageUrl = main.url(host), downloadSizeBytes = total, approximateSizeLabel = gb(total),
             fileFormat = when (file) {
                 "dit.gguf" -> "GGUF"
                 "dit-convrot.safetensors" -> if (main.path.endsWith("_int4_convrot.safetensors"))
@@ -130,7 +158,7 @@ internal object CustomCheckpoints {
             },
             multiFilePackageEntries = files.map { (name, w) -> "${w.remote}|$name" },
             requiredWeightFiles = files.map { (name, w) ->
-                RequiredWeightFileSpec(name, w.path, w.size, remoteDownloadUrl = "$host/${w.remote}", expectedSha256 = w.sha)
+                RequiredWeightFileSpec(name, if (civitai) variant.title else w.path, w.size, remoteDownloadUrl = w.url(host), expectedSha256 = w.sha)
             },
             description = "$note Thử nghiệm · chưa đo RAM đỉnh trên thiết bị.",
             technicalNotes = "Thư viện LoRA chung với ${base.displayName}. Bật và chỉnh trọng số riêng sau khi kiểm tra tensor.",

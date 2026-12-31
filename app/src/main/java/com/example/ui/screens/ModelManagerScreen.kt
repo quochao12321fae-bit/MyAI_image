@@ -360,6 +360,33 @@ fun ModelManagerScreen(
         }
 
         val catalogCard: @Composable (ModelEvaluationResult) -> Unit = { eval ->
+            val needsKey = eval.spec.requiresAuthToken &&
+                com.example.modelcatalog.CustomCheckpoints.civitaiUrl(eval.spec.id) != null
+            var askKey by remember(eval.spec.id) { mutableStateOf(false) }
+            if (askKey) {
+                var key by remember { mutableStateOf("") }
+                AlertDialog(
+                    onDismissRequest = { askKey = false },
+                    title = { Text("Tải từ Civitai") },
+                    text = {
+                        Column {
+                            Text("Tác giả yêu cầu đăng nhập. Tạo khóa API trong phần cài đặt tài khoản Civitai. My AI chỉ dùng khóa cho lần tải này.")
+                            OutlinedTextField(value = key, onValueChange = { key = it.trim() },
+                                singleLine = true, label = { Text("Khóa API Civitai") },
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = key.isNotBlank(), onClick = {
+                            viewModel.downloadOrResumeModel(eval.spec, key)
+                            askKey = false
+                        }) { Text("Tải xuống") }
+                    },
+                    dismissButton = { TextButton(onClick = { askKey = false }) { Text("Hủy") } }
+                )
+            }
             MinimalModelCatalogCard(
                 eval = eval,
                 isSelectedActive = eval.spec.id == activeModelId,
@@ -368,10 +395,10 @@ fun ModelManagerScreen(
                     viewModel.selectActiveModel(eval.spec.id)
                     viewModel.navigateTo(MainDestination.CHAT)
                 },
-                onDownloadOrResume = { viewModel.downloadOrResumeModel(eval.spec) },
+                onDownloadOrResume = { if (needsKey) askKey = true else viewModel.downloadOrResumeModel(eval.spec) },
                 onPauseDownload = { viewModel.pauseModelDownload(eval.spec) },
                 onCancelDownload = { viewModel.cancelModelDownload(eval.spec) },
-                onRetryDownload = { viewModel.retryModelDownload(eval.spec) },
+                onRetryDownload = { if (needsKey) askKey = true else viewModel.retryModelDownload(eval.spec) },
                 onOpenDetail = { viewModel.openModelDetail(eval.spec.id) }
             )
         }

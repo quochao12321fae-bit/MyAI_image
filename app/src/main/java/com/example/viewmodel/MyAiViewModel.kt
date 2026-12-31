@@ -2242,8 +2242,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun downloadOrResumeModel(spec: AiModelSpec) {
+    fun downloadOrResumeModel(spec: AiModelSpec, civitaiKey: String? = null) {
         downloadManager.startOrResumeDownload(
+            civitaiKey = civitaiKey,
             spec = spec,
             currentlyLoadedModelId = _loadedSession.value?.modelId
         )

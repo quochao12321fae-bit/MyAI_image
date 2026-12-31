@@ -18,6 +18,30 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DitLoraSharedStorageTest {
+    @Test fun animeDownloadsStayScopedAndShareTheSdxlLibrary() {
+        val root = java.nio.file.Files.createTempDirectory("anime-xl").toFile()
+        try {
+            val shared = File(root, "shared_dit_loras/adapters").apply { mkdirs() }
+            val common = CyberXlLoras.entries.first().file
+            writeMinimalPeftAdapter(File(shared, common))
+            AnimeXlLoras.entries.forEach { entry ->
+                assertTrue(entry.sha256.matches(Regex("[0-9a-f]{64}")))
+                assertTrue(entry.url.contains(Regex("/resolve/[0-9a-f]{40}/")))
+                writeMinimalPeftAdapter(File(shared, entry.file))
+            }
+            fun names(id: String) = DitLoraRepository(File(root, id).apply { mkdirs() })
+                .downloadedCheckpointFiles().toSet()
+            for (id in listOf("cp_hassaku31", "cp_wai14", "cp_wai15")) {
+                assertEquals(AnimeXlLoras.byFile.keys + common, names(id))
+            }
+            assertEquals(setOf(common, AnimeXlLoras.entries.first().file), names("cp_mala7"))
+            assertEquals(setOf(common), names("cp_anime_xl"))
+            assertEquals(setOf(common), names(CyberXlLoras.MODEL))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun allCustomCheckpointsShareFamilyFilesButKeepTheirOwnSwitch() {
         val root = java.nio.file.Files.createTempDirectory("custom-shared").toFile()
         try {
@@ -30,7 +54,7 @@ class DitLoraSharedStorageTest {
             val variants = com.example.modelcatalog.ModelCatalogRegistry.allModels.filter {
                 com.example.modelcatalog.CustomCheckpoints.contains(it.id)
             }
-            assertEquals(17, variants.size)
+            assertEquals(22, variants.size)
             for (variant in variants) {
                 val base = repo(com.example.modelcatalog.CustomCheckpoints.family(variant.id))
                 val custom = repo(variant.id)

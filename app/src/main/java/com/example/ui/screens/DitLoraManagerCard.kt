@@ -92,6 +92,9 @@ private data class DitLoraDownloadProgress(
         ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100) else null
 }
 
+private fun DitLoraCatalogEntry.supportsModel(id: String, family: String) =
+    family in modelIds || id in modelIds
+
 internal data class DitLoraCatalogEntry(
     val category: String,
     val title: String,
@@ -817,11 +820,20 @@ internal val DIT_LORA_CATALOG = listOf(
         sha256 = weight.sha256,
         moderationLabel = if (weight.adult) "18+ · Thử nghiệm" else "Thử nghiệm"
     )
+} + com.example.datalocal.AnimeXlLoras.entries.map { adapter ->
+    DitLoraCatalogEntry(
+        category = "Anime · Chi tiết và ánh sáng", title = adapter.title, fileName = adapter.file,
+        fileInfo = "SDXL · ${adapter.mib} MiB · SHA-256",
+        description = "Thử từng LoRA ở mức 0,5 rồi điều chỉnh theo ảnh.",
+        downloadUrl = adapter.url, infoUrl = adapter.url.substringBefore("/resolve/"),
+        initialStrength = adapter.strength, modelIds = adapter.models, sha256 = adapter.sha256,
+        moderationLabel = "Thử nghiệm"
+    )
 } + CyberXlLoras.entries.map { adapter ->
     DitLoraCatalogEntry(
         category = adapter.category, title = adapter.title, fileName = adapter.file,
         fileInfo = "SDXL · ${adapter.release} · ${adapter.mib} MiB · SHA-256",
-        description = "Chỉ dùng CyberRealistic XL v10 · LoRA (CPU). " +
+        description = "LoRA SDXL · CPU. Hiệu ứng có thể khác trên Illustrious và Pony. " +
             if (adapter.keywords.isBlank()) "Thử riêng từng LoRA." else "Từ khóa gợi ý — ${adapter.keywords}",
         downloadUrl = "https://civitai.com/api/download/models/${adapter.version}?fileId=${adapter.fileId}",
         infoUrl = "https://civitai.com/models/${adapter.sourceId}?modelVersionId=${adapter.version}",
@@ -1061,7 +1073,7 @@ fun DitLoraManagerCard(
 
     fun downloadSelectedCatalogEntries() {
         val selectedCatalogEntries = DIT_LORA_CATALOG.filter {
-            it.modelIds.contains(familyId) &&
+            it.supportsModel(modelId, familyId) &&
                 it.downloadUrl != null &&
                 it.fileName in selectedCatalogFileNames
         }
@@ -1090,7 +1102,7 @@ fun DitLoraManagerCard(
                 // Base adapter rather than treating the library as complete.
                 val expandedEntries = DIT_LORA_CATALOG.filter {
                     DitLoraIdentity.canonicalFileName(it.fileName) in requiredBaseIdentities &&
-                        familyId in it.modelIds && it.downloadUrl != null
+                        it.supportsModel(modelId, familyId) && it.downloadUrl != null
                 } + selectedCatalogEntries
                 val selectedEntries = expandedEntries
                     .distinctBy { DitLoraIdentity.canonicalFileName(it.fileName) }
@@ -1212,7 +1224,7 @@ fun DitLoraManagerCard(
                 val catalogEntries = (listOf(entry) + DIT_LORA_CATALOG).filter {
                     DitLoraIdentity.canonicalFileName(it.fileName) in requiredIdentities &&
                         it.downloadUrl != null &&
-                        familyId in it.modelIds
+                        it.supportsModel(modelId, familyId)
                 }.distinctBy { DitLoraIdentity.canonicalFileName(it.fileName) }
                     .sortedBy { if (DitLoraIdentity.canonicalFileName(it.fileName) == requiredOmniBase) 0 else 1 }
                 val availableIdentities = catalogEntries.map {
@@ -1540,9 +1552,9 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (DIT_LORA_CATALOG.any { familyId in it.modelIds }) {
+            if (DIT_LORA_CATALOG.any { it.supportsModel(modelId, familyId) }) {
                 val uriHandler = LocalUriHandler.current
-                val catalogForModel = DIT_LORA_CATALOG.filter { familyId in it.modelIds }
+                val catalogForModel = DIT_LORA_CATALOG.filter { it.supportsModel(modelId, familyId) }
                 val categories = catalogForModel.flatMap { listOf(it.category) + it.collections }.distinct()
                 val installedFileNames = adapters.map { it.fileName }
                 val installedKeys = installedFileNames.map { DitLoraIdentity.canonicalFileName(it) }.toSet()

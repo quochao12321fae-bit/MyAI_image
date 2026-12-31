@@ -94,7 +94,8 @@ private val quickEntries by lazy {
 
 internal fun quickLoraLabel(modelId: String, fileName: String): QuickLoraLabel {
     val key = DitLoraIdentity.canonicalFileName(fileName)
-    val matches = quickEntries[key].orEmpty().filter { modelId in it.modelIds }
+    val family = com.example.modelcatalog.CustomCheckpoints.family(modelId)
+    val matches = quickEntries[key].orEmpty().filter { modelId in it.modelIds || family in it.modelIds }
     val entry = matches.firstOrNull { it.fileName.equals(fileName, ignoreCase = true) }
         ?: matches.firstOrNull()
         ?: return QuickLoraLabel(fileName.substringBeforeLast('.', fileName).ifBlank { fileName })

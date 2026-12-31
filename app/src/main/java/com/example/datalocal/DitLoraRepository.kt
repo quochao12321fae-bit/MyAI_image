@@ -219,6 +219,9 @@ class DitLoraRepository internal constructor(
         file: File, metadataText: String, target: String = familyId
     ): Boolean {
         val identity = DitLoraIdentity.canonicalFileName(file.name)
+        AnimeXlLoras.byFile[identity]?.let {
+            return target == CyberXlLoras.MODEL && modelDir.name in it.models
+        }
         // Retired catalog files may lack architecture metadata. Keep their reserved names out of DiT.
         if (target !in cpuCheckpoints && (identity.startsWith("cyber-sdxl-") || identity.startsWith("absolute-sd15-"))) return false
         if (target == CyberXlLoras.MODEL || identity in CyberXlLoras.byFile)
@@ -400,6 +403,10 @@ class DitLoraRepository internal constructor(
                     // Ignore stale custom values from older app builds instead of
                     // presenting a selected adapter that native validation will reject.
                     strength = when {
+                        fileIdentity in AnimeXlLoras.byFile -> {
+                            val default = AnimeXlLoras.byFile.getValue(fileIdentity).strength.toDouble()
+                            (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
+                        }
                         fileIdentity in CyberXlLoras.byFile -> {
                             val default = CyberXlLoras.byFile.getValue(fileIdentity).strength.toDouble()
                             (settings?.optDouble("strength", default) ?: default).toFloat().coerceIn(MIN_STRENGTH, MAX_STRENGTH)
