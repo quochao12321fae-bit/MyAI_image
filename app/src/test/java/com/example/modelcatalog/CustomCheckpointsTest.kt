@@ -12,6 +12,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
+    @Test fun waiRoutesOnlySupportedSocToHexagonAndPreservesCpuOverride() {
+        val wai = requireNotNull(ModelCatalogRegistry.findById("cp_wai15"))
+        assertTrue(wai.supportedBackends.contains(ComputeBackend.QNN_HTP_NPU))
+        assertEquals(ComputeBackend.QNN_HTP_NPU, CustomCheckpoints.waiBackend(true, null))
+        assertEquals(ComputeBackend.GGML_CPU, CustomCheckpoints.waiBackend(true, ComputeBackend.MNN_ARM_CPU))
+        assertEquals(ComputeBackend.GGML_CPU, CustomCheckpoints.waiBackend(false, ComputeBackend.QNN_HTP_NPU))
+        assertEquals(listOf(ComputeBackend.GGML_CPU), ModelCatalogRegistry.findById("cp_wai14")!!.supportedBackends)
+    }
+
     @Test fun animeCheckpointsUseSdxlCpuAndOnlyAnimeXlNeedsLogin() {
         val ids = listOf("cp_wai15", "cp_wai14", "cp_hassaku31", "cp_mala7", "cp_anime_xl")
         for (id in ids) {

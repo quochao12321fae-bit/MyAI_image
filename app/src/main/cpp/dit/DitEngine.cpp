@@ -270,9 +270,20 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
     }
     if (params->backend && std::string(params->backend) == "all=CPU")
       sd_params.vae_conv_direct = false;
+    if (params->backend && std::strcmp(params->backend, "diffusion=HTP0,te=HTP0,vae=CPU") == 0) {
+      if (!sd_params.model_path || !ggml_backend_dev_by_name("HTP0")) {
+        g_create_error = "SDXL requires a checkpoint and HTP0. Select CPU and reload.";
+        return nullptr;
+      }
+      // Hexagon uploads FP16 conv weights in HMX layout. Keep CPU VAE on its normal path.
+      sd_params.diffusion_conv_direct = true;
+      sd_params.vae_conv_direct = false;
+      sd_params.disable_prefetch = true;
+      if (g_log_cb) g_log_cb(SD_LOG_INFO, "[SDXL] requested UNet+CLIP HTP0, VAE CPU", g_log_user_data);
+    }
   }
   // Avoid holding two FLUX.3 blocks alongside runtime adapters in the HTP mapping window.
-  sd_params.disable_prefetch = params->kind == DIT_MODEL_FLUX3_KLEIN;
+  if (params->kind == DIT_MODEL_FLUX3_KLEIN) sd_params.disable_prefetch = true;
   if (params->backend && params->backend[0]) sd_params.backend = params->backend;
   if (params->params_backend && params->params_backend[0])
     sd_params.params_backend = params->params_backend;

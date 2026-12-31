@@ -649,9 +649,11 @@ class LocalDreamImageSynthesizer(
                 return@withContext Result.failure(IllegalStateException(reason))
             }
 
+            val waiHtp = model.id == com.example.modelcatalog.CustomCheckpoints.WAI15 &&
+                selectedBackend == ComputeBackend.QNN_HTP_NPU
             val cmd = mutableListOf(
                 nativeExec.absolutePath,
-                "--type", model.localDreamBackendType,
+                "--type", if (waiHtp) "customsdxlhtp" else model.localDreamBackendType,
                 "--model_dir", localModelDir.absolutePath,
                 "--port", port.toString()
             )
@@ -683,7 +685,7 @@ class LocalDreamImageSynthesizer(
                 pb.directory(nativeExec.parentFile)
                 pb.redirectErrorStream(true)
                 val env = pb.environment()
-                if (model.localDreamBackendType == "customcpu" &&
+                if (!waiHtp && model.localDreamBackendType == "customcpu" &&
                     model.architectureFamily == ModelArchitectureFamily.SDXL
                 ) {
                     // Pass a per-process budget, never a global setting shared with DiT.

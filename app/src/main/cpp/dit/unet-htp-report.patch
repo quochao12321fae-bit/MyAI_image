@@ -1,0 +1,24 @@
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -749,6 +749,21 @@
+         return false;
+     }
+     const std::string description = get_desc();
++    if (description == "unet" && std::string(ggml_backend_name(runtime_backend)) == "HTP0") {
++        int htp_conv = 0, htp_matmul = 0, other_backend = 0;
++        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
++            auto* node = ggml_graph_node(graph, i);
++            const bool conv = node->op == GGML_OP_CONV_2D || node->op == GGML_OP_CONV_2D_BIAS ||
++                              node->op == GGML_OP_CONV_2D_UPSCALE;
++            if (!conv && node->op != GGML_OP_MUL_MAT) continue;
++            if (scheduler && ggml_backend_sched_get_tensor_backend(scheduler, node) != runtime_backend)
++                ++other_backend;
++            else if (conv) ++htp_conv;
++            else ++htp_matmul;
++        }
++        LOG_INFO("[UNet-HTP0] segment completed: conv=%d matmul=%d other_backend=%d",
++                 htp_conv, htp_matmul, other_backend);
++    }
+     if (!debug_tensors.empty()) {
+         std::unordered_set<const ggml_tensor*> graph_tensors;
+         const int leaf_count = ggml_graph_cut::leaf_count(graph);

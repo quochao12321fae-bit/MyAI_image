@@ -51,6 +51,7 @@ apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-streaming.patch" "${SDCPP_D
 # The join depends on both refiners and cannot be grouped with their inputs.
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/z-image-join.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/sampling-progress.patch" "${SDCPP_DIR}")
+apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/unet-htp-report.patch" "${SDCPP_DIR}")
 apply_local_patch("${CMAKE_CURRENT_SOURCE_DIR}/flux3-lora-staging.patch" "${SDCPP_DIR}")
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/MyAiConditionCache.hpp"

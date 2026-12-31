@@ -214,7 +214,9 @@ class HardwareCapabilityDetector(private val context: Context) {
         val checkpointLora = CustomCheckpoints.family(model.id) in
             setOf(ModelCatalogRegistry.ID_ABSOLUTE_LORA, ModelCatalogRegistry.ID_CYBER_XL_LORA)
         if (model.version == OpenModelProfile.FORMAT || checkpointLora) {
-            val backend = model.supportedBackends.single()
+            val backend = if (model.id == CustomCheckpoints.WAI15)
+                CustomCheckpoints.waiBackend(hardware.isSm8750OrNewer, null)
+            else model.supportedBackends.single()
             val ready = hardware.isArm64Supported && hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
             return ModelEvaluationResult(
                 spec = model,

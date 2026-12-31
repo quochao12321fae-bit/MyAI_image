@@ -3,6 +3,7 @@ package com.example.engine
 import com.example.datalocal.ModelDownloadManager
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
+import com.example.modelcatalog.CustomCheckpoints
 import com.example.modelcatalog.HardwareCapabilityDetector
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelCompatibilityStatus
@@ -114,7 +115,9 @@ abstract class BaseOnDeviceEngine(
             // For Custom DiT, honor a requested route only when it is the
             // route whose real runtime presence was established below. Do not
             // let a stale preference override the available trial backend.
-            selectedBackend = if (model.id.startsWith("custom_")) {
+            selectedBackend = if (model.id == CustomCheckpoints.WAI15) {
+                CustomCheckpoints.waiBackend(hardware.isSm8750OrNewer, preferredBackend)
+            } else if (model.id.startsWith("custom_")) {
                 preferredBackend?.takeIf { it == support.selectedBackend }
                     ?: support.selectedBackend
             } else {
@@ -526,7 +529,11 @@ class EngineOrchestrator(
                 return@withLock Result.failure(IllegalStateException(msg))
             }
         }
-        if (currentSession != null && currentSession.modelId == model.id) {
+        val hardware by lazy { hardwareSnapshot ?: hardwareDetector.inspectDevice() }
+        if (currentSession != null && currentSession.modelId == model.id &&
+            (model.id != CustomCheckpoints.WAI15 ||
+                currentSession.activeBackend == CustomCheckpoints.waiBackend(hardware.isSm8750OrNewer, preferredBackend))
+        ) {
             com.example.vlm.VlmExecutionGate.transitionTo(
                 com.example.vlm.ModelSlotState.IDLE,
                 ownerId = model.id,
@@ -562,7 +569,6 @@ class EngineOrchestrator(
             ownerId = model.id,
             requestToken = requestToken
         )
-        val hardware = hardwareSnapshot ?: hardwareDetector.inspectDevice()
         val loadResult = targetEngine.loadModel(model, modelDir, hardware, preferredBackend)
         if (loadResult.isSuccess) {
             activeEngine = targetEngine

@@ -12,6 +12,12 @@ internal object CustomCheckpoints {
     }
     private data class Variant(val id: String, val title: String, val family: String, val weight: Weight)
 
+    const val WAI15 = "cp_wai15"
+
+    fun waiBackend(supportedSoc: Boolean, preferred: ComputeBackend?): ComputeBackend =
+        if (supportedSoc && preferred != ComputeBackend.MNN_ARM_CPU && preferred != ComputeBackend.GGML_CPU)
+            ComputeBackend.QNN_HTP_NPU else ComputeBackend.GGML_CPU
+
     private val variants = listOf(
         Variant("cp_noct_v4", "Noct Q v4 Base · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
             Weight("Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1", "NoctQ_V4_int8_convrot.safetensors",
@@ -43,7 +49,7 @@ internal object CustomCheckpoints {
         Variant("cp_urpm", "URPM v2.3 Final", ModelCatalogRegistry.ID_ABSOLUTE_LORA,
             Weight("TheImposterImposters/URPM-v2.3Final", "uberRealisticPornMerge_v23Final.safetensors",
                 "7d9f8d3fc3fa1118104c1c00622aa978efcb75b3", 2132626066L, "5ae1ef68b43bf446a31f410cb33ef48ae4b6e4ffc67419e672180fd277f4614d")),
-        Variant("cp_wai15", "WAI NSFW Illustrious v15", ModelCatalogRegistry.ID_CYBER_XL_LORA,
+        Variant(WAI15, "WAI NSFW Illustrious v15", ModelCatalogRegistry.ID_CYBER_XL_LORA,
             Weight("LarryAIDraw/waiNSFWIllustrious_v150", "waiNSFWIllustrious_v150.safetensors",
                 "d16e26df7bcb98b8ac3cd1bb957f366722a690c8", 6938040682L, "befc694a296f75e996488ebf9f9db8a1493bd059b6e704b975829e87d5aeb4fa")),
         Variant("cp_wai14", "WAI NSFW Illustrious v14", ModelCatalogRegistry.ID_CYBER_XL_LORA,
@@ -138,6 +144,9 @@ internal object CustomCheckpoints {
             else if (cpu) "Checkpoint đầy đủ." else
             "Checkpoint ${gb(main.size)}. Dùng lại tệp khớp SHA-256 từ ${base.displayName}, tự tải phần thiếu."
         base.copy(
+            supportedBackends = if (variant.id == WAI15)
+                listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.GGML_CPU) else base.supportedBackends,
+            architecture = if (variant.id == WAI15) "SDXL · Hexagon NPU + CPU (thử nghiệm)" else base.architecture,
             parameterSpec = if (isKleinBase(variant.id))
                 base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
             else base.parameterSpec,

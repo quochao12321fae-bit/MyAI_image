@@ -297,7 +297,11 @@ static ServerOptions processCommandLine(int argc, char **argv) {
     opts.type = ServerOptions::ModelType::kSd15Npu;
   else if (typeStr == "anima")
     opts.type = ServerOptions::ModelType::kAnima;
-  else if (typeStr == "custom" || typeStr == "customcpu") {
+  else if (typeStr == "customsdxlhtp") {
+    opts.type = ServerOptions::ModelType::kCustom;
+    opts.dit_backend = "diffusion=HTP0,te=HTP0,vae=CPU";
+    opts.dit_params_backend = "all=disk";
+  } else if (typeStr == "custom" || typeStr == "customcpu") {
     opts.type = ServerOptions::ModelType::kCustom;
     if (typeStr == "customcpu") opts.dit_backend = "all=CPU";
   } else if (typeStr == "zimage")
