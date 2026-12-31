@@ -8,9 +8,9 @@ object ModelCatalogRegistry {
 
     // Official Local Dream (`xororz/local-dream` Model.kt) Model IDs
     const val ID_CYBER_XL_LORA = "cyber_xl_lora"
-    const val CYBER_XL_LORA_NAME = "CyberRealistic XL v10 · LoRA (CPU)"
+    const val CYBER_XL_LORA_NAME = "CyberRealistic XL v10 · LoRA NPU"
     const val ID_ABSOLUTE_LORA = "absolute_reality_lora"
-    const val ABSOLUTE_LORA_NAME = "Absolute Reality 1.8.1 · LoRA (CPU)"
+    const val ABSOLUTE_LORA_NAME = "Absolute Reality 1.8.1 · LoRA NPU"
     const val ID_ABSOLUTE_REALITY_CPU = "absoluterealitycpu"
     const val ID_CHILLOUTMIX_CPU = "chilloutmixcpu"
     const val ID_ANYTHING_V5_CPU = "anythingv5cpu"
@@ -560,7 +560,7 @@ object ModelCatalogRegistry {
                 qualityRating = 5,
                 speedRating = 4,
                 description = "Model tạo ảnh chân thực SDXL CyberRealistic v10 biên dịch QNN 2.28 cho Snapdragon 8 Gen 3 / 8 Elite.",
-                technicalNotes = "Tối đa 225 token nội dung. Graph 77 vị trí xử lý riêng từng đoạn rồi phối hợp dự đoán nên prompt dài sẽ chậm hơn. Để dùng LoRA, chọn CyberRealistic XL v10 · LoRA (CPU). Nguồn: xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip. Yêu cầu SoC thuộc nhóm SDXL capable (SM8650, SM8750, SM8850+).",
+                technicalNotes = "Tối đa 225 token nội dung. Graph 77 vị trí xử lý riêng từng đoạn rồi phối hợp dự đoán nên prompt dài sẽ chậm hơn. Để dùng LoRA, chọn CyberRealistic XL v10 · LoRA NPU. Nguồn: xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip. Yêu cầu SoC thuộc nhóm SDXL capable (SM8650, SM8750, SM8850+).",
                 officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn",
                 downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip",
                 isZipArchive = true,
@@ -603,7 +603,7 @@ object ModelCatalogRegistry {
                 qualityRating = 5,
                 speedRating = 5,
                 description = "Biến thể CyberRealistic v10 tích hợp DMD2 LoRA tăng tốc tạo ảnh 1024×1024 chỉ với 4–8 steps trên NPU.",
-                technicalNotes = "Tối đa 225 token nội dung. Graph 77 vị trí xử lý riêng từng đoạn rồi phối hợp dự đoán nên prompt dài sẽ chậm hơn. Để dùng LoRA, chọn CyberRealistic XL v10 · LoRA (CPU). Nguồn: xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip. Kèm config.json tối ưu steps/CFG/scheduler.",
+                technicalNotes = "Tối đa 225 token nội dung. Graph 77 vị trí xử lý riêng từng đoạn rồi phối hợp dự đoán nên prompt dài sẽ chậm hơn. Để dùng LoRA, chọn CyberRealistic XL v10 · LoRA NPU. Nguồn: xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip. Kèm config.json tối ưu steps/CFG/scheduler.",
                 officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn",
                 downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip",
                 isZipArchive = true,
@@ -1482,16 +1482,16 @@ object ModelCatalogRegistry {
         val bytes = 2_132_625_432L
         val absoluteLora = builtInModels.first { it.id == ID_ABSOLUTE_REALITY_CPU }.copy(
             id = ID_ABSOLUTE_LORA, displayName = ABSOLUTE_LORA_NAME,
-            version = "1.8.1", developer = "Lykon", architecture = "SD 1.5 · GGML CPU",
-            localDreamBackendType = "customcpu", runtimeFamily = ModelRuntimeFamily.CUSTOM,
-            supportedBackends = listOf(ComputeBackend.GGML_CPU),
+            version = "1.8.1", developer = "Lykon", architecture = "SD 1.5 · Hexagon NPU (thử nghiệm)",
+            localDreamBackendType = CustomCheckpoints.HTP_ONLY, runtimeFamily = ModelRuntimeFamily.CUSTOM,
+            supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU),
             capabilities = setOf(ModelTaskCapability.TEXT_TO_IMAGE, ModelTaskCapability.IMAGE_TO_IMAGE),
             sizeTier = ModelSizeTier.ALL, fileFormat = "SafeTensors", isZipArchive = false,
             downloadSizeBytes = bytes, approximateSizeLabel = "2.13 GB", isLightweight = false,
             minRamMb = 6144, recommendedRamMb = 8192, speedRating = 0,
-            expectedLatencyLabel = "CPU · chưa đo",
-            description = "Absolute Reality hỗ trợ LoRA SD 1.5. Tải checkpoint này riêng với bản MNN và NPU.",
-            technicalNotes = "Chạy bằng stable-diffusion.cpp trên CPU. Quản lý LoRA và strength riêng cho bản này.",
+            expectedLatencyLabel = "NPU · chưa đo",
+            description = "Absolute Reality hỗ trợ LoRA SD 1.5. Tải riêng với bản MNN và QNN biên dịch sẵn.",
+            technicalNotes = "Chỉ chạy trên Hexagon NPU (SM8750, SM8850). Quản lý LoRA và strength riêng cho bản này.",
             officialSourceUrl = "https://huggingface.co/Lykon/AbsoluteReality",
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/$remote",
             multiFilePackageEntries = listOf("$remote|checkpoint.safetensors"),
@@ -1506,11 +1506,11 @@ object ModelCatalogRegistry {
         val cyberLora = absoluteLora.copy(
             id = ID_CYBER_XL_LORA, displayName = CYBER_XL_LORA_NAME, version = "10.0 FP16",
             developer = "Cyberdelia", baseModelAuthor = "Cyberdelia", modelFamily = "SDXL",
-            architecture = "SDXL 1.0 · GGML CPU", architectureFamily = ModelArchitectureFamily.SDXL,
+            architecture = "SDXL · Hexagon NPU (thử nghiệm)", architectureFamily = ModelArchitectureFamily.SDXL,
             sizeTier = ModelSizeTier.OVER_3GB, downloadSizeBytes = xlBytes, approximateSizeLabel = "6.94 GB",
             minRamMb = 12288, recommendedRamMb = 16384,
-            description = "CyberRealistic XL Play v10 FP16. Chạy LoRA SDXL trên CPU và hỗ trợ nhiều đoạn prompt.",
-            technicalNotes = "Tải riêng với bản QNN và DMD2. CLIP-L và CLIP-G mã hóa từng đoạn 75 token. CPU cần nhiều RAM và thời gian.",
+            description = "CyberRealistic XL Play v10 FP16. LoRA SDXL dùng Hexagon thử nghiệm trên SM8750 và SM8850. Không chuyển sang CPU.",
+            technicalNotes = "Tải riêng với bản QNN và DMD2. CLIP-L và CLIP-G mã hóa từng đoạn 75 token. Cần NPU hỗ trợ đầy đủ UNet, CLIP và VAE.",
             officialSourceUrl = "https://huggingface.co/cyberdelia/CyberRealisticXL",
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/$xlRemote",
             multiFilePackageEntries = listOf("$xlRemote|checkpoint.safetensors"),

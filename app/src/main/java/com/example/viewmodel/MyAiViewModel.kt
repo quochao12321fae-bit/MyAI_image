@@ -771,7 +771,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _statusBannerMessage.value = "Không kiểm tra được bản CPU: ${error.message}"
+                _statusBannerMessage.value = "Không kiểm tra được bản LoRA: ${error.message}"
             } finally {
                 if (isActive) _pendingLora.value = null
             }
@@ -812,7 +812,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                         try {
                             withContext(Dispatchers.IO) { loraRepo.setUseLoraEnabled(true) }
                         } catch (error: java.io.IOException) {
-                            loraError = "Đã nạp CPU nhưng không lưu được công tắc LoRA: ${error.message}"
+                            loraError = "Đã nạp model nhưng không lưu được công tắc LoRA: ${error.message}"
                         }
                     }
                     _loadedSession.value = session

@@ -214,9 +214,15 @@ class HardwareCapabilityDetector(private val context: Context) {
         val checkpointLora = CustomCheckpoints.family(model.id) in
             setOf(ModelCatalogRegistry.ID_ABSOLUTE_LORA, ModelCatalogRegistry.ID_CYBER_XL_LORA)
         if (model.version == OpenModelProfile.FORMAT || checkpointLora) {
-            val backend = if (model.id == CustomCheckpoints.WAI15)
-                CustomCheckpoints.waiBackend(hardware.isSm8750OrNewer, null)
-            else model.supportedBackends.single()
+            if (CustomCheckpoints.requiresHtp(model.id) && !hardware.isSm8750OrNewer) {
+                return ModelEvaluationResult(
+                    spec = model, compatibilityStatus = ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
+                    activeOrRecommendedBackend = ComputeBackend.NONE,
+                    compatibilityReason = "Bản LoRA này cần Hexagon NPU SM8750 hoặc SM8850. Không dùng CPU.",
+                    readinessMatrix = ModelReadinessMatrix(false, false, false, false, false)
+                )
+            }
+            val backend = model.supportedBackends.single()
             val ready = hardware.isArm64Supported && hardware.hasNativeCoreExecutable && hardware.hasDitEngineExecutable
             return ModelEvaluationResult(
                 spec = model,

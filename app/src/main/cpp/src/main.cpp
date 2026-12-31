@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -297,9 +298,12 @@ static ServerOptions processCommandLine(int argc, char **argv) {
     opts.type = ServerOptions::ModelType::kSd15Npu;
   else if (typeStr == "anima")
     opts.type = ServerOptions::ModelType::kAnima;
-  else if (typeStr == "customsdxlhtp") {
+  else if (typeStr == "customhtponly") {
     opts.type = ServerOptions::ModelType::kCustom;
-    opts.dit_backend = "diffusion=HTP0,te=HTP0,vae=CPU";
+    // Each embedded backend runs in a separate process.
+    if (setenv("MYAI_REQUIRE_HTP", "1", 1) != 0)
+      showHelpAndExit("Cannot enforce NPU-only mode");
+    opts.dit_backend = "diffusion=HTP0,te=HTP0,vae=HTP0";
     opts.dit_params_backend = "all=disk";
   } else if (typeStr == "custom" || typeStr == "customcpu") {
     opts.type = ServerOptions::ModelType::kCustom;

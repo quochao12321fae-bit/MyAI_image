@@ -12,21 +12,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
-    @Test fun waiRoutesOnlySupportedSocToHexagonAndPreservesCpuOverride() {
-        val wai = requireNotNull(ModelCatalogRegistry.findById("cp_wai15"))
-        assertTrue(wai.supportedBackends.contains(ComputeBackend.QNN_HTP_NPU))
-        assertEquals(ComputeBackend.QNN_HTP_NPU, CustomCheckpoints.waiBackend(true, null))
-        assertEquals(ComputeBackend.GGML_CPU, CustomCheckpoints.waiBackend(true, ComputeBackend.MNN_ARM_CPU))
-        assertEquals(ComputeBackend.GGML_CPU, CustomCheckpoints.waiBackend(false, ComputeBackend.QNN_HTP_NPU))
+    @Test fun threeLoraCheckpointsRequireHexagon() {
+        val ids = setOf("cp_wai15", ModelCatalogRegistry.ID_CYBER_XL_LORA, ModelCatalogRegistry.ID_ABSOLUTE_LORA)
+        for (model in ModelCatalogRegistry.allModels) {
+            assertEquals(model.id in ids, CustomCheckpoints.requiresHtp(model.id))
+            assertEquals(model.id in ids, model.localDreamBackendType == CustomCheckpoints.HTP_ONLY)
+        }
+        ids.forEach {
+            val model = requireNotNull(ModelCatalogRegistry.findById(it))
+            assertEquals(listOf(ComputeBackend.QNN_HTP_NPU), model.supportedBackends)
+            assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
+        }
         assertEquals(listOf(ComputeBackend.GGML_CPU), ModelCatalogRegistry.findById("cp_wai14")!!.supportedBackends)
     }
 
-    @Test fun animeCheckpointsUseSdxlCpuAndOnlyAnimeXlNeedsLogin() {
+    @Test fun animeCheckpointsKeepTheirOwnRuntimeAndOnlyAnimeXlNeedsLogin() {
         val ids = listOf("cp_wai15", "cp_wai14", "cp_hassaku31", "cp_mala7", "cp_anime_xl")
         for (id in ids) {
             val model = requireNotNull(ModelCatalogRegistry.findById(id))
             assertEquals(ModelCatalogRegistry.ID_CYBER_XL_LORA, CustomCheckpoints.family(id))
-            assertEquals("customcpu", model.localDreamBackendType)
+            assertEquals(if (id == "cp_wai15") "customhtponly" else "customcpu", model.localDreamBackendType)
             assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
             assertEquals(id == "cp_anime_xl", model.requiresAuthToken)
         }

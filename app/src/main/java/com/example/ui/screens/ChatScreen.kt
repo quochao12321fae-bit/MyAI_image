@@ -3455,7 +3455,7 @@ private fun DitLoraQuickControlsCard(
                 )
             }
             if (checkpoint && !useLoras) {
-                Text("Bật để chỉnh từng LoRA trên CPU.", style = MaterialTheme.typography.bodySmall)
+                Text("Bật để chỉnh từng LoRA.", style = MaterialTheme.typography.bodySmall)
             } else if (adapters.isEmpty()) {
                 Text(
                     "Chưa có LoRA dùng được cho $modelName. Vào Mô hình → Upscale để tải hoặc gán tệp cũ.",

@@ -1582,7 +1582,7 @@ class DitLoraRepository internal constructor(
         validateTensorDescriptors(header, file.length() - 8L - length)
         val base = File(modelDir, "checkpoint.safetensors")
         if (!base.isFile) {
-            if (requireBase) throw IOException("Cài bản LoRA (CPU) tương ứng để đối chiếu tensor.")
+            if (requireBase) throw IOException("Cài bản LoRA tương ứng để đối chiếu tensor.")
             return validateCpuPairs(header, null)
         }
         val stamp = base.length() to base.lastModified()

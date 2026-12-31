@@ -14,9 +14,10 @@ internal object CustomCheckpoints {
 
     const val WAI15 = "cp_wai15"
 
-    fun waiBackend(supportedSoc: Boolean, preferred: ComputeBackend?): ComputeBackend =
-        if (supportedSoc && preferred != ComputeBackend.MNN_ARM_CPU && preferred != ComputeBackend.GGML_CPU)
-            ComputeBackend.QNN_HTP_NPU else ComputeBackend.GGML_CPU
+    const val HTP_ONLY = "customhtponly"
+
+    fun requiresHtp(id: String) = id == WAI15 || id == ModelCatalogRegistry.ID_CYBER_XL_LORA ||
+        id == ModelCatalogRegistry.ID_ABSOLUTE_LORA
 
     private val variants = listOf(
         Variant("cp_noct_v4", "Noct Q v4 Base · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
@@ -127,9 +128,10 @@ internal object CustomCheckpoints {
     fun catalog(originals: List<AiModelSpec>): List<AiModelSpec> = variants.map { variant ->
         val base = originals.first { it.id == variant.family }
         val main = variant.weight
-        val cpu = base.localDreamBackendType == "customcpu"
+        val checkpoint = base.localDreamBackendType == HTP_ONLY
+        val cpu = checkpoint && !requiresHtp(variant.id)
         val file = when {
-            cpu -> "checkpoint.safetensors"
+            checkpoint -> "checkpoint.safetensors"
             main.path.endsWith("_convrot.safetensors") -> "dit-convrot.safetensors"
             else -> "dit.${main.path.substringAfterLast('.')}"
         }
@@ -141,12 +143,15 @@ internal object CustomCheckpoints {
         val civitai = civitaiUrl(variant.id) != null
         val gated = variant.id == "cp_anime_xl"
         val note = if (gated) "Cần khóa API Civitai của bạn để tải. Chạy trên CPU."
+            else if (requiresHtp(variant.id)) "Chỉ chạy trên Hexagon NPU (SM8750, SM8850)."
             else if (cpu) "Checkpoint đầy đủ." else
             "Checkpoint ${gb(main.size)}. Dùng lại tệp khớp SHA-256 từ ${base.displayName}, tự tải phần thiếu."
         base.copy(
-            supportedBackends = if (variant.id == WAI15)
-                listOf(ComputeBackend.QNN_HTP_NPU, ComputeBackend.GGML_CPU) else base.supportedBackends,
-            architecture = if (variant.id == WAI15) "SDXL · Hexagon NPU + CPU (thử nghiệm)" else base.architecture,
+            localDreamBackendType = if (cpu) "customcpu" else base.localDreamBackendType,
+            supportedBackends = if (cpu)
+                listOf(ComputeBackend.GGML_CPU) else base.supportedBackends,
+            architecture = if (cpu && variant.family == ModelCatalogRegistry.ID_CYBER_XL_LORA)
+                "SDXL 1.0 · GGML CPU" else if (cpu) "SD 1.5 · GGML CPU" else base.architecture,
             parameterSpec = if (isKleinBase(variant.id))
                 base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
             else base.parameterSpec,

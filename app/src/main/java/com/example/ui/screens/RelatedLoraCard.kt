@@ -59,8 +59,8 @@ internal fun RelatedLoraCard(
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Tải bản CPU để dùng LoRA?") },
-            text = { Text("${target.spec.displayName} · ${target.spec.approximateSizeLabel}. Các LoRA đã tải sẽ được dùng lại. Khi tải xong, ứng dụng sẽ tự chuyển sang CPU nếu model hiện tại vẫn được chọn và đang rảnh.") },
+            title = { Text("Tải model hỗ trợ LoRA?") },
+            text = { Text("${target.spec.displayName} · ${target.spec.approximateSizeLabel}. Các LoRA đã tải sẽ được dùng lại. Khi tải xong, ứng dụng sẽ tự chuyển sang bản LoRA nếu model hiện tại vẫn được chọn và đang rảnh.") },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = { confirm = false; onSwitch() }) {
                     Text("Tải và chuyển")
@@ -75,13 +75,13 @@ internal fun RelatedLoraCard(
             Column(Modifier.weight(1f)) {
                 Text("Áp dụng LoRA đã tải", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(when {
-                    loading -> "Đang chuyển sang CPU…"
-                    state == ModelInstallState.DOWNLOADING -> "Đang tải bản CPU · ${target.downloadProgressPercent}%"
+                    loading -> "Đang chuyển sang bản LoRA…"
+                    state == ModelInstallState.DOWNLOADING -> "Đang tải bản LoRA · ${target.downloadProgressPercent}%"
                     state == ModelInstallState.VERIFYING -> state.label
                     labels == null -> "Đang kiểm tra LoRA…"
                     items.isEmpty() -> "Chưa có LoRA cho model này."
-                    installed -> "${items.size} LoRA · Bật để chuyển sang CPU"
-                    else -> "${items.size} LoRA · Cần tải bản CPU ${target.spec.approximateSizeLabel}"
+                    installed -> "${items.size} LoRA · Bật để chuyển sang bản LoRA"
+                    else -> "${items.size} LoRA · Cần tải bản LoRA ${target.spec.approximateSizeLabel}"
                 }, style = MaterialTheme.typography.bodySmall)
             }
             Switch(
@@ -96,7 +96,7 @@ internal fun RelatedLoraCard(
                 }
             )
         }
-        if (requested && !loading) Text("Sẽ tự chuyển sang CPU khi tải xong. Tắt để hủy chuyển và tiếp tục tải.",
+        if (requested && !loading) Text("Sẽ tự chuyển sang bản LoRA khi tải xong. Tắt để hủy chuyển và tiếp tục tải.",
             style = MaterialTheme.typography.bodySmall)
         if (items.isNotEmpty()) {
             TextButton(onClick = { expanded = !expanded }) {

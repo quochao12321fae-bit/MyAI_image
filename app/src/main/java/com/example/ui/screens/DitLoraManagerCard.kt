@@ -833,7 +833,7 @@ internal val DIT_LORA_CATALOG = listOf(
     DitLoraCatalogEntry(
         category = adapter.category, title = adapter.title, fileName = adapter.file,
         fileInfo = "SDXL · ${adapter.release} · ${adapter.mib} MiB · SHA-256",
-        description = "LoRA SDXL · CPU. Hiệu ứng có thể khác trên Illustrious và Pony. " +
+        description = "LoRA SDXL. Hiệu ứng có thể khác trên Illustrious và Pony. " +
             if (adapter.keywords.isBlank()) "Thử riêng từng LoRA." else "Từ khóa gợi ý — ${adapter.keywords}",
         downloadUrl = "https://civitai.com/api/download/models/${adapter.version}?fileId=${adapter.fileId}",
         infoUrl = "https://civitai.com/models/${adapter.sourceId}?modelVersionId=${adapter.version}",
@@ -845,7 +845,7 @@ internal val DIT_LORA_CATALOG = listOf(
         category = if (adapter.adult) "18+ · NSFW" else "Chân thật",
         title = adapter.title, fileName = adapter.file,
         fileInfo = "SD 1.5 · ${adapter.release} · ${adapter.kib} KiB · SHA-256",
-        description = "Chỉ dùng bản Absolute Reality LoRA (CPU). " +
+        description = "Chỉ dùng bản Absolute Reality LoRA NPU. " +
             if (adapter.keywords.isBlank()) "Thử riêng từng LoRA." else "Từ khóa tác giả gợi ý — ${adapter.keywords}",
         downloadUrl = "https://civitai.com/api/download/models/${adapter.version}?fileId=${adapter.fileId}",
         infoUrl = "https://civitai.com/models/${adapter.sourceId}?modelVersionId=${adapter.version}",

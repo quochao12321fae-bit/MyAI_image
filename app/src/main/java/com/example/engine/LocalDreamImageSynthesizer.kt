@@ -17,6 +17,7 @@ import android.app.ActivityManager
 import com.example.modelcatalog.ModelArchitectureFamily
 import com.example.modelcatalog.AiModelSpec
 import com.example.modelcatalog.ComputeBackend
+import com.example.modelcatalog.CustomCheckpoints
 import com.example.modelcatalog.HardwareProfile
 import com.example.modelcatalog.ModelTaskCapability
 import com.example.modelcatalog.GenerationResolutionPolicy
@@ -553,6 +554,10 @@ class LocalDreamImageSynthesizer(
         isEmulatorEnvironment: Boolean = false,
         isArm64Device: Boolean = true
     ): Result<ActiveLocalDreamBackendSession> = withContext(Dispatchers.IO) {
+        if (CustomCheckpoints.requiresHtp(model.id) &&
+            (selectedBackend != ComputeBackend.QNN_HTP_NPU || model.localDreamBackendType != CustomCheckpoints.HTP_ONLY)) {
+            return@withContext Result.failure(IllegalStateException("Model này chỉ hỗ trợ Hexagon NPU."))
+        }
         val port = backendPort
         val current = activeBackendSession
         val currentSessionIsUsable = current != null &&
@@ -619,7 +624,7 @@ class LocalDreamImageSynthesizer(
                         "Hãy kiểm tra tiến trình đang sử dụng cổng trước khi thử lại."
                 ))
             }
-            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu")
+            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_ONLY)
             val requiresQnn = selectedBackend == ComputeBackend.QNN_HTP_NPU || (requiresDit && model.localDreamBackendType != "customcpu")
             val libDir = if (appContext != null) {
                 try {
@@ -649,11 +654,9 @@ class LocalDreamImageSynthesizer(
                 return@withContext Result.failure(IllegalStateException(reason))
             }
 
-            val waiHtp = model.id == com.example.modelcatalog.CustomCheckpoints.WAI15 &&
-                selectedBackend == ComputeBackend.QNN_HTP_NPU
             val cmd = mutableListOf(
                 nativeExec.absolutePath,
-                "--type", if (waiHtp) "customsdxlhtp" else model.localDreamBackendType,
+                "--type", model.localDreamBackendType,
                 "--model_dir", localModelDir.absolutePath,
                 "--port", port.toString()
             )
@@ -685,7 +688,7 @@ class LocalDreamImageSynthesizer(
                 pb.directory(nativeExec.parentFile)
                 pb.redirectErrorStream(true)
                 val env = pb.environment()
-                if (!waiHtp && model.localDreamBackendType == "customcpu" &&
+                if (model.localDreamBackendType == "customcpu" &&
                     model.architectureFamily == ModelArchitectureFamily.SDXL
                 ) {
                     // Pass a per-process budget, never a global setting shared with DiT.
@@ -1308,7 +1311,7 @@ class LocalDreamImageSynthesizer(
         val startWallClockMs = SystemClock.elapsedRealtime()
         val generationStartedAt = System.currentTimeMillis()
         val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
-        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu")
+        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_ONLY)
         val resolutionError = GenerationResolutionPolicy.validate(request.model, request.width, request.height)
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width

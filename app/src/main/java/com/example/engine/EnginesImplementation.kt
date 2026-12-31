@@ -115,9 +115,7 @@ abstract class BaseOnDeviceEngine(
             // For Custom DiT, honor a requested route only when it is the
             // route whose real runtime presence was established below. Do not
             // let a stale preference override the available trial backend.
-            selectedBackend = if (model.id == CustomCheckpoints.WAI15) {
-                CustomCheckpoints.waiBackend(hardware.isSm8750OrNewer, preferredBackend)
-            } else if (model.id.startsWith("custom_")) {
+            selectedBackend = if (model.id.startsWith("custom_")) {
                 preferredBackend?.takeIf { it == support.selectedBackend }
                     ?: support.selectedBackend
             } else {
@@ -531,8 +529,8 @@ class EngineOrchestrator(
         }
         val hardware by lazy { hardwareSnapshot ?: hardwareDetector.inspectDevice() }
         if (currentSession != null && currentSession.modelId == model.id &&
-            (model.id != CustomCheckpoints.WAI15 ||
-                currentSession.activeBackend == CustomCheckpoints.waiBackend(hardware.isSm8750OrNewer, preferredBackend))
+            (!CustomCheckpoints.requiresHtp(model.id) ||
+                (hardware.isSm8750OrNewer && currentSession.activeBackend == ComputeBackend.QNN_HTP_NPU))
         ) {
             com.example.vlm.VlmExecutionGate.transitionTo(
                 com.example.vlm.ModelSlotState.IDLE,
