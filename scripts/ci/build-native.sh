@@ -173,13 +173,21 @@ GGML_PATCH="$CPP_ROOT/dit/ggml.patch"
 # The container runs as root while submodules are checked out by the hosted
 # runner. Mark only this exact nested repository as trusted before Git reads it.
 git config --global --add safe.directory "$GGML_DIR"
-EXPECTED_GGML_REVISION=d511d8b00e59fb42e11ead7f630605ed33fb8c40
+EXPECTED_GGML_REVISION=f0ac7d87039573d032db5382e3d211127eac7ea2
 GGML_REVISION="$(git -C "$GGML_DIR" rev-parse --verify HEAD)"
 if [[ "$GGML_REVISION" != "$EXPECTED_GGML_REVISION" ]]; then
     echo "::error::Unexpected ggml revision: $GGML_REVISION (expected $EXPECTED_GGML_REVISION)"
     exit 1
 fi
 echo "Pinned ggml revision: $GGML_REVISION"
+# ConvRot must dispatch through the matching SD graph builder and HTP kernel.
+# The older graph sent W8 weights to a generic I8 stub that aborts at runtime.
+if ! grep -Fq 'GGML_TENSOR_FLAG_W8_CONVROT' "$GGML_DIR/../src/model/common/ggml_block.hpp" ||
+   ! grep -Fq 'hmx-w8a8-gemm.c' "$GGML_DIR/src/ggml-hexagon/htp/CMakeLists.txt" ||
+   ! grep -Fq 'op_matmul_convrot_w8a8(' "$GGML_DIR/src/ggml-hexagon/htp/main.c"; then
+    echo "::error::Missing ConvRot W8A8 graph or Hexagon dispatch"
+    exit 1
+fi
 for patch_target in \
     "src/ggml-hexagon/CMakeLists.txt" \
     "src/ggml-hexagon/htp/cpy-ops.c"; do
