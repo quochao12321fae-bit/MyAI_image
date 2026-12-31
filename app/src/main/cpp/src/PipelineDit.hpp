@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "DitEngine.h"
+#include "DitSamplingFamily.hpp"
 #include "Pipeline.hpp"
 
 namespace {
@@ -145,7 +146,8 @@ class PipelineDit : public Pipeline {
         vae_tile_size_(vae_tile_size),
         img2img_enabled_(img2img_enabled),
         model_dir_name_(std::filesystem::path(model_dir).filename().string()),
-        qwen_turbo_(model_dir_name_ == "qwen_image_2_1_turbo") {}
+        sampling_family_(dit_sampling_family(kind_, model_dir_name_)),
+        qwen_turbo_(sampling_family_ == "qwen_image_2_1_turbo") {}
 
   ~PipelineDit() override {
     if (ctx_ && api_) api_->destroy(ctx_);
@@ -273,15 +275,15 @@ class PipelineDit : public Pipeline {
       // The Android recipe resolver owns step selection. In a stack the
       // accelerator takes precedence over F23G's standalone 25-step recipe.
     }
-    if (hasOmniBase && model_dir_name_ != "qwen_image_2_1" &&
-        model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
+    if (hasOmniBase && sampling_family_ != "qwen_image_2_1" &&
+        sampling_family_ != "qwen_image_2_1_uncensored_gguf") {
       throw std::invalid_argument(
           "Omni v0.2 base adapter is only valid on raw Qwen Image 2.1 Base checkpoints; the Omni checkpoint is already merged");
     }
     if (hasOmniBase && std::abs(omniBase->weight - 1.0f) > 0.0001f) {
       throw std::invalid_argument("Omni v0.2 base adapter requires strength 1.0");
     }
-    if (hasOmniV01Base && model_dir_name_ != "qwen_image_2_1") {
+    if (hasOmniV01Base && sampling_family_ != "qwen_image_2_1") {
       throw std::invalid_argument(
           "Omni v0.1 Base is only valid on the original Qwen Image 2.1 Base checkpoint");
     }
@@ -289,7 +291,7 @@ class PipelineDit : public Pipeline {
       throw std::invalid_argument("Omni v0.1 Base adapter requires strength 1.0");
     }
     if ((hasOmniV01Turbo8 || hasOmniV01Turbo4) &&
-        model_dir_name_ != "qwen_image_2_1") {
+        sampling_family_ != "qwen_image_2_1") {
       throw std::invalid_argument(
           "Omni v0.1 Turbo adapters are only valid on the original Qwen Image 2.1 Base checkpoint");
     }
@@ -327,9 +329,9 @@ class PipelineDit : public Pipeline {
       throw std::invalid_argument("Omni v0.2 Turbo adapters require strength 1.0");
     }
     if (hasOmniTurbo8 || hasOmniTurbo4) {
-      if (model_dir_name_ != "qwen_image_2_1" &&
-          model_dir_name_ != "qwen_image_2_1_omni" &&
-          model_dir_name_ != "qwen_image_2_1_uncensored_gguf") {
+      if (sampling_family_ != "qwen_image_2_1" &&
+          sampling_family_ != "qwen_image_2_1_omni" &&
+          sampling_family_ != "qwen_image_2_1_uncensored_gguf") {
         throw std::invalid_argument(
             "ChatR Labs Omni Turbo adapters are enabled only for supported Qwen Image 2.1 checkpoints");
       }
@@ -337,8 +339,8 @@ class PipelineDit : public Pipeline {
         throw std::invalid_argument(
             "Select either the 8-step or 4-step Omni Turbo adapter, not both");
       }
-      if ((model_dir_name_ == "qwen_image_2_1" ||
-           model_dir_name_ == "qwen_image_2_1_uncensored_gguf") && !hasOmniBase) {
+      if ((sampling_family_ == "qwen_image_2_1" ||
+           sampling_family_ == "qwen_image_2_1_uncensored_gguf") && !hasOmniBase) {
         throw std::invalid_argument(
             "Raw Qwen Image 2.1 Base checkpoints require Omni v0.2 base adapter before Turbo 4/8-step");
       }
@@ -441,6 +443,8 @@ class PipelineDit : public Pipeline {
     std::vector<float> lora_weights;
     if (!req.loras.empty()) {
       std::error_code ec;
+      QNN_INFO("[MyAI-LoRA] checkpoint=%s family=%s adapters=%zu",
+               model_dir_name_.c_str(), sampling_family_.c_str(), req.loras.size());
       const auto lora_root = std::filesystem::canonical(lora_dir_, ec);
       if (ec || !std::filesystem::is_directory(lora_root))
         throw std::runtime_error("LoRA directory is missing for this model");
@@ -472,7 +476,7 @@ class PipelineDit : public Pipeline {
     const bool flux3 = kind_ == DIT_MODEL_FLUX3_KLEIN;
     params.flow_shift = flux3 ? 16.0f : std::numeric_limits<float>::infinity();
     const bool useOmniV02Shift =
-        model_dir_name_ == "qwen_image_2_1_omni" ||
+        sampling_family_ == "qwen_image_2_1_omni" ||
         hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4;
     if (useOmniV02Shift) {
       params.flow_shift = qwen_omni_v02_flow_shift(req.width, req.height);
@@ -520,7 +524,7 @@ class PipelineDit : public Pipeline {
     // the requested recipe with Euler: that changes the published schedule.
     // The stock Qwen Image 2.1 Turbo checkpoint remains on its separate Euler sigma table.
     std::string effectiveSampleMethod = "euler";
-    if (hasF23gLora && model_dir_name_ == "qwen_image_2_1" && !hasAnyOmniV01 && !hasAnyOmniV02) {
+    if (hasF23gLora && sampling_family_ == "qwen_image_2_1" && !hasAnyOmniV01 && !hasAnyOmniV02) {
       // F23G without Omni uses the standalone ER-SDE recipe.
       // Do not let the generic Qwen Base Euler default overwrite ER-SDE.
       effectiveSampleMethod = "er_sde";
@@ -530,8 +534,8 @@ class PipelineDit : public Pipeline {
       effectiveSampleMethod = "er_sde";
     } else if (hasOmniV01Base || hasOmniV01Turbo) {
       effectiveSampleMethod = "euler";
-    } else if ((model_dir_name_ == "qwen_image_2_1_omni" ||
-                model_dir_name_ == "qwen_image_2_1_uncensored_gguf") &&
+    } else if ((sampling_family_ == "qwen_image_2_1_omni" ||
+                sampling_family_ == "qwen_image_2_1_uncensored_gguf") &&
                !hasOmniTurbo8 && !hasOmniTurbo4) {
       if (req.scheduler_type != "er_sde" && req.scheduler_type != "euler") {
         throw std::invalid_argument(
@@ -570,7 +574,7 @@ class PipelineDit : public Pipeline {
     // below keeps its own explicit Euler sigma table.
     if (qwen_turbo_) {
       // FemaleNudityHelper explicitly requires the official Qwen Image 2.1
-      // Turbo schedule. Keep this tied to the Turbo model directory, not all
+      // Turbo schedule. Keep this tied to the Turbo sampling family, not all
       // Qwen Base requests that share the same native model kind.
       static constexpr float kQwenTurboSigmas[] = {
           1.0f, 0.978453f, 0.95418f, 0.926626f, 0.89508f,
@@ -979,6 +983,7 @@ class PipelineDit : public Pipeline {
   const int vae_tile_size_;
   const bool img2img_enabled_;
   const std::string model_dir_name_;
+  const std::string sampling_family_;
   const bool qwen_turbo_;
 
   void *handle_ = nullptr;

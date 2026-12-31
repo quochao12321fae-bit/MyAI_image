@@ -1,10 +1,31 @@
 package com.example.engine
 
+import com.example.datalocal.DitLoraIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DitSamplingRecipeTest {
+    @Test fun customBaseAcceptsMatchingOmniPairsButNotOnDistilledTurbo() {
+        with(DitLoraIdentity) {
+            for ((base, turbos) in listOf(OMNI_V01_BASE to omniV01TurboFiles, OMNI_V02_BASE to omniV02TurboFiles)) {
+                for (turbo in turbos) {
+                    val pair = listOf(base, turbo)
+                    val stock = samplingForAdapters("qwen_image_2_1", 20, 5f, "euler", pair)
+                    for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base")) {
+                        assertEquals(stock, samplingForAdapters(id, 20, 5f, "euler", pair))
+                        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                            samplingForAdapters(id, 20, 5f, "euler", listOf(turbo))
+                        }
+                    }
+                    org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                        samplingForAdapters("cp_aisha_turbo", 20, 5f, "euler", pair)
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun customQwenAdaptersKeepTheOriginalSamplingSchedule() {
         for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_turbo")) {
             val source = if (id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1"
