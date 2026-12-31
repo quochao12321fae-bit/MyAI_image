@@ -23,6 +23,21 @@ internal object CustomCheckpoints {
         Variant("cp_aisha_turbo", "Aisha NSFW v5.2 Turbo · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
             Weight("Aisha-AI-Official/Aisha-NSFW-v5.2-Refined-Edit-Qwen-Image-2.1", "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
                 "6b161ec5b97c60eb9211b1790f5da1310f978a16", 7256783032L, "c40aeda12d340de81b5916f0dd8e77f17d7c6576d0ae429a06876b65b639ad6c")),
+        Variant("cp_aisha_v52_base", "Aisha NSFW v5.2 Base · INT8", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1,
+            Weight("Aisha-AI-Official/Aisha-NSFW-v5.2-Qwen-Image-2.1-Base", "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+                "90031590ea6c4be1f6fbe0e777938a3272d93520", 7256787797L, "2b8614cba1b6bdf15f62e550f465ed8b267bdfb1984c3fa14b23297a5d91c8e9")),
+        Variant("cp_aisha_turbo_int4", "Aisha NSFW v5.2 Turbo · INT4", ModelCatalogRegistry.ID_QWEN_IMAGE_2_1_TURBO,
+            Weight("Aisha-AI-Official/Aisha-NSFW-v5.2-Qwen-Image-2.1", "diffusion_models/qwen_image_2.1_turbo_int4_convrot.safetensors",
+                "cfc3cf94fd72e4a7d7fec40f973b20bfe069f0c1", 3767117808L, "9fdf294763d303a020a96df3251639c68c1062109a2b44ece43d9d8f4f7bacfe")),
+        Variant("cp_pm_klein_base", "PornMaster Klein 9B v4 Base Q4_K", "flux2_klein_9b",
+            Weight("VenerableRolliPolli/PornMaster-flux2-klein-9b", "unet/base/PornMaster_Flux2Klein_v4_Base_Q4_K.gguf",
+                "efdff6087ea9949b4c11b060fb51334d0fc35e56", 5254453824L, "bd8e671b0690c8b7d3022a5d6faaa9cc18f8a87bf4fa571cb6367e9d51f0d59e")),
+        Variant("cp_aisha_klein_v96", "Aisha NSFW Klein 9B Beta v9.6 Preview Q5_K_M", "flux2_klein_9b",
+            Weight("xPhoenix777/Flux-Klein-9b-GGUF-Conversions-NSFW", "aishaNSFWFlux2Klein_betaV96Preview-Q5_K_M.gguf",
+                "98272f70ff4b5f5016f2095513ac76393654235e", 6483400992L, "156ae707d997d280ee6a8acc3c4ee41523c3806592eff43c73d9638c332ecf4d")),
+        Variant("cp_moody_v3", "Moody Desire Mix v3 Klein 9B Q5_K_M", "flux2_klein_9b",
+            Weight("xPhoenix777/Flux-Klein-9b-GGUF-Conversions-NSFW", "moodyDesireMix_v30-Q5_K_M.gguf",
+                "98272f70ff4b5f5016f2095513ac76393654235e", 6483380608L, "f7378b51357b7686208f351f69ebc17537be832e7f994a3b909a3611f82e8bf3")),
         Variant("cp_urpm", "URPM v2.3 Final", ModelCatalogRegistry.ID_ABSOLUTE_LORA,
             Weight("TheImposterImposters/URPM-v2.3Final", "uberRealisticPornMerge_v23Final.safetensors",
                 "7d9f8d3fc3fa1118104c1c00622aa978efcb75b3", 2132626066L, "5ae1ef68b43bf446a31f410cb33ef48ae4b6e4ffc67419e672180fd277f4614d")),
@@ -79,6 +94,7 @@ internal object CustomCheckpoints {
             "71a9712151865905a2416774eb7847d73681d768", 253815318L, "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"),
     ).associateBy { "${it.repo}/resolve/main/${it.path}" }
     private val byId = variants.associateBy { it.id }
+    fun isKleinBase(id: String) = id == "cp_pm_klein_base"
     fun contains(id: String) = id in byId
     fun family(id: String) = byId[id]?.family ?: id
     private fun gb(size: Long) = String.format(Locale.US, "%.2f GB", size / 1e9)
@@ -89,7 +105,7 @@ internal object CustomCheckpoints {
         val cpu = base.localDreamBackendType == "customcpu"
         val file = when {
             cpu -> "checkpoint.safetensors"
-            main.path.endsWith("_int8_convrot.safetensors") -> "dit-convrot.safetensors"
+            main.path.endsWith("_convrot.safetensors") -> "dit-convrot.safetensors"
             else -> "dit.${main.path.substringAfterLast('.')}"
         }
         val files = listOf(file to main) + base.multiFilePackageEntries.drop(1).map {
@@ -100,12 +116,16 @@ internal object CustomCheckpoints {
         val note = if (cpu) "Checkpoint đầy đủ." else
             "Checkpoint ${gb(main.size)}. Dùng lại tệp khớp SHA-256 từ ${base.displayName}, tự tải phần thiếu."
         base.copy(
+            parameterSpec = if (isKleinBase(variant.id))
+                base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
+            else base.parameterSpec,
             id = variant.id, displayName = variant.title, version = variant.title, revision = main.revision,
             developer = main.repo.substringBefore('/'), officialSourceUrl = "https://huggingface.co/${main.repo}",
             downloadPackageUrl = "$host/${main.remote}", downloadSizeBytes = total, approximateSizeLabel = gb(total),
             fileFormat = when (file) {
                 "dit.gguf" -> "GGUF"
-                "dit-convrot.safetensors" -> "SafeTensors · INT8 ConvRot"
+                "dit-convrot.safetensors" -> if (main.path.endsWith("_int4_convrot.safetensors"))
+                    "SafeTensors · INT4 ConvRot" else "SafeTensors · INT8 ConvRot"
                 else -> "SafeTensors"
             },
             multiFilePackageEntries = files.map { (name, w) -> "${w.remote}|$name" },

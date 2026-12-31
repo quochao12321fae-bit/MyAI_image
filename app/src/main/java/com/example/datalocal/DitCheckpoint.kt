@@ -32,7 +32,7 @@ internal class DitCheckpoint(
         val key = Triple(file.name, file.length(), file.lastModified())
         if (stamp != key) {
             shapes = DataInputStream(file.inputStream().buffered()).use {
-                if (file.extension == "gguf") readGguf(it) else readSafe(it)
+                if (file.extension == "gguf") readGguf(it) else readSafe(it, file)
             }
             stamp = key
         }
@@ -49,7 +49,7 @@ internal class DitCheckpoint(
     private fun String.key() = removePrefix("model.diffusion_model.").removePrefix("diffusion_model.")
         .removePrefix("transformer.").removeSuffix(".weight")
 
-    private fun readSafe(input: DataInputStream) = buildMap {
+    private fun readSafe(input: DataInputStream, file: File) = buildMap {
         val bytes = ByteArray(input.longLE().bound(32 * 1024 * 1024))
         input.readFully(bytes)
         val header = JSONObject(String(bytes, Charsets.UTF_8))
@@ -62,6 +62,27 @@ internal class DitCheckpoint(
             !quantization.isNullOrBlank()) {
             JSONObject(quantization).optJSONObject("layers")
         } else null
+        // Some ConvRot exports carry each layer's format in a tiny U8 JSON tensor.
+        // Read those descriptors directly, without streaming the intervening weights.
+        val formats = mutableMapOf<String, String>()
+        if (directory.name == "cp_aisha_turbo_int4" && packedLayers == null) {
+            val start = 8L + bytes.size
+            java.io.RandomAccessFile(file, "r").use { data ->
+                for (name in header.keys()) {
+                    if (!name.endsWith(".comfy_quant")) continue
+                    val offsets = header.getJSONObject(name).getJSONArray("data_offsets")
+                    val begin = offsets.getLong(0)
+                    val end = offsets.getLong(1)
+                    if (begin < 0 || end > data.length() - start || end <= begin || end - begin > 65536)
+                        throw IOException("Vị trí dữ liệu lượng tử hóa không hợp lệ: $name")
+                    data.seek(start + begin)
+                    val raw = ByteArray((end - begin).toInt())
+                    data.readFully(raw)
+                    formats[name.removeSuffix(".comfy_quant").key()] =
+                        JSONObject(String(raw, Charsets.UTF_8)).optString("format")
+                }
+            }
+        }
         for (name in header.keys()) {
             // Unsloth FP8 exposes the logical matrix as _weight_qdata.
             val fp8 = qwen && name.endsWith("._weight_qdata")
@@ -71,7 +92,7 @@ internal class DitCheckpoint(
             if (dims.length() != 2) continue
             val key = name.removeSuffix("._weight_qdata").key()
             val w4 = tensor.optString("dtype") == "I8" &&
-                packedLayers?.optJSONObject(key)?.optString("format") == "convrot_w4a4"
+                (formats[key] ?: packedLayers?.optJSONObject(key)?.optString("format")) == "convrot_w4a4"
             put(key, dims.getLong(0) to (dims.getLong(1) * if (w4) 2L else 1L))
         }
     }

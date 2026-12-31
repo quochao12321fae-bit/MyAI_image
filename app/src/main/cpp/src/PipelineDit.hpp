@@ -622,7 +622,7 @@ class PipelineDit : public Pipeline {
         static_cast<long long>(req.width) * req.height > kTileAbovePixels;
     const bool flux2_klein_9b_long_axis =
         kind_ == DIT_MODEL_FLUX2_KLEIN &&
-        model_dir_name_ == "flux2_klein_9b" &&
+        sampling_family_ == "flux2_klein_9b" &&
         req.width != req.height &&
         vae_tile_size_ > 0 &&
         static_cast<long long>(std::max(req.width, req.height)) >

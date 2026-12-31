@@ -6,13 +6,21 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DitSamplingRecipeTest {
+    @Test fun kleinBaseKeepsUserScheduleWithUnlockedAdapter() {
+        val files = listOf("flux2_klein_unlocked_v2.safetensors")
+        val base = samplingForAdapters("cp_pm_klein_base", 20, 3.5f, "euler", files)
+        assertEquals(20, base.steps)
+        assertEquals(3.5f, base.cfg, 0f)
+        assertEquals(4, samplingForAdapters("cp_pm_klein", 20, 3.5f, "euler", files).steps)
+    }
+
     @Test fun customBaseAcceptsMatchingOmniPairsButNotOnDistilledTurbo() {
         with(DitLoraIdentity) {
             for ((base, turbos) in listOf(OMNI_V01_BASE to omniV01TurboFiles, OMNI_V02_BASE to omniV02TurboFiles)) {
                 for (turbo in turbos) {
                     val pair = listOf(base, turbo)
                     val stock = samplingForAdapters("qwen_image_2_1", 20, 5f, "euler", pair)
-                    for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base")) {
+                    for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_v52_base")) {
                         assertEquals(stock, samplingForAdapters(id, 20, 5f, "euler", pair))
                         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
                             samplingForAdapters(id, 20, 5f, "euler", listOf(turbo))
@@ -27,8 +35,8 @@ class DitSamplingRecipeTest {
     }
 
     @Test fun customQwenAdaptersKeepTheOriginalSamplingSchedule() {
-        for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_turbo")) {
-            val source = if (id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1"
+        for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_v52_base", "cp_aisha_turbo", "cp_aisha_turbo_int4")) {
+            val source = if (id in setOf("cp_aisha_turbo", "cp_aisha_turbo_int4")) "qwen_image_2_1_turbo" else "qwen_image_2_1"
             for (files in listOf(emptyList(), listOf("Q2.1_Quality_lora.safetensors"))) {
                 assertEquals(samplingForAdapters(source, 17, 4f, "dpm", files),
                     samplingForAdapters(id, 17, 4f, "dpm", files))

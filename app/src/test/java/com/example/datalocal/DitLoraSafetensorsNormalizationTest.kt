@@ -21,6 +21,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DitLoraSafetensorsNormalizationTest {
+    @Test fun aishaUsesPerLayerConvRotFormatWhenHeaderMetadataIsAbsent() {
+        val root = Files.createTempDirectory("convrot").toFile()
+        try {
+            val dir = File(root, "cp_aisha_turbo_int4").apply { mkdirs() }
+            val header = JSONObject()
+            val payload = ByteArrayOutputStream()
+            for ((layer, format) in mapOf("q" to "convrot_w4a4", "k" to "int8_tensorwise")) {
+                header.put("$layer.weight", JSONObject("""{"dtype":"I8","shape":[4,2]}"""))
+                val start = payload.size()
+                payload.write(JSONObject().put("format", format).toString().toByteArray())
+                header.put("$layer.comfy_quant", JSONObject().put("dtype", "U8")
+                    .put("data_offsets", JSONArray().put(start).put(payload.size())))
+            }
+            val raw = header.toString().toByteArray()
+            File(dir, "dit-convrot.safetensors").writeBytes(ByteBuffer.allocate(8)
+                .order(ByteOrder.LITTLE_ENDIAN).putLong(raw.size.toLong()).array() + raw + payload.toByteArray())
+            val matrices = DitCheckpoint(dir).matrices()
+            assertEquals(4L to 4L, matrices["q"])
+            assertEquals(4L to 2L, matrices["k"])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun klein9CatalogIsScopedVerifiedAndDisabledByDefault() {
         val root = Files.createTempDirectory("klein9-catalog").toFile()

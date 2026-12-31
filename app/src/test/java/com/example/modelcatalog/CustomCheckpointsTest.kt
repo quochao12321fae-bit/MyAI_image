@@ -33,12 +33,15 @@ class CustomCheckpointsTest {
     @Test fun pinnedCatalogInheritsBackendAndAdapterArchitecture() {
         val models = ModelCatalogRegistry.allModels
         val variants = models.filter { CustomCheckpoints.contains(it.id) }
-        assertEquals(12, variants.map { it.id }.distinct().size)
+        assertEquals(17, variants.map { it.id }.distinct().size)
         for (spec in variants) {
             val base = models.single { it.id == CustomCheckpoints.family(spec.id) }
             assertEquals(base.localDreamBackendType, spec.localDreamBackendType)
             assertEquals(base.ditMarkerFileName, spec.ditMarkerFileName)
-            assertEquals(base.parameterSpec, spec.parameterSpec)
+            val expected = if (spec.id == "cp_pm_klein_base")
+                base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
+            else base.parameterSpec
+            assertEquals(expected, spec.parameterSpec)
             assertEquals(spec.downloadSizeBytes, spec.requiredWeightFiles.sumOf { it.minValidSizeBytes })
             assertEquals(spec.requiredWeightFiles.map { it.fileName }, spec.multiFilePackageEntries.map { it.substringAfter('|') })
             assertEquals(base.multiFilePackageEntries.drop(1).map { it.substringAfter('|') },
@@ -54,12 +57,12 @@ class CustomCheckpointsTest {
         val models = ModelCatalogRegistry.allModels.filter {
             CustomCheckpoints.contains(it.id) && it.localDreamBackendType == "qwen21"
         }
-        assertEquals(4, models.size)
-        assertEquals(4, models.map { it.requiredWeightFiles.first().expectedSha256 }.distinct().size)
+        assertEquals(6, models.size)
+        assertEquals(6, models.map { it.requiredWeightFiles.first().expectedSha256 }.distinct().size)
         assertEquals(1, models.map { it.requiredWeightFiles.drop(1) }.distinct().size)
         models.forEach {
             assertEquals("dit-convrot.safetensors", it.requiredWeightFiles.first().fileName)
-            assertEquals(if (it.id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1",
+            assertEquals(if (it.id in setOf("cp_aisha_turbo", "cp_aisha_turbo_int4")) "qwen_image_2_1_turbo" else "qwen_image_2_1",
                 CustomCheckpoints.family(it.id))
         }
     }

@@ -30,7 +30,7 @@ class DitLoraSharedStorageTest {
             val variants = com.example.modelcatalog.ModelCatalogRegistry.allModels.filter {
                 com.example.modelcatalog.CustomCheckpoints.contains(it.id)
             }
-            assertEquals(12, variants.size)
+            assertEquals(17, variants.size)
             for (variant in variants) {
                 val base = repo(com.example.modelcatalog.CustomCheckpoints.family(variant.id))
                 val custom = repo(variant.id)
@@ -57,9 +57,9 @@ class DitLoraSharedStorageTest {
             writeMinimalPeftAdapter(File(shared, "cyber-sdxl-900117.safetensors"))
             writeMinimalPeftAdapter(File(shared, "absolute-sd15-999999.safetensors"))
             fun repo(id: String) = DitLoraRepository(File(root, id).apply { mkdirs() })
-            for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_turbo")) {
+            for (id in listOf("cp_noct_v4", "cp_noct_v3", "cp_aisha_base", "cp_aisha_v52_base", "cp_aisha_turbo", "cp_aisha_turbo_int4")) {
                 val custom = repo(id)
-                val original = repo(if (id == "cp_aisha_turbo") "qwen_image_2_1_turbo" else "qwen_image_2_1")
+                val original = repo(if (id in setOf("cp_aisha_turbo", "cp_aisha_turbo_int4")) "qwen_image_2_1_turbo" else "qwen_image_2_1")
                 assertEquals(original.list().single().fileName, custom.list().single().fileName)
                 assertFalse(custom.isUseLoraEnabled())
                 custom.setUseLoraEnabled(true)
