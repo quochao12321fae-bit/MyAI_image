@@ -1,0 +1,2 @@
+Mira Portrait + Omni — Built with Qwen
+Chỉ nghiên cứu phi thương mại. Giải nén và nhập tệp safetensors vào LoRA của Qwen Image 2.1  Base hoặc Turbo gốc (thử nghiệm). Dùng strength 1.0. Tắt các LoRA nguồn và bộ tăng tốc Omni. Không dùng trên checkpoint đã gộp Omni. Chưa thử trên NPU.

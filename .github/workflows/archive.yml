@@ -1,0 +1,47 @@
+name: Verify and store My AI model files
+on:
+  push:
+    branches: [archive/myai-weights-v1]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [wai, mira]
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE: myai-models-sm8850-v1
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require private draft
+        run: |
+          test "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = true
+      - name: Preserve original WAI QNN artifact in two parts
+        if: matrix.package == 'wai'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18411361714/zip" > WAI15-QNN-SM8850.zip
+          echo "1d957fa691d4ef6348e241b45a1e6699b50f2bb9660bed66e3ea57db608fc215  WAI15-QNN-SM8850.zip" | sha256sum -c -
+          unzip -tq WAI15-QNN-SM8850.zip
+          split -b 2000000000 --numeric-suffixes=1 -a 3 WAI15-QNN-SM8850.zip WAI15-QNN-SM8850.zip.
+          sha256sum WAI15-QNN-SM8850.zip.*
+          gh release upload "$RELEASE" WAI15-QNN-SM8850.zip.001 WAI15-QNN-SM8850.zip.002
+      - name: Reproduce and validate Mira weights
+        if: matrix.package == 'mira'
+        working-directory: archive
+        env:
+          GH_TOKEN: ''
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install numpy==2.2.6
+          .venv/bin/python build.py
+          sha256sum Mira*.zip
+      - name: Store Mira
+        if: matrix.package == 'mira'
+        run: gh release upload "$RELEASE" archive/Mira*.zip

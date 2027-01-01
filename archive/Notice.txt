@@ -1,0 +1,6 @@
+Mira Portrait 0.1 — Built with Qwen
+Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) 2026 Hangzhou Tongyi Laboratory Technology Co., Ltd. All Rights Reserved.
+Modified, experimental adapter. Noncommercial research only. See LICENSE.txt and Mira-sources.json.
+
+Modified by concatenating ChatR Labs Omni v0.2 and Mira Portrait v0.1 at unit scale. Built with Qwen.
+https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/fafbc22b8f9ac5d4a466837fa6608f0979b43ecb/omni_v0.2/chatrlabs-omni-lora-v0.2-bf16.safetensors

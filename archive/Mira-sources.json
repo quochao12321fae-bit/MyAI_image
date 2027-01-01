@@ -1,0 +1,47 @@
+{
+  "base_reference": {
+    "name": "Turbo",
+    "source": "unsloth/Qwen-Image-2.1-Turbo-FP8",
+    "path": "Qwen-Image-2.1-Turbo-FP8.safetensors",
+    "revision": "3162aea250af0c50101b75f454aa54ed49832292",
+    "sha": "e76adc43f2b3e9bd70455583d717bbdba2670c78bfd7421cf155b779e340cbac",
+    "bytes": 7122899992,
+    "license": "other"
+  },
+  "sources": [
+    {
+      "name": "Mayradai Quality LoRA — chi tiết & ánh sáng tự nhiên",
+      "source": "Mayradai/Qwen2.1_quality_lora",
+      "path": "Q2.1_Quality_lora.safetensors",
+      "revision": "698288b45ee689cc37aa207f1b562e6df431753b",
+      "sha": "f057cb05c9c16e6370d860e5ced8db4f920bd4b6d86435c51b3e3ec92d966dd4",
+      "bytes": 117487296,
+      "license": "other",
+      "coefficient": 0.75
+    },
+    {
+      "name": "Battle Pose 2000",
+      "source": "Bmads/Qwen-Image-2.1-broken-battle-pose-LoRA",
+      "path": "gear_experiment_000002000.safetensors",
+      "revision": "67811e41d4d32887ef67efab6c9579e00d831d64",
+      "sha": "4c5cdf7ab4b4e7dab1497f166006c80e7d202a9ba996562035e35c376f6e6b5c",
+      "bytes": 159436376,
+      "license": "other",
+      "coefficient": 0.125
+    },
+    {
+      "name": "Photo Aesthetics 10k",
+      "source": "SimpleTuner/Qwen-Image-2.1-LoRA-photo-aesthetics-v1",
+      "path": "checkpoints/1024px-training/step-10000/pytorch_lora_weights.safetensors",
+      "revision": "008d6a0dc6a93b98262dbdc30cce2f24a5c241c7",
+      "sha": "350d218555ac74bb6c5ca6969136b0b75b83861e496c43e1373fe241e39b261a",
+      "bytes": 67144248,
+      "license": "other",
+      "coefficient": 0.25
+    }
+  ],
+  "pairs": 224,
+  "vectors_per_pair": 4,
+  "max_relative_l2": 0.0020383321680128574,
+  "sha256": "ab851701090093fb512471344cc8ad07277f428fe621584888e026cb0eee8e6d"
+}
