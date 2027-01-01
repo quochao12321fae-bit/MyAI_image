@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -76,7 +78,14 @@ internal fun rememberGenerationWater(active: Boolean, fraction: Float, finished:
 internal fun GenerationWater(state: GenerationWaterState, dark: Boolean, modifier: Modifier) {
     val surface = remember { Path() }
     val fill = remember { Path() }
-    Canvas(modifier) {
+    val galaxy = remember(state) { Galaxy() }
+    val sparkle = remember { Path() }
+    Canvas(modifier.pointerInput(galaxy) {
+        val dp = density
+        detectTapGestures(onPress = { point ->
+            galaxy.touch(point.x, point.y, state.time, dp)
+        })
+    }) {
         val w = size.width
         val h = size.height
         val t = state.time
@@ -108,25 +117,42 @@ internal fun GenerationWater(state: GenerationWaterState, dark: Boolean, modifie
                         body.copy(alpha = 0.052f)), startY = y, endY = maxOf(h, y + 1f)
                 ), alpha = alpha)
                 clipPath(fill) {
-                    repeat(31) { i ->
-                        val seed = i * 0.618034f
-                        val rise = (seed + t * (0.075f + (i % 7) * 0.011f)) % 1f
-                        val r = (1.6f + (i * 13 % 21) * 0.34f).dp.toPx()
-                        val cx = w * (0.04f + 0.92f * ((seed * 2.31f) % 1f)) + r * sin(t * 1.6f + i)
-                        val cy = h + r - rise * (h - y + 2f * r)
-                        val a = alpha * minOf(1f, rise * 8f, (1f - rise) * 9f)
-                        val hue = t * (27f + i % 9) + i * 137.5f
-                        val color = tint(hue)
-                        val skew = 1f + 0.14f * sin(t * 2.8f + i)
-                        val origin = Offset(cx - r * skew, cy - r / skew)
-                        val bounds = Size(2 * r * skew, 2 * r / skew)
-                        rotate(28f * sin(i + t), Offset(cx, cy)) {
-                            drawOval(color, origin, bounds, alpha = a * 0.10f)
-                            drawOval(color, origin, bounds, alpha = a * 0.65f, style = Stroke(0.8.dp.toPx()))
-                            drawArc(tint(hue + 105f), 190f, 78f, false, origin, bounds,
-                                alpha = a, style = Stroke(1.1.dp.toPx()))
-                            drawCircle(Color.White, r * 0.13f, Offset(cx - r * 0.36f, cy - r * 0.44f), a * 0.8f)
+                    galaxy.frame(t, w, h, y, density)
+                    // A tilted, drifting two-arm nebula under the wave.
+                    val core = Offset(w * (0.47f + 0.11f * sin(t * 0.31f)), y + (h - y) * 0.46f)
+                    val span = minOf(w * 0.58f, (h - y) * 1.35f)
+                    val glow = tint(233f + t * 16f)
+                    drawCircle(Brush.radialGradient(
+                        listOf(glow.copy(alpha = 0.26f), Color.Transparent), core, maxOf(1f, span * 0.62f)
+                    ), span * 0.62f, core, alpha)
+                    rotate(-19f + 6f * sin(t * 0.33f), core) {
+                        repeat(156) { i ->
+                            val d = (i * 0.618034f) % 1f
+                            val a = d * 5.7f + t * 0.22f + (i % 2) * PI.toFloat() + 0.31f * sin(i * 13f)
+                            val point = core + Offset(cos(a), sin(a) * 0.36f) * (span * d)
+                            val light = (0.43f + 0.25f * sin(i + t * 2f)) * (1f - d * 0.66f)
+                            drawCircle(tint(198f + t * 21f + d * 170f), (0.45f + i % 4 * 0.24f).dp.toPx(),
+                                point, light * alpha)
                         }
+                    }
+                    for (star in galaxy.stars) {
+                        val a = alpha * star.brightness
+                        if (a < 0.015f) continue
+                        val p = Offset(star.x, star.y)
+                        val c = tint(star.hue)
+                        val r = star.radius
+                        drawCircle(c, r * 1.65f, p, a * 0.06f)
+                        drawCircle(c, r * 0.77f, p, a * 0.16f)
+                        sparkle.reset()
+                        sparkle.moveTo(p.x, p.y - r)
+                        for (k in 1..8) {
+                            val angle = k * 0.7853982f
+                            val len = if (k % 2 == 0) r else r * 0.26f
+                            sparkle.lineTo(p.x + sin(angle) * len * 0.76f, p.y - cos(angle) * len)
+                        }
+                        sparkle.close()
+                        rotate(22f * sin(t + star.id), p) { drawPath(sparkle, c, alpha = a) }
+                        drawCircle(Color.White, r * 0.21f, p, a)
                     }
                 }
                 drawPath(surface, ribbon, alpha = alpha * 0.07f, style = Stroke(16.dp.toPx()))
@@ -134,6 +160,26 @@ internal fun GenerationWater(state: GenerationWaterState, dark: Boolean, modifie
             }
             drawPath(surface, ribbon, alpha = alpha * (if (layer == 2) 1f else 0.45f),
                 style = Stroke(if (layer == 2) 2.dp.toPx() else 1.dp.toPx()))
+        }
+        // Sparks may cross the waterline. Draw behind the logo and controls.
+        for (burst in galaxy.bursts) {
+            val u = (t - burst.start).coerceIn(0f, 1f)
+            val fade = alpha * (1f - u) * (1f - u)
+            val center = Offset(burst.x, burst.y)
+            val travel = 1f - (1f - u).pow(3)
+            val color = tint(burst.hue + u * 160f)
+            drawCircle(color, (5f + 46f * travel).dp.toPx(), center, fade * 0.66f, Stroke(1.dp.toPx()))
+            drawCircle(Color.White, 9.dp.toPx() * (1f - 5f * u).coerceAtLeast(0f), center, fade)
+            repeat(28) { i ->
+                val angle = i * 2.39996f + burst.start
+                val dir = Offset(cos(angle), sin(angle))
+                val distance = (24f + i * 17 % 72).dp.toPx() * travel
+                val end = center + dir * distance + Offset(0f, 30.dp.toPx() * u * u)
+                val spark = tint(burst.hue + i * 31f + u * 140f)
+                drawLine(spark, end - dir * (distance * 0.19f * (1f - u)), end,
+                    (1f + i % 3 * 0.5f).dp.toPx(), StrokeCap.Round, alpha = fade)
+                drawCircle(spark, (1f + i % 4 * 0.35f).dp.toPx(), end, fade)
+            }
         }
     }
 }
