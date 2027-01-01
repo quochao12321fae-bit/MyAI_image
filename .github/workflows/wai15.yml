@@ -1,0 +1,35 @@
+name: WAI15 QNN SM8850
+on:
+  push:
+    branches: [build/wai15-qnn-v81]
+    paths: ['tools/wai15/**', '.github/workflows/wai15.yml']
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/wai15
+      - name: Check host resources
+        run: |
+          df -h .
+          free -h
+          if [ "$(df -PB1 . | awk 'NR==2 {print $4}')" -gt 35000000000 ]; then
+            sudo fallocate -l 8G /swap-wai
+            sudo chmod 600 /swap-wai
+            sudo mkswap /swap-wai
+            sudo swapon /swap-wai
+          fi
+      - name: Convert pinned WAI v15 SDXL and inspect QNN contexts
+        run: bash tools/wai15/convert.sh v81
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WAI15-QNN-SM8850
+          path: tools/wai15/exports/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
