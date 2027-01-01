@@ -12,6 +12,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
+    @Test fun adapterIndexBelongsToOneBackendSession() {
+        val session = com.example.engine.ActiveLocalDreamBackendSession(
+            "z_image_turbo", File("models/z_image_turbo"), "zimage",
+            com.example.engine.LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS,
+            8081, ComputeBackend.QNN_HTP_NPU
+        )
+        assertSame(session.adapterRepository, session.adapterRepository)
+        assertNotSame(session.adapterRepository, session.copy().adapterRepository)
+    }
+
     @Test fun illustrious17HasIndependentPinnedQnnPackage() {
         val model = requireNotNull(ModelCatalogRegistry.findById("illustrious_v17"))
         assertEquals("sdxl", model.localDreamBackendType)

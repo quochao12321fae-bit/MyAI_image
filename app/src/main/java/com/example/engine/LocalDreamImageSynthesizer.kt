@@ -490,7 +490,11 @@ data class ActiveLocalDreamBackendSession(
     val connectionMode: LocalDreamConnectionMode,
     val endpointPort: Int,
     val activeBackend: ComputeBackend
-)
+) {
+    // Session lifetime bounds the tensor index. Settings and active tensors
+    // are still checked on each request, and the index tracks file stamps.
+    internal val adapterRepository by lazy { DitLoraRepository(modelDir) }
+}
 
 data class LocalDreamUpscaleResult(
     val imageFile: File,
@@ -1316,10 +1320,7 @@ class LocalDreamImageSynthesizer(
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width
         val height = request.height
-        val repository = if (isDit) DitLoraRepository(
-            session.modelDir,
-            File(session.modelDir.parentFile ?: session.modelDir, "shared_dit_loras/adapters")
-        ) else null
+        val repository = if (isDit) session.adapterRepository else null
         val skippedBeforeSend = linkedMapOf<String, String>()
         var masterSelected = false
         fun preflightFailed(stage: String, error: Exception, selected: List<ManagedDitLora>): Nothing {
@@ -1348,6 +1349,7 @@ class LocalDreamImageSynthesizer(
         } catch (error: Exception) {
             preflightFailed("adapter_preflight", error, emptyList())
         }
+        val adapterReadyMs = SystemClock.elapsedRealtime()
         val omniTurbo = activeDitLoras.any { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
         // Recipe selection uses stable curated identities, not the storage filename.
         // Duplicate imports may carry a numeric suffix while the native file path must
@@ -1690,6 +1692,10 @@ class LocalDreamImageSynthesizer(
 
             val code = conn.responseCode
             httpStatus = code
+            val headersMs = SystemClock.elapsedRealtime()
+            if (isDit) EngineDiagnosticLogger.info("DiTTiming",
+                "model=${request.model.id} adapters=${activeDitLoras.size} " +
+                    "preflight_ms=${adapterReadyMs - startWallClockMs} input_to_headers_ms=${headersMs - adapterReadyMs}")
             if (code !in 200..299) {
                 val errBody = runCatching {
                     conn.errorStream?.bufferedReader()?.readText()
@@ -1755,6 +1761,8 @@ class LocalDreamImageSynthesizer(
                                 continue
                             }
                             lastSseEvent = "progress:$step/$total"
+                            if (isDit && step == 1) EngineDiagnosticLogger.info("DiTTiming",
+                                "model=${request.model.id} headers_to_step1_ms=${SystemClock.elapsedRealtime() - headersMs}")
                             if (step > 0) finalStepsExecuted = total
                             if (step == 1 || step == total || step % 5 == 0) {
                                 EngineDiagnosticLogger.info("LocalDreamHTTP", "Denoising $step/$total; elapsed=${SystemClock.elapsedRealtime() - startWallClockMs}ms")
