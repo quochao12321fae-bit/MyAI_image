@@ -154,13 +154,23 @@ data class GenerationConfigUiState(
     val useRandomSeed: Boolean = true,
     val sampler: String = "Euler a",
     val qualityMode: String = "Cân bằng",
-    val editMode: ModelTaskCapability = ModelTaskCapability.IMAGE_TO_IMAGE,
+    val editMode: ModelTaskCapability = ModelTaskCapability.TEXT_TO_IMAGE,
     val editStrength: Float = 0.65f,
     val inpaintMaskRect: RectF = RectF(0.25f, 0.25f, 0.75f, 0.75f),
     val inpaintMaskStrokes: List<InpaintMaskStroke> = emptyList(),
     val referenceAttachments: List<ReferenceImageAttachment> = emptyList(),
     val cropRatioOption: Pair<Int, Int>? = null
 )
+
+// Image-editing state belongs to the attached source, never to an empty composer.
+internal fun GenerationConfigUiState.forCurrentSources(): GenerationConfigUiState {
+    if (referenceAttachments.isNotEmpty()) return this
+    return copy(
+        editMode = ModelTaskCapability.TEXT_TO_IMAGE,
+        inpaintMaskRect = RectF(0.25f, 0.25f, 0.75f, 0.75f),
+        inpaintMaskStrokes = emptyList()
+    )
+}
 
 /** A frozen review of the user's image request. No diffusion is started here. */
 data class PromptPreflightUiState(
@@ -900,7 +910,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 cropRatioOption = if (
                     saved?.cropRatioWidth != null && saved.cropRatioHeight != null
                 ) saved.cropRatioWidth to saved.cropRatioHeight else current.cropRatioOption
-            )
+            ).forCurrentSources()
         }
     }
 
@@ -1045,7 +1055,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 cropRatioOption = if (skill.cropRatioWidth != null && skill.cropRatioHeight != null)
                     skill.cropRatioWidth to skill.cropRatioHeight else null
                 // Keep currently attached reference images; skills never replace user attachments.
-            )
+            ).forCurrentSources()
         }
         _statusBannerMessage.value = "Đã nạp Skill “${skill.name}” vào form. Chỉnh sửa form không làm đổi Skill đã lưu."
         return true
@@ -1143,7 +1153,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateEditMode(mode: ModelTaskCapability) {
-        _generationConfig.update { it.copy(editMode = mode) }
+        _generationConfig.update { it.copy(editMode = mode).forCurrentSources() }
     }
 
     fun updateEditStrength(strength: Float) {
@@ -1275,6 +1285,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeReferenceAttachment(path: String) {
+        if (_generationConfig.value.referenceAttachments.all { it.internalPath == path }) {
+            clearReferenceAttachments()
+            return
+        }
         _generationConfig.update { current ->
             val remaining = current.referenceAttachments.filterNot { it.internalPath == path }
             val imageChanged = remaining.singleOrNull()?.internalPath != current.referenceAttachments.singleOrNull()?.internalPath
@@ -1297,13 +1311,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         maskStrokeHistory.reset()
         _canUndoMask.value = false
         _canRedoMask.value = false
-        _generationConfig.update {
-            it.copy(
-                referenceAttachments = emptyList(),
-                editMode = ModelTaskCapability.IMAGE_TO_IMAGE,
-                inpaintMaskStrokes = emptyList()
-            )
-        }
+        _generationConfig.update { it.copy(referenceAttachments = emptyList()).forCurrentSources() }
     }
 
     // Online Research Mode
@@ -1362,6 +1370,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             }
             return false
         }
+        // Recover old model preferences or skills that selected Inpaint without a source.
+        val state = _generationConfig.value
+        if (state.referenceAttachments.isEmpty() &&
+            (state.editMode != ModelTaskCapability.TEXT_TO_IMAGE || state.inpaintMaskStrokes.isNotEmpty())
+        ) clearReferenceAttachments()
         var cfg = _generationConfig.value
         val original = cfg.prompt.trim()
         if (original.isBlank()) {
@@ -1602,11 +1615,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _promptPreflight.value = null
+        if (!useReferenceImages) clearReferenceAttachments()
         _generationConfig.update { current ->
             current.copy(
-                prompt = "",  // Clear the composer as soon as the request is accepted.
-                negativePrompt = approvedNegativePrompt.trim(),
-                referenceAttachments = if (useReferenceImages) current.referenceAttachments else emptyList()
+                prompt = "",
+                negativePrompt = approvedNegativePrompt.trim()
             )
         }
         // Persist the outgoing chat message BEFORE running the native model.
@@ -2054,9 +2067,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                             "${storageError.message ?: "lỗi cơ sở dữ liệu"}. Ảnh gốc: ${output.imageFile.name}."
                 } finally {
                     // The request consumed these references even when only Gallery persistence failed.
-                    _generationConfig.update { current ->
-                        current.copy(referenceAttachments = emptyList())
-                    }
+                    // A newer reference may already be waiting for the next request.
+                    if (config.referenceAttachments.isNotEmpty() &&
+                        _generationConfig.value.referenceAttachments == config.referenceAttachments
+                    ) clearReferenceAttachments()
                 }
             }?.onFailure { err ->
                 val failureType = err.javaClass.simpleName.ifBlank { "UnknownError" }
