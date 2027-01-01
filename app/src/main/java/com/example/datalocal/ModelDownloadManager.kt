@@ -951,11 +951,15 @@ class ModelDownloadManager(
         maxEntries: Int = 512,
         flatten: Boolean = true
     ) {
+        FileInputStream(zipFile).use { unzipStream(it, destDir, maxExtractedBytes, maxEntries, flatten) }
+    }
+
+    private fun unzipStream(input: java.io.InputStream, destDir: File, maxExtractedBytes: Long, maxEntries: Int, flatten: Boolean) {
         val canonicalDestPath = destDir.canonicalPath
         var totalExtractedBytes = 0L
         var entryCount = 0
 
-        ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+        ZipInputStream(BufferedInputStream(input)).use { zis ->
             val buffer = ByteArray(16384)
             var entry = zis.nextEntry
             while (entry != null) {
@@ -1293,13 +1297,35 @@ class ModelDownloadManager(
                 displayName to stagedFile
             }
 
+            val waiQnn = spec.id == ModelCatalogRegistry.ID_WAI15_QNN
+            val nestedWai = if (waiQnn) {
+                val archive = requireNotNull(selectedSources.singleOrNull()?.second) { "Chỉ chọn một ZIP WAI v15." }
+                val nested = archive.length() == spec.downloadSizeBytes
+                val expected = if (nested) ModelCatalogRegistry.WAI15_ARCHIVE_SHA
+                    else "e8ea6c8614f8a3edb576ae0031f7a114c37c0e3c6b34ef17a9ced413481dba77"
+                require((nested || archive.length() == 3_939_480_332L) && computeFileSha256(archive) == expected) {
+                    "Chọn WAI15-QNN-SM8850.zip hoặc WAI15_QNN_v81.zip. Tệp bị thiếu hoặc không khớp SHA-256."
+                }
+                nested
+            } else false
             val zipSources = selectedSources.filter { isZipFileHeader(it.second) }
             if (zipSources.isNotEmpty() && selectedSources.size != 1) {
                 throw IOException("Hãy chọn gói ZIP riêng, không chọn kèm các tệp thành phần khác.")
             }
             val stagedSources = if (zipSources.isNotEmpty()) {
                 val extractedDir = File(stagingDir, "zip_contents").apply { mkdirs() }
-                unzipPackageArchive(zipSources.single().second, extractedDir)
+                val archive = zipSources.single().second
+                if (nestedWai) {
+                    // Stream the inner package, avoiding another 3.94 GB temporary file.
+                    java.util.zip.ZipFile(archive).use { outer ->
+                        val inner = requireNotNull(outer.getEntry("WAI15_QNN_v81.zip")) {
+                            "Thiếu WAI15_QNN_v81.zip"
+                        }
+                        outer.getInputStream(inner).use { unzipStream(it, extractedDir, 4_500_000_000L, 32, false) }
+                    }
+                } else {
+                    unzipPackageArchive(archive, extractedDir)
+                }
                 extractedDir.walkTopDown()
                     .filter { it.isFile }
                     .associateBy { it.name }

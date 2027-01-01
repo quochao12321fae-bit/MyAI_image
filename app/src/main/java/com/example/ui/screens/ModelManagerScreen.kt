@@ -390,7 +390,13 @@ fun ModelManagerScreen(
                     viewModel.selectActiveModel(eval.spec.id)
                     viewModel.navigateTo(MainDestination.CHAT)
                 },
-                onDownloadOrResume = { if (needsKey) askKey = true else viewModel.downloadOrResumeModel(eval.spec) },
+                onDownloadOrResume = {
+                    if (eval.spec.id == ModelCatalogRegistry.ID_WAI15_QNN) {
+                        pendingImportSpec = eval.spec
+                        pendingImportComponent = null
+                        importFileLauncher.launch(arrayOf("*/*"))
+                    } else if (needsKey) askKey = true else viewModel.downloadOrResumeModel(eval.spec)
+                },
                 onPauseDownload = { viewModel.pauseModelDownload(eval.spec) },
                 onCancelDownload = { viewModel.cancelModelDownload(eval.spec) },
                 onRetryDownload = { if (needsKey) askKey = true else viewModel.retryModelDownload(eval.spec) },
@@ -1113,6 +1119,13 @@ private fun MinimalModelCatalogCard(
                             }
                         }
 
+                        spec.id == ModelCatalogRegistry.ID_WAI15_QNN -> {
+                            Button(onClick = onDownloadOrResume, enabled = eval.readinessMatrix.canInstall,
+                                colors = myAiPrimaryButtonColors(), shape = RoundedCornerShape(12.dp)) {
+                                Text("Nhập ZIP")
+                            }
+                        }
+
                         eval.installState == ModelInstallState.ERROR -> {
                             Button(
                                 onClick = onRetryDownload,
@@ -1196,7 +1209,7 @@ private fun ModelDetailDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(spec.description, style = MaterialTheme.typography.bodySmall)
-                if (spec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V17) {
+                if (spec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V17 || spec.id == ModelCatalogRegistry.ID_WAI15_QNN) {
                     Text("Bắt đầu với 20 bước, CFG 7 và DPM. Giữ seed khi so sánh. " +
                         "Để chỉnh ảnh, thêm một ảnh gốc rồi chọn biến đổi toàn ảnh hoặc tô vùng cần sửa. " +
                         "Giảm độ thay đổi để giữ nét gốc. Cạnh dài là 1024 px.",
@@ -1292,7 +1305,7 @@ private fun ModelDetailDialog(
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                Text("Nguồn tải: ${spec.downloadPackageUrl}", style = MaterialTheme.typography.labelSmall)
+                Text("Nguồn: ${spec.downloadPackageUrl.ifBlank { spec.officialSourceUrl }}", style = MaterialTheme.typography.labelSmall)
                 Text("Giấy phép: ${spec.licenseName}", style = MaterialTheme.typography.labelSmall)
 
                 Spacer(modifier = Modifier.height(6.dp))

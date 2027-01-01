@@ -1402,7 +1402,7 @@ class LocalDreamImageSynthesizer(
         if (request.model.localDreamBackendType in fixedClipTypes) {
             val cyber = request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10 ||
                 request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10_DMD2
-            if ((cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17) && effectiveNegativePrompt.isNotBlank()) {
+            if ((cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17 || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_WAI15_QNN) && effectiveNegativePrompt.isNotBlank()) {
                 val (count, limit) = verifyClipPromptTokenCount(session.endpointPort, effectiveNegativePrompt)
                 require(limit != null && count <= limit) { "Negative prompt quá dài. Tối đa ${(limit ?: 77) - 2} token nội dung." }
             }

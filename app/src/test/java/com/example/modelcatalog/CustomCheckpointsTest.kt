@@ -47,6 +47,16 @@ class CustomCheckpointsTest {
         }
     }
 
+    @Test fun waiQnnUsesSeparateFixedContextAndKeepsOriginalCheckpoint() {
+        val model = requireNotNull(ModelCatalogRegistry.findById(ModelCatalogRegistry.ID_WAI15_QNN))
+        assertEquals("sdxl", model.localDreamBackendType)
+        assertEquals(listOf(ComputeBackend.QNN_HTP_NPU), model.supportedBackends)
+        assertTrue(model.downloadPackageUrl.isEmpty())
+        assertEquals("231_masked_v1", model.requiredWeightFiles.single { it.fileName == "qnn_context.txt" }.expectedMagicHeader)
+        assertTrue(model.requiredWeightFiles.any { it.fileName == "clip_2.mnn.weight" })
+        assertEquals("customhtp", ModelCatalogRegistry.findById("cp_wai15")!!.localDreamBackendType)
+    }
+
     @Test fun threeLoraCheckpointsRequireHexagon() {
         val ids = setOf("cp_wai15", ModelCatalogRegistry.ID_CYBER_XL_LORA, ModelCatalogRegistry.ID_ABSOLUTE_LORA)
         for (model in ModelCatalogRegistry.allModels) {

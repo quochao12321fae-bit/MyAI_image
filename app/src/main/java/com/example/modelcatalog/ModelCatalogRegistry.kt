@@ -25,6 +25,8 @@ object ModelCatalogRegistry {
 
     const val ID_CYBER_REALISTIC_V10 = "cyber_realistic_v10"
     const val ID_CYBER_REALISTIC_V10_DMD2 = "cyber_realistic_v10_dmd2"
+    const val ID_WAI15_QNN = "wai15_qnn_sm8850"
+    const val WAI15_ARCHIVE_SHA = "1d957fa691d4ef6348e241b45a1e6699b50f2bb9660bed66e3ea57db608fc215"
     const val ID_ILLUSTRIOUS_V17 = "illustrious_v17"
     const val ILLUSTRIOUS_V17_SHA256 = "bef342374d32eacc618c8fa983e134d3d336a1b0d1670e38bfe5b54aff52f310"
     const val ID_ILLUSTRIOUS_V16 = "illustrious_v16"
@@ -1543,7 +1545,19 @@ object ModelCatalogRegistry {
                 RequiredWeightFileSpec("clip_2.mnn.weight", "OpenCLIP-G MNN weights", 4096L),
             searchKeywords = listOf("illustrious", "illustrious_v17", "v17", "anime", "sdxl", "qnn", "npu")
         )
-        val originals = builtInModels + listOf(v17, omniUncensored, uncensoredGguf, absoluteLora, cyberLora)
+        val waiQnn = v17.copy(
+            id = ID_WAI15_QNN, displayName = "WAI Illustrious v15 · QNN SM8850",
+            developer = "WAI", baseModelAuthor = "WAI", version = "v15 · QAIRT 2.50 · HTP v81",
+            revision = WAI15_ARCHIVE_SHA, downloadSizeBytes = 3_939_480_704L, approximateSizeLabel = "3.94 GB",
+            downloadPackageUrl = "",
+            officialSourceUrl = "https://huggingface.co/LarryAIDraw/waiNSFWIllustrious_v150/tree/d16e26df7bcb98b8ac3cd1bb957f366722a690c8",
+            description = "Snapdragon 8 Elite Gen 5 · Nhập trực tiếp WAI15-QNN-SM8850.zip, không giải nén.",
+            technicalNotes = "UNet và VAE FP16-fix chạy qua QNN. CLIP dùng MNN. Bản này chưa hỗ trợ LoRA động. Cần khoảng 8 GB trống ngoài tệp ZIP.",
+            requiredWeightFiles = v17.requiredWeightFiles +
+                RequiredWeightFileSpec("qnn_context.txt", "SDXL 231 masked", 13L, expectedMagicHeader = "231_masked_v1"),
+            searchKeywords = listOf("wai", "wai15", "nsfw", "illustrious", "v15", "qnn", "sm8850", "sdxl", "npu")
+        )
+        val originals = builtInModels + listOf(waiQnn, v17, omniUncensored, uncensoredGguf, absoluteLora, cyberLora)
         return originals + CustomCheckpoints.catalog(originals)
     }
 

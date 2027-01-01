@@ -211,6 +211,15 @@ class HardwareCapabilityDetector(private val context: Context) {
         hardware: HardwareProfile,
         hasVerifiedWeightsOnDisk: Boolean = false
     ): ModelEvaluationResult {
+        if (model.id == ModelCatalogRegistry.ID_WAI15_QNN &&
+            hardware.socModel.trim().uppercase().substringBefore('-').substringBefore('_') !in setOf("SM8850", "SM8850P")) {
+            return ModelEvaluationResult(
+                spec = model, compatibilityStatus = ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
+                activeOrRecommendedBackend = ComputeBackend.NONE,
+                compatibilityReason = "Gói WAI v15 này chỉ dành cho Snapdragon 8 Elite Gen 5 (SM8850).",
+                readinessMatrix = ModelReadinessMatrix(false, false, false, false, false)
+            )
+        }
         val checkpointLora = CustomCheckpoints.family(model.id) in
             setOf(ModelCatalogRegistry.ID_ABSOLUTE_LORA, ModelCatalogRegistry.ID_CYBER_XL_LORA)
         if (model.version == OpenModelProfile.FORMAT || checkpointLora) {
