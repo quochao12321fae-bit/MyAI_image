@@ -1,35 +1,82 @@
-name: WAI15 QNN SM8850
+name: Transfer WAI15 SM8850
 on:
   push:
     branches: [build/wai15-qnn-v81]
-    paths: ['tools/wai15/**', '.github/workflows/wai15.yml']
+    paths: ['.github/workflows/wai15.yml']
 permissions:
+  actions: read
   contents: read
 jobs:
-  convert:
+  transfer:
     runs-on: ubuntu-latest
-    timeout-minutes: 320
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: tools/wai15
-      - name: Check host resources
+      - name: Check original artifact and split into 400 MB parts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          df -h .
-          free -h
-          if [ "$(df -PB1 . | awk 'NR==2 {print $4}')" -gt 35000000000 ]; then
-            sudo fallocate -l 8G /swap-wai
-            sudo chmod 600 /swap-wai
-            sudo mkswap /swap-wai
-            sudo swapon /swap-wai
-          fi
-      - name: Convert pinned WAI v15 SDXL and inspect QNN contexts
-        run: bash tools/wai15/convert.sh v81
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18411361714/zip > original.zip
+          echo '1d957fa691d4ef6348e241b45a1e6699b50f2bb9660bed66e3ea57db608fc215  original.zip' | sha256sum -c -
+          unzip -l original.zip
+          unzip -p original.zip '*.sha256'
+          split -b 400000000 -d original.zip part
       - uses: actions/upload-artifact@v4
         with:
-          name: WAI15-QNN-SM8850
-          path: tools/wai15/exports/
-          if-no-files-found: error
+          name: wai-part00
+          path: part00
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part01
+          path: part01
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part02
+          path: part02
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part03
+          path: part03
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part04
+          path: part04
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part05
+          path: part05
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part06
+          path: part06
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part07
+          path: part07
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part08
+          path: part08
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wai-part09
+          path: part09
           compression-level: 0
           retention-days: 1
