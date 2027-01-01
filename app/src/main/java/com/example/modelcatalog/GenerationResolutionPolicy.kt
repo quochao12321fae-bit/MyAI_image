@@ -47,6 +47,20 @@ object GenerationResolutionPolicy {
     fun supportsHighResolution(model: AiModelSpec): Boolean =
         model.localDreamBackendType in ditBackendTypes
 
+    /** One bounded retry only for a confirmed HTP budget error on text generation. */
+    fun htpRetrySize(model: AiModelSpec, width: Int, height: Int, error: Throwable): Pair<Int, Int>? {
+        if (!supportsHighResolution(model) || maxOf(width, height) <= 512) return null
+        val pressure = generateSequence(error) { it.cause }.take(5).any {
+            it.message.orEmpty().contains("cannot make enough memory available on HTP", ignoreCase = true)
+        }
+        if (!pressure) return null
+        val scale = 512.0 / maxOf(width, height)
+        fun align(x: Int) = kotlin.math.round(x * scale / 16).toInt() * 16
+        val w = align(width)
+        val h = align(height)
+        return if (validate(model, w, h) == null && w <= width && h <= height) w to h else null
+    }
+
     fun maxDimension(model: AiModelSpec): Int {
         if (model.localDreamBackendType == "sd15npu") return 512
         return model.parameterSpec.supportedResolutions

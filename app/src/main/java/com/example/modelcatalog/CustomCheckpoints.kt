@@ -152,9 +152,13 @@ internal object CustomCheckpoints {
                 listOf(ComputeBackend.GGML_CPU) else base.supportedBackends,
             architecture = if (cpu && variant.family == ModelCatalogRegistry.ID_CYBER_XL_LORA)
                 "SDXL 1.0 · GGML CPU" else if (cpu) "SD 1.5 · GGML CPU" else base.architecture,
-            parameterSpec = if (isKleinBase(variant.id))
-                base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
-            else base.parameterSpec,
+            parameterSpec = if (variant.family == ModelCatalogRegistry.ID_FLUX2_KLEIN_9B) {
+                val p = base.parameterSpec
+                p.copy(defaultWidth = 512, defaultHeight = 512,
+                    supportedResolutions = (listOf(512 to 512, 768 to 768) + p.supportedResolutions).distinct(),
+                    defaultSteps = if (isKleinBase(variant.id)) 20 else p.defaultSteps,
+                    defaultGuidanceScale = if (isKleinBase(variant.id)) 3.5f else p.defaultGuidanceScale)
+            } else base.parameterSpec,
             id = variant.id, displayName = variant.title, version = variant.title, revision = main.revision,
             developer = main.repo.substringBefore('/'),
             requiresAuthToken = gated,

@@ -1860,13 +1860,14 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             var latestComposite: com.example.engine.PrecisionCompositeResult? = null
             var latestQuality: QualityEvaluationReport? = null
 
+            var retrySize: Pair<Int, Int>? = null
             while (true) {
                 val baseReq = GenerationRequest(
                     model = spec,
                     prompt = finalPromptToSend,
                     negativePrompt = effectiveNegativePrompt,
-                    width = config.width,
-                    height = config.height,
+                    width = retrySize?.first ?: config.width,
+                    height = retrySize?.second ?: config.height,
                     steps = config.steps,
                     guidanceScale = config.guidanceScale,
                     seed = currentSeed,
@@ -1902,6 +1903,19 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 if (stepResult.isFailure) {
+                    if (retrySize == null && refPaths.isEmpty() && lastSuccessfulOutput == null &&
+                        session.activeBackend == ComputeBackend.QNN_HTP_NPU && isActive) {
+                        val smaller = GenerationResolutionPolicy.htpRetrySize(
+                            spec, config.width, config.height, stepResult.exceptionOrNull()!!)
+                        if (smaller != null) {
+                            retrySize = smaller
+                            val notice = "Thiếu bộ nhớ NPU. Thử lại ở ${smaller.first}×${smaller.second}, giữ nguyên seed và thông số."
+                            _statusBannerMessage.value = notice
+                            EngineDiagnosticLogger.warn("HtpRetry", notice)
+                            _generationProgress.value = null
+                            continue
+                        }
+                    }
                     val previousOutput = lastSuccessfulOutput
                     if (previousOutput != null) {
                         finalOutputResult = retainLastSuccessfulGeneration(stepResult, previousOutput)
@@ -1941,8 +1955,8 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 val evalReport = withContext(Dispatchers.IO) {
                     ImageQualityEvaluator.evaluateOutput(
                         outputFile = out.imageFile,
-                        expectedWidth = config.width,
-                        expectedHeight = config.height,
+                        expectedWidth = baseReq.width,
+                        expectedHeight = baseReq.height,
                         finalPrompt = finalPromptToSend,
                         requiredExactLiterals = immutableTokens,
                         visualPlan = visualPlan,

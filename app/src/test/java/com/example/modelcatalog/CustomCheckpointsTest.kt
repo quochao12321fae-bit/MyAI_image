@@ -12,6 +12,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCheckpointsTest {
+    @Test fun htpBudgetRecoveryNeedsPositiveEvidence() {
+        val model = requireNotNull(ModelCatalogRegistry.findById("cp_pm_klein_base"))
+        val error = IllegalStateException("model manager cannot make enough memory available on HTP0")
+        assertEquals(512 to 384, GenerationResolutionPolicy.htpRetrySize(model, 1024, 768, error))
+        assertNull(GenerationResolutionPolicy.htpRetrySize(model, 512, 512, error))
+        assertNull(GenerationResolutionPolicy.htpRetrySize(model, 1024, 1024, Exception("weight preparation")))
+        val fixed = requireNotNull(ModelCatalogRegistry.findById("illustrious_v17"))
+        assertNull(GenerationResolutionPolicy.htpRetrySize(fixed, 1024, 1024, error))
+    }
+
     @Test fun adapterIndexBelongsToOneBackendSession() {
         val session = com.example.engine.ActiveLocalDreamBackendSession(
             "z_image_turbo", File("models/z_image_turbo"), "zimage",
@@ -95,9 +105,12 @@ class CustomCheckpointsTest {
             assertEquals(spec.id, expectedType, spec.localDreamBackendType)
             assertEquals(spec.id, expectedRoutes, spec.supportedBackends)
             assertEquals(base.ditMarkerFileName, spec.ditMarkerFileName)
-            val expected = if (spec.id == "cp_pm_klein_base")
-                base.parameterSpec.copy(defaultSteps = 20, defaultGuidanceScale = 3.5f)
-            else base.parameterSpec
+            val expected = if (base.id == "flux2_klein_9b") {
+                base.parameterSpec.copy(defaultWidth = 512, defaultHeight = 512,
+                    supportedResolutions = listOf(512 to 512, 768 to 768) + base.parameterSpec.supportedResolutions,
+                    defaultSteps = if (spec.id == "cp_pm_klein_base") 20 else 4,
+                    defaultGuidanceScale = if (spec.id == "cp_pm_klein_base") 3.5f else 1f)
+            } else base.parameterSpec
             assertEquals(expected, spec.parameterSpec)
             assertEquals(spec.downloadSizeBytes, spec.requiredWeightFiles.sumOf { it.minValidSizeBytes })
             assertEquals(spec.requiredWeightFiles.map { it.fileName }, spec.multiFilePackageEntries.map { it.substringAfter('|') })

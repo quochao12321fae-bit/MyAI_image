@@ -86,6 +86,7 @@ struct dit_ctx {
   sd_ctx_t *sd = nullptr;
   dit_model_kind kind = DIT_MODEL_Z_IMAGE;
   std::string last_error;
+  std::string budget_warning;
   int preview_interval = 0;
   // HTP session state is retained across generations. A lost DSP session is
   // never allowed to produce another apparently successful image.
@@ -184,7 +185,11 @@ bool htp_session_lost(const std::string &dev_name) {
 
 void forward_log(enum sd_log_level_t level, const char *text, void *) {
   if (g_active.ctx && text) {
-    // Keep the first failure (e.g. the HTP budget) through generic sampling errors.
+    // The manager may report budget pressure as a warning before the generic
+    // segment error. Preserve it only when the segment actually fails.
+    if (std::strstr(text, "cannot make enough memory available on HTP")) {
+      g_active.ctx->budget_warning.assign(text, std::min<std::size_t>(std::strlen(text), 600));
+    }
     if (level == SD_LOG_ERROR && text[0] != '\0' && g_active.ctx->last_error.empty()) {
       g_active.ctx->last_error.assign(text, std::min<std::size_t>(
           std::strlen(text), 1200));
@@ -284,7 +289,10 @@ dit_ctx *engine_create(const dit_ctx_params *params) {
     }
   }
   // Avoid holding two FLUX.3 blocks alongside runtime adapters in the HTP mapping window.
-  if (params->kind == DIT_MODEL_FLUX3_KLEIN) sd_params.disable_prefetch = true;
+  if (params->kind == DIT_MODEL_FLUX3_KLEIN ||
+      (params->kind == DIT_MODEL_FLUX2_KLEIN && params->diffusion_model_path &&
+       std::filesystem::path(params->diffusion_model_path).extension() == ".gguf"))
+    sd_params.disable_prefetch = true;
   if (params->backend && params->backend[0]) sd_params.backend = params->backend;
   if (params->params_backend && params->params_backend[0])
     sd_params.params_backend = params->params_backend;
@@ -347,6 +355,7 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
                      int *out_width, int *out_height, int *out_channels) {
   if (!ctx || !ctx->sd || !params || !out_pixels || !out_channels) return false;
   ctx->last_error.clear();
+  ctx->budget_warning.clear();
 
   std::lock_guard<std::mutex> lock(g_gen_mutex);
 
@@ -590,6 +599,8 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
     } else if (ctx->last_error.empty()) {
       ctx->last_error = "generate_image failed (no native error detail was emitted)";
     } else {
+      if (!ctx->budget_warning.empty() && ctx->last_error.find("weight preparation") != std::string::npos)
+        ctx->last_error = ctx->budget_warning + " | " + ctx->last_error;
       ctx->last_error = "generate_image failed: " + ctx->last_error;
     }
     if (images) free_sd_images(images, std::max(0, image_count));
