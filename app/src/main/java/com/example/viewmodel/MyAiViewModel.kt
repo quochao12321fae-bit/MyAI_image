@@ -202,10 +202,7 @@ data class PromptPreflightUiState(
 class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
-    private val hiddenModePreferences = context.getSharedPreferences(
-        "my_ai_runtime_state",
-        android.content.Context.MODE_PRIVATE
-    )
+
     private val database = MyAiDatabase.getInstance(context)
     private val dao = database.myAiDao()
 
@@ -340,12 +337,9 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
-    private val _isHiddenMode = MutableStateFlow(
-        hiddenModePreferences.getBoolean("hidden_mode_enabled", false)
-    )
+    private val _isHiddenMode = MutableStateFlow(true)
     val isHiddenMode: StateFlow<Boolean> = _isHiddenMode.asStateFlow()
-    private var myWordmarkTapCount = 0
-    private var lastMyWordmarkTapAtMs = 0L
+    private val wordmarkTaps = WordmarkTaps()
 
     // A sampler reaching 100% is not a finished image (decode and retries can still fail).
     private val _finishedImages = MutableStateFlow(0L)
@@ -678,26 +672,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHiddenMode(enabled: Boolean) {
         _isHiddenMode.value = enabled
-        hiddenModePreferences.edit().putBoolean("hidden_mode_enabled", enabled).apply()
-        myWordmarkTapCount = 0
-        lastMyWordmarkTapAtMs = 0L
+        wordmarkTaps.reset()
     }
 
-    /** Four rapid taps on the MY letters toggle the persistent hidden interface. */
     fun registerMyAiWordmarkTap() {
-        val now = SystemClock.elapsedRealtime()
-        myWordmarkTapCount = if (
-            lastMyWordmarkTapAtMs > 0L && now - lastMyWordmarkTapAtMs <= 2_000L
-        ) {
-            myWordmarkTapCount + 1
-        } else {
-            1
-        }
-        lastMyWordmarkTapAtMs = now
-
-        if (myWordmarkTapCount >= 4) {
-            setHiddenMode(!_isHiddenMode.value)
-        }
+        if (wordmarkTaps.tap(SystemClock.elapsedRealtime())) setHiddenMode(!_isHiddenMode.value)
     }
 
     fun refreshDiagnosticLogs() {

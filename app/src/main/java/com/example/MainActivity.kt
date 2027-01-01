@@ -13,6 +13,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,6 +95,11 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MyAiViewModel by viewModels()
     private val startupViewModel: StartupViewModel by viewModels()
+
+    override fun onStop() {
+        if (!isChangingConfigurations && !isFinishing) viewModel.setHiddenMode(true)
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -477,16 +484,11 @@ private fun MyAiHiddenModeScreen(
         if (water.visible) {
             com.example.ui.components.GenerationWater(water, darkTheme, Modifier.fillMaxSize())
         }
-        MyAiBrandWordmark(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 18.dp, top = 10.dp)
-                .size(width = 72.dp, height = 30.dp),
-            description = "MY AI hidden mode control",
-            fontSize = 17.sp,
-            color = foregroundColor,
-            onMyTap = onMyTap
-        )
+        // No visible label, ripple or hint. Keep the old M location inside safe insets.
+        Box(Modifier.align(Alignment.TopStart)
+            .padding(start = 8.dp, top = 1.dp)
+            .size(48.dp)
+            .pointerInput(onMyTap) { detectTapGestures(onTap = { onMyTap() }) })
 
         MyAiBrandWordmark(
             modifier = Modifier
