@@ -298,14 +298,14 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedDitModel != null) {
+            if (selectedModel?.spec?.let(::supportsManagedLora) == true) {
                 item {
                     OutlinedButton(
                         onClick = {
                             viewModel.navigateTo(MainDestination.MODELS)
-                            viewModel.setModelManagerTab(com.example.viewmodel.ModelManagerTab.UPSCALERS)
+                            viewModel.setModelManagerTab(com.example.viewmodel.ModelManagerTab.LORAS)
                         }, modifier = Modifier.fillMaxWidth()
-                    ) { Text(l("Quản lý LoRA trong Upscale", "Manage LoRAs in Upscale", "在放大页面管理 LoRA")) }
+                    ) { Text(l("Quản lý LoRA", "Manage LoRAs", "管理 LoRA")) }
                 }
             }
 

@@ -1328,15 +1328,9 @@ fun DitLoraManagerCard(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("BỘ ĐIỀU KHIỂN LoRA", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    modelName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
+            var showCatalog by remember(modelId) { mutableStateOf(false) }
+            var showReport by remember(modelId) { mutableStateOf(false) }
+            Text(modelName, style = MaterialTheme.typography.titleSmall)
             if (legacyFiles.isNotEmpty()) {
                 var showLegacy by remember(modelId) { mutableStateOf(false) }
                 OutlinedButton(onClick = { showLegacy = !showLegacy }, modifier = Modifier.fillMaxWidth()) {
@@ -1361,80 +1355,86 @@ fun DitLoraManagerCard(
                 }
             }
             latestNativeReport?.let { report ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                val summary = loraReportLabel(report.optString("outcome", "unknown"))
+                OutlinedButton(onClick = { showReport = !showReport }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showReport) "Thu gọn báo cáo" else "Lần gần nhất · $summary ▾")
+                }
+                if (showReport) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        val outcome = report.optString("outcome", "unknown")
-                        Text(
-                            "Báo cáo tensor gần nhất · ${loraReportLabel(outcome)}",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            "Model: ${report.optString("model_id")} · ${report.optString("mode")}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (outcome == "success_with_lora_warning" && !report.isNull("error")) {
-                            Text(report.optString("error"), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary)
-                        }
-                        if (outcome == "failed") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            val outcome = report.optString("outcome", "unknown")
                             Text(
-                                "Giai đoạn: ${report.optString("failure_stage", "không rõ")}\nLỗi: ${report.optString("error", "không có thông tin")}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                "Báo cáo tensor gần nhất · ${loraReportLabel(outcome)}",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "Model: ${report.optString("model_id")} · ${report.optString("mode")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (outcome == "success_with_lora_warning" && !report.isNull("error")) {
+                                Text(report.optString("error"), style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.tertiary)
+                            }
+                            if (outcome == "failed") {
+                                Text(
+                                    "Giai đoạn: ${report.optString("failure_stage", "không rõ")}\nLỗi: ${report.optString("error", "không có thông tin")}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            report.optJSONObject("skipped_before_send")?.let { skipped ->
+                                for (file in skipped.keys()) {
+                                    Text("Chưa gửi · $file · ${skipped.optString(file)}",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                                }
+                            }
+                            val rows = report.optJSONArray("adapters")
+                            if (rows != null) {
+                                for (index in 0 until rows.length()) {
+                                    val row = rows.optJSONObject(index) ?: continue
+                                    val applied = if (row.isNull("applied")) "?" else row.optInt("applied").toString()
+                                    val compatible = if (row.isNull("compatible")) "?" else row.optInt("compatible").toString()
+                                    val expected = if (row.isNull("runtime_expected")) compatible else row.optInt("runtime_expected").toString()
+                                    val skipped = if (row.isNull("skipped")) "?" else row.optInt("skipped").toString()
+                                    val unmatched = if (row.isNull("unmatched")) "?" else row.optInt("unmatched").toString()
+                                    val percent = if (row.isNull("application_percent")) "?" else "${row.optInt("application_percent")}%"
+                                    Text(
+                                        "${row.optString("file")} · ${row.optString("native_status")}",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                    Text(
+                                        "Đã áp dụng $applied/$expected ($percent) · Tương thích $compatible · Bỏ qua $skipped · Không khớp $unmatched",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    val examples = row.optJSONArray("unmatched_examples")
+                                    if (examples != null && examples.length() > 0) {
+                                        Text(
+                                            "Ví dụ tên tensor không khớp: " +
+                                                (0 until minOf(3, examples.length())).joinToString(" | ") { examples.optString(it) },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    if (row.isNull("applied")) {
+                                        Text("Chưa có bộ đếm native cho adapter này; trạng thái áp dụng chưa xác định.", style = MaterialTheme.typography.labelSmall)
+                                    } else if (row.optBoolean("fully_applied")) {
+                                        Text("Toàn bộ tensor tương thích đã được áp dụng; hiệu quả hình ảnh vẫn cần A/B test.", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                            Text(
+                                "Bộ đếm xác nhận tensor được ghép trong native graph, không xác nhận chất lượng hoặc tác động thị giác.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        report.optJSONObject("skipped_before_send")?.let { skipped ->
-                            for (file in skipped.keys()) {
-                                Text("Chưa gửi · $file · ${skipped.optString(file)}",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-                            }
-                        }
-                        val rows = report.optJSONArray("adapters")
-                        if (rows != null) {
-                            for (index in 0 until rows.length()) {
-                                val row = rows.optJSONObject(index) ?: continue
-                                val applied = if (row.isNull("applied")) "?" else row.optInt("applied").toString()
-                                val compatible = if (row.isNull("compatible")) "?" else row.optInt("compatible").toString()
-                                val expected = if (row.isNull("runtime_expected")) compatible else row.optInt("runtime_expected").toString()
-                                val skipped = if (row.isNull("skipped")) "?" else row.optInt("skipped").toString()
-                                val unmatched = if (row.isNull("unmatched")) "?" else row.optInt("unmatched").toString()
-                                val percent = if (row.isNull("application_percent")) "?" else "${row.optInt("application_percent")}%"
-                                Text(
-                                    "${row.optString("file")} · ${row.optString("native_status")}",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                                Text(
-                                    "Đã áp dụng $applied/$expected ($percent) · Tương thích $compatible · Bỏ qua $skipped · Không khớp $unmatched",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                val examples = row.optJSONArray("unmatched_examples")
-                                if (examples != null && examples.length() > 0) {
-                                    Text(
-                                        "Ví dụ tên tensor không khớp: " +
-                                            (0 until minOf(3, examples.length())).joinToString(" | ") { examples.optString(it) },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                                if (row.isNull("applied")) {
-                                    Text("Chưa có bộ đếm native cho adapter này; trạng thái áp dụng chưa xác định.", style = MaterialTheme.typography.labelSmall)
-                                } else if (row.optBoolean("fully_applied")) {
-                                    Text("Toàn bộ tensor tương thích đã được áp dụng; hiệu quả hình ảnh vẫn cần A/B test.", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        Text(
-                            "Bộ đếm xác nhận tensor được ghép trong native graph, không xác nhận chất lượng hoặc tác động thị giác.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -1457,7 +1457,7 @@ fun DitLoraManagerCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Sử dụng LoRA", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (useLoras) "Đang bật · adapter được chọn sẽ áp dụng khi tạo ảnh"
+                        if (useLoras) "Đang bật · ${adapters.count { it.enabled && it.strength > 0f }} LoRA có trọng số dương"
                         else "Đang tắt · model chạy bằng trọng số gốc",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (useLoras) MaterialTheme.colorScheme.primary
@@ -1467,7 +1467,7 @@ fun DitLoraManagerCard(
                 Switch(
                     checked = useLoras,
                     onCheckedChange = ::setMasterSwitch,
-                    enabled = !busy,
+                    enabled = !busy && !isRuntimeBusy,
                     modifier = Modifier.padding(start = 12.dp)
                 )
             }
@@ -1552,7 +1552,13 @@ fun DitLoraManagerCard(
                 )
             }
 
-            if (DIT_LORA_CATALOG.any { it.supportsModel(modelId, familyId) }) {
+            val hasCatalog = DIT_LORA_CATALOG.any { it.supportsModel(modelId, familyId) }
+            if (hasCatalog) {
+                OutlinedButton(onClick = { showCatalog = !showCatalog }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showCatalog) "Thu gọn thư viện" else "Tìm và tải LoRA ▾")
+                }
+            }
+            if (showCatalog && hasCatalog) {
                 val uriHandler = LocalUriHandler.current
                 val catalogForModel = DIT_LORA_CATALOG.filter { it.supportsModel(modelId, familyId) }
                 val categories = catalogForModel.flatMap { listOf(it.category) + it.collections }.distinct()
@@ -1835,7 +1841,7 @@ fun DitLoraManagerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("LoRA đã tải và sẵn sàng sử dụng", style = MaterialTheme.typography.titleSmall)
+                    Text("Đã tải", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "$selectedCount/8 đã chọn · ${adapters.size} đã tải",
                         style = MaterialTheme.typography.labelSmall,
@@ -1849,7 +1855,7 @@ fun DitLoraManagerCard(
                 ) {
                     Icon(MyAiIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (busy) "Đang xử lý…" else "Chọn tệp .safetensors")
+                    Text(if (busy) "Đang xử lý…" else "Nhập tệp")
                 }
             }
 
@@ -1879,7 +1885,7 @@ fun DitLoraManagerCard(
                         ) {
                             Checkbox(
                                 checked = adapter.enabled,
-                                enabled = !busy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
+                                enabled = !busy && !isRuntimeBusy && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE,
                                 onCheckedChange = { enabled ->
                                     runCatching { DitLoraIdentity.selection(familyId, adapters, adapter, enabled) }
                                         .onSuccess { persistAdapters(it) }
@@ -1954,7 +1960,7 @@ fun DitLoraManagerCard(
                             },
                             valueRange = 0f..2f,
                             steps = 39,
-                            enabled = !busy && !fixedStrength && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE
+                            enabled = !busy && !isRuntimeBusy && !fixedStrength && adapter.compatibilityStatus != com.example.datalocal.DitLoraCompatibilityStatus.INCOMPATIBLE
                         )
                     }
                 }

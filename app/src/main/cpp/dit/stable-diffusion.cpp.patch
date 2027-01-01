@@ -2,7 +2,7 @@ diff --git a/src/model/common/block.hpp b/src/model/common/block.hpp
 index 8f585ba..6909a9c 100644
 --- a/src/model/common/block.hpp
 +++ b/src/model/common/block.hpp
-@@ -32,6 +32,11 @@ public:
+@@ -32,11 +32,19 @@ public:
          if (vae_downsample) {
              auto conv = std::dynamic_pointer_cast<Conv2d>(blocks["conv"]);
  
@@ -14,6 +14,15 @@ index 8f585ba..6909a9c 100644
              x = ggml_ext_pad(ctx->ggml_ctx, x, 1, 1, 0, 0, ctx->circular_x_enabled, ctx->circular_y_enabled);
              x = conv->forward(ctx, x);
          } else {
+             auto conv = std::dynamic_pointer_cast<Conv2d>(blocks["op"]);
++            // SD/SDXL UNet uses symmetric pad 1, unlike the VAE.
++            if (ggml_tensor* out = conv->try_forward_downsample2(ctx, x)) {
++                return out;
++            }
+-
+             x = conv->forward(ctx, x);
+         }
+         return x;  // [N, out_channels, h/2, w/2]
 diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
 index d05f88b..ea99966 100644
 --- a/src/model/common/ggml_block.hpp
@@ -30,12 +39,12 @@ index d05f88b..ea99966 100644
          return try_forward_upscale(ctx, x, upscale_factor) != nullptr;
      }
  
-+    // Stride-2, unpadded 3x3 conv applied to x after a (0,1,0,1) zero pad, as
++    // VAE: unpadded 3x3 conv applied after a (0,1,0,1) zero pad, as
 +    // in the VAE encoder downsample. The HMX direct kernel only runs stride 1,
 +    // so compute the stride-1, pad-1 conv of the unpadded x and keep odd
 +    // rows/columns: out[i][j] = full[2i+1][2j+1] reads
 +    // x[2i..2i+2][2j..2j+2], while pad-1 supplies the trailing zero edges.
-+    // Returns nullptr when the direct kernel cannot run it.
++    // UNet: symmetric padding keeps even coordinates instead.
 +    ggml_tensor* try_forward_downsample2(GGMLRunnerContext* ctx, ggml_tensor* x) {
 +        const int64_t W = x->ne[0];
 +        const int64_t H = x->ne[1];
@@ -43,7 +52,7 @@ index d05f88b..ea99966 100644
 +            (ctx->weight_adapter && ctx->weight_adapter->has_weight(prefix + "weight")) || ctx->circular_x_enabled ||
 +            ctx->circular_y_enabled || scale != 1.f ||
 +            kernel_size != std::make_pair(3, 3) || stride != std::make_pair(2, 2) ||
-+            padding != std::make_pair(0, 0) || dilation != std::make_pair(1, 1) ||
++            (padding != std::make_pair(0, 0) && padding != std::make_pair(1, 1)) || dilation != std::make_pair(1, 1) ||
 +            W % 2 != 0 || H % 2 != 0) {
 +            return nullptr;
 +        }
@@ -58,12 +67,12 @@ index d05f88b..ea99966 100644
 +        const int64_t C = full->ne[2];
 +        const int64_t N = full->ne[3];
 +        const size_t es = ggml_element_size(full);
-+        // [N*OC*H/2, 2, W/2, 2] -> pick index 1 on both size-2 axes.
++        const size_t offset = padding.first == 0 ? (W + 1) * es : 0;
 +        full = ggml_reshape_4d(ctx->ggml_ctx, full, 2, W / 2, 2, (H / 2) * C * N);
 +        ggml_tensor* out = ggml_view_4d(ctx->ggml_ctx, full,
 +                                        1, W / 2, 1, (H / 2) * C * N,
 +                                        2 * es, W * es, 2 * W * es,
-+                                        es + W * es);
++                                        offset);
 +        out = ggml_cont(ctx->ggml_ctx, out);
 +        return ggml_reshape_4d(ctx->ggml_ctx, out, W / 2, H / 2, C, N);
 +    }

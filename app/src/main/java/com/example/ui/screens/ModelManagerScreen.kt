@@ -39,7 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -151,12 +151,12 @@ fun ModelManagerScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         MyAiTopBar(
-            title = if (selectedTab == ModelManagerTab.STORAGE) {
+            title = if (selectedTab == ModelManagerTab.LORAS) "LoRA" else if (selectedTab == ModelManagerTab.STORAGE) {
                 "Bộ nhớ ứng dụng"
             } else if (selectedTab == ModelManagerTab.UPSCALERS) {
                 uiCopy(appSettings.appLanguage, "Upscale", "Upscale", "超分")
             } else uiCopy(appSettings.appLanguage, "Mô hình AI", "AI Models", "AI 模型"),
-            subtitle = if (selectedTab == ModelManagerTab.STORAGE) {
+            subtitle = if (selectedTab == ModelManagerTab.LORAS) "Lựa chọn và trọng số riêng cho từng model" else if (selectedTab == ModelManagerTab.STORAGE) {
                 "Dung lượng model, LoRA và tệp được MyAI quản lý"
             } else if (selectedTab == ModelManagerTab.UPSCALERS) {
                 uiCopy(
@@ -196,12 +196,14 @@ fun ModelManagerScreen(
                 val visibleTabs = listOf(
                     ModelManagerTab.ALL_MODELS,
                     ModelManagerTab.INSTALLED,
-                    ModelManagerTab.CUSTOM_MODELS,
+                    ModelManagerTab.LORAS,
                     ModelManagerTab.UPSCALERS,
+                    ModelManagerTab.CUSTOM_MODELS,
                     ModelManagerTab.STORAGE
                 )
                 val visibleSelectedIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)
-                TabRow(
+                ScrollableTabRow(
+                    edgePadding = 4.dp,
                     selectedTabIndex = visibleSelectedIndex,
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -240,7 +242,7 @@ fun ModelManagerScreen(
                     }
                 }
 
-                if (selectedTab != ModelManagerTab.CUSTOM_MODELS && selectedTab != ModelManagerTab.UPSCALERS && selectedTab != ModelManagerTab.STORAGE) {
+                if (selectedTab != ModelManagerTab.LORAS && selectedTab != ModelManagerTab.CUSTOM_MODELS && selectedTab != ModelManagerTab.UPSCALERS && selectedTab != ModelManagerTab.STORAGE) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -316,13 +318,6 @@ fun ModelManagerScreen(
                         Text("Hugging Face", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                Text(
-                    "Nhập gói .zip hoặc chọn các tệp thành phần model từ bộ nhớ thiết bị.",
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -418,12 +413,13 @@ fun ModelManagerScreen(
                     }
                 }
             }
+        } else if (selectedTab == ModelManagerTab.LORAS) {
+            LoraWorkspace(allEvaluatedModels, activeModelId, viewModel.downloadManager.modelsRootDir,
+                isUpscaling || isGenerating || loadingModelId != null, Modifier.weight(1f))
         } else if (selectedTab == ModelManagerTab.UPSCALERS) {
             UpscaleModelManagerScreen(
                 hardwareProfile = hardwareProfile,
                 isBusy = isUpscaling || isGenerating || loadingModelId != null,
-                modelsRootDir = viewModel.downloadManager.modelsRootDir,
-                initialLoraModelId = activeModelId,
                 modifier = Modifier.weight(1f)
             )
         } else if (selectedTab == ModelManagerTab.STORAGE) {
@@ -531,7 +527,7 @@ fun ModelManagerScreen(
         }
     }
 
-    val activeDetail = if (selectedTab == ModelManagerTab.UPSCALERS || selectedTab == ModelManagerTab.STORAGE) null else
+    val activeDetail = if (selectedTab == ModelManagerTab.LORAS || selectedTab == ModelManagerTab.UPSCALERS || selectedTab == ModelManagerTab.STORAGE) null else
         allEvaluatedModels.find { it.spec.id == selectedDetailModelId }
     if (activeDetail != null) {
         ModelDetailDialog(
@@ -1276,14 +1272,7 @@ private fun ModelDetailDialog(
                     }
                 }
 
-                if (isInstalled && (
-                    (spec.localDreamBackendType == "qwen21" && com.example.modelcatalog.CustomCheckpoints.family(spec.id) in setOf(
-                        "qwen_image_2_1", "qwen_image_2_1_turbo",
-                        "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
-                    )) ||
-                    com.example.modelcatalog.CustomCheckpoints.family(spec.id) in setOf("flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo", com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
-                        com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA)
-                )) {
+                if (isInstalled && supportsManagedLora(spec)) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
                         "LoRA cho model này",
@@ -1347,4 +1336,68 @@ private fun ModelDetailDialog(
             }
         }
     )
+}
+
+internal fun supportsManagedLora(spec: AiModelSpec): Boolean {
+    val family = com.example.modelcatalog.CustomCheckpoints.family(spec.id)
+    return when (family) {
+        "qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_omni",
+        "qwen_image_2_1_uncensored_gguf" -> spec.localDreamBackendType == "qwen21"
+        "flux2_klein_9b", "flux3_image_klein", "flux2_klein_4b", "z_image_turbo", "krea_2_turbo",
+        com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA,
+        com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA -> true
+        else -> false
+    }
+}
+
+@Composable
+private fun LoraWorkspace(models: List<ModelEvaluationResult>, activeId: String, root: java.io.File,
+                          busy: Boolean, modifier: Modifier) {
+    val installed = models.filter { it.installState in setOf(ModelInstallState.INSTALLED,
+        ModelInstallState.READY, ModelInstallState.GENERATING) }.map { it.spec.id }.toSet()
+    val targets = models.map { it.spec }.filter(::supportsManagedLora)
+        .sortedBy { when (it.id) { activeId -> 0; in installed -> 1; else -> 2 } }
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable(activeId) { mutableStateOf(activeId) }
+    var picking by remember { mutableStateOf(false) }
+    val target = targets.find { it.id == chosen } ?: targets.firstOrNull()
+    if (target == null) {
+        Text("Chưa có model hỗ trợ LoRA trong danh mục.", Modifier.padding(16.dp))
+        return
+    }
+    if (picking) {
+        AlertDialog(onDismissRequest = { picking = false }, title = { Text("Chọn model cho LoRA") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    targets.forEach { spec ->
+                        TextButton(onClick = { chosen = spec.id; picking = false },
+                            modifier = Modifier.fillMaxWidth().testTag("select_lora_model_${spec.id}")) {
+                            val state = when (spec.id) {
+                                activeId -> "Đang chọn trong Chat"
+                                in installed -> "Đã cài"
+                                else -> "Chưa cài"
+                            }
+                            Text((if (target.id == spec.id) "✓ " else "") + spec.displayName + " · " + state,
+                                Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { picking = false }) { Text("Đóng") } })
+    }
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(target.displayName, Modifier.weight(1f))
+            Text("Đổi model ▾")
+        }
+        if (target.id != activeId || target.id !in installed) {
+            Text(if (target.id !in installed) "Chưa cài model này. Bạn có thể chuẩn bị LoRA trước."
+                else "Bạn đang chỉnh LoRA cho model khác với model trong Chat.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.runtime.key(target.id) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                DitLoraManagerCard(modelId = target.id, modelName = target.displayName,
+                    modelsRootDir = root, isRuntimeBusy = busy)
+            }
+        }
+    }
 }

@@ -3458,7 +3458,7 @@ private fun DitLoraQuickControlsCard(
                 Text("Bật để chỉnh từng LoRA.", style = MaterialTheme.typography.bodySmall)
             } else if (adapters.isEmpty()) {
                 Text(
-                    "Chưa có LoRA dùng được cho $modelName. Vào Mô hình → Upscale để tải hoặc gán tệp cũ.",
+                    "Chưa có LoRA dùng được cho $modelName. Vào Mô hình → LoRA để tải hoặc gán tệp cũ.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

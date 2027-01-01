@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -57,15 +56,12 @@ import java.util.Locale
 import com.example.ui.theme.myAiAccentColor
 import com.example.ui.theme.myAiAccentContentColor
 import com.example.ui.theme.myAiSelectedContainerColor
-import java.io.File
 
 @Composable
 fun UpscaleModelManagerScreen(
     hardwareProfile: HardwareProfile,
     isBusy: Boolean,
-    modelsRootDir: File,
     modifier: Modifier = Modifier,
-    initialLoraModelId: String? = null
 ) {
     val context = LocalContext.current
     val manager = remember(context) { LocalDreamUpscalerManager(context) }
@@ -82,28 +78,6 @@ fun UpscaleModelManagerScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var detailSpec by remember { mutableStateOf<LocalDreamUpscalerManager.ModelSpec?>(null) }
     var deleteSpec by remember { mutableStateOf<LocalDreamUpscalerManager.ModelSpec?>(null) }
-
-    val targets = remember {
-        linkedMapOf(
-            "qwen_image_2_1" to "Qwen Base",
-            "qwen_image_2_1_turbo" to "Qwen Turbo",
-            "flux2_klein_9b" to "FLUX.2 Klein 9B",
-            "flux2_klein_4b" to "FLUX.2 Klein 4B",
-            "z_image_turbo" to "Z-Image Turbo",
-            "krea_2_turbo" to "Krea 2 Turbo",
-            "flux3_image_klein" to "FLUX.3 Klein",
-            com.example.modelcatalog.ModelCatalogRegistry.ID_ABSOLUTE_LORA to
-                com.example.modelcatalog.ModelCatalogRegistry.ABSOLUTE_LORA_NAME,
-            com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_XL_LORA to
-                com.example.modelcatalog.ModelCatalogRegistry.CYBER_XL_LORA_NAME
-        )
-    }
-    var showLoraManager by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var savedTargetId by androidx.compose.runtime.saveable.rememberSaveable(initialLoraModelId) {
-        mutableStateOf(initialLoraModelId?.takeIf { it in targets } ?: targets.keys.first())
-    }
-    val loraTargetModelId = savedTargetId.takeIf { it in targets } ?: targets.keys.first()
-    val loraTargetModelName = targets.getValue(loraTargetModelId)
 
     LaunchedEffect(refreshKey, catalog) {
         val states = withContext(Dispatchers.IO) {
@@ -164,31 +138,11 @@ fun UpscaleModelManagerScreen(
                         }
                     }
                     Text(
-                        "Tải nhiều model theo phong cách ảnh, sau đó chọn model mặc định dùng cho AI Upscale trong Gallery.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-                    Text(
-                        "Model mặc định: $selectedModelName",
+                        if (installed[selectedModelId] == true) "Mặc định · $selectedModelName" else "Chưa cài model mặc định · $selectedModelName",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = myAiAccentContentColor()
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            MyAiIcons.Security,
-                            contentDescription = null,
-                            tint = myAiAccentContentColor(),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Model tải một lần qua Internet; ảnh được xử lý cục bộ trên điện thoại.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     if (isBusy) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
@@ -203,27 +157,19 @@ fun UpscaleModelManagerScreen(
                             )
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            MyAiIcons.Memory,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Thiết bị: ${hardwareProfile.socManufacturer} ${hardwareProfile.socModel} · ${hardwareProfile.cpuAbi}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+
                 }
             }
         }
 
-        items(catalog, key = { it.id }) { spec ->
+        items(catalog.sortedBy { when {
+            it.id == selectedModelId && installed[it.id] == true -> 0
+            installed[it.id] == true -> 1
+            it.isCompatible -> 2
+            else -> 3
+        } }, key = { it.id }) { spec ->
             val isInstalled = installed[spec.id] == true
-            val isSelected = selectedModelId == spec.id
+            val isSelected = isInstalled && selectedModelId == spec.id
             val isDownloading = downloadingId == spec.id
 
             Card(
@@ -267,19 +213,8 @@ fun UpscaleModelManagerScreen(
                         )
                     }
 
-                    Text(
-                        spec.shortDescription,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ModelMeta("Dung lượng", spec.sizeLabel, Modifier.weight(1f))
-                        ModelMeta("Chipset", spec.chipsetLabel, Modifier.weight(1f))
-                    }
+                    Text("${spec.sizeLabel} · ${spec.chipsetLabel}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     if (!spec.isCompatible) {
                         Text(
@@ -443,83 +378,6 @@ fun UpscaleModelManagerScreen(
                 )
             }
         }
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, myAiAccentColor().copy(alpha = 0.58f)),
-                modifier = Modifier.fillMaxWidth().testTag("upscale_dit_lora_entry")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            MyAiIcons.Memory,
-                            contentDescription = null,
-                            tint = myAiAccentContentColor(),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            "Quản lý LoRA · DiT, SD 1.5 và SDXL",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            if (showLoraManager) "Đang mở" else "Tùy chọn",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        "Thư viện dùng chung, mỗi model lưu lựa chọn riêng. Tối đa 8 LoRA mỗi lần tạo ảnh.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "Đang quản lý · $loraTargetModelName",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    targets.entries.chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { (id, label) ->
-                                val selected = id == loraTargetModelId
-                                OutlinedButton(
-                                    onClick = { savedTargetId = id },
-                                    border = BorderStroke(if (selected) 2.dp else 1.dp,
-                                        if (selected) myAiAccentColor() else MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier.weight(1f).testTag("select_lora_model_$id")
-                                ) {
-                                    Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { showLoraManager = !showLoraManager },
-                        modifier = Modifier.fillMaxWidth().testTag("toggle_upscale_dit_lora_manager"),
-                        border = BorderStroke(1.dp, myAiAccentColor())
-                    ) {
-                        Text(if (showLoraManager) "Thu gọn quản lý LoRA" else "Mở quản lý và tải LoRA")
-                    }
-                }
-            }
-        }
-        if (showLoraManager) {
-            item(key = "manager_$loraTargetModelId") {
-                DitLoraManagerCard(
-                    modelId = loraTargetModelId,
-                    modelName = loraTargetModelName,
-                    modelsRootDir = modelsRootDir,
-                    isRuntimeBusy = isBusy
-                )
-            }
-        }
         item { Spacer(Modifier.height(8.dp)) }
     }
 
@@ -583,14 +441,6 @@ fun UpscaleModelManagerScreen(
                 TextButton(onClick = { deleteSpec = null }) { Text("Giữ lại") }
             }
         )
-    }
-}
-
-@Composable
-private fun ModelMeta(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
     }
 }
 

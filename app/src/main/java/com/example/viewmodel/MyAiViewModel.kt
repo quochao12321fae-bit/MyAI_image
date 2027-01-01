@@ -126,6 +126,7 @@ enum class ModelManagerTab(val label: String) {
     INSTALLED("Đã cài đặt"),
     CUSTOM_MODELS("Custom"),
     DOWNLOADING("Đang tải"),
+    LORAS("LoRA"),
     UPSCALERS("Upscale"),
     STORAGE("Bộ nhớ")
 }
@@ -555,7 +556,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                 ModelManagerTab.INSTALLED -> isInstalledOrReady
                 ModelManagerTab.CUSTOM_MODELS -> item.spec.id.startsWith("custom_")
                 ModelManagerTab.DOWNLOADING -> isDownloadingOrPaused || isDownloadableInCatalog
-                ModelManagerTab.UPSCALERS, ModelManagerTab.STORAGE -> false // Utility tabs do not display catalog model cards.
+                ModelManagerTab.LORAS, ModelManagerTab.UPSCALERS, ModelManagerTab.STORAGE -> false // Utility tabs do not display catalog model cards.
             }
 
             val matchesRuntime = runtimeFilter == ModelRuntimeFamily.ALL || item.spec.runtimeFamily == runtimeFilter
