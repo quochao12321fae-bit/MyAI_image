@@ -56,6 +56,7 @@ std::string canonical_dit_lora_file(std::string file_name) {
       "chatrlabs-omni-lora-v0.1-bf16.safetensors",
       "chatrlabs-omni-turbo-8step-fp32.safetensors",
       "chatrlabs-omni-turbo-4step-fp32.safetensors",
+      "mira-portrait-v01-omni-v02-qwen21.safetensors",
       "chatrlabs-omni-lora-v0.2-bf16.safetensors",
       "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors",
       "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors",
@@ -253,8 +254,9 @@ class PipelineDit : public Pipeline {
         hasLoraFile("chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors");
     const auto omniBase = std::find_if(
         req.loras.begin(), req.loras.end(), [](const auto &selection) {
-          return canonical_dit_lora_file(selection.file_name) ==
-                 "chatrlabs-omni-lora-v0.2-bf16.safetensors";
+          const auto id = canonical_dit_lora_file(selection.file_name);
+          return id == "chatrlabs-omni-lora-v0.2-bf16.safetensors" ||
+                 id == "mira-portrait-v01-omni-v02-qwen21.safetensors";
         });
     const bool hasOmniBase = omniBase != req.loras.end();
     const bool hasOmniV01Turbo = hasOmniV01Turbo8 || hasOmniV01Turbo4;
@@ -275,10 +277,15 @@ class PipelineDit : public Pipeline {
       // The Android recipe resolver owns step selection. In a stack the
       // accelerator takes precedence over F23G's standalone 25-step recipe.
     }
-    if (hasOmniBase && sampling_family_ != "qwen_image_2_1" &&
+    if (hasLoraFile("mira-portrait-v01-omni-v02-qwen21.safetensors") &&
+        (hasLoraFile("chatrlabs-omni-lora-v0.2-bf16.safetensors") || hasAnyOmniTurbo ||
+         hasLoraFile("mira-portrait-v01.safetensors"))) {
+      throw std::invalid_argument("Mira + Omni already includes both adapters");
+    }
+    if (hasOmniBase && !qwen_turbo_ && sampling_family_ != "qwen_image_2_1" &&
         sampling_family_ != "qwen_image_2_1_uncensored_gguf") {
       throw std::invalid_argument(
-          "Omni v0.2 base adapter is only valid on raw Qwen Image 2.1 Base checkpoints; the Omni checkpoint is already merged");
+          "Omni v0.2 base adapter is only valid on unmerged Qwen Image 2.1 checkpoints; the Omni checkpoint is already merged");
     }
     if (hasOmniBase && std::abs(omniBase->weight - 1.0f) > 0.0001f) {
       throw std::invalid_argument("Omni v0.2 base adapter requires strength 1.0");
@@ -477,7 +484,7 @@ class PipelineDit : public Pipeline {
     params.flow_shift = flux3 ? 16.0f : std::numeric_limits<float>::infinity();
     const bool useOmniV02Shift =
         sampling_family_ == "qwen_image_2_1_omni" ||
-        hasOmniBase || hasOmniTurbo8 || hasOmniTurbo4;
+        (hasOmniBase && !qwen_turbo_) || hasOmniTurbo8 || hasOmniTurbo4;
     if (useOmniV02Shift) {
       params.flow_shift = qwen_omni_v02_flow_shift(req.width, req.height);
       const double sequenceLength =
@@ -492,7 +499,7 @@ class PipelineDit : public Pipeline {
     // ChatR Labs' standard Omni v0.2 recipe uses true CFG 5.0. An empty
     // negative prompt disables true CFG in the upstream Qwen pipeline, so use
     // a single-space unconditional prompt when the user leaves it blank.
-    const bool hasOmniV02Recipe = hasAnyOmniV02;
+    const bool hasOmniV02Recipe = hasAnyOmniV02 && !qwen_turbo_;
     const bool hasOmniV01Recipe = hasAnyOmniV01;
     const std::string effective_negative_prompt =
         (hasOmniV02Recipe || hasOmniV01Recipe) && req.negative_prompt.empty()
@@ -528,7 +535,7 @@ class PipelineDit : public Pipeline {
       // F23G without Omni uses the standalone ER-SDE recipe.
       // Do not let the generic Qwen Base Euler default overwrite ER-SDE.
       effectiveSampleMethod = "er_sde";
-    } else if (hasAnyOmniV02) {
+    } else if (hasOmniV02Recipe) {
       // v0.2 explicitly uses ER-SDE + Simple; v0.1 retains the
       // FlowMatchEuler pipeline default and must not inherit this branch.
       effectiveSampleMethod = "er_sde";

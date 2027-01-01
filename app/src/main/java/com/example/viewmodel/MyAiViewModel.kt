@@ -156,6 +156,7 @@ data class GenerationConfigUiState(
     val qualityMode: String = "Cân bằng",
     val editMode: ModelTaskCapability = ModelTaskCapability.TEXT_TO_IMAGE,
     val editStrength: Float = 0.65f,
+    val preserveLayout: Boolean = false,
     val inpaintMaskRect: RectF = RectF(0.25f, 0.25f, 0.75f, 0.75f),
     val inpaintMaskStrokes: List<InpaintMaskStroke> = emptyList(),
     val referenceAttachments: List<ReferenceImageAttachment> = emptyList(),
@@ -167,6 +168,7 @@ internal fun GenerationConfigUiState.forCurrentSources(): GenerationConfigUiStat
     if (referenceAttachments.isNotEmpty()) return this
     return copy(
         editMode = ModelTaskCapability.TEXT_TO_IMAGE,
+        preserveLayout = false,
         inpaintMaskRect = RectF(0.25f, 0.25f, 0.75f, 0.75f),
         inpaintMaskStrokes = emptyList()
     )
@@ -186,6 +188,7 @@ data class PromptPreflightUiState(
     val approvedSources: List<ReferenceSourceGuard.Input>,
     val editMode: ModelTaskCapability,
     val editStrength: Float,
+    val preserveLayout: Boolean = false,
     val maskBounds: String,
     val negativePrompt: String,
     val llmStatusText: String,
@@ -1156,6 +1159,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _generationConfig.update { it.copy(editMode = mode).forCurrentSources() }
     }
 
+    fun updatePreserveLayout(enabled: Boolean) {
+        _generationConfig.update { it.copy(preserveLayout = enabled) }
+    }
+
     fun updateEditStrength(strength: Float) {
         _generationConfig.update { it.copy(editStrength = strength) }
     }
@@ -1477,6 +1484,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             },
             editMode = cfg.editMode,
             editStrength = cfg.editStrength,
+            preserveLayout = cfg.preserveLayout,
             maskBounds = if (cfg.editMode == ModelTaskCapability.INPAINT_MASK) maskFingerprint(cfg) else "",
             negativePrompt = if (directMode) cfg.negativePrompt else if (cfg.negativePrompt.isNotBlank()) cfg.negativePrompt
                 else if (appSettings.value.autoAppendDefaultNegativePrompt)
@@ -1555,7 +1563,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             cfg.width != preview.width || cfg.height != preview.height ||
             cfg.steps != preview.steps || cfg.guidanceScale != preview.cfg ||
             cfg.sampler != preview.sampler || cfg.referenceAttachments.size != preview.attachmentCount ||
-            cfg.editMode != preview.editMode || cfg.editStrength != preview.editStrength ||
+            cfg.preserveLayout != preview.preserveLayout || cfg.editMode != preview.editMode || cfg.editStrength != preview.editStrength ||
             (cfg.editMode == ModelTaskCapability.INPAINT_MASK && maskFingerprint(cfg) != preview.maskBounds)
         ) {
             _promptPreflight.value = null
@@ -1883,6 +1891,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                         editMode = config.editMode,
                         referenceImagePaths = refPaths,
                         editStrength = config.editStrength,
+                        preserveLayout = config.preserveLayout,
                         inpaintMaskNormalizedRect = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskRect else null,
                         inpaintMaskStrokes = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskStrokes else emptyList()
                     )

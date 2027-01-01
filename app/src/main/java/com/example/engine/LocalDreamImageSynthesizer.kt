@@ -1440,6 +1440,7 @@ class LocalDreamImageSynthesizer(
         // Keep only the compact PNG bytes for the manual mask across inference.
         // This avoids rasterizing the same brush strokes a second time after generation.
         var nativeReferenceFilesForPayload: List<File>? = null
+        var alignedReferencePng: ByteArray? = null
         var initImagePngBytes: ByteArray? = null
         var inpaintMaskPngBytes: ByteArray? = null
         var denoiseStrengthForPayload: Double? = null
@@ -1507,65 +1508,52 @@ class LocalDreamImageSynthesizer(
                 }
                 val useNativeReferenceConditioning = nativeDitReferenceModel &&
                     (outputMaskOnly || shouldSendNativeReferenceImages(request.model.localDreamBackendType, editRequest.editMode))
+                val plan = qwenEditPlan(
+                    com.example.modelcatalog.CustomCheckpoints.family(request.model.id),
+                    editRequest.editMode, omniTurbo, editRequest.preserveLayout, editRequest.editStrength
+                )
                 val sendInitImageAlongsideReferences = !outputMaskOnly && useNativeReferenceConditioning &&
-                    shouldSendInitImageAlongsideNativeReferences(request.model.localDreamBackendType, editRequest.editMode)
+                    (shouldSendInitImageAlongsideNativeReferences(request.model.localDreamBackendType, editRequest.editMode) ||
+                        (request.model.localDreamBackendType == "qwen21" && plan.useLayout))
                 EngineDiagnosticLogger.info(
                     "ImageEditRouting",
                     "model=${request.model.id}; mode=${editRequest.editMode}; " +
                         "contract=${if (useNativeReferenceConditioning) "native_reference" else "init_image"}; " +
                         "references=${refs.size}; mask=$hasMask; outputMaskOnly=$outputMaskOnly; strokes=${editRequest.inpaintMaskStrokes.size}; " +
                         "init_image=${!useNativeReferenceConditioning || sendInitImageAlongsideReferences}; " +
-                        "strength=${if (!useNativeReferenceConditioning || sendInitImageAlongsideReferences) editRequest.editStrength.coerceIn(0.05f, 0.99f) else "n/a"}"
+                        "denoise=${if (sendInitImageAlongsideReferences) plan.denoise else if (!useNativeReferenceConditioning) editRequest.editStrength else null}; " +
+                        "steps=$totalSteps; loras=${activeDitLoras.size}"
                 )
                 if (useNativeReferenceConditioning) {
-                    // Preserve each source's native aspect ratio for Qwen's vision +
-                    // VAE reference conditioning. Ordinary Qwen IMAGE_TO_IMAGE and
-                    // MULTI_REFERENCE must not be duplicated as legacy init_image;
-                    // only Qwen INPAINT_MASK needs init_image alongside its mask.
+                    // Pure reference editing keeps the original aspect ratio. For a mask or
+                    // a layout-locked edit, condition on the same canvas that the VAE sees.
                     if (editRequest.editMode == ModelTaskCapability.IMAGE_TO_IMAGE && refs.size != 1) {
                         throw IllegalArgumentException("${request.model.displayName} Img2Img cần đúng một ảnh gốc; dùng Kết hợp đa ảnh cho nhiều ảnh tham chiếu.")
                     }
                     if (sendInitImageAlongsideReferences && refs.size != 1) {
                         throw IllegalArgumentException("Qwen Inpaint Mask cần đúng một ảnh gốc.")
                     }
-                    // Qwen Mask2I needs both the native clean reference and the legacy
-                    // init_image. Decode the one source only once and reuse that bitmap.
-                    val initReferenceBitmap = if (sendInitImageAlongsideReferences) {
-                        BitmapFactory.decodeFile(refs.single())
+                    if (sendInitImageAlongsideReferences || outputMaskOnly) {
+                        val source = BitmapFactory.decodeFile(refs.single())
                             ?: throw IllegalArgumentException("Không đọc được ảnh gốc.")
-                    } else null
-                    try {
-                        // The native decoder accepts the original PNG/JPEG stream. Keep
-                        // file handles as paths and Base64-encode directly into the HTTP
-                        // request body later, avoiding a large in-memory JSON String copy.
-                        nativeReferenceFilesForPayload = refs.map(::File)
-                        if (sendInitImageAlongsideReferences) {
-                            val refBmp = initReferenceBitmap!!
-                            val initCanvas = centerCropBitmap(refBmp, width, height)
+                        try {
+                            val canvas = centerCropBitmap(source, width, height)
                             try {
-                                initImagePngBytes = bitmapToPngBytes(initCanvas)
-                                denoiseStrengthForPayload = editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble()
-                                if (hasMask) {
-                                    val maskBmp = renderOutputInpaintMask(
-                                        sourceWidth = refBmp.width,
-                                        sourceHeight = refBmp.height,
-                                        targetWidth = width,
-                                        targetHeight = height,
-                                        editRequest = editRequest
-                                    )
-                                    try {
-                                        val pngBytes = bitmapToPngBytes(maskBmp)
-                                        inpaintMaskPngBytes = pngBytes
-                                    } finally {
-                                        maskBmp.recycle()
-                                    }
+                                alignedReferencePng = bitmapToPngBytes(canvas)
+                                if (sendInitImageAlongsideReferences) {
+                                    initImagePngBytes = alignedReferencePng
+                                    denoiseStrengthForPayload = requireNotNull(plan.denoise).toDouble()
                                 }
-                            } finally {
-                                initCanvas.recycle()
+                            } finally { canvas.recycle() }
+                            if (hasMask) {
+                                val mask = renderOutputInpaintMask(source.width, source.height, width, height, editRequest)
+                                try {
+                                    inpaintMaskPngBytes = bitmapToPngBytes(mask)
+                                } finally { mask.recycle() }
                             }
-                        }
-                    } finally {
-                        initReferenceBitmap?.recycle()
+                        } finally { source.recycle() }
+                    } else {
+                        nativeReferenceFilesForPayload = refs.map(::File)
                     }
                 } else {
                     if (refs.size != 1) throw IllegalArgumentException(
@@ -1660,6 +1648,13 @@ class LocalDreamImageSynthesizer(
                     writeValue()
                 }
 
+                alignedReferencePng?.let { png ->
+                    writeExtraField("reference_images") {
+                        out.write('['.code)
+                        writeBase64JsonString(out) { it.write(png) }
+                        out.write(']'.code)
+                    }
+                }
                 nativeReferenceFilesForPayload?.let { referenceFiles ->
                     writeExtraField("reference_images") {
                         out.write('['.code)
@@ -1682,7 +1677,7 @@ class LocalDreamImageSynthesizer(
                         out.write(strength.toString().toByteArray(Charsets.UTF_8))
                     }
                 }
-                inpaintMaskPngBytes?.let { pngBytes ->
+                if (initImagePngBytes != null) inpaintMaskPngBytes?.let { pngBytes ->
                     writeExtraField("mask") {
                         writeBase64JsonString(out) { encoded -> encoded.write(pngBytes) }
                     }
@@ -2332,8 +2327,15 @@ class LocalDreamImageSynthesizer(
             strokes = editRequest.inpaintMaskStrokes,
             fallbackRect = editRequest.inpaintMaskNormalizedRect ?: RectF(0.25f, 0.25f, 0.75f, 0.75f)
         )
-        return try {
-            centerCropBitmap(sourceMask, targetWidth, targetHeight)
+        try {
+            val output = centerCropBitmap(sourceMask, targetWidth, targetHeight)
+            val row = IntArray(targetWidth)
+            for (y in 0 until targetHeight) {
+                output.getPixels(row, 0, targetWidth, 0, y, targetWidth, 1)
+                if (row.any { ((it ushr 16) and 255) >= 128 }) return output
+            }
+            output.recycle()
+            throw IllegalArgumentException("Vùng tô đã bị xóa hết hoặc nằm ngoài khung đầu ra. Hãy tô lại trong khung sáng.")
         } finally {
             sourceMask.recycle()
         }

@@ -63,7 +63,8 @@ data class ImageEditRequest(
     val referenceImagePaths: List<String>,
     val editStrength: Float = 0.65f,
     val inpaintMaskNormalizedRect: RectF? = null, // Legacy rectangular mask region
-    val inpaintMaskStrokes: List<InpaintMaskStroke> = emptyList()
+    val inpaintMaskStrokes: List<InpaintMaskStroke> = emptyList(),
+    val preserveLayout: Boolean = false
 )
 
 data class GenerationOutput(

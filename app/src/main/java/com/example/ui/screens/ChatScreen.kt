@@ -708,34 +708,66 @@ fun ChatScreen(
             }
             if (showEditOptions && !keyboardVisible) {
                 val isQwen = activeSpec.localDreamBackendType == "qwen21"
-                var omniMask by remember(activeSpec.id) { mutableStateOf(false) }
+                var editLoras by remember(activeSpec.id) { mutableStateOf(emptyList<ManagedDitLora>()) }
+                var editNotice by remember(activeSpec.id) { mutableStateOf("Đang kiểm tra LoRA…") }
                 if (isQwen) {
                     val repo = remember(activeSpec.id) {
                         DitLoraRepository(viewModel.downloadManager.getModelDir(activeSpec.id))
                     }
                     val revision by repo.libraryRevision.collectAsState()
                     LaunchedEffect(repo, revision) {
-                        omniMask = withContext(Dispatchers.IO) {
-                            runCatching {
-                                repo.isUseLoraEnabled() && repo.quickList().any {
-                                    it.enabled && it.strength > 0f && DitLoraIdentity.omniBaseForTurbo(it.fileName) != null
+                        try {
+                            val selected = withContext(Dispatchers.IO) {
+                                if (!repo.isUseLoraEnabled()) null else repo.quickList().filter {
+                                    it.enabled && it.strength > 0f
                                 }
-                            }.onFailure {
-                                com.example.engine.EngineDiagnosticLogger.warn("LoRAMask", "${activeSpec.id} · ${it.message}")
-                            }.getOrDefault(false)
+                            }
+                            editLoras = selected.orEmpty()
+                            editNotice = when {
+                                selected == null -> "LoRA đang tắt"
+                                selected.isEmpty() -> "Chưa chọn LoRA"
+                                else -> selected.joinToString("  ·  ") {
+                                    val name = if (DitLoraIdentity.canonicalFileName(it.fileName) == DitLoraIdentity.MIRA_OMNI)
+                                        "Mira + Omni" else it.fileName.substringBeforeLast('.')
+                                    "$name × %.2f".format(it.strength)
+                                }
+                            }
+                        } catch (e: java.io.IOException) {
+                            editLoras = emptyList()
+                            editNotice = e.message ?: "Không đọc được LoRA"
                         }
                     }
                 }
+                val omniMask = editLoras.any { DitLoraIdentity.omniBaseForTurbo(it.fileName) != null }
+                val plan = com.example.engine.qwenEditPlan(
+                    com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id),
+                    generationConfig.editMode, omniMask, generationConfig.preserveLayout,
+                    generationConfig.editStrength
+                )
+                val recipe = if (isQwen) remember(activeSpec.id, editLoras, generationConfig.steps,
+                    generationConfig.guidanceScale, generationConfig.sampler) {
+                    runCatching {
+                        com.example.engine.samplingForAdapters(activeSpec.id, generationConfig.steps,
+                            generationConfig.guidanceScale, generationConfig.sampler,
+                            editLoras.map { it.fileName }, editLoras.mapNotNull { it.turboStepCount })
+                    }.getOrNull()
+                } else null
                 ReferenceAttachmentsStrip(
                     attachments = generationConfig.referenceAttachments,
+                    targetWidth = generationConfig.width,
+                    targetHeight = generationConfig.height,
+                    editPlan = plan.takeIf { isQwen },
+                    recipe = recipe,
+                    adapterSummary = editNotice,
+                    onLayoutChange = viewModel::updatePreserveLayout,
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
                     editStrength = generationConfig.editStrength,
                     outputMaskOnly = activeSpec.localDreamBackendType == "flux3klein" || omniMask,
                     showEditStrength = when (activeSpec.localDreamBackendType) {
                         "flux3klein" -> false
-                        "klein", "qwen21" -> generationConfig.editMode == ModelTaskCapability.INPAINT_MASK &&
-                            com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id) != "qwen_image_2_1_turbo" && !omniMask
+                        "qwen21" -> plan.denoise != null && !plan.fullMaskSchedule
+                        "klein" -> generationConfig.editMode == ModelTaskCapability.INPAINT_MASK
                         else -> true
                     },
                     inpaintMaskRect = generationConfig.inpaintMaskRect,
@@ -2014,6 +2046,12 @@ private fun ResearchResultCard(
 
 @Composable
 private fun ReferenceAttachmentsStrip(
+    targetWidth: Int,
+    targetHeight: Int,
+    editPlan: com.example.engine.ReferenceEditPlan?,
+    recipe: com.example.engine.DitSamplingRecipe?,
+    adapterSummary: String,
+    onLayoutChange: (Boolean) -> Unit,
     attachments: List<com.example.datalocal.ReferenceImageAttachment>,
     supportedCapabilities: Set<ModelTaskCapability>,
     selectedEditMode: ModelTaskCapability,
@@ -2036,7 +2074,7 @@ private fun ReferenceAttachmentsStrip(
 ) {
     val editModes = supportedCapabilities.filter { it != ModelTaskCapability.TEXT_TO_IMAGE }
     var maskBrushSizeDp by rememberSaveable { mutableStateOf(28f) }
-    var eraseMask by rememberSaveable { mutableStateOf(false) }
+    var eraseMask by rememberSaveable(attachments.singleOrNull()?.internalPath) { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -2124,6 +2162,7 @@ private fun ReferenceAttachmentsStrip(
                         val selected = selectedEditMode == mode
                         FilterChip(
                             selected = selected,
+                            enabled = attachments.size == 1 || mode == ModelTaskCapability.MULTI_REFERENCE,
                             onClick = { onSelectEditMode(mode) },
                             colors = myAiFilterChipColors(),
                             border = myAiFilterChipBorder(selected = selected),
@@ -2135,6 +2174,51 @@ private fun ReferenceAttachmentsStrip(
                     }
                 }
 
+                if (editPlan != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .52f),
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val masked = selectedEditMode == ModelTaskCapability.INPAINT_MASK
+                            val route = when {
+                                masked && outputMaskOnly -> "Ghép sau khi tạo"
+                                masked -> "Sửa vùng tô"
+                                editPlan.useLayout -> "Bám bố cục"
+                                else -> "Theo ảnh tham chiếu"
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(route, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodyMedium)
+                                Text("$targetWidth × $targetHeight", color = myAiAccentContentColor(),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                            if (recipe != null) {
+                                val steps = com.example.engine.expectedNativeSamplingStepCount(recipe.steps, editPlan.denoise)
+                                Text("≈ $steps/${recipe.steps} bước  ·  CFG ${recipe.cfg}  ·  ${recipe.sampler}",
+                                    style = MaterialTheme.typography.labelMedium)
+                            } else Text("Kiểm tra tổ hợp LoRA trong cài đặt.", color = MaterialTheme.colorScheme.error)
+                            Text("LoRA  ·  $adapterSummary", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (editPlan.allowLayout) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    FilterChip(selected = !editPlan.useLayout, onClick = { onLayoutChange(false) },
+                                        label = { Text("Theo mô tả") })
+                                    FilterChip(selected = editPlan.useLayout, onClick = { onLayoutChange(true) },
+                                        label = { Text("Bám bố cục") })
+                                }
+                            }
+                            Text(when {
+                                editPlan.fullMaskSchedule -> "Turbo giữ đủ 8 bước. Chỉ vùng tô được thay vào ảnh gốc."
+                                editPlan.useLayout -> "Giảm độ mạnh để giữ bố cục. Tăng để thay đổi nhiều hơn."
+                                masked && !outputMaskOnly -> "Tô trong khung sáng. Vùng tối sẽ bị cắt khi xuất ảnh."
+                                masked -> "Mặt nạ chỉ giới hạn vùng ghép sau khi chạy model."
+                                else -> "Model dùng ảnh làm tham chiếu và chạy đủ số bước."
+                            }, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 if (showEditStrength) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -2206,6 +2290,7 @@ private fun ReferenceAttachmentsStrip(
                     if (maskSource != null) {
                         InpaintMaskPaintSurface(
                             attachment = maskSource,
+                            targetRatio = targetWidth.toFloat() / targetHeight.coerceAtLeast(1),
                             strokes = inpaintMaskStrokes,
                             fallbackRect = inpaintMaskRect,
                             brushSizeDp = maskBrushSizeDp,
@@ -2268,6 +2353,7 @@ private fun ReferenceAttachmentsStrip(
 
 @Composable
 private fun InpaintMaskPaintSurface(
+    targetRatio: Float,
     attachment: com.example.datalocal.ReferenceImageAttachment,
     strokes: List<InpaintMaskStroke>,
     fallbackRect: android.graphics.RectF,
@@ -2381,6 +2467,22 @@ private fun InpaintMaskPaintSurface(
                             }
                         }
                         nativeCanvas.restoreToCount(layer)
+                        // Draw after restoring the brush layer so the eraser cannot remove the crop guide.
+                        val cropWidth = minOf(size.width, size.height * targetRatio)
+                        val cropHeight = minOf(size.height, size.width / targetRatio)
+                        val dx = (size.width - cropWidth) / 2f
+                        val dy = (size.height - cropHeight) / 2f
+                        if (dx > .5f || dy > .5f) {
+                            val guide = AndroidPaint().apply { color = android.graphics.Color.argb(175, 0, 0, 0) }
+                            nativeCanvas.drawRect(0f, 0f, dx, size.height, guide)
+                            nativeCanvas.drawRect(size.width - dx, 0f, size.width, size.height, guide)
+                            nativeCanvas.drawRect(0f, 0f, size.width, dy, guide)
+                            nativeCanvas.drawRect(0f, size.height - dy, size.width, size.height, guide)
+                            guide.style = AndroidPaint.Style.STROKE
+                            guide.color = android.graphics.Color.argb(200, 255, 255, 255)
+                            guide.strokeWidth = 1.dp.toPx()
+                            nativeCanvas.drawRect(dx, dy, size.width - dx, size.height - dy, guide)
+                        }
                     }
                 }
                 }
