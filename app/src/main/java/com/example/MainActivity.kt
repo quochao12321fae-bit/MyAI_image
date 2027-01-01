@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -494,6 +495,7 @@ private fun MyAiHiddenModeScreen(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(width = 220.dp, height = 78.dp)
+                .graphicsLayer { alpha = if (water.visible) 1f - com.example.ui.components.smoothPhase(water.collapse, 0f, .14f) else 1f }
                 .generationWordmark(generationPhase(isGenerating || water.visible), darkTheme),
             description = "MY AI",
             fontSize = 42.sp,
@@ -515,7 +517,7 @@ private fun MyAiHiddenModeScreen(
                         isGenerating -> " · Đang tạo ảnh…"
                         else -> " · Đang chuẩn bị model…"
                     },
-                    color = foregroundColor,
+                    color = if (water.visible) androidx.compose.ui.graphics.Color.White else foregroundColor,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
