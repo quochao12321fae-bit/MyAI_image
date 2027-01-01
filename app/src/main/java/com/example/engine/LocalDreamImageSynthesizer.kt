@@ -555,7 +555,7 @@ class LocalDreamImageSynthesizer(
         isArm64Device: Boolean = true
     ): Result<ActiveLocalDreamBackendSession> = withContext(Dispatchers.IO) {
         if (CustomCheckpoints.requiresHtp(model.id) &&
-            (selectedBackend != ComputeBackend.QNN_HTP_NPU || model.localDreamBackendType != CustomCheckpoints.HTP_ONLY)) {
+            (selectedBackend != ComputeBackend.QNN_HTP_NPU || model.localDreamBackendType != CustomCheckpoints.HTP_CHECKPOINT)) {
             return@withContext Result.failure(IllegalStateException("Model này chỉ hỗ trợ Hexagon NPU."))
         }
         val port = backendPort
@@ -624,7 +624,7 @@ class LocalDreamImageSynthesizer(
                         "Hãy kiểm tra tiến trình đang sử dụng cổng trước khi thử lại."
                 ))
             }
-            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_ONLY)
+            val requiresDit = model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_CHECKPOINT)
             val requiresQnn = selectedBackend == ComputeBackend.QNN_HTP_NPU || (requiresDit && model.localDreamBackendType != "customcpu")
             val libDir = if (appContext != null) {
                 try {
@@ -1311,7 +1311,7 @@ class LocalDreamImageSynthesizer(
         val startWallClockMs = SystemClock.elapsedRealtime()
         val generationStartedAt = System.currentTimeMillis()
         val diagnosticEvidenceCursor = EngineDiagnosticLogger.getNativeLoraEvidenceCursor()
-        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_ONLY)
+        val isDit = request.model.localDreamBackendType in setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_CHECKPOINT)
         val resolutionError = GenerationResolutionPolicy.validate(request.model, request.width, request.height)
         if (resolutionError != null) throw IllegalArgumentException(resolutionError)
         val width = request.width
@@ -1400,7 +1400,7 @@ class LocalDreamImageSynthesizer(
         if (request.model.localDreamBackendType in fixedClipTypes) {
             val cyber = request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10 ||
                 request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10_DMD2
-            if (cyber && effectiveNegativePrompt.isNotBlank()) {
+            if ((cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17) && effectiveNegativePrompt.isNotBlank()) {
                 val (count, limit) = verifyClipPromptTokenCount(session.endpointPort, effectiveNegativePrompt)
                 require(limit != null && count <= limit) { "Negative prompt quá dài. Tối đa ${(limit ?: 77) - 2} token nội dung." }
             }
@@ -1840,7 +1840,7 @@ class LocalDreamImageSynthesizer(
             }
 
             val returnedBitmap = finalBitmap
-                ?: throw IllegalStateException("Local Dream Backend kết thúc luồng SSE nhưng không trả về gói 'complete' chứa dữ liệu ảnh.")
+                ?: throw java.io.EOFException("Local Dream Backend kết thúc luồng SSE nhưng không trả về gói 'complete' chứa dữ liệu ảnh.")
             // For explicit manual inpainting, hard-copy unmasked source pixels AFTER inference.
             // This is real pixel preservation, not a vision model or identity guarantee.
             val resultBitmap = if (editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK) {
@@ -2239,6 +2239,16 @@ class LocalDreamImageSynthesizer(
                             "native_evidence_count=${evidence.size}; evidence=$evidenceSummary; " +
                             "native_tail=$nativeTail; error=${error.message}"
                     )
+                }
+                if (error is java.io.EOFException && isDit &&
+                    session.connectionMode == LocalDreamConnectionMode.EMBEDDED_NATIVE_PROCESS &&
+                    activeBackendSession === session && !cancelFlag.get()
+                ) {
+                    // EOF may arrive before Android marks a crashed native process dead.
+                    // Discard the broken session for both editing and generation.
+                    stopEmbeddedProcess().onFailure {
+                        EngineDiagnosticLogger.warn("LocalDreamTransport", "Không dừng được phiên lỗi: ${it.message}")
+                    }
                 }
                 throw error
             }

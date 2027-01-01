@@ -1200,6 +1200,13 @@ private fun ModelDetailDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(spec.description, style = MaterialTheme.typography.bodySmall)
+                if (spec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V17) {
+                    Text("Bắt đầu với 20 bước, CFG 7 và DPM. Giữ seed khi so sánh. " +
+                        "Để chỉnh ảnh, thêm một ảnh gốc rồi chọn biến đổi toàn ảnh hoặc tô vùng cần sửa. " +
+                        "Giảm độ thay đổi để giữ nét gốc. Cạnh dài là 1024 px.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(spec.technicalNotes, style = MaterialTheme.typography.bodySmall)
+                }
                 if (!eval.experimentalWarningVi.isNullOrBlank()) {
                     Text(
                         text = eval.experimentalWarningVi,

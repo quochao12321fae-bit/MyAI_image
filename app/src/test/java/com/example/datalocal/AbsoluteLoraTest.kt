@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 class AbsoluteLoraTest {
     @Test fun catalogAndCheckpointAreIsolated() {
         val model = requireNotNull(ModelCatalogRegistry.findById(AbsoluteLoras.MODEL))
-        assertEquals("customhtponly", model.localDreamBackendType)
+        assertEquals("customhtp", model.localDreamBackendType)
         assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
         assertEquals(64, model.requiredWeightFiles.single().expectedSha256?.length)
         val entries = DIT_LORA_CATALOG.filter { AbsoluteLoras.MODEL in it.modelIds }

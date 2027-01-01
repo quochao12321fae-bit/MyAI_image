@@ -19,13 +19,19 @@ class CustomCheckpointsTest {
         assertTrue(model.downloadPackageUrl.endsWith("/resolve/${model.revision}/illustrious_v17_qnn2.28_8gen3.zip"))
         assertTrue(model.requiredWeightFiles.any { it.fileName == "clip_2.mnn.weight" })
         assertNotNull(ModelCatalogRegistry.findById("illustrious_v16"))
+        assertEquals(1, model.parameterSpec.maxReferenceImages)
+        assertTrue(model.capabilities.containsAll(listOf(ModelTaskCapability.TEXT_TO_IMAGE,
+            ModelTaskCapability.IMAGE_TO_IMAGE, ModelTaskCapability.INPAINT_MASK)))
+        for ((w, h) in model.parameterSpec.supportedResolutions) {
+            assertNull(GenerationResolutionPolicy.validate(model, w, h, true))
+        }
     }
 
     @Test fun threeLoraCheckpointsRequireHexagon() {
         val ids = setOf("cp_wai15", ModelCatalogRegistry.ID_CYBER_XL_LORA, ModelCatalogRegistry.ID_ABSOLUTE_LORA)
         for (model in ModelCatalogRegistry.allModels) {
             assertEquals(model.id in ids, CustomCheckpoints.requiresHtp(model.id))
-            assertEquals(model.id in ids, model.localDreamBackendType == CustomCheckpoints.HTP_ONLY)
+            assertEquals(model.id in ids, model.localDreamBackendType == CustomCheckpoints.HTP_CHECKPOINT)
         }
         ids.forEach {
             val model = requireNotNull(ModelCatalogRegistry.findById(it))
@@ -40,7 +46,7 @@ class CustomCheckpointsTest {
         for (id in ids) {
             val model = requireNotNull(ModelCatalogRegistry.findById(id))
             assertEquals(ModelCatalogRegistry.ID_CYBER_XL_LORA, CustomCheckpoints.family(id))
-            assertEquals(if (id == "cp_wai15") "customhtponly" else "customcpu", model.localDreamBackendType)
+            assertEquals(if (id == "cp_wai15") "customhtp" else "customcpu", model.localDreamBackendType)
             assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
             assertEquals(id == "cp_anime_xl", model.requiresAuthToken)
         }

@@ -1485,7 +1485,7 @@ object ModelCatalogRegistry {
         val absoluteLora = builtInModels.first { it.id == ID_ABSOLUTE_REALITY_CPU }.copy(
             id = ID_ABSOLUTE_LORA, displayName = ABSOLUTE_LORA_NAME,
             version = "1.8.1", developer = "Lykon", architecture = "SD 1.5 · Hexagon NPU (thử nghiệm)",
-            localDreamBackendType = CustomCheckpoints.HTP_ONLY, runtimeFamily = ModelRuntimeFamily.CUSTOM,
+            localDreamBackendType = CustomCheckpoints.HTP_CHECKPOINT, runtimeFamily = ModelRuntimeFamily.CUSTOM,
             supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU),
             capabilities = setOf(ModelTaskCapability.TEXT_TO_IMAGE, ModelTaskCapability.IMAGE_TO_IMAGE),
             sizeTier = ModelSizeTier.ALL, fileFormat = "SafeTensors", isZipArchive = false,
@@ -1493,7 +1493,7 @@ object ModelCatalogRegistry {
             minRamMb = 6144, recommendedRamMb = 8192, speedRating = 0,
             expectedLatencyLabel = "NPU · chưa đo",
             description = "Absolute Reality hỗ trợ LoRA SD 1.5. Tải riêng với bản MNN và QNN biên dịch sẵn.",
-            technicalNotes = "Chỉ chạy trên Hexagon NPU (SM8750, SM8850). Quản lý LoRA và strength riêng cho bản này.",
+            technicalNotes = "Ưu tiên Hexagon NPU (SM8750, SM8850), CPU hỗ trợ phép tính thiếu trên NPU. Quản lý LoRA và strength riêng cho bản này.",
             officialSourceUrl = "https://huggingface.co/Lykon/AbsoluteReality",
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/$remote",
             multiFilePackageEntries = listOf("$remote|checkpoint.safetensors"),
@@ -1511,8 +1511,8 @@ object ModelCatalogRegistry {
             architecture = "SDXL · Hexagon NPU (thử nghiệm)", architectureFamily = ModelArchitectureFamily.SDXL,
             sizeTier = ModelSizeTier.OVER_3GB, downloadSizeBytes = xlBytes, approximateSizeLabel = "6.94 GB",
             minRamMb = 12288, recommendedRamMb = 16384,
-            description = "CyberRealistic XL Play v10 FP16. LoRA SDXL dùng Hexagon thử nghiệm trên SM8750 và SM8850. Không chuyển sang CPU.",
-            technicalNotes = "Tải riêng với bản QNN và DMD2. CLIP-L và CLIP-G mã hóa từng đoạn 75 token. Cần NPU hỗ trợ đầy đủ UNet, CLIP và VAE.",
+            description = "CyberRealistic XL Play v10 FP16. LoRA SDXL dùng Hexagon thử nghiệm trên SM8750 và SM8850. CPU hỗ trợ các phép tính NPU không xử lý được.",
+            technicalNotes = "Tải riêng với bản QNN và DMD2. CLIP-L và CLIP-G mã hóa từng đoạn 75 token. UNet, CLIP và VAE ưu tiên NPU.",
             officialSourceUrl = "https://huggingface.co/cyberdelia/CyberRealisticXL",
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/$xlRemote",
             multiFilePackageEntries = listOf("$xlRemote|checkpoint.safetensors"),
@@ -1531,6 +1531,10 @@ object ModelCatalogRegistry {
             downloadPackageUrl = "$DEFAULT_HUGGINGFACE_BASE_URL/xororz/sdxl-qnn/resolve/$v17Revision/illustrious_v17_qnn2.28_8gen3.zip",
             officialSourceUrl = "https://huggingface.co/xororz/sdxl-qnn/blob/$v17Revision/illustrious_v17_qnn2.28_8gen3.zip",
             supportedBackends = listOf(ComputeBackend.QNN_HTP_NPU),
+            parameterSpec = sdxlStandardParameterSpec.copy(
+                supportedResolutions = sdxlStandardParameterSpec.supportedResolutions +
+                    listOf(576 to 1024, 1024 to 576)
+            ),
             description = "Anime SDXL v17 · Tạo ảnh, biến đổi ảnh và chỉnh vùng chọn.",
             technicalNotes = "UNet và VAE dùng QNN, CLIP dùng MNN. Chưa xác minh nguồn WAI NSFW.",
             licenseName = "Xem điều khoản tại nguồn", expectedLatencyLabel = "Chưa đo",

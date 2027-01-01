@@ -218,7 +218,7 @@ class HardwareCapabilityDetector(private val context: Context) {
                 return ModelEvaluationResult(
                     spec = model, compatibilityStatus = ModelCompatibilityStatus.UNSUPPORTED_ON_DEVICE,
                     activeOrRecommendedBackend = ComputeBackend.NONE,
-                    compatibilityReason = "Bản LoRA này cần Hexagon NPU SM8750 hoặc SM8850. Không dùng CPU.",
+                    compatibilityReason = "Bản LoRA này cần Hexagon NPU SM8750 hoặc SM8850. Không hỗ trợ chạy hoàn toàn trên CPU.",
                     readinessMatrix = ModelReadinessMatrix(false, false, false, false, false)
                 )
             }

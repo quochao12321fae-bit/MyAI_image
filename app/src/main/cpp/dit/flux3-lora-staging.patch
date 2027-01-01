@@ -6,7 +6,12 @@
      ggml_backend_t params_backend(SDBackendModule module);
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
-@@ -1482,8 +1482,21 @@
+@@ -5,3 +5,4 @@
+ #include <cmath>
+ #include <cstdlib>
++#include <sys/stat.h>
+ #include <list>
+@@ -1482,8 +1483,26 @@
      }
 -    const auto mode                        = backend_manager.params_backend_is_disk(module)
 -                                                 ? ModelManager::ResidencyMode::Disk
@@ -17,7 +22,12 @@
 +    // Stage only the current segment from host RAM via the manager's copy path.
 +    const bool qwen_catalog = version == VERSION_QWEN_IMAGE_2_1 &&
 +                              lora_spec.path.find("/qwen21-") != std::string::npos;
-+    const bool stage = (sd_version_is_flux3(version) || qwen_catalog) && module == SDBackendModule::DIFFUSION &&
++    // Avoid streaming small diffusion adapters from disk at every step.
++    // Keep the existing policy for large weights and for non-HTP runtimes.
++    struct stat info {};
++    const bool small = ::stat(lora_spec.path.c_str(), &info) == 0 &&
++                       info.st_size > 0 && info.st_size <= 64LL * 1024 * 1024;
++    const bool stage = (sd_version_is_flux3(version) || qwen_catalog || small) && module == SDBackendModule::DIFFUSION &&
 +                       sd_backend_is(compute, "htp");
 +    auto storage = stage ? backend_manager.host_params_backend() : params_backend_for(module);
 +    if (!storage) {
@@ -35,14 +45,12 @@
      LoraModel::filter_t lora_tensor_filter = module_filter;
 --- a/src/model/adapter/lora.hpp
 +++ b/src/model/adapter/lora.hpp
-@@ -72,3 +72,10 @@
+@@ -72,3 +72,8 @@
              const bool scalar  = source.nelements() == 1 && (ends_with(name, ".alpha") || ends_with(name, ".scale"));
 -            auto* tensor       = ggml_new_tensor(params_ctx, scalar ? GGML_TYPE_F32 : source.type, source.n_dims, source.ne);
 +            // HTP stores BF16 weights as F16 internally. Convert in the host loader
 +            // so scheduler fallback and device staging agree on the storage type.
-+            const bool qwen_catalog = source_version == VERSION_QWEN_IMAGE_2_1 &&
-+                                      lora_id.find("/qwen21-") != std::string::npos;
-+            const bool half = (sd_version_is_flux3(source_version) || qwen_catalog) && source.type == GGML_TYPE_BF16 &&
++            const bool half = source.type == GGML_TYPE_BF16 &&
 +                              sd_backend_is(runtime_backend, "htp") && sd_backend_is_cpu(params_backend);
 +            auto dtype = scalar ? GGML_TYPE_F32 : (half ? GGML_TYPE_F16 : source.type);
 +            auto* tensor = ggml_new_tensor(params_ctx, dtype, source.n_dims, source.ne);

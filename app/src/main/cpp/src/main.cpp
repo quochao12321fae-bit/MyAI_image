@@ -298,11 +298,11 @@ static ServerOptions processCommandLine(int argc, char **argv) {
     opts.type = ServerOptions::ModelType::kSd15Npu;
   else if (typeStr == "anima")
     opts.type = ServerOptions::ModelType::kAnima;
-  else if (typeStr == "customhtponly") {
+  else if (typeStr == "customhtp") {
     opts.type = ServerOptions::ModelType::kCustom;
     // Each embedded backend runs in a separate process.
     if (setenv("MYAI_REQUIRE_HTP", "1", 1) != 0)
-      showHelpAndExit("Cannot enforce NPU-only mode");
+      showHelpAndExit("Cannot configure Hexagon checkpoint");
     opts.dit_backend = "diffusion=HTP0,te=HTP0,vae=HTP0";
     opts.dit_params_backend = "all=disk";
   } else if (typeStr == "custom" || typeStr == "customcpu") {

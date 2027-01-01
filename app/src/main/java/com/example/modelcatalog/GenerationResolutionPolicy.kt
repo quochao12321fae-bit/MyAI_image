@@ -6,7 +6,7 @@ package com.example.modelcatalog
  * declared edge and the equivalent square pixel budget.
  */
 object GenerationResolutionPolicy {
-    private val ditBackendTypes = setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_ONLY)
+    private val ditBackendTypes = setOf("zimage", "klein", "flux3klein", "qwen21", "krea2turbo", "custom", "customcpu", CustomCheckpoints.HTP_CHECKPOINT)
     private val customDimensionBackendTypes = ditBackendTypes + setOf(
         "sd15cpu", "sdxl", "sdxlmnn"
     )

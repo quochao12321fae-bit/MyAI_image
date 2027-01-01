@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 class CyberXlLoraTest {
     @Test fun dedicatedCheckpointAndPinnedSources() {
         val model = requireNotNull(ModelCatalogRegistry.findById(CyberXlLoras.MODEL))
-        assertEquals("customhtponly", model.localDreamBackendType)
+        assertEquals("customhtp", model.localDreamBackendType)
         assertEquals("SDXL", model.modelFamily)
         assertEquals("checkpoint.safetensors", model.requiredWeightFiles.single().fileName)
         assertEquals(64, model.requiredWeightFiles.single().expectedSha256?.length)

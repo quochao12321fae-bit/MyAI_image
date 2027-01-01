@@ -4,23 +4,17 @@
  #include <algorithm>
 +#include <cstdlib>
  #include <map>
-@@ -733,2 +734,19 @@
+@@ -733,2 +734,13 @@
      auto scheduler = workspace_.scheduler();
-+    // Allocation has assigned each node. Reject fallback before dispatch.
-+    if (std::getenv("MYAI_REQUIRE_HTP")) {
-+        if (!runtime_backend || std::string(ggml_backend_name(runtime_backend)) != "HTP0") {
-+            LOG_ERROR("%s: NPU-only mode requires HTP0", get_desc().c_str());
-+            return false;
-+        }
-+        for (int i = 0; scheduler && i < ggml_graph_n_nodes(graph); ++i) {
++    // HTP0 is required at context creation. GGML may still schedule unsupported
++    // kernels (notably CLIP SOFT_MAX) on its auxiliary backend. Never abort a
++    // segment here: a failed CLIP encode leaves the conditioner without states.
++    if (scheduler && std::getenv("MYAI_REQUIRE_HTP") && get_desc() == "clip") {
++        int auxiliary = 0;
++        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
 +            auto* node = ggml_graph_node(graph, i);
-+            // Layout-only nodes do not execute a kernel.
-+            if (node->op == GGML_OP_NONE || node->op == GGML_OP_VIEW || node->op == GGML_OP_RESHAPE ||
-+                node->op == GGML_OP_PERMUTE || node->op == GGML_OP_TRANSPOSE) continue;
-+            if (ggml_backend_sched_get_tensor_backend(scheduler, node) != runtime_backend) {
-+                LOG_ERROR("%s: NPU-only mode rejected %s outside HTP0", get_desc().c_str(), ggml_op_name(node->op));
-+                return false;
-+            }
++            if (node->op == GGML_OP_SOFT_MAX && ggml_backend_sched_get_tensor_backend(scheduler, node) != runtime_backend) ++auxiliary;
 +        }
++        if (auxiliary) LOG_INFO("[CLIP] scheduled %d auxiliary softmax operations", auxiliary);
 +    }
      ggml_status status;

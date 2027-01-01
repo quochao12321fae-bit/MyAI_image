@@ -14,7 +14,7 @@ internal object CustomCheckpoints {
 
     const val WAI15 = "cp_wai15"
 
-    const val HTP_ONLY = "customhtponly"
+    const val HTP_CHECKPOINT = "customhtp"
 
     fun requiresHtp(id: String) = id == WAI15 || id == ModelCatalogRegistry.ID_CYBER_XL_LORA ||
         id == ModelCatalogRegistry.ID_ABSOLUTE_LORA
@@ -128,7 +128,7 @@ internal object CustomCheckpoints {
     fun catalog(originals: List<AiModelSpec>): List<AiModelSpec> = variants.map { variant ->
         val base = originals.first { it.id == variant.family }
         val main = variant.weight
-        val checkpoint = base.localDreamBackendType == HTP_ONLY
+        val checkpoint = base.localDreamBackendType == HTP_CHECKPOINT
         val cpu = checkpoint && !requiresHtp(variant.id)
         val file = when {
             checkpoint -> "checkpoint.safetensors"
@@ -143,7 +143,7 @@ internal object CustomCheckpoints {
         val civitai = civitaiUrl(variant.id) != null
         val gated = variant.id == "cp_anime_xl"
         val note = if (gated) "Cần khóa API Civitai của bạn để tải. Chạy trên CPU."
-            else if (requiresHtp(variant.id)) "Chỉ chạy trên Hexagon NPU (SM8750, SM8850)."
+            else if (requiresHtp(variant.id)) "Ưu tiên Hexagon NPU (SM8750, SM8850), CPU hỗ trợ phép tính thiếu trên NPU."
             else if (cpu) "Checkpoint đầy đủ." else
             "Checkpoint ${gb(main.size)}. Dùng lại tệp khớp SHA-256 từ ${base.displayName}, tự tải phần thiếu."
         base.copy(
