@@ -62,6 +62,8 @@ internal class Galaxy {
     }
 
     fun frame(t: Float, width: Float, height: Float, surface: Float, dp: Float) {
+        // Expire old waves before releasing recovered bodies after a paused frame.
+        if (recovery(t) >= 1f) bursts.clear()
         val depth = height - surface
         axis = min(width * .435f, depth * 1.45f)
         minor = min(axis * .68f, depth * .35f)
