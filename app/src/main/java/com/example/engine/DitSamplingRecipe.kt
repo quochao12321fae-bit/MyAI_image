@@ -76,8 +76,8 @@ internal fun resolveDitSamplingRecipe(
     require(!(hasOmniTurbo8 || hasOmniTurbo4) || !isRawQwenBase || hasOmniBaseLora) {
         "Qwen Image 2.1 Base/Uncensored GGUF cần Omni v0.2 Base trước Turbo 8/4-step."
     }
-    require(!hasOmniBaseLora || isRawQwenBase) {
-        "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base hoặc Uncensored GGUF chưa merge."
+    require(!hasOmniBaseLora || isRawQwenBase || isStockQwenTurbo) {
+        "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base, Turbo hoặc Uncensored GGUF chưa merge."
     }
     require(!isMergedOmniCheckpoint || !hasOmniBaseLora) {
         "Checkpoint Omni đã chứa Omni v0.2; không nạp adapter Base lần hai."
@@ -174,7 +174,7 @@ internal fun samplingForAdapters(
         family, requestedSteps, requestedCfg, requestedSampler,
         hasOmniTurbo8 = DitLoraIdentity.OMNI_V02_TURBO_8 in names,
         hasOmniTurbo4 = DitLoraIdentity.OMNI_V02_TURBO_4 in names,
-        hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in names,
+        hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in names || DitLoraIdentity.MIRA_OMNI in names,
         hasF23gLora = DitLoraIdentity.F23G_FILE in names,
         hasOmniV01BaseLora = DitLoraIdentity.OMNI_V01_BASE in names,
         hasOmniV01Turbo8 = DitLoraIdentity.OMNI_V01_TURBO_8 in names,

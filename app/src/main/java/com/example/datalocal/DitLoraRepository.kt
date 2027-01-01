@@ -565,6 +565,10 @@ class DitLoraRepository internal constructor(
                     ". Chỉ bật một bản để tránh áp dụng cùng adapter nhiều lần."
             )
         }
+        if (DitLoraIdentity.MIRA_OMNI in activeNames && activeNames.any {
+                it != DitLoraIdentity.MIRA_OMNI && (DitLoraIdentity.isOmniV02(it) ||
+                    it.equals("mira-portrait-v01.safetensors", ignoreCase = true))
+            }) throw IOException("Mira + Omni đã chứa cả hai LoRA. Hãy tắt các bản riêng và bộ tăng tốc Omni.")
         val omniV01Active = activeNames.any(DitLoraIdentity::isOmniV01)
         val omniV02Active = activeNames.any(DitLoraIdentity::isOmniV02)
         if (omniV01Active && omniV02Active) {
@@ -608,13 +612,13 @@ class DitLoraRepository internal constructor(
         if (DitLoraIdentity.OMNI_V01_BASE in activeNames && familyId != "qwen_image_2_1") {
             throw IOException("Omni v0.1 Base chỉ áp dụng trên Qwen Image 2.1 Base gốc.")
         }
-        if (DitLoraIdentity.OMNI_V02_BASE in activeNames &&
-            familyId !in setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf")) {
-            throw IOException("Omni v0.2 Base chỉ áp dụng lên Qwen Base/GGUF chưa merge.")
+        if ((DitLoraIdentity.OMNI_V02_BASE in activeNames || DitLoraIdentity.MIRA_OMNI in activeNames) &&
+            familyId !in setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_uncensored_gguf")) {
+            throw IOException("Omni v0.2 cần Qwen Base, Turbo hoặc GGUF chưa gộp Omni.")
         }
         active.firstOrNull {
             DitLoraIdentity.canonicalFileName(it.fileName) in setOf(
-                DitLoraIdentity.OMNI_V01_BASE, DitLoraIdentity.OMNI_V02_BASE
+                DitLoraIdentity.MIRA_OMNI, DitLoraIdentity.OMNI_V01_BASE, DitLoraIdentity.OMNI_V02_BASE
             ) && kotlin.math.abs(it.strength - 1.0f) > 0.0001f
         }?.let { throw IOException(it.fileName + " yêu cầu strength 1.00.") }
         // Mayradai ID was trained in the author's Turbo workflow with Quality at 1.0.
@@ -779,30 +783,24 @@ class DitLoraRepository internal constructor(
         migrateLegacyStorage()
         if (!loraDir.exists() && !loraDir.mkdirs()) throw IOException("Không tạo được thư mục LoRA của model.")
         val pickedName = queryDisplayName(context, uri)
-        if (!pickedName.endsWith(".safetensors", ignoreCase = true)) {
-            throw IOException("LoRA DiT hiện chỉ nhận tệp .safetensors. Hãy chọn đúng tệp adapter, không chọn .ckpt/.bin/.zip.")
+        val zip = pickedName.endsWith(".zip", true)
+        if (!zip && !pickedName.endsWith(".safetensors", true)) {
+            throw IOException("Chọn LoRA .safetensors hoặc ZIP Mira + Omni.")
         }
-        val destination = uniqueDestination(sanitizeFileName(pickedName))
+        var destination = uniqueDestination(sanitizeFileName(if (zip) DitLoraIdentity.MIRA_OMNI else pickedName))
         val part = File(loraDir, destination.name + ".part")
         var published = false
         try {
             val source = context.contentResolver.openInputStream(uri)
                 ?: throw IOException("Không mở được tệp đã chọn.")
-            var copied = 0L
-            BufferedInputStream(source).use { buffered ->
-                BufferedOutputStream(FileOutputStream(part)).use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val count = buffered.read(buffer)
-                        if (count < 0) break
-                        copied += count
-                        if (copied > MAX_FILE_BYTES) throw IOException("LoRA vượt giới hạn 2 GB.")
-                        output.write(buffer, 0, count)
-                    }
-                    output.flush()
-                }
+            val mira = source.use { MiraImport.copy(it, part, zip, MAX_FILE_BYTES) }
+            if (mira) {
+                destination = File(loraDir, DitLoraIdentity.MIRA_OMNI)
+                if (destination.exists()) throw IOException("Mira + Omni đã có trong thư viện. Hãy chọn bản đã nhập.")
+            } else if (DitLoraIdentity.canonicalFileName(destination.name) == DitLoraIdentity.MIRA_OMNI) {
+                throw IOException("SHA-256 của Mira + Omni không khớp.")
             }
-            if (copied < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
+            if (part.length() < MIN_FILE_BYTES) throw IOException("Tệp quá nhỏ để là một LoRA hợp lệ.")
             validateSafetensorsForStorage(part)
             checkOwnerBeforePublish(part, destination)
             if (!part.renameTo(destination)) throw IOException("Không thể lưu LoRA vào bộ nhớ ứng dụng.")
@@ -1371,8 +1369,13 @@ class DitLoraRepository internal constructor(
                     else -> Triple(emptySet(), DitLoraCompatibilityStatus.INCOMPATIBLE,
                         "Turbo v0.1 4-step chỉ dành cho Qwen Image 2.1 Base cùng Omni v0.1.")
                 }
-            "chatrlabs-omni-lora-v0.2-bf16.safetensors" ->
+            DitLoraIdentity.MIRA_OMNI -> Triple(
+                setOf("qwen_image_2_1", "qwen_image_2_1_turbo"), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                "Mira Portrait + Omni v0.2 · strength 1.0. Không bật thêm Mira hoặc Omni. Chưa xác minh trên NPU.")
+            DitLoraIdentity.OMNI_V02_BASE ->
                 when (modelId) {
+                    "qwen_image_2_1_turbo" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
+                        "Thử nghiệm trên Turbo gốc. Giữ 8 bước, CFG 1, Euler. Không bật bộ tăng tốc Omni.")
                     "qwen_image_2_1" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.EXPERIMENTAL,
                         "Đúng họ Qwen Image 2.1 Base theo công thức ChatR Labs. MyAI sẽ gửi Omni v0.2 và Turbo như hai adapter runtime; khác bước fuse ngoại tuyến trong ví dụ tác giả nên phải kiểm tra tensor apply ratio và ảnh A/B trên thiết bị.")
                     "qwen_image_2_1_omni" -> Triple(setOf(modelId), DitLoraCompatibilityStatus.INCOMPATIBLE,

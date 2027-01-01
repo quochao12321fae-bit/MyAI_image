@@ -119,9 +119,7 @@ internal fun GenerationWater(state: GenerationWaterState, dark: Boolean, modifie
                 ), alpha = alpha)
                 clipPath(fill) {
                     drawSpiral(galaxy, t, y, alpha, dark)
-                    for (planet in galaxy.planets) {
-                        drawPlanet(planet, disk, t, alpha * planet.brightness)
-                    }
+                    drawSystem(galaxy, disk, t, alpha)
                 }
                 drawPath(surface, ribbon, alpha = alpha * 0.07f, style = Stroke(16.dp.toPx()))
                 drawPath(surface, ribbon, alpha = alpha * 0.19f, style = Stroke(6.dp.toPx()))

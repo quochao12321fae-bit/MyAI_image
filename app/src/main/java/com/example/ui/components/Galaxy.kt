@@ -4,28 +4,40 @@ import kotlin.math.*
 import kotlin.random.Random
 
 internal class Galaxy {
-    class Planet(val id: Int, val longitude: Float, val altitude: Float, val size: Float, val ring: Boolean) {
+    class Planet(val id: Int, val orbit: Float, val phase: Float, val size: Float, val ring: Boolean) {
         var x = 0f
         var y = 0f
         var radius = 0f
-        var hue = 0f
+        var originX = 0f
+        var originY = 0f
         var brightness = 0f
         var lastBurst = -10f
     }
-    data class Burst(val x: Float, val y: Float, val hue: Float, val start: Float) {
-        fun age(t: Float) = ((t - start) / 1.4f).coerceIn(0f, 1f)
+    data class Burst(val x: Float, val y: Float, val id: Int, val start: Float) {
+        fun age(t: Float) = ((t - start) / 1.15f).coerceIn(0f, 1f)
         fun front(t: Float, span: Float): Float {
             val u = age(t)
             return span * u * (2f - u)
         }
     }
+    // Sun, Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune.
     val planets = listOf(
-        Planet(0, .23f, .53f, 21f, true), Planet(1, .83f, .48f, 14f, false),
-        Planet(2, .65f, .81f, 18f, true), Planet(3, .46f, .22f, 10f, false),
-        Planet(4, .13f, .87f, 12f, false), Planet(5, .75f, .15f, 16f, true),
-        Planet(6, .52f, .61f, 9f, false), Planet(7, .12f, .18f, 8f, false)
+        Planet(0, 0f, 0f, 19f, false),
+        Planet(1, .18f, 3.25f, 3.4f, false),
+        Planet(2, .26f, .15f, 6f, false),
+        Planet(3, .35f, 1.85f, 7.4f, false),
+        Planet(4, .44f, 4.45f, 5f, false),
+        Planet(5, .60f, 2.82f, 15.5f, false),
+        Planet(6, .76f, 5.92f, 13f, true),
+        Planet(7, .88f, 3.99f, 8.5f, true),
+        Planet(8, 1f, .94f, 8f, false)
     )
-    val bursts = ArrayDeque<Burst>(4)
+    val bursts = ArrayDeque<Burst>(9)
+    var axis = 0f
+    var minor = 0f
+    var midY = 0f
+    var returnAt = -10f
+    fun recovery(t: Float) = ((t - returnAt) / 1.6f).coerceIn(0f, 1f)
     private val random = Random(743)
     // Fixed polar samples give the disk depth without flickering between frames.
     class Dust(rng: Random, index: Int) {
@@ -50,37 +62,45 @@ internal class Galaxy {
     }
 
     fun frame(t: Float, width: Float, height: Float, surface: Float, dp: Float) {
-        while (bursts.isNotEmpty() && bursts.first().age(t) >= 1f) bursts.removeFirst()
-        span = min(width, height) * 1.16f
         val depth = height - surface
+        axis = min(width * .435f, depth * 1.45f)
+        minor = min(axis * .68f, depth * .35f)
+        midY = surface + depth * .52f
+        span = axis * 1.23f
+        val scale = min(axis / 174f, minor / 86f)
         for (p in planets) {
-            val phase = p.id * 2.4f + t * (.27f + p.id * .014f)
-            p.radius = minOf(p.size * dp, depth * .24f, width * .063f)
-            val x = width * (p.longitude + .038f * sin(phase))
-            val y = height - depth * (p.altitude + .035f * cos(phase))
-            val ripple = displacement(x, y, t, dp)
-            p.x = x + ripple * .6f
-            p.y = y + ripple
-            p.hue = (p.id * 137.5f + 28f + t * (7f + p.id)) % 360f
-            val recovery = ((t - p.lastBurst - 1.4f) / .7f).coerceIn(0f, 1f)
-            p.brightness = recovery * ((depth / dp - p.id * 45f) / 38f).coerceIn(0f, 1f)
+            val angle = p.phase + t * .054f + .09f * sin(t * .19f + p.id)
+            p.radius = p.size * scale
+            p.x = width * .5f + axis * p.orbit * cos(angle)
+            p.y = midY + minor * p.orbit * sin(angle)
+            if (p.lastBurst >= 0f && recovery(t) >= 1f) p.lastBurst = -10f
+            val r = if (p.lastBurst < 0f) 1f else recovery(t)
+            p.brightness = ((r - .46f) / .54f).coerceIn(0f, 1f) * (depth / (42f * dp)).coerceIn(0f, 1f)
         }
+        // Only waves present at frame start can propagate this frame.
+        for (i in bursts.indices) {
+            val b = bursts[i]
+            for (p in planets) {
+                if (p.lastBurst < 0f && hypot(p.x - b.x, p.y - b.y) <= b.front(t, span) + p.radius)
+                    explode(p, t)
+            }
+        }
+        while (bursts.isNotEmpty() && bursts.first().age(t) >= 1f) bursts.removeFirst()
+    }
+
+    private fun explode(p: Planet, t: Float) {
+        p.lastBurst = t
+        p.brightness = 0f
+        p.originX = p.x
+        p.originY = p.y
+        returnAt = t + 1.15f
+        bursts.addLast(Burst(p.x, p.y, p.id, t))
     }
 
     fun touch(x: Float, y: Float, t: Float, dp: Float) {
-        var nearest = Float.MAX_VALUE
-        var hit: Planet? = null
-        for (p in planets) {
-            if (p.brightness < .2f || t - p.lastBurst < 1.4f) continue
-            val d = hypot(p.x - x, p.y - y)
-            if (d < nearest && d <= max(24f * dp, p.radius * if (p.ring) 2f else 1f)) {
-                hit = p
-                nearest = d
-            }
-        }
-        val p = hit ?: return
-        p.lastBurst = t
-        if (bursts.size == 4) bursts.removeFirst()
-        bursts.addLast(Burst(p.x, p.y, p.hue, t))
+        val hit = planets.filter { it.lastBurst < 0f && it.brightness > .2f }
+            .minByOrNull { hypot(it.x - x, it.y - y) } ?: return
+        if (hypot(hit.x - x, hit.y - y) <= max(22f * dp, hit.radius * if (hit.ring) 2f else 1f))
+            explode(hit, t)
     }
 }

@@ -413,11 +413,11 @@ internal val DIT_LORA_CATALOG = listOf(
         moderationLabel = "Omni v0.2 · merge/compose companion · strength 1.0",
         fileName = "chatrlabs-omni-lora-v0.2-bf16.safetensors",
         fileInfo = "671 MB · PEFT / BF16 · rank 128 · strength 1.0",
-        description = "Omni v0.2 rank-128 adapter, dùng làm nền cho model RaymondJ Qwen Image 2.1 Uncensored GGUF vì checkpoint đó vẫn là Qwen gốc. Bật ở strength 1.0 khi tạo ảnh thường 35 bước CFG 5 hoặc dùng cùng đúng một Turbo v0.2 8/4 bước. Có thể dùng trên Qwen Image 2.1 Base gốc hoặc RaymondJ GGUF ở strength 1.0 làm nền cho Turbo v0.2. MyAI gửi đồng thời Omni và Turbo như hai adapter runtime; đây là cách ghép thử nghiệm, không phải checkpoint đã fuse theo đúng trình tự upstream. Cần kiểm tra tensor apply và ảnh A/B trên thiết bị. Không tải adapter này cho checkpoint Omni đã merge sẵn.",
+        description = "Trên Turbo gốc chỉ thử riêng Omni v0.2 ở 8 bước, CFG 1, Euler. Trên Base và GGUF, Omni v0.2 là adapter rank 128, dùng làm nền cho model RaymondJ Qwen Image 2.1 Uncensored GGUF vì checkpoint đó vẫn là Qwen gốc. Bật ở strength 1.0 khi tạo ảnh thường 35 bước CFG 5 hoặc dùng cùng đúng một Turbo v0.2 8/4 bước. Có thể dùng trên Qwen Image 2.1 Base gốc hoặc RaymondJ GGUF ở strength 1.0 làm nền cho Turbo v0.2. MyAI gửi đồng thời Omni và Turbo như hai adapter runtime; đây là cách ghép thử nghiệm, không phải checkpoint đã fuse theo đúng trình tự upstream. Cần kiểm tra tensor apply và ảnh A/B trên thiết bị. Không tải adapter này cho checkpoint Omni đã merge sẵn.",
         downloadUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/resolve/main/omni_v0.2/chatrlabs-omni-lora-v0.2-bf16.safetensors",
         infoUrl = "https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1/tree/main/omni_v0.2",
         initialStrength = 1.0f,
-        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_uncensored_gguf"),
+        modelIds = setOf("qwen_image_2_1", "qwen_image_2_1_turbo", "qwen_image_2_1_uncensored_gguf"),
         sha256 = "ec8559183051f031d94ccc1c86728200aa5f1429317f19b0db7ab7ee809fcb78"
     ),
     DitLoraCatalogEntry(
@@ -1514,7 +1514,7 @@ fun DitLoraManagerCard(
 
             if (familyId == "qwen_image_2_1_turbo") {
                 Text(
-                    "ChatR Labs Omni v0.1/v0.2 không dành cho checkpoint Qwen Turbo gốc. Dùng các adapter Omni trên Qwen Image 2.1 Base hoặc checkpoint Omni v0.2 đã merge; không bật các adapter này trên model Turbo gốc.",
+                    "Turbo gốc cho phép thử Omni v0.2 hoặc Mira + Omni ở 8 bước, CFG 1, Euler. Chỉ chọn một bản. Không dùng bộ tăng tốc Omni 4/8 bước.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1857,6 +1857,25 @@ fun DitLoraManagerCard(
                     Spacer(Modifier.width(6.dp))
                     Text(if (busy) "Đang xử lý…" else "Nhập tệp")
                 }
+            }
+
+            if (familyId == "qwen_image_2_1" || familyId == "qwen_image_2_1_turbo") {
+                val mira = adapters.firstOrNull {
+                    DitLoraIdentity.canonicalFileName(it.fileName) == DitLoraIdentity.MIRA_OMNI
+                }
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !busy && mira == null,
+                    modifier = Modifier.fillMaxWidth().testTag("import_mira_omni")
+                ) {
+                    Text(when {
+                        mira == null -> "Nhập Mira Portrait + Omni v0.2 · ZIP hoặc Safetensors"
+                        mira.enabled -> "Mira + Omni v0.2 · Đã chọn"
+                        else -> "Mira + Omni v0.2 · Đã nhập"
+                    })
+                }
+                Text("Dùng riêng ở mức 1.0 · Không bật thêm Mira, Omni hoặc bộ tăng tốc Omni.",
+                    style = MaterialTheme.typography.bodySmall)
             }
 
             if (enabledAnatomyCount > 1) {

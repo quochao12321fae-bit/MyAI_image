@@ -35,6 +35,7 @@ internal object DitLoraIdentity {
     const val OMNI_V01_BASE = "chatrlabs-omni-lora-v0.1-bf16.safetensors"
     const val OMNI_V01_TURBO_8 = "chatrlabs-omni-turbo-8step-fp32.safetensors"
     const val OMNI_V01_TURBO_4 = "chatrlabs-omni-turbo-4step-fp32.safetensors"
+    const val MIRA_OMNI = "mira-portrait-v01-omni-v02-qwen21.safetensors"
     const val OMNI_V02_BASE = "chatrlabs-omni-lora-v0.2-bf16.safetensors"
     const val OMNI_V02_TURBO_8 = "chatrlabs-omni-turbo-v0.2-8step-fp32.safetensors"
     const val OMNI_V02_TURBO_4 = "chatrlabs-omni-turbo-v0.2-4step-fp32.safetensors"
@@ -53,7 +54,7 @@ internal object DitLoraIdentity {
         canonicalFileName(fileName) in setOf(OMNI_V01_BASE) + omniV01TurboFiles
 
     fun isOmniV02(fileName: String): Boolean =
-        canonicalFileName(fileName) in setOf(OMNI_V02_BASE) + omniV02TurboFiles
+        canonicalFileName(fileName) in setOf(OMNI_V02_BASE, MIRA_OMNI) + omniV02TurboFiles
 
     private val f23gAliases = setOf(
         F23G_FILE,
@@ -84,6 +85,7 @@ internal object DitLoraIdentity {
         OMNI_V01_BASE,
         OMNI_V01_TURBO_8,
         OMNI_V01_TURBO_4,
+        MIRA_OMNI,
         OMNI_V02_BASE,
         OMNI_V02_TURBO_8,
         OMNI_V02_TURBO_4,

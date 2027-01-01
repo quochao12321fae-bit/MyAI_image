@@ -6,6 +6,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DitSamplingRecipeTest {
+    @Test fun miraOmniUsesCheckpointSchedule() {
+        for (file in listOf("Mira-Portrait-v01-Omni-v02-Qwen21.safetensors", DitLoraIdentity.OMNI_V02_BASE)) {
+            val files = listOf(file)
+            assertEquals(DitSamplingRecipe(8, 1f, "euler", null),
+                samplingForAdapters("qwen_image_2_1_turbo", 30, 5f, "dpm", files))
+            assertEquals(DitSamplingRecipe(35, 5f, "er_sde", "simple"),
+                samplingForAdapters("qwen_image_2_1", 8, 1f, "euler", files))
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                samplingForAdapters("qwen_image_2_1_omni", 8, 1f, "euler", files)
+            }
+        }
+    }
+
     @Test fun kleinBaseKeepsUserScheduleWithUnlockedAdapter() {
         val files = listOf("flux2_klein_unlocked_v2.safetensors")
         val base = samplingForAdapters("cp_pm_klein_base", 20, 3.5f, "euler", files)
@@ -363,7 +376,7 @@ class DitSamplingRecipeTest {
             )
         }.exceptionOrNull()
         assertEquals(
-            "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base hoặc Uncensored GGUF chưa merge.",
+            "Omni v0.2 Base chỉ áp dụng lên Qwen Image 2.1 Base, Turbo hoặc Uncensored GGUF chưa merge.",
             error?.message
         )
     }

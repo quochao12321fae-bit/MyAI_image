@@ -1360,7 +1360,8 @@ class LocalDreamImageSynthesizer(
         val isNewQwenUncensoredModel = request.model.id in setOf(
             "qwen_image_2_1_omni", "qwen_image_2_1_uncensored_gguf"
         )
-        val hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in activeDitLoraNames
+        val hasOmniBaseLora = DitLoraIdentity.OMNI_V02_BASE in activeDitLoraNames ||
+            DitLoraIdentity.MIRA_OMNI in activeDitLoraNames
         val hasOmniV01BaseLora = DitLoraIdentity.OMNI_V01_BASE in activeDitLoraNames
         val recipe = try {
             samplingForAdapters(request.model.id, request.steps, request.guidanceScale,
