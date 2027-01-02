@@ -17,22 +17,18 @@ internal class GenerationWaterState(initialCount: Long) {
     var count = initialCount
     var visible by mutableStateOf(false)
     var finishing by mutableStateOf(false)
-    var level by mutableFloatStateOf(0f)
     var time by mutableFloatStateOf(0f)
     var collapse by mutableFloatStateOf(0f)
     var opacity by mutableFloatStateOf(1f)
 }
 
 @Composable
-internal fun rememberGenerationWater(active: Boolean, fraction: Float, finished: Long): GenerationWaterState {
+internal fun rememberGenerationWater(active: Boolean, finished: Long): GenerationWaterState {
     val state = remember { GenerationWaterState(finished) }
-    val sample by rememberUpdatedState(fraction)
     LaunchedEffect(active, finished) {
         val success = state.count != finished
         if (success) state.count = finished
         if (active && !success) {
-            val fill = WaterLevel()
-            state.level = 0f
             state.collapse = 0f
             state.opacity = 1f
             state.finishing = false
@@ -44,12 +40,9 @@ internal fun rememberGenerationWater(active: Boolean, fraction: Float, finished:
                 val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f)
                 last = now
                 state.time += dt
-                fill.advance(dt, sample)
-                state.level = fill.value
             }
         } else if ((success || state.finishing) && state.visible) {
             state.finishing = true
-            val start = state.level
             val duration = 3.65f
             var t = state.collapse * duration
             var last = withFrameNanos { it }
@@ -60,7 +53,6 @@ internal fun rememberGenerationWater(active: Boolean, fraction: Float, finished:
                 t += dt
                 state.time += dt
                 val u = minOf(1f, t / duration)
-                state.level = start + (1f - start) * u * u * (3f - 2f * u)
                 state.collapse = u
                 state.opacity = 1f - smoothPhase(u, .86f, 1f)
             }
@@ -88,9 +80,8 @@ internal fun GenerationWater(state: GenerationWaterState, dark: Boolean, modifie
         val w = size.width
         val h = size.height
         val t = state.time
-        val level = state.level
-        if (level <= 0f || w <= 0f || h <= 0f) return@Canvas
-        val y = h * (1f - level)
+        if (w <= 0f || h <= 0f) return@Canvas
+        val y = h - minOf(76.dp.toPx(), h * .2f)
         galaxy.frame(t, w, h, y, density, state.collapse)
         val scene = state.opacity
         drawRect(Color(0xFF02040B), alpha = scene)

@@ -1417,11 +1417,12 @@ class LocalDreamImageSynthesizer(
         if (request.model.localDreamBackendType in fixedClipTypes) {
             val cyber = request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10 ||
                 request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10_DMD2
-            val v16 = request.model.id in setOf(
+            val illustrious = request.model.id in setOf(
+                com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17,
                 com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V16,
                 com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2
             )
-            if ((v16 || cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17 || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_WAI15_QNN) && effectiveNegativePrompt.isNotBlank()) {
+            if ((illustrious || cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_WAI15_QNN) && effectiveNegativePrompt.isNotBlank()) {
                 val (count, limit) = verifyClipPromptTokenCount(session.endpointPort, effectiveNegativePrompt)
                 require(limit != null && count <= limit) { "Negative prompt quá dài. Tối đa ${(limit ?: 77) - 2} token nội dung." }
             }
@@ -1430,7 +1431,7 @@ class LocalDreamImageSynthesizer(
                 "PromptPreflight",
                 "Fixed native CLIP context: $tokens / ${maximum ?: "unknown"} for model=${request.model.id}"
             )
-            if ((v16 || cyber) && maximum != null && tokens > maximum) {
+            if ((illustrious || cyber) && maximum != null && tokens > maximum) {
                 throw IllegalArgumentException("Prompt có ${tokens - 2} token nội dung, tối đa ${maximum - 2}.")
             }
             if (maximum != null && tokens > maximum) {
@@ -1445,6 +1446,11 @@ class LocalDreamImageSynthesizer(
                 )
             }
         }
+
+        val sdxlEdit = if (request.model.localDreamBackendType == "sdxl" && editRequest != null) {
+            sdxlEditPlan(editRequest.editMode, editRequest.referenceImagePaths.size,
+                editRequest.editStrength, totalSteps)
+        } else null
 
         if (editRequest?.editMode == com.example.modelcatalog.ModelTaskCapability.INPAINT_MASK) {
             if (editRequest.referenceImagePaths.size != 1) {
@@ -1513,7 +1519,7 @@ class LocalDreamImageSynthesizer(
             if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty()) {
                 val refs = editRequest.referenceImagePaths
                 val maskRect = editRequest.inpaintMaskNormalizedRect
-                val hasMask = maskRect != null || editRequest.inpaintMaskStrokes.isNotEmpty()
+                val hasMask = sdxlEdit?.masked ?: (maskRect != null || editRequest.inpaintMaskStrokes.isNotEmpty())
                 val nativeDitReferenceModel =
                     isDit && request.model.localDreamBackendType in setOf("klein", "flux3klein", "qwen21")
                 val nativeDitMaskModel =
@@ -1588,7 +1594,7 @@ class LocalDreamImageSynthesizer(
                         // Encode the exact target canvas used by the post-inference pixel
                         // compositor. The mask follows the same source-to-output transform.
                         initImagePngBytes = bitmapToPngBytes(initCanvas)
-                        denoiseStrengthForPayload = editRequest.editStrength.coerceIn(0.05f, 0.99f).toDouble()
+                        denoiseStrengthForPayload = (sdxlEdit?.strength ?: editRequest.editStrength.coerceIn(0.05f, 0.99f)).toDouble()
                         if (hasMask) {
                             val maskBmp = renderOutputInpaintMask(
                                 sourceWidth = refBmp.width,
@@ -1618,7 +1624,7 @@ class LocalDreamImageSynthesizer(
                 "Model=${request.model.id} (--type ${session.backendTypeFlag}) | Res=${width}x${height} | Steps=$totalSteps | CFG=$cfgScale | Seed=${request.seed}"
         )
 
-        val expectedSamplingSteps = expectedNativeSamplingStepCount(
+        val expectedSamplingSteps = sdxlEdit?.steps ?: expectedNativeSamplingStepCount(
             requestedSteps = totalSteps,
             denoiseStrength = denoiseStrengthForPayload?.toFloat()
         )

@@ -5,7 +5,7 @@ import org.junit.Test
 
 class IllustrationQualityTest {
     @Test fun presetsStayInsideEachModelContract() {
-        for (id in listOf(ModelCatalogRegistry.ID_ILLUSTRIOUS_V16, ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2)) {
+        for (id in listOf(ModelCatalogRegistry.ID_ILLUSTRIOUS_V17, ModelCatalogRegistry.ID_ILLUSTRIOUS_V16, ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2)) {
             val spec = requireNotNull(ModelCatalogRegistry.findById(id)).parameterSpec
             val choices = illustrationPresets(id)
             assertEquals(listOf("Nhanh", "Cân bằng", "Chi tiết"), choices.map { it.mode })

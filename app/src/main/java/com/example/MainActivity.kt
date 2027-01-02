@@ -474,14 +474,14 @@ private fun MyAiHiddenModeScreen(
         else androidx.compose.ui.graphics.Color.White
     val foregroundColor = if (darkTheme) androidx.compose.ui.graphics.Color.White
         else androidx.compose.ui.graphics.Color.Black
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("myai_hidden_mode")
     ) {
-        val water = com.example.ui.components.rememberGenerationWater(isGenerating, fraction, finishedImages)
+        val water = com.example.ui.components.rememberGenerationWater(isGenerating, finishedImages)
         if (water.visible) {
             com.example.ui.components.GenerationWater(water, darkTheme, Modifier.fillMaxSize())
         }
@@ -491,14 +491,17 @@ private fun MyAiHiddenModeScreen(
             .size(48.dp)
             .pointerInput(onMyTap) { detectTapGestures(onTap = { onMyTap() }) })
 
+        val compact = maxHeight < 480.dp
+        val activeScene = isGenerating || water.visible
         MyAiBrandWordmark(
             modifier = Modifier
-                .align(Alignment.Center)
-                .size(width = 220.dp, height = 78.dp)
+                .align(if (activeScene) Alignment.BottomCenter else Alignment.Center)
+                .padding(bottom = if (activeScene) minOf(92.dp, maxHeight * .2f + 10.dp) else 0.dp)
+                .size(width = 220.dp, height = if (compact && activeScene) 42.dp else 78.dp)
                 .graphicsLayer { alpha = if (water.visible) 1f - com.example.ui.components.smoothPhase(water.collapse, 0f, .14f) else 1f }
                 .generationWordmark(generationPhase(isGenerating || water.visible), darkTheme),
             description = "MY AI",
-            fontSize = 42.sp,
+            fontSize = if (compact && activeScene) 26.sp else 42.sp,
             color = foregroundColor,
             illuminated = isGenerating || water.visible
         )
@@ -507,22 +510,27 @@ private fun MyAiHiddenModeScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 42.dp),
+                    .padding(start = 20.dp, end = 20.dp, bottom = if (!activeScene) 42.dp else if (compact) 10.dp else 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = modelName + when {
-                        water.finishing -> " · Đã tạo ảnh"
-                        isGenerating -> " · Đang tạo ảnh…"
-                        else -> " · Đang chuẩn bị model…"
-                    },
-                    color = if (water.visible) androidx.compose.ui.graphics.Color.White else foregroundColor,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val ink = if (water.visible) androidx.compose.ui.graphics.Color.White else foregroundColor
+                    Text(
+                        text = modelName,
+                        modifier = Modifier.weight(1f, fill = false),
+                        color = ink, style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    val status = when {
+                        water.finishing -> "Đã tạo ảnh · 100%"
+                        isGenerating -> "Đang tạo ảnh · ${com.example.ui.components.generationPercent(fraction)}%"
+                        else -> "Đang chuẩn bị model…"
+                    }
+                    Text(status, color = ink, style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
                 if (isPreparingModel && !isGenerating) MyAiHiddenRgbRing(modifier = Modifier.size(38.dp))
             }
         }

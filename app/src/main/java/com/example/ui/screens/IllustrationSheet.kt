@@ -83,6 +83,8 @@ internal fun IllustrationSheet(
                     for (pair in spec.supportedResolutions) {
                         FilterChip(size == pair, { size = pair }, { Text(when {
                             pair.first == pair.second -> "Vuông 1:1"
+                            pair == (576 to 1024) -> "Dọc 9:16"
+                            pair == (1024 to 576) -> "Ngang 16:9"
                             pair.first < pair.second -> "Dọc 3:4"
                             else -> "Ngang 4:3"
                         }) })

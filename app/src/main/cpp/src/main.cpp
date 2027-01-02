@@ -1039,7 +1039,7 @@ int main(int argc, char **argv) {
     const auto model_id = model_dir.filename().string();
     int prompt_chunks = max_chunks;
     if (opts.isSdxl() && !opts.isMnn() && !fixed_chunks) {
-      if (model_id == "illustrious_v16" || model_id == "illustrious_v16_dmd2")
+      if (model_id == "illustrious_v16" || model_id == "illustrious_v16_dmd2" || model_id == "illustrious_v17")
         prompt_chunks = 4;
       else if (model_id == "cyber_realistic_v10" || model_id == "cyber_realistic_v10_dmd2")
         prompt_chunks = 3;

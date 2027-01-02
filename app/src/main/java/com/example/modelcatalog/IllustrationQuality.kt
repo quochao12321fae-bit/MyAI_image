@@ -3,7 +3,7 @@ package com.example.modelcatalog
 internal data class IllustrationQuality(val mode: String, val steps: Int, val cfg: Float, val sampler: String)
 
 internal fun illustrationPresets(id: String): List<IllustrationQuality> = when (id) {
-    ModelCatalogRegistry.ID_ILLUSTRIOUS_V16 -> listOf(
+    ModelCatalogRegistry.ID_ILLUSTRIOUS_V16, ModelCatalogRegistry.ID_ILLUSTRIOUS_V17 -> listOf(
         IllustrationQuality("Nhanh", 14, 6f, "dpm"),
         IllustrationQuality("Cân bằng", 20, 7f, "dpm"),
         IllustrationQuality("Chi tiết", 30, 6f, "dpm_karras")

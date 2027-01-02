@@ -1537,7 +1537,7 @@ object ModelCatalogRegistry {
                 supportedResolutions = sdxlStandardParameterSpec.supportedResolutions +
                     listOf(576 to 1024, 1024 to 576)
             ),
-            description = "Anime SDXL v17 · Tạo ảnh, biến đổi ảnh và chỉnh vùng chọn.",
+            description = "Anime SDXL v17 · Tối đa 300 token mỗi mô tả · Img2Img và Inpaint với một ảnh gốc.",
             technicalNotes = "UNet và VAE dùng QNN, CLIP dùng MNN. Chưa xác minh nguồn WAI NSFW.",
             licenseName = "Xem điều khoản tại nguồn", expectedLatencyLabel = "Chưa đo",
             verifiedCompatibleDevices = emptyList(), qualityRating = 0, speedRating = 0,

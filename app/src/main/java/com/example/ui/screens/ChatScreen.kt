@@ -199,8 +199,9 @@ fun ChatScreen(
     }
     val switchingModel = loadingModelId != null
     val label: (String, String, String) -> String = { vi, en, zh -> uiCopy(language, vi, en, zh) }
-    val isV16 = activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V16 ||
-        activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2
+    val hasIllustrationSheet = activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V16 ||
+        activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2 ||
+        activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V17
     var showIllustration by remember(activeSpec.id) { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showEditOptions by remember { mutableStateOf(false) }
@@ -846,7 +847,7 @@ fun ChatScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (isV16 && !keyboardVisible) {
+                        if (hasIllustrationSheet && !keyboardVisible) {
                             Surface(
                                 onClick = { showIllustration = true },
                                 enabled = !isGenerating && !switchingModel && pendingPrompt == null,
@@ -1026,7 +1027,7 @@ fun ChatScreen(
         }
     }
 
-    if (showIllustration && isV16) {
+    if (showIllustration && hasIllustrationSheet) {
         IllustrationSheet(activeSpec, generationConfig, draftPromptState.value, draftNegativePromptState.value,
             viewModel.engineOrchestrator.synthesizer, loadedSession?.modelId == activeSpec.id,
             onDismiss = { showIllustration = false },

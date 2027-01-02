@@ -151,7 +151,9 @@ class PipelineSdxl : public PipelineQnn {
     std::vector<float> pooled(text_embedding_size_2);
     for (int chunk = 0; chunk < cond.seq_len / 77; ++chunk) {
       const int offset = chunk * 77;
-      if (need_negative) {
+      // Windowed predictions never consume a padded tail. Fixed graphs still
+      // require a complete hidden-state buffer, even on the shorter side.
+      if (need_negative && (cond.window_pooled.empty() || chunk < cond.negative_chunks)) {
         runDualClip(prompts.negative_embeddings.data() + offset * text_embedding_size,
                     prompts.negative_embeddings_2.data() + offset * text_embedding_size_2,
                     prompts.eos_positions[chunk],
@@ -165,7 +167,7 @@ class PipelineSdxl : public PipelineQnn {
         if (chunk + 1 == cond.negative_chunks)
           std::copy(pooled.begin(), pooled.end(), cond.negPooled());
       }
-      if (need_positive) {
+      if (need_positive && (cond.window_pooled.empty() || chunk < cond.positive_chunks)) {
         runDualClip(prompts.positive_embeddings.data() + offset * text_embedding_size,
                     prompts.positive_embeddings_2.data() + offset * text_embedding_size_2,
                     prompts.eos_positions[cond.seq_len / 77 + chunk],

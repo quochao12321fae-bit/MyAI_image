@@ -78,8 +78,7 @@ internal class Galaxy {
         val depth = max(height - surface, min(height * .58f, width))
         axis = min(width * .435f, depth * 1.45f)
         minor = min(axis * .68f, depth * .35f)
-        // Keep the orbits independent of water level, clear of the central wordmark.
-        midY = height * (.68f - .18f * smoothPhase(collapse, .08f, .65f))
+        midY = height * .5f
         span = axis * 1.23f
         val scale = min(axis / 174f, minor / 86f)
         if (collapse > 0f) bursts.clear()
