@@ -707,30 +707,28 @@ fun ChatScreen(
                 }
             }
             if (showEditOptions && !keyboardVisible) {
-                val isQwen = activeSpec.localDreamBackendType == "qwen21"
+                val isDitEdit = activeSpec.localDreamBackendType in com.example.engine.editLoraBackends
                 var editLoras by remember(activeSpec.id) { mutableStateOf(emptyList<ManagedDitLora>()) }
                 var editNotice by remember(activeSpec.id) { mutableStateOf("Đang kiểm tra LoRA…") }
-                if (isQwen) {
+                if (isDitEdit) {
                     val repo = remember(activeSpec.id) {
                         DitLoraRepository(viewModel.downloadManager.getModelDir(activeSpec.id))
                     }
                     val revision by repo.libraryRevision.collectAsState()
                     LaunchedEffect(repo, revision) {
                         try {
+                            val skipped = mutableListOf<String>()
                             val selected = withContext(Dispatchers.IO) {
-                                if (!repo.isUseLoraEnabled()) null else repo.quickList().filter {
-                                    it.enabled && it.strength > 0f
+                                if (!repo.isUseLoraEnabled()) null else repo.loadActiveForRequest(hasReferences = true) { file, reason ->
+                                    skipped += "Bỏ qua $file · $reason"
                                 }
                             }
                             editLoras = selected.orEmpty()
                             editNotice = when {
                                 selected == null -> "LoRA đang tắt"
+                                skipped.isNotEmpty() -> skipped.joinToString("\n")
                                 selected.isEmpty() -> "Chưa chọn LoRA"
-                                else -> selected.joinToString("  ·  ") {
-                                    val name = if (DitLoraIdentity.canonicalFileName(it.fileName) == DitLoraIdentity.MIRA_OMNI)
-                                        "Mira + Omni" else it.fileName.substringBeforeLast('.')
-                                    "$name × %.2f".format(it.strength)
-                                }
+                                else -> ""
                             }
                         } catch (e: java.io.IOException) {
                             editLoras = emptyList()
@@ -738,13 +736,23 @@ fun ChatScreen(
                         }
                     }
                 }
+                val adjusted = com.example.engine.scaledEditLoras(activeSpec.id, editLoras, generationConfig.editLoraScale)
+                val adjustable = com.example.engine.scaledEditLoras(activeSpec.id, editLoras, .75f) != editLoras
+                val summary = adjusted.joinToString("  ·  ") {
+                    val name = if (DitLoraIdentity.canonicalFileName(it.fileName) == DitLoraIdentity.MIRA_OMNI)
+                        "Mira + Omni" else it.fileName.substringBeforeLast('.')
+                    "$name × %.2f".format(it.strength)
+                }.let { listOf(it, editNotice).filter { line -> line.isNotBlank() }.joinToString("\n") }
                 val omniMask = editLoras.any { DitLoraIdentity.omniBaseForTurbo(it.fileName) != null }
-                val plan = com.example.engine.qwenEditPlan(
+                val krea = activeSpec.localDreamBackendType == "krea2turbo"
+                val plan = if (krea) com.example.engine.ReferenceEditPlan(false, false, false,
+                    generationConfig.editStrength.coerceIn(.05f, .99f))
+                else com.example.engine.qwenEditPlan(
                     com.example.modelcatalog.CustomCheckpoints.family(activeSpec.id),
                     generationConfig.editMode, omniMask, generationConfig.preserveLayout,
                     generationConfig.editStrength
                 )
-                val recipe = if (isQwen) remember(activeSpec.id, editLoras, generationConfig.steps,
+                val recipe = if (isDitEdit) remember(activeSpec.id, editLoras, generationConfig.steps,
                     generationConfig.guidanceScale, generationConfig.sampler) {
                     runCatching {
                         com.example.engine.samplingForAdapters(activeSpec.id, generationConfig.steps,
@@ -756,9 +764,12 @@ fun ChatScreen(
                     attachments = generationConfig.referenceAttachments,
                     targetWidth = generationConfig.width,
                     targetHeight = generationConfig.height,
-                    editPlan = plan.takeIf { isQwen },
+                    editPlan = plan.takeIf { isDitEdit },
                     recipe = recipe,
-                    adapterSummary = editNotice,
+                    adapterSummary = summary,
+                    editScale = generationConfig.editLoraScale.takeIf { adjustable },
+                    onScaleChange = viewModel::updateEditLoraScale,
+                    latentEdit = krea,
                     onLayoutChange = viewModel::updatePreserveLayout,
                     supportedCapabilities = activeSpec.capabilities,
                     selectedEditMode = generationConfig.editMode,
@@ -2051,6 +2062,9 @@ private fun ReferenceAttachmentsStrip(
     editPlan: com.example.engine.ReferenceEditPlan?,
     recipe: com.example.engine.DitSamplingRecipe?,
     adapterSummary: String,
+    editScale: Float?,
+    onScaleChange: (Float) -> Unit,
+    latentEdit: Boolean,
     onLayoutChange: (Boolean) -> Unit,
     attachments: List<com.example.datalocal.ReferenceImageAttachment>,
     supportedCapabilities: Set<ModelTaskCapability>,
@@ -2182,6 +2196,7 @@ private fun ReferenceAttachmentsStrip(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val masked = selectedEditMode == ModelTaskCapability.INPAINT_MASK
                             val route = when {
+                                latentEdit -> "Biến đổi ảnh gốc"
                                 masked && outputMaskOnly -> "Ghép sau khi tạo"
                                 masked -> "Sửa vùng tô"
                                 editPlan.useLayout -> "Bám bố cục"
@@ -2200,6 +2215,23 @@ private fun ReferenceAttachmentsStrip(
                             } else Text("Kiểm tra tổ hợp LoRA trong cài đặt.", color = MaterialTheme.colorScheme.error)
                             Text("LoRA  ·  $adapterSummary", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (editScale != null) {
+                                Text("LoRA tuỳ chỉnh · chỉ cho lần sửa này", style = MaterialTheme.typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    for (factor in listOf(.75f, 1f, 1.25f)) {
+                                        FilterChip(selected = editScale == factor, onClick = { onScaleChange(factor) },
+                                            label = { Text("${(factor * 100).toInt()}%") })
+                                    }
+                                }
+                            }
+                            if (latentEdit && recipe != null && recipe.steps > 1) {
+                                val full = (1f - 1f / recipe.steps + .01f).coerceAtMost(.95f)
+                                if (com.example.engine.expectedNativeSamplingStepCount(recipe.steps, full) == recipe.steps) {
+                                    FilterChip(selected = editStrength >= full, onClick = { onEditStrengthChange(full) },
+                                        label = { Text("Dùng đủ ${recipe.steps} bước") })
+                                }
+                            }
                             if (editPlan.allowLayout) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -2210,6 +2242,7 @@ private fun ReferenceAttachmentsStrip(
                                 }
                             }
                             Text(when {
+                                latentEdit -> "Tăng độ mạnh để LoRA có thêm bước biến đổi. Ảnh có thể khác bản gốc nhiều hơn."
                                 editPlan.fullMaskSchedule -> "Turbo giữ đủ 8 bước. Chỉ vùng tô được thay vào ảnh gốc."
                                 editPlan.useLayout -> "Giảm độ mạnh để giữ bố cục. Tăng để thay đổi nhiều hơn."
                                 masked && !outputMaskOnly -> "Tô trong khung sáng. Vùng tối sẽ bị cắt khi xuất ảnh."

@@ -18,8 +18,9 @@ class ImageEditRoutingTest {
     }
 
     @Test
-    fun `Klein image to image keeps init latent path`() {
-        assertFalse(shouldSendNativeReferenceImages("klein", ModelTaskCapability.IMAGE_TO_IMAGE))
+    fun `Klein preserves clean references and uses init for masks`() {
+        assertTrue(shouldSendNativeReferenceImages("klein", ModelTaskCapability.IMAGE_TO_IMAGE))
+        assertFalse(shouldSendNativeReferenceImages("klein", ModelTaskCapability.INPAINT_MASK))
     }
 
     @Test

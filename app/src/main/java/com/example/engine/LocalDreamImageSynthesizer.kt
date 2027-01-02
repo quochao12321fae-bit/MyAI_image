@@ -134,8 +134,7 @@ internal fun nativeFailureContext(messages: List<String>): String =
  * legacy init_image for IMAGE_TO_IMAGE activates denoise-strength truncation
  * and changes that model's native edit recipe. INPAINT_MASK is the explicit
  * exception because its mask path also requires an init image.
- * Klein uses clean references only for MULTI_REFERENCE; its single-image
- * img2img/inpaint path continues through init_image.
+ * Klein uses clean references without a prior center crop, except for masked edits.
  */
 internal fun shouldSendNativeReferenceImages(
     backendType: String,
@@ -146,7 +145,7 @@ internal fun shouldSendNativeReferenceImages(
         ModelTaskCapability.INPAINT_MASK,
         ModelTaskCapability.MULTI_REFERENCE
     )
-    "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE
+    "klein" -> editMode == ModelTaskCapability.MULTI_REFERENCE || editMode == ModelTaskCapability.IMAGE_TO_IMAGE
     "flux3klein" -> editMode in setOf(
         ModelTaskCapability.IMAGE_TO_IMAGE,
         ModelTaskCapability.MULTI_REFERENCE
@@ -1333,7 +1332,7 @@ class LocalDreamImageSynthesizer(
             )
             throw error
         }
-        val activeDitLoras = try {
+        val selectedDitLoras = try {
             masterSelected = repository?.isUseLoraEnabled() == true
             if (masterSelected) repository?.loadActiveForRequest(
                 hasReferences = !editRequest?.referenceImagePaths.isNullOrEmpty()
@@ -1349,6 +1348,9 @@ class LocalDreamImageSynthesizer(
         } catch (error: Exception) {
             preflightFailed("adapter_preflight", error, emptyList())
         }
+        val activeDitLoras = if (editRequest != null && editRequest.referenceImagePaths.isNotEmpty() &&
+            request.model.localDreamBackendType in editLoraBackends
+        ) scaledEditLoras(request.model.id, selectedDitLoras, editRequest.editLoraScale) else selectedDitLoras
         val adapterReadyMs = SystemClock.elapsedRealtime()
         val omniTurbo = activeDitLoras.any { isOmniTurboAdapterUnsupportedForMask(it.fileName) }
         // Recipe selection uses stable curated identities, not the storage filename.

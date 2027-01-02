@@ -157,6 +157,7 @@ data class GenerationConfigUiState(
     val editMode: ModelTaskCapability = ModelTaskCapability.TEXT_TO_IMAGE,
     val editStrength: Float = 0.65f,
     val preserveLayout: Boolean = false,
+    val editLoraScale: Float = 1f,
     val inpaintMaskRect: RectF = RectF(0.25f, 0.25f, 0.75f, 0.75f),
     val inpaintMaskStrokes: List<InpaintMaskStroke> = emptyList(),
     val referenceAttachments: List<ReferenceImageAttachment> = emptyList(),
@@ -169,6 +170,7 @@ internal fun GenerationConfigUiState.forCurrentSources(): GenerationConfigUiStat
     return copy(
         editMode = ModelTaskCapability.TEXT_TO_IMAGE,
         preserveLayout = false,
+        editLoraScale = 1f,
         inpaintMaskRect = RectF(0.25f, 0.25f, 0.75f, 0.75f),
         inpaintMaskStrokes = emptyList()
     )
@@ -189,6 +191,7 @@ data class PromptPreflightUiState(
     val editMode: ModelTaskCapability,
     val editStrength: Float,
     val preserveLayout: Boolean = false,
+    val editLoraScale: Float = 1f,
     val maskBounds: String,
     val negativePrompt: String,
     val llmStatusText: String,
@@ -1159,6 +1162,10 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
         _generationConfig.update { it.copy(editMode = mode).forCurrentSources() }
     }
 
+    fun updateEditLoraScale(scale: Float) {
+        _generationConfig.update { it.copy(editLoraScale = scale.coerceIn(.75f, 1.25f)) }
+    }
+
     fun updatePreserveLayout(enabled: Boolean) {
         _generationConfig.update { it.copy(preserveLayout = enabled) }
     }
@@ -1485,6 +1492,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             editMode = cfg.editMode,
             editStrength = cfg.editStrength,
             preserveLayout = cfg.preserveLayout,
+            editLoraScale = cfg.editLoraScale,
             maskBounds = if (cfg.editMode == ModelTaskCapability.INPAINT_MASK) maskFingerprint(cfg) else "",
             negativePrompt = if (directMode) cfg.negativePrompt else if (cfg.negativePrompt.isNotBlank()) cfg.negativePrompt
                 else if (appSettings.value.autoAppendDefaultNegativePrompt)
@@ -1563,7 +1571,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             cfg.width != preview.width || cfg.height != preview.height ||
             cfg.steps != preview.steps || cfg.guidanceScale != preview.cfg ||
             cfg.sampler != preview.sampler || cfg.referenceAttachments.size != preview.attachmentCount ||
-            cfg.preserveLayout != preview.preserveLayout || cfg.editMode != preview.editMode || cfg.editStrength != preview.editStrength ||
+            cfg.editLoraScale != preview.editLoraScale || cfg.preserveLayout != preview.preserveLayout || cfg.editMode != preview.editMode || cfg.editStrength != preview.editStrength ||
             (cfg.editMode == ModelTaskCapability.INPAINT_MASK && maskFingerprint(cfg) != preview.maskBounds)
         ) {
             _promptPreflight.value = null
@@ -1607,7 +1615,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val selectedModel = ModelCatalogRegistry.findById(preview.modelId) ?: return
-        if (selectedModel.localDreamBackendType in setOf("klein", "zimage", "qwen21", "krea2turbo") &&
+        if (selectedModel.localDreamBackendType in setOf("klein", "flux3klein", "zimage", "qwen21", "krea2turbo") &&
             !File(context.applicationInfo.nativeLibraryDir, "libdit_engine.so").isFile
         ) {
             _statusBannerMessage.value = "Model ${selectedModel.displayName} chưa có DiT Engine trong APK. " +
@@ -1892,6 +1900,7 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
                         referenceImagePaths = refPaths,
                         editStrength = config.editStrength,
                         preserveLayout = config.preserveLayout,
+                        editLoraScale = config.editLoraScale,
                         inpaintMaskNormalizedRect = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskRect else null,
                         inpaintMaskStrokes = if (config.editMode == ModelTaskCapability.INPAINT_MASK) config.inpaintMaskStrokes else emptyList()
                     )
