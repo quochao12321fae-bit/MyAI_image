@@ -58,7 +58,24 @@ def run(base,adapter,check=False):
         print(label,len(failures),sum(x[1] for x in failures),failures[:15],flush=True)
         return failures
     assert not scan(aux,l,lo,'invalid adapter')
-    assert not scan(raw,h,off,'invalid source')
+    failures=scan(raw,h,off,'invalid source')
+    prefix='conditioner.embedders.0.transformer.'
+    expected={prefix+'text_model.encoder.layers.11.'+key+'.weight' for key in
+              ['mlp.fc1','mlp.fc2','self_attn.k_proj','self_attn.q_proj','self_attn.v_proj','self_attn.out_proj']}
+    if {k for k,_,_ in failures}!=expected or not all(n==size for _,n,size in failures):
+        raise ValueError('Unexpected source corruption, refusing automatic replacement')
+    repair_sha='660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd'
+    assert digest('clip.safetensors')==repair_sha
+    ch,co=header('clip.safetensors')
+    clip=np.memmap('clip.safetensors',mode='r',dtype='uint8')
+    for k in sorted(expected):
+        dst=item(raw,h,off,k)
+        src=item(clip,ch,co,k.removeprefix(prefix))
+        assert src.shape==dst.shape and np.isfinite(src).all() and np.any(src)
+        dst[:]=src
+    print('Restored 6 CLIP-L matrices from SDXL base 1.0',flush=True)
+    assert not scan(raw,h,off,'invalid repaired base')
+    untouched={k:hashlib.sha256(item(raw,h,off,k)).digest() for k in h if k not in pairs}
     checks={}
     changed=0
     for k,parts in pairs.items():
@@ -77,11 +94,13 @@ def run(base,adapter,check=False):
     raw.flush()
     assert not scan(raw,h,off,'invalid output')
     for k,v in checks.items():assert hashlib.sha256(item(raw,h,off,k)).digest()==v
+    assert all(hashlib.sha256(item(raw,h,off,k)).digest()==v for k,v in untouched.items())
+    print('Untouched tensors verified',len(untouched))
     from safetensors import safe_open
     with safe_open(base,framework='numpy') as f:assert len(f.keys())==2515
     name='WAI-Illustrious-v17-Studio-Detail.safetensors'
     os.rename(base,name)
-    report=dict(file=name,sha256=digest(name),source_sha256=base_sha,adapter_sha256=adapter_sha,matched=1052,changed=changed,scale=1.0,bytes=os.stat(name).st_size)
+    report=dict(file=name,restored=sorted(expected),repair_sha256=repair_sha,repair_source="stabilityai/stable-diffusion-xl-base-1.0/text_encoder/model.fp16.safetensors",sha256=digest(name),source_sha256=base_sha,adapter_sha256=adapter_sha,matched=1052,changed=changed,scale=1.0,bytes=os.stat(name).st_size)
     print(report)
     Path('merge.json').write_text(json.dumps(report,indent=2))
     Path('SHA256SUMS').write_text(report['sha256']+'  '+name+'\n')

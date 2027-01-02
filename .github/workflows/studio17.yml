@@ -31,6 +31,7 @@ jobs:
         run: |
           curl -fLsS --retry 3 --max-time 1100 'https://civitai.com/api/download/models/2883731' -o base.safetensors
           stat -c %s base.safetensors
+          curl -fsSL --retry 3 'https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/462165984030d82259a11f4367a4eed129e94a7b/text_encoder/model.fp16.safetensors' -o clip.safetensors
       - name: Verify source and merge
         run: python studio_merge.py base.safetensors adapter.safetensors
       - uses: actions/upload-artifact@v4
