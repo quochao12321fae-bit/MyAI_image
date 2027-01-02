@@ -49,6 +49,16 @@ def run(base,adapter,check=False):
         assert t['dtype']=='F16'
         return np.ndarray(t['shape'],dtype='<f2',buffer=buf,offset=offset+t['data_offsets'][0])
     def get(k):return item(aux,l,lo,k).astype('f4')
+    def scan(buf,header,offset,label):
+        failures=[]
+        for k in header:
+            arr=item(buf,header,offset,k)
+            bad=np.count_nonzero((arr.view('<u2') & 0x7c00)==0x7c00)
+            if bad:failures.append((k,int(bad),arr.size))
+        print(label,len(failures),sum(x[1] for x in failures),failures[:15],flush=True)
+        return failures
+    assert not scan(aux,l,lo,'invalid adapter')
+    assert not scan(raw,h,off,'invalid source')
     checks={}
     changed=0
     for k,parts in pairs.items():
@@ -60,11 +70,12 @@ def run(base,adapter,check=False):
             scale=get(name+'.alpha').item()/d.shape[0]
             delta=u.reshape(u.shape[0],-1)@d.reshape(d.shape[0],-1)
             result=(view.astype('f4')+scale*delta.reshape(view.shape)).astype('<f2')
-            assert np.isfinite(result).all()
+            assert np.isfinite(result).all(), (name,scale,np.max(np.abs(view)),np.max(np.abs(delta)))
             changed+=int(np.any(result!=view))
             view[:]=result
         checks[k]=hashlib.sha256(target).digest()
     raw.flush()
+    assert not scan(raw,h,off,'invalid output')
     for k,v in checks.items():assert hashlib.sha256(item(raw,h,off,k)).digest()==v
     from safetensors import safe_open
     with safe_open(base,framework='numpy') as f:assert len(f.keys())==2515
