@@ -1,0 +1,44 @@
+name: WAI v17 Studio Detail
+on:
+  push:
+    branches: [build/studio-v17]
+permissions:
+  contents: read
+jobs:
+  merge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      OPENBLAS_CORETYPE: SkylakeX
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            studio_adapter.py
+            studio_merge.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Recreate and verify original Studio Detail
+        run: |
+          pip install numpy==2.3.5 safetensors
+          python studio_adapter.py
+          echo '2d08ce7dc2ccdaec0d736e81b314159dc9da0153c4a519d7a55512640dea172f  adapter.safetensors' | sha256sum -c -
+      - name: Fetch WAI v17
+        run: |
+          curl -fLsS --retry 3 --max-time 1100 'https://civitai.com/api/download/models/2883731' -o base.safetensors
+          stat -c %s base.safetensors
+      - name: Verify source and merge
+        run: python studio_merge.py base.safetensors adapter.safetensors
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WAI-v17-Studio-Detail-FP16
+          path: |
+            WAI-Illustrious-v17-Studio-Detail.safetensors
+            SHA256SUMS
+            merge.json
+          compression-level: 0
+          retention-days: 1
