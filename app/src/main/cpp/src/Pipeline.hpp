@@ -128,7 +128,7 @@ struct Conditioning {
   int pooled_dim = 0;
   int negative_chunks = 1, positive_chunks = 1;
   int negative_content = 0, positive_content = 0;
-  std::vector<float> window_pooled;  // [2, chunks, pooled_dim] only for overflow on CyberRealistic
+  std::vector<float> window_pooled;  // [2, chunks, pooled_dim] only for windowed SDXL overflow
   int seq_len = 77;  // 77 for CLIP (SD/SDXL), 512 for Qwen/T5 (Anima)
 
   float *negHidden() { return hidden.data(); }
@@ -424,9 +424,9 @@ inline Conditioning Pipeline::encodePrompts(const GenerationRequest &req) {
     cond.positive_content = std::max(0, text_encoder_.tokenizeInfo(req.prompt).count - 2);
     cond.negative_chunks = std::min(cond.seq_len / 77, std::max(1, (cond.negative_content + 74) / 75));
     cond.positive_chunks = std::min(cond.seq_len / 77, std::max(1, (cond.positive_content + 74) / 75));
-    if (text_encoder_.cyber_graph_chunks_ > 0 && cond.seq_len > 77 * text_encoder_.cyber_graph_chunks_) {
-      if (std::max(cond.negative_content, cond.positive_content) > 225)
-        throw std::invalid_argument("CyberRealistic XL supports 225 content tokens per prompt");
+    if (text_encoder_.window_graph_chunks_ > 0 && cond.seq_len > 77 * text_encoder_.window_graph_chunks_) {
+      if (std::max(cond.negative_content, cond.positive_content) > 75 * text_encoder_.max_chunks_)
+        throw std::invalid_argument("SDXL prompt exceeds the configured token budget");
       cond.window_pooled.resize(2 * (cond.seq_len / 77) * cond.pooled_dim);
     }
     cond.pooled.assign((size_t)batch_size * cond.pooled_dim, 0.0f);

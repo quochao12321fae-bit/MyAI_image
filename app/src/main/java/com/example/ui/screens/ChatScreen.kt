@@ -199,6 +199,9 @@ fun ChatScreen(
     }
     val switchingModel = loadingModelId != null
     val label: (String, String, String) -> String = { vi, en, zh -> uiCopy(language, vi, en, zh) }
+    val isV16 = activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V16 ||
+        activeSpec.id == ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2
+    var showIllustration by remember(activeSpec.id) { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showEditOptions by remember { mutableStateOf(false) }
     var pendingPrompt by remember { mutableStateOf<String?>(null) }
@@ -843,6 +846,18 @@ fun ChatScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (isV16 && !keyboardVisible) {
+                            Surface(
+                                onClick = { showIllustration = true },
+                                enabled = !isGenerating && !switchingModel && pendingPrompt == null,
+                                color = myAiSelectedContainerColor(), shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Soạn anime   ·   ${generationConfig.width} × ${generationConfig.height}   ·   ${generationConfig.steps} bước  ›",
+                                    color = myAiAccentContentColor(), style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
+                            }
+                        }
                         PromptInputField(
                             draftPromptState = draftPromptState,
                             placeholder = label("Nhắn My AI…", "Message My AI…", "向 My AI 发送消息…"),
@@ -1009,6 +1024,23 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (showIllustration && isV16) {
+        IllustrationSheet(activeSpec, generationConfig, draftPromptState.value, draftNegativePromptState.value,
+            viewModel.engineOrchestrator.synthesizer, loadedSession?.modelId == activeSpec.id,
+            onDismiss = { showIllustration = false },
+            onApply = { text, negative, size, steps, cfg, sampler ->
+                draftPromptState.value = text
+                draftNegativePromptState.value = negative
+                viewModel.updatePrompt(text)
+                viewModel.updateNegativePrompt(negative)
+                viewModel.updateResolution(size.first, size.second)
+                viewModel.updateSteps(steps)
+                viewModel.updateGuidanceScale(cfg)
+                viewModel.updateSampler(sampler)
+                showIllustration = false
+            })
     }
 
     // Advanced Generation Parameters Bottom Sheet
@@ -3124,7 +3156,9 @@ private fun AdvancedParametersSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf("Nhanh", "Cân bằng", "Chi tiết").forEach { mode ->
-                val selected = config.qualityMode == mode
+                val preset = com.example.modelcatalog.illustrationPresets(activeSpec.id).find { it.mode == mode }
+                val selected = if (preset == null) config.qualityMode == mode else
+                    config.steps == preset.steps && config.guidanceScale == preset.cfg && config.sampler == preset.sampler
                 FilterChip(
                     selected = selected,
                     onClick = { onQualitySelect(mode) },

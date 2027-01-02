@@ -1155,7 +1155,11 @@ class MyAiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateQualityMode(mode: String) {
-        _generationConfig.update { it.copy(qualityMode = mode) }
+        val preset = com.example.modelcatalog.illustrationPresets(_activeModelId.value).find { it.mode == mode }
+        _generationConfig.update {
+            if (preset == null) it.copy(qualityMode = mode)
+            else it.copy(qualityMode = mode, steps = preset.steps, guidanceScale = preset.cfg, sampler = preset.sampler)
+        }
     }
 
     fun updateEditMode(mode: ModelTaskCapability) {

@@ -15,7 +15,7 @@ inline int graphTokens(int context, int graph_chunks) {
 template <class Evaluate>
 void predict(int content, int chunks, int elements, float *out,
              std::vector<float> &scratch, Evaluate evaluate) {
-  if (chunks < 1 || chunks > 3 || content < 0 || content > chunks * 75)
+  if (chunks < 1 || chunks > 4 || content < 0 || content > chunks * 75)
     throw std::invalid_argument("Invalid SDXL prompt window count");
   evaluate(0, out);
   if (chunks == 1) return;

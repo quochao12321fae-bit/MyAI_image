@@ -196,7 +196,7 @@ class PipelineSdxl : public PipelineQnn {
 
   void beginDenoise(const GenerationRequest &req) override {
     const int tokens = sdxl_prompt::graphTokens(
-        text_encoder_.contextLength(req.prompt, req.negative_prompt), text_encoder_.cyber_graph_chunks_);
+        text_encoder_.contextLength(req.prompt, req.negative_prompt), text_encoder_.window_graph_chunks_);
     if (unet_ && unet_tokens_ == tokens) return;
     // The UNet is the spill-fill group head, so release its dependents first.
     vae_encoder_.reset();
@@ -241,7 +241,7 @@ class PipelineSdxl : public PipelineQnn {
               float *pool = cond.window_pooled.data() + (side * (cond.seq_len / 77) + i) * cond.pooled_dim;
               if (unet_->executeUnetGraphsSDXL(latents_in + offset, ts, hidden + i * 77 * cond.hidden_dim,
                       pool, time_ids + side * 6, output, 77, 1) != StatusCode::SUCCESS)
-                throw std::runtime_error("CyberRealistic XL prompt window failed");
+                throw std::runtime_error("SDXL prompt window failed");
             });
       };
       if (!skip_uncond) run(0, cond.negative_content, cond.negative_chunks, cond.negHidden());

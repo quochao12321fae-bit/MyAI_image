@@ -138,7 +138,7 @@ class TextEncoder {
   }
 
   // Zero leaves the existing native context and patch selection untouched.
-  int cyber_graph_chunks_ = 0;
+  int window_graph_chunks_ = 0;
   int max_chunks_;
   bool fixed_chunks_;
 

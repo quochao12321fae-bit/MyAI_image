@@ -535,7 +535,7 @@ class LocalDreamImageSynthesizer(
         private set
 
     private var embeddedProcess: Process? = null
-    private var activeBackendSession: ActiveLocalDreamBackendSession? = null
+    @Volatile private var activeBackendSession: ActiveLocalDreamBackendSession? = null
 
     // Keep the private upscale server and its selected QNN graph warm between
     // upscale operations. EngineOrchestrator shuts it down before the next model
@@ -1278,6 +1278,18 @@ class LocalDreamImageSynthesizer(
     }
 
     /** Request real token counts from the active Local Dream model before diffusion. */
+    internal suspend fun countLoadedPrompt(modelId: String, prompt: String): Pair<Int, Int>? =
+        withContext(Dispatchers.IO) {
+            val session = activeBackendSession?.takeIf { it.modelId == modelId } ?: return@withContext null
+            try {
+                val (count, maximum) = verifyClipPromptTokenCount(session.endpointPort, prompt)
+                if (maximum == null || activeBackendSession !== session) null
+                else (count - 2).coerceAtLeast(0) to (maximum - 2).coerceAtLeast(0)
+            } catch (_: java.io.IOException) { null }
+              catch (_: IllegalStateException) { null }
+              catch (_: org.json.JSONException) { null }
+        }
+
     private fun verifyClipPromptTokenCount(port: Int, prompt: String): Pair<Int, Int?> {
         val conn = URL("http://127.0.0.1:$port/tokenize").openConnection() as HttpURLConnection
         try {
@@ -1405,7 +1417,11 @@ class LocalDreamImageSynthesizer(
         if (request.model.localDreamBackendType in fixedClipTypes) {
             val cyber = request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10 ||
                 request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_CYBER_REALISTIC_V10_DMD2
-            if ((cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17 || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_WAI15_QNN) && effectiveNegativePrompt.isNotBlank()) {
+            val v16 = request.model.id in setOf(
+                com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V16,
+                com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V16_DMD2
+            )
+            if ((v16 || cyber || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_ILLUSTRIOUS_V17 || request.model.id == com.example.modelcatalog.ModelCatalogRegistry.ID_WAI15_QNN) && effectiveNegativePrompt.isNotBlank()) {
                 val (count, limit) = verifyClipPromptTokenCount(session.endpointPort, effectiveNegativePrompt)
                 require(limit != null && count <= limit) { "Negative prompt quá dài. Tối đa ${(limit ?: 77) - 2} token nội dung." }
             }
@@ -1414,7 +1430,7 @@ class LocalDreamImageSynthesizer(
                 "PromptPreflight",
                 "Fixed native CLIP context: $tokens / ${maximum ?: "unknown"} for model=${request.model.id}"
             )
-            if (cyber && maximum != null && tokens > maximum) {
+            if ((v16 || cyber) && maximum != null && tokens > maximum) {
                 throw IllegalArgumentException("Prompt có ${tokens - 2} token nội dung, tối đa ${maximum - 2}.")
             }
             if (maximum != null && tokens > maximum) {
